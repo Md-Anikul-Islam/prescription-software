@@ -7,6 +7,10 @@
   Use on branch `client-demo` when the client is present.
   - Assistant: FULL product (web + desktop) including Mic / voice spelling
   - Doctor + Admin: starter / incomplete surfaces only (still under development)
+
+  CRITICAL: Electron must prefer Vite over leftover `apps/*/dist` builds.
+  Without CLINICAL_OS_PREFER_VITE=1 + CLINICAL_OS_DOCTOR_STARTER=1, ENTRY=assistant
+  loads the full doctor workbench from dist and shows the client the advanced product.
 #>
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
@@ -26,7 +30,7 @@ if ($branch -and $branch -ne "client-demo") {
 }
 
 Write-Host "Starting client-demo live surfaces..." -ForegroundColor Green
-Write-Host "  Assistant = FULL (voice included) · Doctor/Admin = starter only" -ForegroundColor Yellow
+Write-Host "  Assistant = FULL (voice) · Doctor/Admin = STARTER only (no full dist)" -ForegroundColor Yellow
 
 Start-RepoJob "API :3001" (Join-Path $root "apps\api") "npm run start:dev"
 Start-Sleep -Seconds 2
@@ -37,7 +41,10 @@ Start-RepoJob "Assistant FULL :5174" (Join-Path $root "apps\web-assistant") "npm
 Start-Sleep -Seconds 5
 Set-Location (Join-Path $root "apps\desktop")
 npm run build:main
-# ENTRY=assistant opens the full assistant desktop panel; doctor Vite on this branch stays starter mode.
+
+# Prefer Vite :517x over leftover full product dist/; doctor beside assistant stays starter.
+$env:CLINICAL_OS_PREFER_VITE = "1"
+$env:CLINICAL_OS_DOCTOR_STARTER = "1"
 $env:CLINICAL_OS_DOCTOR_UI = "vite"
 $env:CLINICAL_OS_ENTRY = "assistant"
 Remove-Item Env:CLINICAL_OS_URL -ErrorAction SilentlyContinue
@@ -48,9 +55,8 @@ Write-Host @"
 Client demo windows
 -------------------
   Assistant (FULL)  → Electron panel + http://127.0.0.1:5174/
-                      login · register · queue · vitals · fee · Mic / Save spelling
-  Doctor (starter)  → Electron main / http://127.0.0.1:5177/  (still under development)
-  Admin (starter)   → http://127.0.0.1:5173/                 (still under development)
+  Doctor (starter)  → Electron main → http://127.0.0.1:5177/#/starter
+  Admin (starter)   → http://127.0.0.1:5173/
 
 Demo login (assistant): assistant@clinicalos.local / Assistant123!
 

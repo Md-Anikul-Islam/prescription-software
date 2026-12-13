@@ -1,6 +1,7 @@
 import { BrowserWindow } from "electron";
 import path from "node:path";
 import {
+  DOCTOR_VITE_DEV_URL,
   PanelKind,
   resolveDoctorLoadTarget,
   resolveDoctorPage,
@@ -52,7 +53,10 @@ export function createMainWindow(options: CreateWindowOptions): BrowserWindow {
     height: 840,
     minWidth: 1024,
     minHeight: 640,
-    title: "Clinical OS — Doctor",
+    title:
+      options.entry === "starter"
+        ? "Clinical OS — Doctor (starter)"
+        : "Clinical OS — Doctor",
     backgroundColor: "#e8efeb",
     icon: iconPath(),
     show: false,
@@ -68,6 +72,26 @@ export function createMainWindow(options: CreateWindowOptions): BrowserWindow {
   const load = async () => {
     if (options.remoteUrl) {
       await win.loadURL(options.remoteUrl);
+      return;
+    }
+
+    // Bare medicines + Rx slice for client kickoff demos.
+    if (options.entry === "starter") {
+      try {
+        const doctorTarget = resolveDoctorLoadTarget("index.html");
+        if (doctorTarget.type === "url") {
+          await win.loadURL(`${doctorTarget.target.replace(/\/$/, "")}/#/starter`);
+        } else {
+          await win.loadFile(doctorTarget.target, { hash: "/starter" });
+        }
+      } catch (err) {
+        console.error("Failed to load starter UI:", err);
+        await win.loadURL(
+          `data:text/html,${encodeURIComponent(
+            `<h1>Clinical OS</h1><p>Could not load starter. Start apps/web-doctor with VITE_STARTER=1 on :5177.</p><pre>${String(err)}</pre>`
+          )}`
+        );
+      }
       return;
     }
 
@@ -90,6 +114,16 @@ export function createMainWindow(options: CreateWindowOptions): BrowserWindow {
       options.entry === "store"
     ) {
       await openPanelWindow(options.entry);
+      // Client visit: keep doctor as starter only (never leftover full dist / workbench).
+      if (String(process.env.CLINICAL_OS_DOCTOR_STARTER || "").trim() === "1") {
+        try {
+          await win.loadURL(`${DOCTOR_VITE_DEV_URL}/#/starter`);
+          win.setTitle("Clinical OS — Doctor (starter)");
+        } catch (err) {
+          console.error("Failed to load doctor starter beside panel:", err);
+        }
+        return;
+      }
       // Keep doctor shell as main (Vite :5177 / dist — same as ENTRY=doctor)
       try {
         const doctorTarget = resolveDoctorLoadTarget("login.html");
