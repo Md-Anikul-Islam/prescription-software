@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Clinical OS · Assistant (archival starter)</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;600;700&family=Noto+Sans+Bengali:wght@400;600&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --ink: #15241f;
+        --muted: #5f7169;
+        --line: #dce6e1;
+        --surface: #fff;
+        --bg: #eef3f0;
+        --brand: #0b5f4b;
+        --deep: #0a2f27;
+        --font: "Noto Sans", "Noto Sans Bengali", sans-serif;
+      }
+      * { box-sizing: border-box; }
+      body { margin: 0; min-height: 100vh; font-family: var(--font); color: var(--ink); background: var(--bg); }
+      header {
+        background: var(--deep); color: #fff; padding: 14px 22px;
+        display: flex; justify-content: space-between; align-items: baseline; gap: 12px;
+      }
+      header strong { font-size: 15px; }
+      .wrap { max-width: 640px; margin: 0 auto; padding: 36px 22px 48px; }
+      .card {
+        padding: 20px; background: var(--surface); border: 1px solid var(--line); border-radius: 6px;
+      }
+      h1 { margin: 0 0 10px; font-size: 20px; }
+      p { margin: 0 0 12px; color: var(--muted); font-size: 14px; line-height: 1.5; }
+      code { font-size: 13px; background: #f3f7f5; padding: 2px 6px; border-radius: 3px; }
+      .ok { color: var(--brand); font-weight: 600; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div>
+        <strong>Clinical OS · Assistant</strong>
+        <div style="font-size:12px;color:#9fc4b7;margin-top:2px">Archival starter copy</div>
+      </div>
+      <span>updated 13 Dec</span>
+    </header>
+    <div class="wrap">
+      <div class="card">
+        <h1>Assistant panel is complete</h1>
+        <p class="ok">Do not use this HTML for live client visits.</p>
+        <p>
+          From 13 Dec 2026, branch <code>client-demo</code> shows the <strong>full</strong> Assistant
+          (web + desktop): register, queue, vitals, fee, Mic / voice spelling — same as production desk.
+        </p>
+        <p>
+          Live: <code>powershell -File scripts/client-demo-live.ps1</code> →
+          <code>http://127.0.0.1:5174/</code> and the Electron Assistant window.
+        </p>
+        <p>Doctor and Admin remain starters / under development on that branch.</p>
+      </div>
+    </div>
+  </body>
+</html>

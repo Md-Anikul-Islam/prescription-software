@@ -7,18 +7,20 @@
 
 ---
 
-## What “today” (8 Dec) shows the client
+## What the client sees now (updated 13 Dec)
 
-On branch `client-demo` (starter surfaces only — not the full product):
+On branch `client-demo`:
 
-| Surface | Delivered 8 Dec |
+| Surface | Status for visits |
 |---|---|
-| Doctor desktop starter | Patient name, medicine search → Rx draft, browsable Library (500 cases / 500 guidelines), LAN share URL (**Part A**, from 7 Dec) |
-| Admin client package | **Part B draft:** Pharma bind UI (`/client.html`) — bind doctors + company + spotlight (no Super Controls) |
-| Assistant | Bare draft shell (Part D still later) |
-| Explicitly **not** shown | Full workbench, mic, subscriptions, Super Controls, full Drug KB ops, anatomy studio |
+| **Assistant (web + desktop)** | **COMPLETE — always show.** Login, register/search patient, serial + vitals + fee, today’s queue, **Mic / field dictation**, **Save spelling** (BD name repairs). Same advanced desk as `main`. |
+| Doctor desktop | **Starter / under development** — patient name, medicine → Rx draft, library shelf (**Part A**). Not the full workbench unless unlocked. |
+| Admin | **Starter / under development** — reduced shell / pharma bind draft (**Part B**). Not Super Controls / plans / full Drug KB. |
+| Explicitly **not** shown by default | Full doctor workbench, subscriptions/store, Super Controls, anatomy studio, pharmacy/patient production apps |
 
-> **Plan change (8 Dec):** Part B (originally Tue 9) is pulled forward and shown today.
+> **Plan change (13 Dec):** Client was told the **Assistant panel is complete** (web + desktop + voice). Part D is unlocked by default on `client-demo`. Other panels remain “still under development.”
+
+> **Earlier (8 Dec):** Part B (admin pharma bind draft) was pulled forward; assistant was still a bare shell — that is superseded.
 
 **Pharmaceutical product binding** means **both**:
 
@@ -29,20 +31,20 @@ On branch `client-demo` (starter surfaces only — not the full product):
 
 ## In scope by 31 Dec (client-visible)
 
-1. **Doctor desktop** — login, open queue patient, compose Rx (medicine search), save/sign, print pad; pharma spotlight; bound search ranking
-2. **Assistant web** — login, register/search patient, serial + vitals + fee, today’s queue (no clinical chart)
-3. **Admin web** — users, chambers, staff links, medicine list + basic ranking, pharma bind UI (doctor ↔ company/product)
-4. **Shared clinic-day loop** on one Postgres/API
-5. **3D anatomy studio** — doctor can open Library anatomy kits and use the interactive studio (explode / layers / clip). Depth enough for a live client demo; not every specialty model.
-6. **Live SMS / WhatsApp** — buy provider credit, set notify env, `AUTH_OTP_MODE=live`; doctor OTP and/or Rx share notify works on a real handset for the Dec 31 demo
-7. **Client delivery style** — part-by-part on `client-demo`; full surfaces only when explicitly unlocked for a visit
+1. **Assistant web + desktop (DONE — show now)** — login, register/search patient, serial + vitals + fee, today’s queue, **Mic / Alt+M dictation**, **Save spelling**, logout; no clinical chart (RBAC)
+2. **Doctor desktop** — progress toward login, open queue patient, compose Rx, save/sign, print; pharma spotlight; bound search (still incomplete on `client-demo` until unlocked)
+3. **Admin web** — progress toward users, chambers, pharma bind (still starter / partial on `client-demo`)
+4. **Shared clinic-day loop** on one Postgres/API (assistant ↔ API already)
+5. **3D anatomy studio** — unlock only when asked (Library kits)
+6. **Live SMS / WhatsApp** — ops + Dec 31 demo path
+7. **Client delivery style** — Assistant complete by default; other parts unlock only when Kawsar asks
 
 ## Out of scope by 31 Dec (serve later)
 
-- Mic / field dictation (doctor + assistant)
+- Doctor **field** Mic / Helper as a marketed complete doctor feature (assistant Mic **is** in scope and shipped)
 - Subscriptions, clinic store, plans, Mark-paid billing, public store
 - Super Admin **Super Controls** (feature kill-switches, brand colors, maintenance banner, blocklist ops UI)
-- Helper / diagnose
+- Helper / diagnose (doctor)
 - Library as a **product promise** (full curated guidelines/journals catalog marketed as complete — starter shelf / anatomy demo only)
 - BMDC external, hosted `.exe` / update feed
 - Advanced CDSS, pharmacy/patient production apps, FHIR-as-product, deep offline marketing claims
@@ -91,9 +93,9 @@ Work days = build; weekends = buffer / client visit polish only.
 | **Mon 8 (today — plan shifted)** | API: `sponsorCompany` + search re-rank **and** Admin UI: bind doctors + company + spotlight (no Super Controls); seed Ayesha↔Square | **Part B draft: Admin pharma bind** (pulled from Tue 9) |
 | **Tue 9** | Buffer / polish Part B shots in `docs/client-progress`; prep Part C | Part B polish (was build day) |
 | **Wed 10** | Doctor: spotlight + bound search; hide mic/helper on client flags | Part C draft: Doctor bind demo |
-| **Thu 11** | Assistant client slice: queue only; strip mic | Part D draft: Assistant desk |
-| **Fri 12** | Soft client visit if needed (Parts A+B; optional C if ready) | Soft client visit |
-| **Sat–Sun 13–14** | Buffer / screenshots in `docs/client-progress` | — |
+| **Thu 11** | (plan) Assistant client slice | Superseded 13 Dec |
+| **Fri 12** | Soft client visit if needed (Parts A+B) | Soft client visit |
+| **Sat–Sun 13–14** | **Assistant FULL on `client-demo`** (web + desktop + voice); update live/unlock scripts + plan; doctor/admin stay starters | **Part D complete — client told** |
 
 ### Week B — Real prescribe loop + anatomy (15–21 Dec)
 
@@ -129,25 +131,25 @@ Work days = build; weekends = buffer / client visit polish only.
 
 ## Definition of done (31 Dec)
 
-1. Admin binds Doctor A to Pharma Company X and sets spotlight product.
-2. Assistant checks in a patient (serial/vitals/fee).
-3. Doctor A opens patient, searches — Company X brands at top; spotlight left/bottom; Rx saved/printed.
+1. **Assistant (done):** check in a patient with Mic/voice, serial/vitals/fee, queue — web and desktop.
+2. Admin binds Doctor A to Pharma Company X and sets spotlight product (when that part is unlocked).
+3. Doctor A opens patient, searches — Company X brands at top; spotlight; Rx saved/printed (when prescribe path unlocked).
 4. Doctor B (unbound) searches — normal order.
-5. Doctor opens **3D anatomy studio** from Library (at least one kit demoable).
+5. Doctor opens **3D anatomy studio** from Library when unlocked.
 6. **Live SMS/WhatsApp** path works for OTP and/or Rx share on a real handset (`AUTH_OTP_MODE=live`).
-7. Mic, subscriptions/store, and Super Controls are **not** required in the demo.
+7. Subscriptions/store and Super Controls are **not** required in the demo. Doctor Mic/Helper remain optional unlocks.
 
 ## Client visit parts (progressive)
 
-| Part | Unlock when asked |
+| Part | Status |
 |---|---|
-| A | Doctor starter (Rx draft + library shelf) |
-| B | Admin pharma bind |
-| C | Doctor spotlight + bound search |
-| D | Assistant queue desk |
-| E | Full prescribe → print |
-| F | Admin users/chambers |
-| G | 3D anatomy studio |
-| H | Live SMS/WhatsApp notify |
+| **D** | **Assistant FULL (web + desktop + voice) — default on every visit** |
+| A | Doctor starter (Rx draft + library shelf) — under development |
+| B | Admin pharma bind / starter — under development |
+| C | Doctor spotlight + bound search — unlock when asked |
+| E | Full prescribe → print — unlock when asked |
+| F | Admin users/chambers — unlock when asked |
+| G | 3D anatomy studio — unlock when asked |
+| H | Live SMS/WhatsApp notify — ops |
 
-Default visit: show only unlocked parts. Checkout `client-demo`, then `powershell -File scripts/client-demo-live.ps1` (or `scripts/lan-doctor-share.ps1` for LAN). Progressive unlock: `powershell -File scripts/client-demo-unlock.ps1 -Parts A,B,C,D,E,F,G`.
+**Default visit:** checkout `client-demo`, then `powershell -File scripts/client-demo-live.ps1` → full Assistant + doctor/admin starters. Progressive unlock for other parts: `powershell -File scripts/client-demo-unlock.ps1 -Parts A,B,C,D,E,F,G`.

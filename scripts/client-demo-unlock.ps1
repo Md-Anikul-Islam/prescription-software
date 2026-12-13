@@ -1,16 +1,17 @@
 ﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
-  Progressive unlock for client visits (Parts A–F from docs/CLIENT_DELIVERY_DEC31.md).
+  Progressive unlock for client visits (Parts A–H from docs/CLIENT_DELIVERY_DEC31.md).
 
 .PARAMETER Parts
-  Comma-separated: A (doctor starter), B (admin pharma), C (doctor bind/workbench),
-  D (assistant queue), E (prescribe/print = same as C full), F (admin users/chambers),
-  G (3D anatomy via doctor Library — same doctor client as C/E).
+  Comma-separated:
+  A (doctor starter), B (admin pharma starter), C (doctor bind/workbench — unlock only),
+  D (assistant FULL desk + voice — default for visits), E (prescribe/print),
+  F (admin users/chambers), G (3D anatomy), H (live notify — ops).
 
 .EXAMPLE
-  powershell -File scripts/client-demo-unlock.ps1 -Parts A
-  powershell -File scripts/client-demo-unlock.ps1 -Parts B,D,C
+  powershell -File scripts/client-demo-unlock.ps1 -Parts D
+  powershell -File scripts/client-demo-unlock.ps1 -Parts A,B,D
   powershell -File scripts/client-demo-unlock.ps1 -Parts A,B,C,D,E,F,G
 #>
 param(
@@ -52,16 +53,18 @@ if ($needApi) {
 if ($wanted.ContainsKey("A") -and -not ($wanted.ContainsKey("C") -or $wanted.ContainsKey("E"))) {
   Start-RepoJob "Doctor starter :5177" (Join-Path $root "apps\web-doctor") "npm run dev"
   Start-Sleep -Seconds 4
-  Set-Location (Join-Path $root "apps\desktop")
-  npm run build:main
-  $env:CLINICAL_OS_DOCTOR_UI = "vite"
-  $env:CLINICAL_OS_ENTRY = "starter"
-  $env:CLINICAL_OS_URL = "http://127.0.0.1:5177/#/starter"
-  Start-RepoJob "Desktop starter" (Join-Path $root "apps\desktop") "npm run start:starter"
+  if (-not $wanted.ContainsKey("D")) {
+    Set-Location (Join-Path $root "apps\desktop")
+    npm run build:main
+    $env:CLINICAL_OS_DOCTOR_UI = "vite"
+    $env:CLINICAL_OS_ENTRY = "starter"
+    $env:CLINICAL_OS_URL = "http://127.0.0.1:5177/#/starter"
+    Start-RepoJob "Desktop starter" (Join-Path $root "apps\desktop") "npm run start:starter"
+  }
 }
 
 if ($wanted.ContainsKey("C") -or $wanted.ContainsKey("E") -or $wanted.ContainsKey("G")) {
-  Start-RepoJob "Doctor client :5177" (Join-Path $root "apps\web-doctor") "npm run dev:client"
+  Start-RepoJob "Doctor client :5177" (Join-Path $root "apps\web-doctor") "npm run dev:full"
   Start-Sleep -Seconds 4
   Set-Location (Join-Path $root "apps\desktop")
   npm run build:main
@@ -72,11 +75,20 @@ if ($wanted.ContainsKey("C") -or $wanted.ContainsKey("E") -or $wanted.ContainsKe
 }
 
 if ($wanted.ContainsKey("B") -or $wanted.ContainsKey("F")) {
-  Start-RepoJob "Admin client :5173" (Join-Path $root "apps\web-admin") "npm run dev:client"
+  # Admin remains a reduced client surface unless Kawsar unlocks richer pages.
+  Start-RepoJob "Admin starter :5173" (Join-Path $root "apps\web-admin") "npm run dev"
 }
 
 if ($wanted.ContainsKey("D")) {
-  Start-RepoJob "Assistant client :5174" (Join-Path $root "apps\web-assistant") "npm run dev:client"
+  # Part D is the COMPLETE assistant (web + desktop Mic / Save spelling) — not a starter shell.
+  Start-RepoJob "Assistant FULL :5174" (Join-Path $root "apps\web-assistant") "npm run dev"
+  Start-Sleep -Seconds 4
+  Set-Location (Join-Path $root "apps\desktop")
+  npm run build:main
+  $env:CLINICAL_OS_DOCTOR_UI = "vite"
+  $env:CLINICAL_OS_ENTRY = "assistant"
+  Remove-Item Env:CLINICAL_OS_URL -ErrorAction SilentlyContinue
+  Start-RepoJob "Desktop assistant FULL" (Join-Path $root "apps\desktop") "npm run start"
 }
 
 Write-Host @"
@@ -85,10 +97,10 @@ URLs (unlocked)
 ---------------
 $(if ($wanted.ContainsKey("A") -and -not ($wanted.ContainsKey("C") -or $wanted.ContainsKey("E"))) { "  Doctor starter   http://127.0.0.1:5177/#/starter" } else { "" })
 $(if ($wanted.ContainsKey("C") -or $wanted.ContainsKey("E")) { "  Doctor workbench http://127.0.0.1:5177/#/workbench" } else { "" })
-$(if ($wanted.ContainsKey("B") -or $wanted.ContainsKey("F")) { "  Admin client     http://127.0.0.1:5173/client.html" } else { "" })
-$(if ($wanted.ContainsKey("D")) { "  Assistant desk   http://127.0.0.1:5174/client.html" } else { "" })
+$(if ($wanted.ContainsKey("B") -or $wanted.ContainsKey("F")) { "  Admin starter    http://127.0.0.1:5173/" } else { "" })
+$(if ($wanted.ContainsKey("D")) { "  Assistant FULL   http://127.0.0.1:5174/  (+ Electron when live script / Part D)" } else { "" })
 
-Seeded bind demo: Dr Ayesha = Square; Dr Imran = unbound.
-See docs/CLIENT_DELIVERY_DEC31.md and docs/DEMO_PHARMA_BIND.md
+Part D = complete assistant (client knows this). Other panels stay incomplete unless unlocked.
+See docs/CLIENT_DELIVERY_DEC31.md
 
 "@ -ForegroundColor Yellow
