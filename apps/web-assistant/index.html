@@ -3,137 +3,335 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Clinical OS · Assistant (starter)</title>
+    <title>Clinical OS — Assistant</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;600;700&family=Noto+Sans+Bengali:wght@400;600&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
     <style>
       :root {
-        --ink: #15241f;
-        --muted: #5f7169;
-        --line: #dce6e1;
-        --surface: #fff;
-        --bg: #eef3f0;
-        --brand: #0b5f4b;
-        --deep: #0a2f27;
-        --font: "Noto Sans", "Noto Sans Bengali", sans-serif;
+        --accent: #0b5f4b;
+        --accent-2: #0d3f34;
+        --bg: #e8efeb;
+        --card: #fff;
+        --ink: #0f1c18;
+        --muted: #5a6b64;
+        --line: #d7e2dd;
+        --line-strong: #c9d5cf;
+        --danger: #b42318;
+        --radius: 10px;
+        --control-h: 40px;
       }
       * { box-sizing: border-box; }
-      body { margin: 0; min-height: 100vh; font-family: var(--font); color: var(--ink); background: var(--bg); }
+      [hidden] { display: none !important; }
+      body {
+        margin: 0;
+        font-family: "Noto Sans", "Noto Sans Bengali", sans-serif;
+        background: var(--bg);
+        color: var(--ink);
+      }
       header {
-        background: var(--deep); color: #fff; padding: 14px 22px;
-        display: flex; justify-content: space-between; align-items: baseline; gap: 12px;
+        background: linear-gradient(90deg, var(--accent-2), #0a2f27);
+        color: #dff7ee;
+        padding: 16px 20px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
       }
-      header strong { font-size: 15px; }
-      header span { font-size: 12px; color: #9fc4b7; }
-      .wrap { max-width: 720px; margin: 0 auto; padding: 28px 22px 48px; }
-      .lede { margin: 0 0 8px; color: var(--muted); font-size: 14px; }
-      .badge {
-        display: inline-block; margin-bottom: 18px; padding: 4px 8px; border: 1px solid #c2d0c9;
-        border-radius: 4px; background: var(--surface); color: var(--muted); font-size: 12px; font-weight: 600;
+      .header-user {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+        justify-content: flex-end;
       }
+      #who {
+        font-size: 0.88rem;
+        color: #b7e8d6;
+      }
+      #logout {
+        height: 34px;
+        padding: 0 12px;
+        font-size: 0.85rem;
+        background: transparent;
+        color: #dff7ee;
+        border: 1px solid rgba(223, 247, 238, 0.45);
+      }
+      #logout:hover {
+        background: rgba(255, 255, 255, 0.1);
+        filter: none;
+      }
+      #org-banner {
+        display: none;
+        padding: 10px 20px;
+        text-align: center;
+        font-size: 0.88rem;
+        font-weight: 600;
+        background: #e4f3ee;
+        color: var(--accent);
+        border-bottom: 1px solid var(--line);
+      }
+      #org-banner.show { display: block; }
+      #org-banner.maint {
+        background: #fce8e6;
+        color: var(--danger);
+      }
+      button:disabled { opacity: 0.55; cursor: not-allowed; }
+      main { padding: 20px; max-width: 1040px; margin: 0 auto; }
       .card {
-        padding: 16px; background: var(--surface); border: 1px solid var(--line);
-        border-radius: 6px; margin-bottom: 14px;
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 16px;
+        margin-top: 14px;
       }
-      h2 { margin: 0 0 10px; font-size: 14px; }
-      label { display: block; margin: 0 0 6px; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
-      .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
-      input {
-        width: 100%; max-width: 260px; height: 34px; padding: 0 10px;
-        border: 1px solid #c2d0c9; border-radius: 4px; font: inherit; background: #f3f7f5;
+      .card h3 { margin: 0 0 12px; font-size: 1.05rem; }
+      .field {
+        display: grid;
+        gap: 6px;
+        min-width: 0;
+      }
+      .field > span,
+      .field-label {
+        font-size: 0.78rem;
+        font-weight: 600;
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.02em;
+        line-height: 1.2;
+        min-height: 1.2em;
+      }
+      .field-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        min-height: 1.2em;
+      }
+      .field-head > span {
+        font-size: 0.78rem;
+        font-weight: 600;
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.02em;
+      }
+      .voice-mic {
+        height: 26px;
+        padding: 0 8px;
+        font-size: 0.7rem;
+        font-weight: 600;
+        border-radius: 4px;
+        background: #fff;
+        color: var(--accent);
+        border: 1px solid var(--line-strong);
+      }
+      .voice-mic.listening {
+        background: var(--accent);
+        color: #fff;
+        border-color: var(--accent);
+      }
+      .voice-tip {
+        margin: 0 0 10px;
+        font-size: 0.82rem;
+        color: var(--muted);
+      }
+      input:not([type="checkbox"]):not([type="radio"]),
+      select {
+        width: 100%;
+        height: var(--control-h);
+        padding: 0 12px;
+        border: 1px solid var(--line-strong);
+        border-radius: 8px;
+        font: inherit;
+        background: #fff;
+      }
+      input[type="checkbox"],
+      input[type="radio"] {
+        width: 16px;
+        height: 16px;
+        margin: 0;
+        padding: 0;
+        accent-color: var(--accent);
+        cursor: pointer;
+      }
+      input:not([type="checkbox"]):not([type="radio"]):focus,
+      select:focus {
+        outline: none;
+        border-color: var(--accent);
+        box-shadow: 0 0 0 3px rgba(11, 95, 75, 0.16);
       }
       button {
-        height: 34px; padding: 0 14px; border: 0; border-radius: 4px;
-        background: var(--brand); color: #fff; font: inherit; font-weight: 600; cursor: pointer;
+        height: var(--control-h);
+        background: var(--accent);
+        color: #fff;
+        border: 0;
+        border-radius: 8px;
+        padding: 0 16px;
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+        white-space: nowrap;
       }
-      button:disabled { background: #9bb5ab; cursor: not-allowed; }
-      .empty {
-        margin: 8px 0 0; padding: 28px 12px; text-align: center; color: var(--muted);
-        border: 1px dashed #c2d0c9; border-radius: 4px; background: #f7faf8; font-size: 14px;
+      button:hover { filter: brightness(1.05); }
+      button.secondary {
+        background: #fff;
+        color: var(--accent);
+        border: 1px solid var(--accent);
       }
-      .hint { margin: 8px 0 0; font-size: 12px; color: var(--muted); }
-      table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
-      th { text-align: left; font-size: 11px; color: var(--muted); text-transform: uppercase; padding: 0 8px 8px 0; border-bottom: 1px solid var(--line); }
-      td { padding: 10px 8px 10px 0; border-bottom: 1px solid var(--line); }
-      .status { color: var(--brand); font-weight: 600; font-size: 12px; }
+      button.ghost {
+        background: #eef5f1;
+        color: var(--accent);
+      }
+      .row {
+        display: grid;
+        gap: 12px;
+        align-items: end;
+        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      }
+      .row-chamber {
+        grid-template-columns: minmax(220px, 1fr) auto;
+      }
+      .row-register {
+        grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
+      }
+      .row-queue {
+        grid-template-columns: minmax(160px, 1.3fr) minmax(180px, 1.4fr) repeat(3, minmax(90px, 0.7fr)) auto;
+      }
+      .field-action {
+        display: grid;
+        gap: 6px;
+        align-content: end;
+      }
+      .field-action > span {
+        font-size: 0.78rem;
+        line-height: 1.2;
+        min-height: 1.2em;
+        visibility: hidden;
+      }
+      table { width: 100%; border-collapse: collapse; margin-top: 4px; }
+      th, td {
+        text-align: left;
+        padding: 10px 12px;
+        border-bottom: 1px solid #e6eeea;
+        font-size: 0.92rem;
+        vertical-align: middle;
+      }
+      th { color: var(--muted); font-size: 0.78rem; text-transform: uppercase; }
+      td .actions { display: flex; gap: 6px; flex-wrap: wrap; }
+      .muted { color: var(--muted); }
+      .error { color: var(--danger); }
+      .note { margin: 12px 0 0; font-size: 0.88rem; }
+      #create-msg { margin: 10px 0 0; min-height: 1.2em; }
+      @media (max-width: 900px) {
+        .row-chamber,
+        .row-register,
+        .row-queue {
+          grid-template-columns: 1fr 1fr;
+        }
+        .field-action { grid-column: 1 / -1; }
+        .field-action > span { display: none; }
+      }
+      @media (max-width: 560px) {
+        .row-chamber,
+        .row-register,
+        .row-queue {
+          grid-template-columns: 1fr;
+        }
+      }
     </style>
   </head>
   <body>
     <header>
       <div>
         <strong>Clinical OS · Assistant</strong>
-        <div style="font-size:12px;color:#9fc4b7;margin-top:2px">Front desk starter</div>
+        <div class="muted" style="color:#b7e8d6;font-size:.85rem">Queue · serial · vitals · fees — no full chart</div>
       </div>
-      <span>v0.1 draft</span>
+      <div class="header-user" id="header-user" hidden>
+        <div id="who"></div>
+        <button type="button" class="ghost" id="logout" title="Sign out of assistant desk">
+          Log out
+        </button>
+      </div>
     </header>
-    <div class="wrap">
-      <p class="lede">
-        Part D draft — local patient names on today’s queue. Phone / fee / serial / Mic stay for later
-        unlock (full desk is not on this branch by default).
-      </p>
-      <span class="badge">Work in progress · 6 Dec</span>
-
-      <section class="card">
-        <h2>Add patient (draft)</h2>
-        <div class="row">
-          <div>
-            <label for="name">Patient name</label>
-            <input id="name" placeholder="Type a name…" />
+    <div id="org-banner" role="status"></div>
+    <main>
+      <div id="login" class="card">
+        <h2 style="margin-top:0">Sign in</h2>
+        <form id="login-form" class="row" style="grid-template-columns:1fr 1fr auto; max-width:720px">
+          <label class="field"><span>Email</span><input name="email" value="assistant@clinicalos.local" /></label>
+          <label class="field"><span>Password</span><input name="password" type="password" value="Assistant123!" /></label>
+          <div class="field-action"><span>Go</span><button type="submit">Enter chamber desk</button></div>
+        </form>
+        <p id="login-error" class="error" hidden></p>
+      </div>
+      <div id="desk" hidden>
+        <div class="card">
+          <div class="row row-chamber">
+            <label class="field">
+              <span>Chamber</span>
+              <select id="chamber"></select>
+            </label>
+            <div class="field-action">
+              <span>Action</span>
+              <button type="button" id="refresh">Refresh queue</button>
+            </div>
           </div>
-          <button type="button" id="save">Add to queue</button>
         </div>
-        <p class="hint">Phone, vitals, fees, and serials are still not on this screen.</p>
-      </section>
-
-      <section class="card">
-        <h2>Today’s queue</h2>
-        <div id="empty" class="empty">No patients in queue yet.</div>
-        <table id="table" hidden>
-          <thead>
-            <tr><th>#</th><th>Patient</th><th>Status</th></tr>
-          </thead>
-          <tbody id="body"></tbody>
-        </table>
-      </section>
-    </div>
-    <script>
-      const queue = [];
-      const empty = document.getElementById("empty");
-      const table = document.getElementById("table");
-      const body = document.getElementById("body");
-      const nameInput = document.getElementById("name");
-
-      function render() {
-        empty.hidden = queue.length > 0;
-        table.hidden = queue.length === 0;
-        body.innerHTML = queue
-          .map(
-            (p, i) =>
-              "<tr><td>" +
-              (i + 1) +
-              "</td><td>" +
-              p +
-              "</td><td class='status'>waiting (local)</td></tr>"
-          )
-          .join("");
-      }
-
-      document.getElementById("save").onclick = () => {
-        const name = nameInput.value.trim();
-        if (!name) return;
-        queue.push(name);
-        nameInput.value = "";
-        nameInput.focus();
-        render();
-      };
-
-      nameInput.addEventListener("keydown", (e) => {
-        if (e.key === "Enter") document.getElementById("save").click();
-      });
-    </script>
+        <div class="card">
+          <h3>Register patient</h3>
+          <p class="voice-tip">Click <strong>Mic</strong> on a field (or Alt+M while focused), speak with your headset — name, age, sex, phone, vitals, etc. fill in automatically. If the name spelling is wrong, edit it in the Name box, then click <strong>Save spelling</strong> so next time the mic learns that fix.</p>
+          <p id="voice-tip" class="voice-tip error" hidden>Voice dictation needs a microphone (desktop panel or Chromium). Check OS mic privacy settings if it fails.</p>
+          <form id="create-patient" class="row row-register">
+            <label class="field"><span>Name</span><input name="name" required placeholder="Karim Hossain" /></label>
+            <label class="field"><span>Phone</span><input name="phone" placeholder="+8801811000001" /></label>
+            <label class="field"><span>Age</span><input name="ageYears" type="number" min="0" max="120" /></label>
+            <label class="field">
+              <span>Sex</span>
+              <select name="sex">
+                <option value="">—</option>
+                <option value="male">Male</option>
+                <option value="female">Female</option>
+                <option value="others">Others</option>
+              </select>
+            </label>
+            <div class="field-action">
+              <span>Action</span>
+              <button type="button" id="save-name-spelling" class="secondary" title="Remember mic misspelling → your corrected Name">Save spelling</button>
+              <button type="submit">Create patient</button>
+            </div>
+          </form>
+          <p id="create-msg" class="muted"></p>
+        </div>
+        <div class="card">
+          <h3>Add to queue</h3>
+          <form id="add-form" class="row row-queue">
+            <label class="field"><span>Patient search</span><input id="pq" placeholder="Name or phone" value="Karim" /></label>
+            <label class="field">
+              <span>Patient</span>
+              <select id="patient" required></select>
+            </label>
+            <label class="field"><span>Fee (BDT)</span><input name="feeBdt" type="number" value="800" /></label>
+            <label class="field"><span>BP</span><input name="bp" placeholder="120/80" /></label>
+            <label class="field"><span>Pulse</span><input name="pulse" placeholder="78" /></label>
+            <div class="field-action">
+              <span>Action</span>
+              <button type="submit">Assign serial</button>
+            </div>
+          </form>
+          <p class="muted note">Clinical notes / diagnosis / full Rx history are hidden in this panel (RBAC).</p>
+        </div>
+        <div class="card">
+          <h3>Today’s queue</h3>
+          <table>
+            <thead><tr><th>#</th><th>Patient</th><th>Phone</th><th>Fee</th><th>Status</th><th></th></tr></thead>
+            <tbody id="queue-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </main>
+    <script type="module" src="/src/main.js"></script>
   </body>
 </html>

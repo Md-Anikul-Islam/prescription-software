@@ -153,7 +153,67 @@ const EN_FIXES: Array<[RegExp, string]> = [
   [/\bafter\s*meal(?:s)?\b/gi, "after meals"],
   [/\bbefore\s*meal(?:s)?\b/gi, "before meals"],
   [/\bwith\s*food\b/gi, "with food"],
+  // Common BD name mishears (Google STT → local spelling)
+  [/\bMurshid\b/g, "Morshed"],
+  [/\bMorshid\b/g, "Morshed"],
+  [/\bMurshed\b/g, "Morshed"],
+  [/\bMorsad\b/g, "Morshed"],
+  [/\bKarim\b/g, "Karim"],
+  [/\bKareem\b/g, "Karim"],
+  [/\bRahman\b/g, "Rahman"],
+  [/\bRehman\b/g, "Rahman"],
+  [/\bHossain\b/g, "Hossain"],
+  [/\bHussain\b/g, "Hossain"],
+  [/\bHussein\b/g, "Hossain"],
+  [/\bChowdhury\b/g, "Chowdhury"],
+  [/\bChoudhury\b/g, "Chowdhury"],
+  [/\bChaudhury\b/g, "Chowdhury"],
+  [/\bAhmed\b/g, "Ahmed"],
+  [/\bAhmad\b/g, "Ahmed"],
 ];
+
+const CUSTOM_NAME_KEY = "cos.voice.nameFixes.v1";
+
+/** Clinic-taught speech → spelling pairs (persisted in localStorage). */
+export function loadCustomNameFixes(): Array<[string, string]> {
+  try {
+    const raw = localStorage.getItem(CUSTOM_NAME_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(
+        (p): p is [string, string] =>
+          Array.isArray(p) &&
+          typeof p[0] === "string" &&
+          typeof p[1] === "string" &&
+          p[0].trim().length >= 2 &&
+          p[1].trim().length >= 1
+      )
+      .map(([a, b]) => [a.trim(), b.trim()]);
+  } catch {
+    return [];
+  }
+}
+
+/** Teach the mic: when engine writes `heard`, prefer `wanted` next time (all panels using this helper). */
+export function teachNameFix(heard: string, wanted: string): void {
+  const a = String(heard || "").trim();
+  const b = String(wanted || "").trim();
+  if (!a || !b || a.toLowerCase() === b.toLowerCase()) return;
+  const next = loadCustomNameFixes().filter(([h]) => h.toLowerCase() !== a.toLowerCase());
+  next.unshift([a, b]);
+  localStorage.setItem(CUSTOM_NAME_KEY, JSON.stringify(next.slice(0, 200)));
+}
+
+function applyCustomNameFixes(text: string): string {
+  let t = text;
+  for (const [heard, wanted] of loadCustomNameFixes()) {
+    const re = new RegExp(`\\b${heard.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "gi");
+    t = t.replace(re, wanted);
+  }
+  return t;
+}
 
 const BN_FIXES: Array<[RegExp, string]> = [
   [/জ্বর/g, "জ্বর"],
@@ -183,6 +243,7 @@ export function repairClinicalTranscript(
   t = t.replace(/\s{2,}/g, " ").trim();
   const fixes = lang.toLowerCase().startsWith("bn") ? BN_FIXES : EN_FIXES;
   for (const [re, rep] of fixes) t = t.replace(re, rep);
+  t = applyCustomNameFixes(t);
   return t.trim();
 }
 

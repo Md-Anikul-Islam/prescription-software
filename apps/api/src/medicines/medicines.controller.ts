@@ -100,9 +100,27 @@ export class MedicinesController {
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(Role.SUPER_ADMIN)
+  @Get("dgda-sync/status")
+  dgdaSyncStatus() {
+    return this.dgdaSync.status();
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.SUPER_ADMIN)
+  @Get("dgda-sync/probe")
+  dgdaSyncProbe() {
+    return this.dgdaSync.probe();
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.SUPER_ADMIN)
   @Post("dgda-sync")
   dgdaSyncRun(@Req() req: { user: User }, @Query() query: DgdaSyncQueryDto) {
-    return this.dgdaSync.syncFromPack(req.user, { limit: query.limit });
+    return this.dgdaSync.syncPreferred(req.user, {
+      limit: query.limit,
+      source: query.source || "official",
+      trigger: "manual",
+    });
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)

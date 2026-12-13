@@ -98,6 +98,23 @@ export function publicSponsorImagePath(): string {
   return `/org/sponsor-image?v=${meta.sha256}`;
 }
 
+/** Remove spotlight file + meta so admin preview shows empty (no broken icon). */
+export function clearSponsorImage(): boolean {
+  const root = uploadRoot();
+  if (!existsSync(root)) return false;
+  let cleared = false;
+  for (const name of readdirSync(root)) {
+    if (name !== META_FILE && !name.startsWith("spotlight-")) continue;
+    try {
+      unlinkSync(join(root, name));
+      cleared = true;
+    } catch {
+      /* ignore */
+    }
+  }
+  return cleared;
+}
+
 /** Absolute folder where original spotlight bytes live. */
 export function sponsorUploadRoot(): string {
   return uploadRoot();

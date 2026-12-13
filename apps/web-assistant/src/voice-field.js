@@ -3,6 +3,10 @@
  * Focus a field (or click its Mic), speak, transcript is applied to that control.
  */
 
+import { repairSpeechTranscript, teachNameFix } from "./speech-repair.js";
+
+export { teachNameFix, repairSpeechTranscript };
+
 function speechCtor() {
   return window.SpeechRecognition || window.webkitSpeechRecognition || null;
 }
@@ -37,8 +41,13 @@ function extractNumber(transcript) {
 }
 
 export function applyTranscriptToControl(el, transcript) {
-  const raw = String(transcript || "").trim();
+  const engineRaw = String(transcript || "").trim();
+  const raw = repairSpeechTranscript(engineRaw);
   if (!el || !raw) return false;
+  // Remember what the mic produced (pre-repair) so “Save spelling” can teach from one Name field.
+  if (el.tagName !== "SELECT" && el.type !== "number") {
+    el.dataset.voiceLastHeard = engineRaw;
+  }
 
   if (el.tagName === "SELECT") {
     const sex = el.name === "sex" || el.dataset.voiceMode === "sex" ? normalizeSex(raw) : null;
@@ -142,12 +151,13 @@ async function startDesktopDictation(el, btn) {
       window.alert(result?.error || "No speech heard — click Mic and speak again");
       return true;
     }
-    const ok = applyTranscriptToControl(el, result.transcript);
+    const repaired = repairSpeechTranscript(result.transcript);
+    const ok = applyTranscriptToControl(el, repaired);
     if (!ok) {
       window.alert(
         el.name === "sex"
-          ? `Heard “${result.transcript}” — say Male, Female, or Others`
-          : `Could not apply “${result.transcript}” to this field`
+          ? `Heard “${repaired}” — say Male, Female, or Others`
+          : `Could not apply “${repaired}” to this field`
       );
     }
   } catch (ex) {
@@ -212,12 +222,13 @@ export async function startDictationFor(el, btn) {
         }
       }
     }
-    const ok = applyTranscriptToControl(el, best);
+    const repaired = repairSpeechTranscript(best);
+    const ok = applyTranscriptToControl(el, repaired);
     if (!ok) {
       window.alert(
         el.name === "sex"
-          ? `Heard “${best || "…"}” — say Male, Female, or Others`
-          : `Could not apply “${best || "…"}” to this field`
+          ? `Heard “${repaired || "…"}” — say Male, Female, or Others`
+          : `Could not apply “${repaired || "…"}” to this field`
       );
     }
   };

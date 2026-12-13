@@ -99,6 +99,11 @@ export class DgdaSyncQueryDto {
   @IsInt()
   @Min(1)
   limit?: number;
+
+  /** official = live DGDA CSV export (default); pack = local dgda-drugs.js */
+  @IsOptional()
+  @IsIn(["official", "pack"])
+  source?: "official" | "pack";
 }
 
 export class FacetsQueryDto {

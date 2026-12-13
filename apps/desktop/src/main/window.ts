@@ -113,8 +113,18 @@ export function createMainWindow(options: CreateWindowOptions): BrowserWindow {
       options.entry === "store"
     ) {
       await openPanelWindow(options.entry);
-      // Still load doctor login as main
-      await win.loadFile(resolveDoctorPage("login.html"));
+      // Keep doctor shell as main (Vite :5177 / dist — same as ENTRY=doctor)
+      try {
+        const doctorTarget = resolveDoctorLoadTarget("login.html");
+        if (doctorTarget.type === "url") {
+          await win.loadURL(doctorTarget.target);
+        } else {
+          await win.loadFile(doctorTarget.target);
+        }
+      } catch (err) {
+        console.error("Failed to load doctor UI beside panel:", err);
+        await win.loadFile(resolveDoctorPage("login.html")).catch(() => undefined);
+      }
       return;
     }
 

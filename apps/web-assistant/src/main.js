@@ -1,4 +1,4 @@
-import { enableVoiceFields } from "./voice-field.js";
+import { enableVoiceFields, teachNameFix } from "./voice-field.js";
 
 /** Resolve API at call time — Electron injects CLINICAL_OS_API_URL after first paint. */
 function apiBase() {
@@ -300,6 +300,35 @@ document.getElementById("add-form").addEventListener("submit", async (e) => {
   });
   e.target.reset();
   await refreshQueue();
+});
+
+document.getElementById("save-name-spelling")?.addEventListener("click", () => {
+  const nameEl = document.querySelector('#create-patient input[name="name"]');
+  const msg = document.getElementById("create-msg");
+  const heard = String(nameEl?.dataset?.voiceLastHeard || "").trim();
+  const wanted = String(nameEl?.value || "").trim();
+  if (!heard) {
+    if (msg) msg.textContent = "Use Mic on Name first, then edit if needed, then Save spelling.";
+    return;
+  }
+  if (!wanted) {
+    if (msg) msg.textContent = "Type the correct name in the Name field.";
+    return;
+  }
+  if (heard.toLowerCase() === wanted.toLowerCase()) {
+    if (msg) msg.textContent = "Name already matches what the mic wrote — nothing to teach.";
+    return;
+  }
+  teachNameFix(heard, wanted);
+  // Also teach word-by-word when lengths match (e.g. Murshid Hossain → Morshed Hossain)
+  const hw = heard.split(/\s+/);
+  const ww = wanted.split(/\s+/);
+  if (hw.length === ww.length) {
+    for (let i = 0; i < hw.length; i++) {
+      if (hw[i].toLowerCase() !== ww[i].toLowerCase()) teachNameFix(hw[i], ww[i]);
+    }
+  }
+  if (msg) msg.textContent = `Spelling saved: “${heard}” → “${wanted}”. Next Mic on this PC will prefer that.`;
 });
 
 void loadOrgPublic().then(() => boot());

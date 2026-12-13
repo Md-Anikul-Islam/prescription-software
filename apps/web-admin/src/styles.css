@@ -260,6 +260,15 @@ main { padding: 24px; }
 .form-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .form-grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .form-grid .span-2 { grid-column: span 2; }
+.form-grid .form-grid-actions,
+.form-grid .panel-actions.form-grid-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 4px;
+}
 .form-grid label { min-width: 0; margin: 0; }
 /* Checkbox fields in grids: same label-above rhythm as text inputs */
 .field-check,
@@ -320,8 +329,15 @@ main { padding: 24px; }
 }
 .feat-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
-  gap: 6px 14px;
+  /* Fixed columns avoid empty “holes” between Rx sign and Patient register */
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px 12px;
+}
+@media (max-width: 900px) {
+  .feat-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .feat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .feat-check {
   display: inline-flex;
@@ -1372,11 +1388,18 @@ button.btn-primary:hover {
   background: #f7faf8;
 }
 .spotlight-preview {
-  min-height: 96px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
+  min-height: 0;
+}
+.spotlight-preview:not(.is-empty) {
+  min-height: 96px;
+}
+.spotlight-preview.is-empty {
+  min-height: 0;
+  padding: 0;
 }
 .spotlight-preview img {
   max-width: 280px;
@@ -1387,6 +1410,9 @@ button.btn-primary:hover {
   border: 1px solid var(--line);
   border-radius: 8px;
   background: #fff;
+}
+.spotlight-preview.is-empty img {
+  display: none;
 }
 .spotlight-preview-name {
   max-width: 240px;

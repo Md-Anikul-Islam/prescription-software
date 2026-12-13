@@ -168,6 +168,13 @@ function spotlightImageFieldHtml(controlsCopy, imageUrl) {
   const src = sponsorImageSrc(imageUrl);
   const browseLabel =
     controlsCopy.imageBrowseFolder || "Browse folder (thumbnails)";
+  const emptyLabel =
+    controlsCopy.imageEmpty || "No image uploaded yet — pick a file or browse a folder.";
+  // Only render <img> when we have a real URL; broken/stale paths show empty copy (no browser icon).
+  const previewInner = src
+    ? `<img src="${escHtml(src)}" alt="" data-spotlight-img onerror="const p=this.closest('[data-spotlight-preview]');this.remove();if(p){p.classList.add('is-empty');const s=p.querySelector('[data-spotlight-empty]');if(s)s.hidden=false;}" />
+       <span class="muted small" data-spotlight-empty hidden>${escHtml(emptyLabel)}</span>`
+    : `<span class="muted small" data-spotlight-empty>${escHtml(emptyLabel)}</span>`;
   return `<div class="field spotlight-image-field">
     <span class="field-label">${escHtml(controlsCopy.imageUpload || "Spotlight image")}</span>
     <div class="spotlight-file-actions">
@@ -178,13 +185,16 @@ function spotlightImageFieldHtml(controlsCopy, imageUrl) {
       controlsCopy.imageUploadHint ||
         "Pick a file, or Browse folder to see thumbnails (e.g. Downloads). Original quality — no URL."
     )}</p>
-    <div class="spotlight-preview" data-spotlight-preview>
-      ${
-        src
-          ? `<img src="${escHtml(src)}" alt="Current spotlight" />`
-          : `<span class="muted small">No image uploaded yet</span>`
-      }
+    <div class="spotlight-preview${src ? "" : " is-empty"}" data-spotlight-preview>
+      ${previewInner}
     </div>
+    ${
+      src
+        ? `<button type="button" class="ghost small" data-spotlight-clear>${escHtml(
+            controlsCopy.imageClear || "Remove image"
+          )}</button>`
+        : ""
+    }
   </div>`;
 }
 
@@ -205,7 +215,8 @@ function setSpotlightPreview(root, file) {
   const preview = root?.querySelector?.("[data-spotlight-preview]");
   if (!preview || !file) return;
   const url = URL.createObjectURL(file);
-  preview.innerHTML = `<img src="${url}" alt="${escHtml(file.name)}" />
+  preview.classList.remove("is-empty");
+  preview.innerHTML = `<img src="${url}" alt="" data-spotlight-img />
     <span class="spotlight-preview-name muted small">${escHtml(file.name)}</span>`;
 }
 
@@ -322,6 +333,7 @@ function wireSpotlightImageField(root, copy) {
   if (!root) return;
   const fileInput = root.querySelector('input[name="sponsorImageFile"]');
   const browseBtn = root.querySelector("[data-spotlight-browse-folder]");
+  const clearBtn = root.querySelector("[data-spotlight-clear]");
   if (!fileInput) return;
 
   fileInput.addEventListener("change", () => {
@@ -340,6 +352,30 @@ function wireSpotlightImageField(root, copy) {
     } catch (err) {
       if (err?.name === "AbortError") return;
       const text = err.message || "Could not open folder";
+      if (msg) msg.textContent = text;
+      else window.alert(text);
+    }
+  });
+
+  clearBtn?.addEventListener("click", async () => {
+    const form = root.closest("form") || root;
+    const msg =
+      form.querySelector("#pharma-spotlight-msg") ||
+      form.querySelector("#controls-msg");
+    try {
+      await api("/org/controls/sponsor-image", { method: "DELETE" });
+      if (msg) msg.textContent = copy?.imageCleared || "Spotlight image removed.";
+      const preview = root.querySelector("[data-spotlight-preview]");
+      if (preview) {
+        preview.classList.add("is-empty");
+        preview.innerHTML = `<span class="muted small" data-spotlight-empty>${escHtml(
+          copy?.imageEmpty || "No image uploaded yet — pick a file or browse a folder."
+        )}</span>`;
+      }
+      clearBtn.remove();
+      if (fileInput) fileInput.value = "";
+    } catch (err) {
+      const text = err.message || "Could not remove image";
       if (msg) msg.textContent = text;
       else window.alert(text);
     }
@@ -2064,6 +2100,10 @@ async function renderControls() {
                 <em class="swatch" style="background:${c.brandHover}"></em>
               </label>
             </div>
+            <p class="muted small" style="margin:8px 0 0">
+              <button type="button" class="ghost" id="reset-brand-colors">Restore default colors</button>
+              (#0b5f4b / #e4f3ee / #147a61)
+            </p>
           </section>
 
           <section class="ctrl-section">
@@ -2107,7 +2147,7 @@ async function renderControls() {
               ${spotlightImageFieldHtml(t.pharma, c.sponsorImageUrl || "")}
               <div class="ctrl-fields-2">
                 <label class="field"><span>${t.pharma.linkUrl}</span>
-                  <input name="sponsorLinkUrl" maxlength="500" value="${esc(c.sponsorLinkUrl)}" placeholder="Optional https://…" />
+                  <input name="sponsorLinkUrl" maxlength="500" value="${esc(c.sponsorLinkUrl)}" placeholder="${esc(t.pharma.linkUrlPh || "Optional — opens when doctor taps the ad")}" />
                 </label>
               </div>
               <p class="muted small">${escHtml(t.pharma.bindNote || "")}</p>
@@ -2184,6 +2224,18 @@ async function renderControls() {
   form.querySelectorAll('input[type="color"]').forEach((inp) =>
     inp.addEventListener("input", syncSwatches)
   );
+  form.querySelector("#reset-brand-colors")?.addEventListener("click", () => {
+    const defaults = {
+      brandColor: "#0b5f4b",
+      brandSoft: "#e4f3ee",
+      brandHover: "#147a61",
+    };
+    for (const [name, value] of Object.entries(defaults)) {
+      const inp = form.querySelector(`input[name="${name}"]`);
+      if (inp) inp.value = value;
+    }
+    syncSwatches();
+  });
 
   const targetSelect = form.querySelector("#sponsor-target-mode");
   const bindBox = form.querySelector("#sponsor-bind");
@@ -2839,7 +2891,7 @@ async function renderChambers() {
           <label><span>Nearby distance (meters)</span><input name="geoRadiusM" type="number" min="100" max="50000" value="${
             c.geoRadiusM ?? 2000
           }" /></label>
-          <div class="panel-actions span-2">
+          <div class="panel-actions form-grid-actions">
             <button type="submit" class="btn-primary">Save changes</button>
             <button type="button" class="secondary" id="cancel-chamber-edit">Cancel</button>
           </div>
@@ -2934,8 +2986,9 @@ async function renderMedicines(q, filter) {
       ${
         isSuper
           ? `<div class="panel-actions" style="margin:0">
-              <button type="button" id="dgda-sync" class="secondary">Import national drug list</button>
-              <span id="dgda-sync-msg" class="muted small">Updates the catalog without wiping your boost / order / lock choices.</span>
+              <button type="button" id="dgda-sync" class="secondary">Scan official DGDA register</button>
+              <button type="button" id="dgda-sync-pack" class="ghost">Sync local pack only</button>
+              <span id="dgda-sync-msg" class="muted small">Pulls the public Allopathic CSV from the DGDA register (portal-linked). New DAR rows are added; boost / order / locks kept. Auto-runs daily on the API.</span>
             </div>`
           : ""
       }
@@ -3025,22 +3078,33 @@ async function renderMedicines(q, filter) {
 
   if (isSuper) {
     const syncBtn = document.getElementById("dgda-sync");
+    const syncPackBtn = document.getElementById("dgda-sync-pack");
     const syncMsg = document.getElementById("dgda-sync-msg");
-    if (syncBtn) {
-      syncBtn.addEventListener("click", async () => {
-        syncBtn.disabled = true;
-        syncMsg.textContent = "Importing… large lists can take a minute.";
-        try {
-          const res = await api("/medicines/dgda-sync", { method: "POST" });
-          syncMsg.textContent = `Done — ${res.created} new, ${res.updated} updated (${res.totalInFile} in file).`;
-          await renderMedicines();
-        } catch (err) {
-          syncMsg.textContent = err.message || "Import failed";
-        } finally {
-          syncBtn.disabled = false;
-        }
+    const runDgdaSync = async (source) => {
+      const buttons = [syncBtn, syncPackBtn].filter(Boolean);
+      buttons.forEach((b) => {
+        b.disabled = true;
       });
-    }
+      syncMsg.textContent =
+        source === "pack"
+          ? "Syncing local pack…"
+          : "Downloading official DGDA CSV… can take 1–2 minutes.";
+      try {
+        const q = source === "pack" ? "?source=pack" : "?source=official";
+        const res = await api(`/medicines/dgda-sync${q}`, { method: "POST" });
+        const total = res.totalInSource ?? res.totalInFile ?? res.processed ?? "—";
+        syncMsg.textContent = `Done (${res.source || source}) — ${res.created} new, ${res.updated} updated (${total} in source).`;
+        await renderMedicines();
+      } catch (err) {
+        syncMsg.textContent = err.message || "Import failed";
+      } finally {
+        buttons.forEach((b) => {
+          b.disabled = false;
+        });
+      }
+    };
+    syncBtn?.addEventListener("click", () => void runDgdaSync("official"));
+    syncPackBtn?.addEventListener("click", () => void runDgdaSync("pack"));
     el.querySelectorAll(".save-rank").forEach((btn) => {
       btn.addEventListener("click", async () => {
         const tr = btn.closest("tr");

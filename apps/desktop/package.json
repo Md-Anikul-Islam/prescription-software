@@ -1,6 +1,6 @@
 {
   "name": "clinical-os-desktop",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Clinical OS desktop client — offline-first Electron shell for the doctor workbench",
   "main": "dist/main/index.js",
@@ -113,10 +113,14 @@
     ],
     "win": {
       "target": [
-        "nsis"
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        }
       ],
       "icon": "resources/icon.png",
-      "artifactName": "ClinicalOS-Setup-${version}.${ext}"
+      "artifactName": "ClinicalOS-Setup-${version}.${ext}",
+      "signAndEditExecutable": false
     },
     "icon": "resources/icon.png",
     "nsis": {

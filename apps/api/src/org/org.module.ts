@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
   Header,
   Module,
@@ -48,6 +49,7 @@ import {
 import { getActiveClinicSubscription } from "../billing/billing.module";
 import { PrismaService } from "../prisma/prisma.service";
 import {
+  clearSponsorImage,
   isAllowedSponsorMime,
   publicSponsorImagePath,
   readSponsorImageBytes,
@@ -734,10 +736,19 @@ class OrgController {
     const row = await this.prisma.orgSetting.findUnique({ where: { key: KEY } });
     const controls = asControls(row?.value);
     const diskImage = publicSponsorImagePath();
+    // Never surface a stale DB path when the file is gone (avoids broken-image icon).
+    if (!diskImage && controls.sponsorImageUrl) {
+      const healed: OrgControls = { ...controls, sponsorImageUrl: "" };
+      await this.prisma.orgSetting.upsert({
+        where: { key: KEY },
+        create: { key: KEY, value: healed },
+        update: { value: healed },
+      });
+      return healed;
+    }
     return {
       ...controls,
-      // Prefer on-disk creative so Admin preview matches doctor panels.
-      sponsorImageUrl: diskImage || controls.sponsorImageUrl,
+      sponsorImageUrl: diskImage || "",
     };
   }
 
@@ -912,6 +923,35 @@ class OrgController {
     });
 
     return next;
+  }
+
+  /**
+   * Remove spotlight file so admin no longer shows a broken image icon.
+   */
+  @Delete("controls/sponsor-image")
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.SUPER_ADMIN)
+  async deleteSponsorImage(@Req() req: { user: User }) {
+    clearSponsorImage();
+    const current = asControls(
+      (await this.prisma.orgSetting.findUnique({ where: { key: KEY } }))?.value
+    );
+    const next: OrgControls = { ...current, sponsorImageUrl: "", sponsorEnabled: false };
+    await this.prisma.orgSetting.upsert({
+      where: { key: KEY },
+      create: { key: KEY, value: next },
+      update: { value: next },
+    });
+    await this.prisma.auditLog.create({
+      data: {
+        actorId: req.user.id,
+        action: "org.sponsor_image.clear",
+        entityType: "OrgSetting",
+        entityId: KEY,
+        meta: {},
+      },
+    });
+    return { ok: true, sponsorImageUrl: "" };
   }
 
   /**
