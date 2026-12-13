@@ -81,14 +81,20 @@ if ($wanted.ContainsKey("B") -or $wanted.ContainsKey("F")) {
 
 if ($wanted.ContainsKey("D")) {
   # Part D is the COMPLETE assistant (web + desktop Mic / Save spelling) — not a starter shell.
+  # Doctor beside it must stay starter; never load leftover full web-doctor/dist.
+  if (-not ($wanted.ContainsKey("C") -or $wanted.ContainsKey("E") -or $wanted.ContainsKey("G"))) {
+    Start-RepoJob "Doctor starter :5177" (Join-Path $root "apps\web-doctor") "npm run dev"
+  }
   Start-RepoJob "Assistant FULL :5174" (Join-Path $root "apps\web-assistant") "npm run dev"
   Start-Sleep -Seconds 4
   Set-Location (Join-Path $root "apps\desktop")
   npm run build:main
+  $env:CLINICAL_OS_PREFER_VITE = "1"
+  $env:CLINICAL_OS_DOCTOR_STARTER = "1"
   $env:CLINICAL_OS_DOCTOR_UI = "vite"
   $env:CLINICAL_OS_ENTRY = "assistant"
   Remove-Item Env:CLINICAL_OS_URL -ErrorAction SilentlyContinue
-  Start-RepoJob "Desktop assistant FULL" (Join-Path $root "apps\desktop") "npm run start"
+  Start-RepoJob "Desktop assistant FULL + doctor starter" (Join-Path $root "apps\desktop") "npm run start"
 }
 
 Write-Host @"

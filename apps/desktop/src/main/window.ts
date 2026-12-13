@@ -1,6 +1,7 @@
 import { BrowserWindow } from "electron";
 import path from "node:path";
 import {
+  DOCTOR_VITE_DEV_URL,
   PanelKind,
   resolveDoctorLoadTarget,
   resolveDoctorPage,
@@ -113,6 +114,16 @@ export function createMainWindow(options: CreateWindowOptions): BrowserWindow {
       options.entry === "store"
     ) {
       await openPanelWindow(options.entry);
+      // Client visit: keep doctor as starter only (never leftover full dist / workbench).
+      if (String(process.env.CLINICAL_OS_DOCTOR_STARTER || "").trim() === "1") {
+        try {
+          await win.loadURL(`${DOCTOR_VITE_DEV_URL}/#/starter`);
+          win.setTitle("Clinical OS — Doctor (starter)");
+        } catch (err) {
+          console.error("Failed to load doctor starter beside panel:", err);
+        }
+        return;
+      }
       // Keep doctor shell as main (Vite :5177 / dist — same as ENTRY=doctor)
       try {
         const doctorTarget = resolveDoctorLoadTarget("login.html");

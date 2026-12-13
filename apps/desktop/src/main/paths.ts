@@ -64,11 +64,19 @@ export function resolveDoctorPage(page = "workbench.html"): string {
   return path.join(resolveUiRoot("doctor"), page);
 }
 
+/** When set (client-demo live), always use Vite :5177 — never a leftover full `dist` build. */
+export function preferViteDevUi(): boolean {
+  return String(process.env.CLINICAL_OS_PREFER_VITE || "").trim() === "1";
+}
+
 /** Prefer built web-doctor dist; fall back to Vite dev URL when dist is missing. */
 export function resolveDoctorLoadTarget(
   page = "login.html"
 ): { type: "file" | "url"; target: string } {
   if (useViteDoctorUi()) {
+    if (preferViteDevUi()) {
+      return { type: "url", target: DOCTOR_VITE_DEV_URL };
+    }
     const index = path.join(resolveUiRoot("doctor"), "index.html");
     if (fs.existsSync(index)) {
       return { type: "file", target: index };
@@ -89,6 +97,9 @@ export function panelDevUrl(kind: PanelKind): string {
 
 /** Prefer built dist; fall back to Vite dev server URL when dist is missing. */
 export function resolvePanelLoadTarget(kind: PanelKind): { type: "file" | "url"; target: string } {
+  if (preferViteDevUi()) {
+    return { type: "url", target: panelDevUrl(kind) };
+  }
   const file = resolvePanelIndex(kind);
   if (fs.existsSync(file)) {
     return { type: "file", target: file };
