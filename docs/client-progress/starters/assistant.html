@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Clinical OS · Assistant (starter)</title>
+    <title>Clinical OS · Assistant (archival starter)</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -28,112 +28,38 @@
         display: flex; justify-content: space-between; align-items: baseline; gap: 12px;
       }
       header strong { font-size: 15px; }
-      header span { font-size: 12px; color: #9fc4b7; }
-      .wrap { max-width: 720px; margin: 0 auto; padding: 28px 22px 48px; }
-      .lede { margin: 0 0 8px; color: var(--muted); font-size: 14px; }
-      .badge {
-        display: inline-block; margin-bottom: 18px; padding: 4px 8px; border: 1px solid #c2d0c9;
-        border-radius: 4px; background: var(--surface); color: var(--muted); font-size: 12px; font-weight: 600;
-      }
+      .wrap { max-width: 640px; margin: 0 auto; padding: 36px 22px 48px; }
       .card {
-        padding: 16px; background: var(--surface); border: 1px solid var(--line);
-        border-radius: 6px; margin-bottom: 14px;
+        padding: 20px; background: var(--surface); border: 1px solid var(--line); border-radius: 6px;
       }
-      h2 { margin: 0 0 10px; font-size: 14px; }
-      label { display: block; margin: 0 0 6px; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
-      .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
-      input {
-        width: 100%; max-width: 260px; height: 34px; padding: 0 10px;
-        border: 1px solid #c2d0c9; border-radius: 4px; font: inherit; background: #f3f7f5;
-      }
-      button {
-        height: 34px; padding: 0 14px; border: 0; border-radius: 4px;
-        background: var(--brand); color: #fff; font: inherit; font-weight: 600; cursor: pointer;
-      }
-      button:disabled { background: #9bb5ab; cursor: not-allowed; }
-      .empty {
-        margin: 8px 0 0; padding: 28px 12px; text-align: center; color: var(--muted);
-        border: 1px dashed #c2d0c9; border-radius: 4px; background: #f7faf8; font-size: 14px;
-      }
-      .hint { margin: 8px 0 0; font-size: 12px; color: var(--muted); }
-      table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
-      th { text-align: left; font-size: 11px; color: var(--muted); text-transform: uppercase; padding: 0 8px 8px 0; border-bottom: 1px solid var(--line); }
-      td { padding: 10px 8px 10px 0; border-bottom: 1px solid var(--line); }
-      .status { color: var(--brand); font-weight: 600; font-size: 12px; }
+      h1 { margin: 0 0 10px; font-size: 20px; }
+      p { margin: 0 0 12px; color: var(--muted); font-size: 14px; line-height: 1.5; }
+      code { font-size: 13px; background: #f3f7f5; padding: 2px 6px; border-radius: 3px; }
+      .ok { color: var(--brand); font-weight: 600; }
     </style>
   </head>
   <body>
     <header>
       <div>
         <strong>Clinical OS · Assistant</strong>
-        <div style="font-size:12px;color:#9fc4b7;margin-top:2px">Front desk starter</div>
+        <div style="font-size:12px;color:#9fc4b7;margin-top:2px">Archival starter copy</div>
       </div>
-      <span>v0.1 draft</span>
+      <span>updated 13 Dec</span>
     </header>
     <div class="wrap">
-      <p class="lede">
-        Part D draft — local patient names on today’s queue. Phone / fee / serial / Mic stay for later
-        unlock (full desk is not on this branch by default).
-      </p>
-      <span class="badge">Work in progress · 6 Dec</span>
-
-      <section class="card">
-        <h2>Add patient (draft)</h2>
-        <div class="row">
-          <div>
-            <label for="name">Patient name</label>
-            <input id="name" placeholder="Type a name…" />
-          </div>
-          <button type="button" id="save">Add to queue</button>
-        </div>
-        <p class="hint">Phone, vitals, fees, and serials are still not on this screen.</p>
-      </section>
-
-      <section class="card">
-        <h2>Today’s queue</h2>
-        <div id="empty" class="empty">No patients in queue yet.</div>
-        <table id="table" hidden>
-          <thead>
-            <tr><th>#</th><th>Patient</th><th>Status</th></tr>
-          </thead>
-          <tbody id="body"></tbody>
-        </table>
-      </section>
+      <div class="card">
+        <h1>Assistant panel is complete</h1>
+        <p class="ok">Do not use this HTML for live client visits.</p>
+        <p>
+          From 13 Dec 2026, branch <code>client-demo</code> shows the <strong>full</strong> Assistant
+          (web + desktop): register, queue, vitals, fee, Mic / voice spelling — same as production desk.
+        </p>
+        <p>
+          Live: <code>powershell -File scripts/client-demo-live.ps1</code> →
+          <code>http://127.0.0.1:5174/</code> and the Electron Assistant window.
+        </p>
+        <p>Doctor and Admin remain starters / under development on that branch.</p>
+      </div>
     </div>
-    <script>
-      const queue = [];
-      const empty = document.getElementById("empty");
-      const table = document.getElementById("table");
-      const body = document.getElementById("body");
-      const nameInput = document.getElementById("name");
-
-      function render() {
-        empty.hidden = queue.length > 0;
-        table.hidden = queue.length === 0;
-        body.innerHTML = queue
-          .map(
-            (p, i) =>
-              "<tr><td>" +
-              (i + 1) +
-              "</td><td>" +
-              p +
-              "</td><td class='status'>waiting (local)</td></tr>"
-          )
-          .join("");
-      }
-
-      document.getElementById("save").onclick = () => {
-        const name = nameInput.value.trim();
-        if (!name) return;
-        queue.push(name);
-        nameInput.value = "";
-        nameInput.focus();
-        render();
-      };
-
-      nameInput.addEventListener("keydown", (e) => {
-        if (e.key === "Enter") document.getElementById("save").click();
-      });
-    </script>
   </body>
 </html>

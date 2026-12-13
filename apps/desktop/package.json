@@ -19,6 +19,7 @@
     "start:remote": "cross-env CLINICAL_OS_URL=http://localhost:3000 electron .",
     "start:doctor-vite": "cross-env CLINICAL_OS_DOCTOR_UI=vite CLINICAL_OS_URL=http://127.0.0.1:5177 electron .",
     "start:starter": "cross-env CLINICAL_OS_DOCTOR_UI=vite CLINICAL_OS_ENTRY=starter CLINICAL_OS_URL=http://127.0.0.1:5177/#/starter electron .",
+    "start:assistant": "cross-env CLINICAL_OS_DOCTOR_UI=vite CLINICAL_OS_ENTRY=assistant electron .",
     "start:doctor-vite-dist": "cross-env CLINICAL_OS_DOCTOR_UI=vite electron .",
     "start:doctor-html": "cross-env CLINICAL_OS_DOCTOR_UI=html electron .",
     "typecheck": "tsc -p tsconfig.json --noEmit",
