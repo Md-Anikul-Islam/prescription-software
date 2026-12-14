@@ -97,21 +97,21 @@ export function SectionTip({ tipId, locale }: Props) {
           aria-hidden="true"
           focusable="false"
         >
-          {/* Speech bubble: circle + tail — “i” as paths so CSS never warps the letter */}
-          <circle cx="8" cy="7.25" r="5.75" fill="none" stroke="currentColor" strokeWidth="1.4" />
+          {/* Circle centered in the glyph; short tail; i padded inside the circle */}
+          <circle cx="8" cy="7.6" r="5.9" fill="#fff" stroke="currentColor" strokeWidth="1.35" />
           <path
-            d="M4.2 12.2 L5.4 10.6"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.4"
-            strokeLinecap="round"
-          />
-          <circle cx="8" cy="4.85" r="0.85" fill="currentColor" />
-          <path
-            d="M8 6.55 v4.1"
+            d="M5.1 13.15 L6.55 11.35"
             fill="none"
             stroke="currentColor"
             strokeWidth="1.35"
+            strokeLinecap="round"
+          />
+          <circle cx="8" cy="5.35" r="0.78" fill="currentColor" />
+          <path
+            d="M8 6.85 v3.55"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.4"
             strokeLinecap="round"
           />
         </svg>
