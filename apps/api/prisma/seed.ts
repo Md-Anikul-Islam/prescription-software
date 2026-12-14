@@ -1021,8 +1021,10 @@ async function main() {
   });
 
   // Today's queue — waiting / called / done mix (Green Life)
-  const visitDate = new Date();
-  visitDate.setHours(0, 0, 0, 0);
+  // UTC-noon encoding so Postgres DATE matches clinic calendar (not local-midnight off-by-one).
+  const visitDate = new Date(
+    Date.UTC(new Date().getFullYear(), new Date().getMonth(), new Date().getDate(), 12, 0, 0)
+  );
   const queueSeeds: Array<{
     patientId: string;
     serial: number;
