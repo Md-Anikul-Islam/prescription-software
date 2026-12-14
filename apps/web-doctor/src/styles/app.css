@@ -1662,7 +1662,8 @@ kbd {
 .lib-page {
   display: grid;
   gap: 18px;
-  max-width: 1200px;
+  width: 100%;
+  max-width: none; /* use full .app-main — avoid empty right strip on wide screens */
   align-content: start;
 }
 
