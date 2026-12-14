@@ -61,7 +61,7 @@ On **20 Dec**, client may see the doctor panel (web + desktop) **except** the ex
 
 | Date | Show the client (doctor web + desktop) | ~% of 20 Dec allowed doctor |
 |---|---|---|
-| **Mon 14 (today)** | **Starter only:** patient name draft, medicine search → Rx draft lines, light “library coming” / guidelines teaser. No login workbench, no print, no sign, no sync, no Helper. | **~20%** |
+| **Mon 14 (today)** | **Prescribe draft (~20%):** patient strip (name/age/sex), DGDA search, Rx lines with dose/freq/days/**instruction**, advice box, guidelines teaser + roadmap. Still no login/queue/print/sign/Helper/sync. | **~20%** |
 | **Tue 15** | Login + today’s queue → open patient into a restrained workbench (compose basics). | **~35%** |
 | **Wed 16** | Full compose: lines, dose/freq/days, advice; favorites / chronic chips if stable. | **~50%** |
 | **Thu 17** | **Print pad only** (draft → print). Still no sign / sign+print / WA / next patient. | **~65%** |
@@ -77,7 +77,7 @@ After 20 Dec: hold doctor at this allowed surface unless Kawsar unlocks somethin
 
 **Doctor (~20% of 20 Dec allowed package)**  
 - Desktop + web on `client-demo` in **starter mode** only (`npm run dev` / Electron starter).  
-- Patient name (draft), medicine search → add lines to an Rx draft.  
+- **14 Dec refresh (not yesterday’s bare page):** patient name/age/sex, DGDA search, Rx lines + instruction chips, advice draft, guidelines teaser, day roadmap.  
 - Do **not** open full workbench, Helper, sync, geo, language, signature, sign+print, WA/next, case studies, or journals.
 
 **Also on screen (unchanged)**  
