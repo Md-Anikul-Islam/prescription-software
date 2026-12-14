@@ -3323,6 +3323,12 @@ kbd {
   gap: 28px;
 }
 
+.ct-sheet-intro {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
 .ct-section-title {
   margin: 0;
   font-size: 1rem;
@@ -3357,7 +3363,7 @@ kbd {
 }
 
 .ct-result {
-  margin-top: 14px;
+  margin-top: 0;
   padding: 12px 14px;
   border: 1px solid var(--line-strong, var(--line));
   border-left: 3px solid var(--brand);

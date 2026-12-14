@@ -390,243 +390,279 @@ export function ClinicalToolsDock({
               ))}
             </div>
             <div className="ct-main">
-              <h3 className="ct-section-title">
-                {CALCULATOR_CATALOG.find((c) => c.id === calcId)?.label}{" "}
-                <SectionTip tipId="clinicalCalculators" locale={locale} />
-              </h3>
-              <p className="muted small">
-                Prefills from patient weight/height/age/sex when available. Confirm before applying.
-              </p>
-
-              {["bmi", "bmr", "bsa", "tdee", "ibw", "egfr", "cha2ds2"].includes(calcId) ? (
-                <div className="ct-grid">
-                  <Field label="Weight (kg)">
-                    <input
-                      className="header-select"
-                      value={wKg}
-                      placeholder={weight != null ? String(weight) : ""}
-                      onChange={(e) => setWKg(e.target.value)}
-                    />
-                  </Field>
-                  {calcId !== "egfr" && calcId !== "cha2ds2" ? (
-                    <Field label="Height (cm)">
-                      <input
-                        className="header-select"
-                        value={hCm}
-                        placeholder={height != null ? String(height) : ""}
-                        onChange={(e) => setHCm(e.target.value)}
-                      />
-                    </Field>
-                  ) : null}
-                  {["bmr", "tdee", "egfr", "cha2ds2"].includes(calcId) ? (
-                    <Field label="Age (y)">
-                      <input
-                        className="header-select"
-                        value={ageIn}
-                        placeholder={age != null ? String(age) : ""}
-                        onChange={(e) => setAgeIn(e.target.value)}
-                      />
-                    </Field>
-                  ) : null}
-                  {["bmr", "tdee", "ibw", "egfr", "cha2ds2"].includes(calcId) ? (
-                    <Field label="Sex">
-                      <select
-                        className="header-select"
-                        value={sexIn || sex}
-                        onChange={(e) => setSexIn(e.target.value as Sex)}
-                      >
-                        <option value="">—</option>
-                        <option value="male">Male</option>
-                        <option value="female">Female</option>
-                      </select>
-                    </Field>
-                  ) : null}
-                </div>
-              ) : null}
-
-              {calcId === "tdee" ? (
-                <Field label="Activity">
-                  <select
-                    className="header-select"
-                    value={String(activity)}
-                    onChange={(e) => setActivity(Number(e.target.value))}
-                  >
-                    {ACTIVITY_MULTIPLIERS.map((a) => (
-                      <option key={a.id} value={a.factor}>
-                        {a.label} (×{a.factor})
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-              ) : null}
-
-              {calcId === "map" ? (
-                <div className="ct-grid">
-                  <Field label="Systolic">
-                    <input className="header-select" value={sys} onChange={(e) => setSys(e.target.value)} />
-                  </Field>
-                  <Field label="Diastolic">
-                    <input className="header-select" value={dia} onChange={(e) => setDia(e.target.value)} />
-                  </Field>
-                </div>
-              ) : null}
-
-              {calcId === "egfr" ? (
-                <Field label="Creatinine (mg/dL)">
-                  <input className="header-select" value={cr} onChange={(e) => setCr(e.target.value)} />
-                </Field>
-              ) : null}
-
-              {calcId === "cha2ds2" ? (
-                <div className="seg-group" role="group" aria-label="CHA2DS2 factors">
-                  {(
-                    [
-                      ["chf", "CHF"],
-                      ["htn", "HTN"],
-                      ["diabetes", "Diabetes"],
-                      ["stroke", "Stroke/TIA"],
-                      ["vascular", "Vascular"],
-                    ] as const
-                  ).map(([key, label]) => (
-                    <button
-                      key={key}
-                      type="button"
-                      className={`chip ${cha[key] ? "active" : ""}`}
-                      onClick={() => setCha((p) => ({ ...p, [key]: !p[key] }))}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              ) : null}
-
-              {calcId === "gcs" ? (
-                <div className="ct-grid">
-                  <Field label="Eye (1–4)">
-                    <input className="header-select" value={gcsE} onChange={(e) => setGcsE(e.target.value)} />
-                  </Field>
-                  <Field label="Verbal (1–5)">
-                    <input className="header-select" value={gcsV} onChange={(e) => setGcsV(e.target.value)} />
-                  </Field>
-                  <Field label="Motor (1–6)">
-                    <input className="header-select" value={gcsM} onChange={(e) => setGcsM(e.target.value)} />
-                  </Field>
-                </div>
-              ) : null}
-
-              {calcId === "apgar" ? (
-                <div className="ct-grid">
-                  {(
-                    [
-                      ["a", "Appearance"],
-                      ["p", "Pulse"],
-                      ["g", "Grimace"],
-                      ["act", "Activity"],
-                      ["r", "Respiration"],
-                    ] as const
-                  ).map(([key, label]) => (
-                    <Field key={key} label={`${label} (0–2)`}>
-                      <input
-                        className="header-select"
-                        value={apgar[key]}
-                        onChange={(e) => setApgar((p) => ({ ...p, [key]: e.target.value }))}
-                      />
-                    </Field>
-                  ))}
-                </div>
-              ) : null}
-
-              {calcId === "asdas" ? (
-                <div className="ct-grid">
-                  {(
-                    [
-                      ["bp", "Back pain 0–10"],
-                      ["pp", "Peripheral 0–10"],
-                      ["ms", "Morning stiff 0–10"],
-                      ["pg", "Patient global 0–10"],
-                      ["crp", "CRP mg/L"],
-                    ] as const
-                  ).map(([key, label]) => (
-                    <Field key={key} label={label}>
-                      <input
-                        className="header-select"
-                        value={asdas[key]}
-                        onChange={(e) => setAsdas((p) => ({ ...p, [key]: e.target.value }))}
-                      />
-                    </Field>
-                  ))}
-                </div>
-              ) : null}
-
-              {calcId === "tnm" ? (
-                <div className="ct-grid">
-                  <Field label="T">
-                    <input
-                      className="header-select"
-                      value={tnm.t}
-                      onChange={(e) => setTnm((p) => ({ ...p, t: e.target.value }))}
-                    />
-                  </Field>
-                  <Field label="N">
-                    <input
-                      className="header-select"
-                      value={tnm.n}
-                      onChange={(e) => setTnm((p) => ({ ...p, n: e.target.value }))}
-                    />
-                  </Field>
-                  <Field label="M">
-                    <input
-                      className="header-select"
-                      value={tnm.m}
-                      onChange={(e) => setTnm((p) => ({ ...p, m: e.target.value }))}
-                    />
-                  </Field>
-                </div>
-              ) : null}
-
-              {calcId === "qtc" ? (
-                <div className="ct-grid">
-                  <Field label="QT (ms)">
-                    <input
-                      className="header-select"
-                      value={qt.qt}
-                      onChange={(e) => setQt((p) => ({ ...p, qt: e.target.value }))}
-                    />
-                  </Field>
-                  <Field label="RR (sec)">
-                    <input
-                      className="header-select"
-                      value={qt.rr}
-                      onChange={(e) => setQt((p) => ({ ...p, rr: e.target.value }))}
-                    />
-                  </Field>
-                </div>
-              ) : null}
-
-              <div className="actions-row" style={{ marginTop: 12 }}>
-                <button type="button" className="btn btn-secondary" onClick={onCompute}>
-                  Compute
-                </button>
-                {lastResult ? (
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    onClick={() => applyResultToChart(lastResult)}
-                  >
-                    Apply to O/E
-                  </button>
-                ) : null}
-              </div>
-
-              {lastResult ? (
-                <div className="ct-result">
-                  <strong>{lastResult.label}</strong>
-                  <div className="ct-result-value">{lastResult.value}</div>
+              <div className="ct-sheet">
+                <div className="ct-sheet-intro">
+                  <h3 className="ct-section-title">
+                    {CALCULATOR_CATALOG.find((c) => c.id === calcId)?.label}{" "}
+                    <SectionTip tipId="clinicalCalculators" locale={locale} />
+                  </h3>
                   <p className="muted small" style={{ margin: 0 }}>
-                    {lastResult.detail}
+                    Prefills from patient weight/height/age/sex when available. Confirm before
+                    applying.
                   </p>
                 </div>
-              ) : null}
+
+                {["bmi", "bmr", "bsa", "tdee", "ibw", "egfr", "cha2ds2"].includes(calcId) ? (
+                  <div className="ct-grid">
+                    <Field label="Weight (kg)">
+                      <input
+                        className="header-select"
+                        value={wKg}
+                        placeholder={weight != null ? String(weight) : ""}
+                        onChange={(e) => setWKg(e.target.value)}
+                      />
+                    </Field>
+                    {calcId !== "egfr" && calcId !== "cha2ds2" ? (
+                      <Field label="Height (cm)">
+                        <input
+                          className="header-select"
+                          value={hCm}
+                          placeholder={height != null ? String(height) : ""}
+                          onChange={(e) => setHCm(e.target.value)}
+                        />
+                      </Field>
+                    ) : null}
+                    {["bmr", "tdee", "egfr", "cha2ds2"].includes(calcId) ? (
+                      <Field label="Age (y)">
+                        <input
+                          className="header-select"
+                          value={ageIn}
+                          placeholder={age != null ? String(age) : ""}
+                          onChange={(e) => setAgeIn(e.target.value)}
+                        />
+                      </Field>
+                    ) : null}
+                    {["bmr", "tdee", "ibw", "egfr", "cha2ds2"].includes(calcId) ? (
+                      <Field label="Sex">
+                        <select
+                          className="header-select"
+                          value={sexIn || sex}
+                          onChange={(e) => setSexIn(e.target.value as Sex)}
+                        >
+                          <option value="">—</option>
+                          <option value="male">Male</option>
+                          <option value="female">Female</option>
+                        </select>
+                      </Field>
+                    ) : null}
+                  </div>
+                ) : null}
+
+                {calcId === "tdee" ? (
+                  <div className="ct-block">
+                    <Field label="Activity">
+                      <select
+                        className="header-select"
+                        value={String(activity)}
+                        onChange={(e) => setActivity(Number(e.target.value))}
+                      >
+                        {ACTIVITY_MULTIPLIERS.map((a) => (
+                          <option key={a.id} value={a.factor}>
+                            {a.label} (×{a.factor})
+                          </option>
+                        ))}
+                      </select>
+                    </Field>
+                  </div>
+                ) : null}
+
+                {calcId === "map" ? (
+                  <div className="ct-grid">
+                    <Field label="Systolic">
+                      <input
+                        className="header-select"
+                        value={sys}
+                        onChange={(e) => setSys(e.target.value)}
+                      />
+                    </Field>
+                    <Field label="Diastolic">
+                      <input
+                        className="header-select"
+                        value={dia}
+                        onChange={(e) => setDia(e.target.value)}
+                      />
+                    </Field>
+                  </div>
+                ) : null}
+
+                {calcId === "egfr" ? (
+                  <div className="ct-block">
+                    <Field label="Creatinine (mg/dL)">
+                      <input
+                        className="header-select"
+                        value={cr}
+                        onChange={(e) => setCr(e.target.value)}
+                      />
+                    </Field>
+                  </div>
+                ) : null}
+
+                {calcId === "cha2ds2" ? (
+                  <div className="ct-block">
+                    <span className="chip-label">Risk factors</span>
+                    <div className="seg-group" role="group" aria-label="CHA2DS2 factors">
+                      {(
+                        [
+                          ["chf", "CHF"],
+                          ["htn", "HTN"],
+                          ["diabetes", "Diabetes"],
+                          ["stroke", "Stroke/TIA"],
+                          ["vascular", "Vascular"],
+                        ] as const
+                      ).map(([key, label]) => (
+                        <button
+                          key={key}
+                          type="button"
+                          className={`chip ${cha[key] ? "active" : ""}`}
+                          onClick={() => setCha((p) => ({ ...p, [key]: !p[key] }))}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+
+                {calcId === "gcs" ? (
+                  <div className="ct-grid">
+                    <Field label="Eye (1–4)">
+                      <input
+                        className="header-select"
+                        value={gcsE}
+                        onChange={(e) => setGcsE(e.target.value)}
+                      />
+                    </Field>
+                    <Field label="Verbal (1–5)">
+                      <input
+                        className="header-select"
+                        value={gcsV}
+                        onChange={(e) => setGcsV(e.target.value)}
+                      />
+                    </Field>
+                    <Field label="Motor (1–6)">
+                      <input
+                        className="header-select"
+                        value={gcsM}
+                        onChange={(e) => setGcsM(e.target.value)}
+                      />
+                    </Field>
+                  </div>
+                ) : null}
+
+                {calcId === "apgar" ? (
+                  <div className="ct-grid">
+                    {(
+                      [
+                        ["a", "Appearance"],
+                        ["p", "Pulse"],
+                        ["g", "Grimace"],
+                        ["act", "Activity"],
+                        ["r", "Respiration"],
+                      ] as const
+                    ).map(([key, label]) => (
+                      <Field key={key} label={`${label} (0–2)`}>
+                        <input
+                          className="header-select"
+                          value={apgar[key]}
+                          onChange={(e) => setApgar((p) => ({ ...p, [key]: e.target.value }))}
+                        />
+                      </Field>
+                    ))}
+                  </div>
+                ) : null}
+
+                {calcId === "asdas" ? (
+                  <div className="ct-grid">
+                    {(
+                      [
+                        ["bp", "Back pain 0–10"],
+                        ["pp", "Peripheral 0–10"],
+                        ["ms", "Morning stiff 0–10"],
+                        ["pg", "Patient global 0–10"],
+                        ["crp", "CRP mg/L"],
+                      ] as const
+                    ).map(([key, label]) => (
+                      <Field key={key} label={label}>
+                        <input
+                          className="header-select"
+                          value={asdas[key]}
+                          onChange={(e) => setAsdas((p) => ({ ...p, [key]: e.target.value }))}
+                        />
+                      </Field>
+                    ))}
+                  </div>
+                ) : null}
+
+                {calcId === "tnm" ? (
+                  <div className="ct-grid">
+                    <Field label="T">
+                      <input
+                        className="header-select"
+                        value={tnm.t}
+                        onChange={(e) => setTnm((p) => ({ ...p, t: e.target.value }))}
+                      />
+                    </Field>
+                    <Field label="N">
+                      <input
+                        className="header-select"
+                        value={tnm.n}
+                        onChange={(e) => setTnm((p) => ({ ...p, n: e.target.value }))}
+                      />
+                    </Field>
+                    <Field label="M">
+                      <input
+                        className="header-select"
+                        value={tnm.m}
+                        onChange={(e) => setTnm((p) => ({ ...p, m: e.target.value }))}
+                      />
+                    </Field>
+                  </div>
+                ) : null}
+
+                {calcId === "qtc" ? (
+                  <div className="ct-grid">
+                    <Field label="QT (ms)">
+                      <input
+                        className="header-select"
+                        value={qt.qt}
+                        onChange={(e) => setQt((p) => ({ ...p, qt: e.target.value }))}
+                      />
+                    </Field>
+                    <Field label="RR (sec)">
+                      <input
+                        className="header-select"
+                        value={qt.rr}
+                        onChange={(e) => setQt((p) => ({ ...p, rr: e.target.value }))}
+                      />
+                    </Field>
+                  </div>
+                ) : null}
+
+                <div className="actions-row ct-actions">
+                  <button type="button" className="btn btn-secondary" onClick={onCompute}>
+                    Compute
+                  </button>
+                  {lastResult ? (
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      onClick={() => applyResultToChart(lastResult)}
+                    >
+                      Apply to O/E
+                    </button>
+                  ) : null}
+                </div>
+
+                {lastResult ? (
+                  <div className="ct-result">
+                    <strong>{lastResult.label}</strong>
+                    <div className="ct-result-value">{lastResult.value}</div>
+                    <p className="muted small" style={{ margin: 0 }}>
+                      {lastResult.detail}
+                    </p>
+                  </div>
+                ) : null}
+              </div>
             </div>
           </div>
         )}
