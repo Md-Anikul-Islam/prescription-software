@@ -74,10 +74,11 @@ export function StarterPage() {
           <p className="starter-eyebrow">Clinical OS · Doctor</p>
           <h1>Prescription starter</h1>
           <p className="starter-lede">
-            Early build — patient name + medicine search into an Rx draft. Print / sign not ready.
+            Early build (~20% of the 20 Dec doctor demo) — patient name + medicine search into an Rx
+            draft. More each day through 20 Dec; print later. Sign / sync / support stay off this month.
           </p>
         </div>
-        <span className="starter-badge">v0.1 draft</span>
+        <span className="starter-badge">14 Dec · ~20%</span>
       </header>
 
       <section className="starter-search" aria-label="Patient">
