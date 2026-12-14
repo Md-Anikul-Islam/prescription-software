@@ -199,6 +199,8 @@ const STR = {
     shortcutSign: "Sign + print",
     shortcutHelp: "This help",
     shortcutTools: "Specialty modules + BMI/BSA/eGFR/GCS/TNM and more",
+    nkdaExpand: "No Known Drug Allergies",
+    nkdaAbbrev: "NKDA",
   },
   bn: {
     brand: "ক্লিনিক্যাল ওএস",
@@ -362,6 +364,8 @@ const STR = {
     shortcutSign: "সাইন + প্রিন্ট",
     shortcutHelp: "এই সাহায্য",
     shortcutTools: "স্পেশালিটি মডিউল + BMI/BSA/eGFR/GCS/TNM ইত্যাদি",
+    nkdaExpand: "জানা কোনো ওষুধ অ্যালার্জি নেই (No Known Drug Allergies)",
+    nkdaAbbrev: "NKDA",
   },
 } as const;
 

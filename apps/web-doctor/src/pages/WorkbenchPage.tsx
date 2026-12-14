@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import * as api from "../api/client";
 import type { MedicineHit, Patient, QueueRow, RxLineDraft } from "../api/types";
+import { ChipHoverPop } from "../components/ChipHoverPop";
 import { ClinicalToolsDock } from "../components/ClinicalToolsDock";
 import { ConflictPanel } from "../components/ConflictPanel";
 import { DictationMic } from "../components/DictationMic";
@@ -1238,17 +1239,33 @@ export function WorkbenchPage() {
                     : (patient.allergies || []).some(
                         (a) => a.toLowerCase() === label.toLowerCase()
                       );
-                return (
+                const chip = (
                   <button
-                    key={label}
                     type="button"
                     className={`chip ${active ? "active" : ""}`}
-                    title="Doctor-only — assistants cannot edit allergies"
+                    title={
+                      label === "NKDA"
+                        ? tr("nkdaExpand")
+                        : "Doctor-only — assistants cannot edit allergies"
+                    }
+                    aria-label={label === "NKDA" ? tr("nkdaExpand") : label}
                     onClick={() => toggleAllergyChip(label)}
                   >
                     {label}
                   </button>
                 );
+                if (label === "NKDA") {
+                  return (
+                    <ChipHoverPop
+                      key={label}
+                      label={tr("nkdaAbbrev")}
+                      expand={tr("nkdaExpand")}
+                    >
+                      {chip}
+                    </ChipHoverPop>
+                  );
+                }
+                return <span key={label}>{chip}</span>;
               })}
               {(patient.allergies || []).length ? (
                 <button
