@@ -2047,7 +2047,12 @@ export function WorkbenchPage() {
           <label className="field">
             <div className="field-head">
               <span>{tr("advice")}</span>
-              <DictationMic value={advice} onTranscript={setAdvice} label="Dictate advice" />
+              <DictationMic
+                value={advice}
+                onTranscript={setAdvice}
+                label="Dictate advice"
+                preferLang={locale === "bn" ? "bn-BD" : "en-US"}
+              />
             </div>
             <textarea
               rows={2}
