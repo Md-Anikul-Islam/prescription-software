@@ -62,6 +62,16 @@ interface ClinicalOSDesktopApi {
     engine: string;
   }>;
   dictateStop?: () => Promise<{ ok: boolean }>;
+  dictateStatus?: () => Promise<{
+    ok: boolean;
+    recording?: boolean;
+    ready?: boolean;
+    phase?: string;
+    level?: number;
+    speech?: boolean;
+    elapsed_ms?: number;
+    partial?: string;
+  }>;
 }
 
 interface Window {

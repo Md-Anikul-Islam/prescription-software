@@ -20,6 +20,8 @@ export const IpcChannels = {
   DICTATE_ONCE: "clinical-os:dictate-once",
   /** End local Whisper recording early. */
   DICTATE_STOP: "clinical-os:dictate-stop",
+  /** Live local STT level / phase while Mic is listening. */
+  DICTATE_STATUS: "clinical-os:dictate-status",
 } as const;
 
 export type IpcChannel = (typeof IpcChannels)[keyof typeof IpcChannels];

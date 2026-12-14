@@ -64,6 +64,7 @@ export function DictationMic({
 }: Props) {
   const { toast } = useToast();
   const [listening, setListening] = useState(false);
+  const [livePhase, setLivePhase] = useState("");
   const [lang, setLang] = useState<DictationLang>(() => preferLang || loadDictationLang());
   const recRef = useRef<SpeechRec | null>(null);
   const stopRequested = useRef(false);
@@ -71,6 +72,7 @@ export function DictationMic({
   const valueRef = useRef(value);
   const langRef = useRef(lang);
   const modeRef = useRef(mode);
+  const statusTimer = useRef<number | null>(null);
   // Electron always prefers Windows SAPI; Web Speech alone is enough in Chrome.
   const supported = hasDesktopDictate() || !!getSpeechRecognition();
   const allowed = getOrgPublicCached().features.dictation;
@@ -88,6 +90,33 @@ export function DictationMic({
     if (preferLang) setLang(preferLang);
   }, [preferLang]);
 
+  function clearStatusPoll() {
+    if (statusTimer.current != null) {
+      window.clearInterval(statusTimer.current);
+      statusTimer.current = null;
+    }
+    setLivePhase("");
+  }
+
+  function startStatusPoll() {
+    clearStatusPoll();
+    const poll = window.clinicalOSDesktop?.dictateStatus;
+    if (typeof poll !== "function") return;
+    statusTimer.current = window.setInterval(() => {
+      void (async () => {
+        try {
+          const st = await poll();
+          if (!st?.ok) return;
+          if (st.phase === "hearing" || st.speech) setLivePhase("Hearing");
+          else if (st.phase === "transcribing") setLivePhase("Transcribing");
+          else if (st.phase === "listening") setLivePhase("Listening");
+        } catch {
+          /* ignore */
+        }
+      })();
+    }, 200);
+  }
+
   function hardStop() {
     stopRequested.current = true;
     try {
@@ -102,6 +131,7 @@ export function DictationMic({
       /* ignore */
     }
     recRef.current = null;
+    clearStatusPoll();
     setListening(false);
   }
 
@@ -158,14 +188,15 @@ export function DictationMic({
     stopRequested.current = false;
     fatalError.current = false;
     setListening(true);
+    startStatusPoll();
     toast(
       langRef.current.toLowerCase().startsWith("bn")
-        ? "Listening — speak now (local Whisper · বাংলা); click Mic again when done"
-        : "Listening — speak clearly (local Whisper); pauses end the phrase, or click Mic to finish",
+        ? "Listening — speak now (local Whisper · বাংলা); pause or click Mic when done"
+        : "Listening — speak clearly (local Whisper); pause or click Mic when done",
       "ok"
     );
     try {
-      const result = await dictate({ lang: langRef.current, seconds: 16 });
+      const result = await dictate({ lang: langRef.current, seconds: 18 });
       if (stopRequested.current && !result?.transcript?.trim()) return true;
       if (!result?.ok || !result.transcript?.trim()) {
         toast(result?.error || "No speech heard — click Mic and speak again", "err");
@@ -174,8 +205,8 @@ export function DictationMic({
       const engine = String(result.engine || "");
       const viaLocal = engine.includes("whisper");
       const viaSapi = engine.includes("sapi");
-      // Local Whisper / Chrome are high quality; SAPI weaker — still accept.
-      applyFinalUtterance(result.transcript, viaSapi ? 0.85 : 0.92);
+      // Local Whisper is high-confidence; skip harsh gate that rejects good clinical phrases.
+      applyFinalUtterance(result.transcript, viaLocal ? 0.95 : viaSapi ? 0.85 : 0.92);
       toast(
         viaLocal
           ? "Dictation captured (local Whisper)"
@@ -187,6 +218,7 @@ export function DictationMic({
     } catch (ex) {
       toast(ex instanceof Error ? ex.message : "Desktop dictation failed", "err");
     } finally {
+      clearStatusPoll();
       setListening(false);
       recRef.current = null;
     }
@@ -321,6 +353,7 @@ export function DictationMic({
   }
 
   const langTag = dictationLangLabel(lang);
+  const listeningLabel = livePhase || "Listening";
 
   if (!supported) {
     return (
@@ -344,10 +377,10 @@ export function DictationMic({
       title={
         listening
           ? hasDesktopDictate()
-            ? "Listening (desktop)… click to stop"
+            ? `${listeningLabel} (local Whisper)… click Mic to finish`
             : "Listening… click to stop"
           : hasDesktopDictate()
-            ? `Desktop dictation (${lang}) — Chrome/Edge speech when available · Shift+click EN/BN`
+            ? `Desktop dictation (${lang}) — local Whisper when ready · Shift+click EN/BN`
             : `Dictate (${lang}) — click start · Shift+click EN/BN · speak clearly, pause between phrases`
       }
       onClick={(e) => {
@@ -356,7 +389,7 @@ export function DictationMic({
         toggle(e);
       }}
     >
-      {listening ? "Listening" : `Mic·${langTag}`}
+      {listening ? listeningLabel : `Mic·${langTag}`}
     </button>
   );
 }

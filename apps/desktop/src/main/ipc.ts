@@ -12,7 +12,7 @@ import {
   localDbSetOutbox,
 } from "./local-db";
 import { ensureDataDirs, resolveUiRoot } from "./paths";
-import { dictateOnceDesktop, stopLocalDictate } from "./speech";
+import { dictateOnceDesktop, localDictateStatus, stopLocalDictate } from "./speech";
 import { checkForUpdates, getUpdateState } from "./updater";
 
 /** Updated by renderer sync-engine via reportSyncStatus */
@@ -141,6 +141,8 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null, entry
     await stopLocalDictate();
     return { ok: true };
   });
+
+  ipcMain.handle(IpcChannels.DICTATE_STATUS, async () => localDictateStatus());
 }
 
 /** Allow main-process code to update sync indicator later */

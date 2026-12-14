@@ -1,21 +1,25 @@
 """
-Clinical OS local speech-to-text sidecar (faster-whisper).
+Clinical OS local speech-to-text sidecar (faster-whisper) v1.2.
 
-Records mic audio with silence-based end-of-utterance (nothing skipped mid-phrase),
-then transcribes the full clip offline.
+Enhancements over v1.1:
+  - Live mic level / phase via GET /dictate/status (UI can show Hearing…)
+  - Soft gain normalize so quiet headsets still transcribe
+  - Min speech before silence-end (won't cut short drug names)
+  - Clinical lexicon post-repair (Napa, Metformin, … + BN phrases)
+  - Stricter no-speech / hallucination filters
+  - Energy retry without VAD if first pass empty
 
   GET  /health
+  GET  /dictate/status
   POST /warmup
-  POST /dictate       JSON { "lang": "en"|"bn"|"auto", "seconds": 14 }
-  POST /dictate/stop  finish recording early (or cancel if nothing heard)
-
-Env:
-  CLINICAL_OS_STT_HOST / PORT / MODEL / DEVICE / COMPUTE
+  POST /dictate       JSON { "lang": "en"|"bn"|"auto", "seconds": 16 }
+  POST /dictate/stop
 """
 
 from __future__ import annotations
 
 import os
+import re
 import threading
 import time
 from typing import Any, Optional
@@ -32,18 +36,64 @@ MODEL_NAME = os.environ.get("CLINICAL_OS_STT_MODEL", "small")
 DEVICE = os.environ.get("CLINICAL_OS_STT_DEVICE", "auto")
 COMPUTE = os.environ.get("CLINICAL_OS_STT_COMPUTE", "default")
 SAMPLE_RATE = 16_000
-CHUNK_MS = 100
+CHUNK_MS = 80
 CHUNK = int(SAMPLE_RATE * CHUNK_MS / 1000)
+# Don't allow silence-end until this much real speech was heard.
+MIN_SPEECH_MS = 450
+# End utterance after this much quiet (long enough not to clip "Paracetamol").
+SILENCE_END_MS = 1_050
+VERSION = "1.2.0"
 
 INITIAL_PROMPT = (
-    "Clinical prescription dictation Bangladesh. Medicines: Napa, Seclo, Amodis, "
-    "Metformin, Amoxicillin, Azithromycin, Pantoprazole, Amlodipine, Paracetamol, "
-    "Ibuprofen, Omeprazole, Losartan. "
-    "Phrases: fever, cough, sore throat, diabetes, hypertension, after food, "
-    "before food, twice daily, once daily, for five days."
+    "Bangladesh clinic prescription dictation. "
+    "Brand medicines: Napa, Seclo, Amodis, Losec, Amoxil, Maxpro, Serglex, "
+    "Metformin, Amoxicillin, Azithromycin, Pantoprazole, Esomeprazole, "
+    "Amlodipine, Losartan, Atorvastatin, Rosuvastatin, Paracetamol, Ibuprofen, "
+    "Diclofenac, Omeprazole, Montelukast, Salbutamol, Cetirizine, Fexofenadine, "
+    "Ciprofloxacin, Levofloxacin, Metronidazole, Clopidogrel, Aspirin. "
+    "Say: fever, cough, sore throat, headache, diabetes, hypertension, asthma, "
+    "after food, before food, with meals, twice daily, once daily, three times daily, "
+    "for five days, for seven days. "
+    "Bangla: জ্বর, কাশি, মাথাব্যথা, খাবারের পরে, খাবারের আগে, দিনে দুবার।"
 )
 
-app = FastAPI(title="Clinical OS Local STT", version="1.1.0")
+# Common mic mishears → clinical spellings (applied after Whisper).
+CLINICAL_FIXES: list[tuple[re.Pattern[str], str]] = [
+    (re.compile(r"\bnapa\b", re.I), "Napa"),
+    (re.compile(r"\bseclo\b", re.I), "Seclo"),
+    (re.compile(r"\bamodis\b", re.I), "Amodis"),
+    (re.compile(r"\blosec\b", re.I), "Losec"),
+    (re.compile(r"\bmetaformin\b|\bmetforman\b|\bmet\s*formin\b", re.I), "Metformin"),
+    (re.compile(r"\bamox[iy]cill?in\b|\bamoxycillin\b", re.I), "Amoxicillin"),
+    (re.compile(r"\bom[ei]prazol(?:e)?\b", re.I), "Omeprazole"),
+    (re.compile(r"\bpant[oa]prazol(?:e)?\b", re.I), "Pantoprazole"),
+    (re.compile(r"\besom[ei]prazol(?:e)?\b", re.I), "Esomeprazole"),
+    (re.compile(r"\bibuprofin\b", re.I), "Ibuprofen"),
+    (re.compile(r"\bdiclofenack?\b", re.I), "Diclofenac"),
+    (re.compile(r"\bazithro(?:mycin)?\b", re.I), "Azithromycin"),
+    (re.compile(r"\bcipro(?:floxacin)?\b", re.I), "Ciprofloxacin"),
+    (re.compile(r"\bamlodipin(?:e)?\b", re.I), "Amlodipine"),
+    (re.compile(r"\bparacetam[oa]l\b|\bacetaminophen\b", re.I), "Paracetamol"),
+    (re.compile(r"\btwice\s*a\s*day\b", re.I), "twice daily"),
+    (re.compile(r"\bonce\s*a\s*day\b", re.I), "once daily"),
+    (re.compile(r"\bafter\s*the\s*food\b", re.I), "after food"),
+    (re.compile(r"\bbefore\s*the\s*food\b", re.I), "before food"),
+    (re.compile(r"\bhigh\s*b\.?\s*p\.?\b", re.I), "hypertension"),
+    (re.compile(r"\bblood\s*pressure\b", re.I), "blood pressure"),
+]
+
+HALLUCINATIONS = {
+    "thanks for watching",
+    "thank you",
+    "thanks",
+    "you",
+    "subscribe",
+    "like and subscribe",
+    ".",
+    "",
+}
+
+app = FastAPI(title="Clinical OS Local STT", version=VERSION)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -57,11 +107,29 @@ _model_error: Optional[str] = None
 _busy = threading.Lock()
 _stop_event = threading.Event()
 _recording = False
+_live_lock = threading.Lock()
+_live: dict[str, Any] = {
+    "phase": "idle",  # idle | listening | hearing | transcribing
+    "level": 0.0,
+    "speech": False,
+    "elapsed_ms": 0,
+    "partial": "",
+}
 
 
 class DictateBody(BaseModel):
     lang: str = Field(default="auto")
-    seconds: float = Field(default=14, ge=3, le=45)
+    seconds: float = Field(default=16, ge=3, le=45)
+
+
+def _set_live(**kwargs: Any) -> None:
+    with _live_lock:
+        _live.update(kwargs)
+
+
+def _get_live() -> dict[str, Any]:
+    with _live_lock:
+        return dict(_live)
 
 
 def _resolve_device_compute() -> tuple[str, str]:
@@ -121,24 +189,44 @@ def _rms(chunk: np.ndarray) -> float:
     return float(np.sqrt(np.mean(np.square(chunk), dtype=np.float64)))
 
 
+def soft_normalize(pcm: np.ndarray) -> np.ndarray:
+    """Raise quiet headset levels without clipping peaks."""
+    if pcm.size == 0:
+        return pcm
+    peak = float(np.max(np.abs(pcm)))
+    if peak < 1e-4:
+        return pcm
+    # Target peak ~0.85; never amplify more than 12x (noise floor).
+    gain = min(12.0, 0.85 / peak)
+    if gain <= 1.05:
+        return pcm
+    return np.clip(pcm * gain, -1.0, 1.0).astype(np.float32)
+
+
+def repair_clinical(text: str) -> str:
+    t = re.sub(r"\s{2,}", " ", (text or "").strip())
+    t = re.sub(r"\b(\w+)(?:\s+\1\b)+", r"\1", t, flags=re.I)
+    for pat, rep in CLINICAL_FIXES:
+        t = pat.sub(rep, t)
+    return t.strip()
+
+
 def record_pcm(max_seconds: float) -> np.ndarray:
     """
-    Continuous capture until:
-      - stop event (Mic clicked again), or
-      - speech heard then ~0.9s silence, or
-      - max_seconds reached
-    Keeps the whole spoken region so Whisper sees complete phrases.
+    Continuous capture until stop / silence-after-speech / max seconds.
+    Publishes live level for UI polling.
     """
     global _recording
     _stop_event.clear()
     _recording = True
+    _set_live(phase="listening", level=0.0, speech=False, elapsed_ms=0, partial="")
     chunks: list[np.ndarray] = []
     speech_seen = False
+    speech_ms = 0
     silence_ms = 0
-    # Adaptive noise floor from first 300ms
     noise_samples: list[float] = []
     max_chunks = max(1, int(max_seconds * 1000 / CHUNK_MS))
-    preroll_keep = int(300 / CHUNK_MS)  # keep quiet lead-in before first speech
+    t0 = time.time()
 
     try:
         with sd.InputStream(
@@ -154,22 +242,42 @@ def record_pcm(max_seconds: float) -> np.ndarray:
                 chunk = np.squeeze(data).astype(np.float32)
                 chunks.append(chunk)
                 level = _rms(chunk)
+                elapsed = int((time.time() - t0) * 1000)
 
-                if i < 3:
+                if i < 4:
                     noise_samples.append(level)
+                    _set_live(
+                        phase="listening",
+                        level=round(min(1.0, level * 8), 3),
+                        speech=False,
+                        elapsed_ms=elapsed,
+                    )
                     continue
 
                 noise_floor = float(np.median(noise_samples)) if noise_samples else 0.005
-                speech_thr = max(0.012, noise_floor * 3.5)
+                speech_thr = max(0.010, noise_floor * 3.2)
 
                 if level >= speech_thr:
                     speech_seen = True
+                    speech_ms += CHUNK_MS
                     silence_ms = 0
-                elif speech_seen:
-                    silence_ms += CHUNK_MS
-                    # End utterance after sustained silence (don't cut mid-word).
-                    if silence_ms >= 900:
-                        break
+                    _set_live(
+                        phase="hearing",
+                        level=round(min(1.0, level * 8), 3),
+                        speech=True,
+                        elapsed_ms=elapsed,
+                    )
+                else:
+                    _set_live(
+                        phase="hearing" if speech_seen else "listening",
+                        level=round(min(1.0, level * 8), 3),
+                        speech=False,
+                        elapsed_ms=elapsed,
+                    )
+                    if speech_seen and speech_ms >= MIN_SPEECH_MS:
+                        silence_ms += CHUNK_MS
+                        if silence_ms >= SILENCE_END_MS:
+                            break
     finally:
         _recording = False
 
@@ -181,52 +289,62 @@ def record_pcm(max_seconds: float) -> np.ndarray:
         return pcm
 
     abs_pcm = np.abs(pcm)
-    thr = max(0.008, float(np.percentile(abs_pcm, 15)) * 2.5)
+    thr = max(0.007, float(np.percentile(abs_pcm, 12)) * 2.2)
     idx = np.where(abs_pcm > thr)[0]
     if idx.size == 0:
         return pcm
-    pad = int(SAMPLE_RATE * 0.2)
+    pad = int(SAMPLE_RATE * 0.25)
     start = max(0, int(idx[0]) - pad)
-    # Keep a little preroll but not empty leading minutes
-    start = max(0, min(start, max(0, int(idx[0]) - preroll_keep * CHUNK)))
     end = min(pcm.size, int(idx[-1]) + pad)
-    return pcm[start:end]
+    return soft_normalize(pcm[start:end])
+
+
+def _run_whisper(audio: np.ndarray, lang: Optional[str], use_vad: bool) -> tuple[str, Any]:
+    model = get_model()
+    kwargs: dict[str, Any] = dict(
+        language=lang,
+        beam_size=5,
+        best_of=5,
+        vad_filter=use_vad,
+        condition_on_previous_text=True,
+        initial_prompt=INITIAL_PROMPT,
+        temperature=0.0,
+        compression_ratio_threshold=2.6,
+        log_prob_threshold=-0.85,
+        no_speech_threshold=0.55,
+        without_timestamps=True,
+    )
+    if use_vad:
+        kwargs["vad_parameters"] = dict(min_silence_duration_ms=320, speech_pad_ms=220)
+    segments, info = model.transcribe(audio, **kwargs)
+    parts: list[str] = []
+    for seg in segments:
+        text = (seg.text or "").strip()
+        if text:
+            parts.append(text)
+    return " ".join(parts).strip(), info
 
 
 def transcribe_pcm(pcm: np.ndarray, lang: Optional[str]) -> dict[str, Any]:
     if pcm.size < SAMPLE_RATE // 5:
         return {"ok": False, "transcript": "", "error": "No speech heard"}
 
-    model = get_model()
-    # Pass float32 PCM directly — avoids PyAV/wav open() quirks on some Windows builds.
+    _set_live(phase="transcribing", speech=False)
     audio = np.ascontiguousarray(np.clip(pcm, -1.0, 1.0), dtype=np.float32)
-    segments, info = model.transcribe(
-        audio,
-        language=lang,
-        beam_size=5,
-        best_of=5,
-        vad_filter=True,
-        vad_parameters=dict(
-            min_silence_duration_ms=350,
-            speech_pad_ms=200,
-        ),
-        condition_on_previous_text=True,
-        initial_prompt=INITIAL_PROMPT,
-        temperature=0.0,
-        without_timestamps=True,
-    )
-    parts: list[str] = []
-    for seg in segments:
-        text = (seg.text or "").strip()
-        if text:
-            parts.append(text)
-    transcript = " ".join(parts).strip()
-    # Drop Whisper hallucination on silence
-    low = transcript.lower().rstrip(".")
-    if low in {"thanks for watching", "thank you", "you", "thanks"}:
+    energy = float(np.sqrt(np.mean(np.square(audio))))
+
+    transcript, info = _run_whisper(audio, lang, use_vad=True)
+    # Quiet but non-empty clip: retry without VAD so short drug names aren't dropped.
+    if not transcript and energy > 0.008:
+        transcript, info = _run_whisper(audio, lang, use_vad=False)
+
+    transcript = repair_clinical(transcript)
+    low = transcript.lower().rstrip(".! ")
+    if low in HALLUCINATIONS or len(low) <= 1:
         return {"ok": False, "transcript": "", "error": "No speech heard"}
     if not transcript:
         return {"ok": False, "transcript": "", "error": "No speech heard"}
+
     return {
         "ok": True,
         "transcript": transcript,
@@ -234,8 +352,10 @@ def transcribe_pcm(pcm: np.ndarray, lang: Optional[str]) -> dict[str, Any]:
         "language_probability": float(getattr(info, "language_probability", 0) or 0),
     }
 
+
 @app.get("/health")
 def health() -> dict[str, Any]:
+    live = _get_live()
     return {
         "ok": True,
         "engine": "faster-whisper",
@@ -244,7 +364,19 @@ def health() -> dict[str, Any]:
         "recording": _recording,
         "model_error": _model_error,
         "sample_rate": SAMPLE_RATE,
-        "version": "1.1.0",
+        "version": VERSION,
+        "phase": live.get("phase", "idle"),
+    }
+
+
+@app.get("/dictate/status")
+def dictate_status() -> dict[str, Any]:
+    live = _get_live()
+    return {
+        "ok": True,
+        "recording": _recording,
+        "ready": _model is not None,
+        **live,
     }
 
 
@@ -252,7 +384,7 @@ def health() -> dict[str, Any]:
 def warmup() -> dict[str, Any]:
     try:
         get_model()
-        return {"ok": True, "model": MODEL_NAME, "ready": True}
+        return {"ok": True, "model": MODEL_NAME, "ready": True, "version": VERSION}
     except Exception as ex:  # noqa: BLE001
         raise HTTPException(status_code=500, detail=str(ex)) from ex
 
@@ -285,6 +417,7 @@ def dictate(body: DictateBody) -> dict[str, Any]:
         try:
             pcm = record_pcm(seconds)
         except Exception as ex:  # noqa: BLE001
+            _set_live(phase="idle", level=0.0, speech=False)
             return {
                 "ok": False,
                 "transcript": "",
@@ -295,6 +428,7 @@ def dictate(body: DictateBody) -> dict[str, Any]:
         try:
             result = transcribe_pcm(pcm, lang)
         except Exception as ex:  # noqa: BLE001
+            _set_live(phase="idle", level=0.0, speech=False)
             return {
                 "ok": False,
                 "transcript": "",
@@ -306,10 +440,17 @@ def dictate(body: DictateBody) -> dict[str, Any]:
         result["elapsed_ms"] = int((time.time() - t0) * 1000)
         result["seconds"] = seconds
         result["fallback"] = False
+        result["version"] = VERSION
+        if result.get("ok") and result.get("transcript"):
+            _set_live(phase="idle", partial=str(result["transcript"])[:120], level=0.0)
+        else:
+            _set_live(phase="idle", level=0.0, speech=False)
         return result
     finally:
         _busy.release()
         _stop_event.clear()
+        if _get_live().get("phase") == "transcribing":
+            _set_live(phase="idle")
 
 
 def _warmup_async() -> None:
@@ -324,7 +465,7 @@ def main() -> None:
 
     threading.Thread(target=_warmup_async, name="stt-warmup", daemon=True).start()
     print(
-        f"[clinical-os-stt] listening on http://{HOST}:{PORT} "
+        f"[clinical-os-stt] v{VERSION} listening on http://{HOST}:{PORT} "
         f"model={MODEL_NAME} device={DEVICE}",
         flush=True,
     )

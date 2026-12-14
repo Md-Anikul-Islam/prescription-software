@@ -77,6 +77,17 @@ export interface ClinicalOSDesktopApi {
   }>;
   /** End local Whisper recording early (Mic click while listening). */
   dictateStop?: () => Promise<{ ok: boolean }>;
+  /** Live local Whisper status (level / hearing / transcribing). */
+  dictateStatus?: () => Promise<{
+    ok: boolean;
+    recording?: boolean;
+    ready?: boolean;
+    phase?: string;
+    level?: number;
+    speech?: boolean;
+    elapsed_ms?: number;
+    partial?: string;
+  }>;
 }
 
 declare global {

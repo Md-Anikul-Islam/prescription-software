@@ -8,6 +8,7 @@ import { dictateOnceChrome } from "./speech-chrome";
 import {
   dictateOnceLocal,
   ensureLocalStt,
+  localDictateStatus,
   stopLocalDictate,
 } from "./speech-local";
 import { dictateOnceWindows, type DictateOnceResult } from "./speech-win";
@@ -16,7 +17,7 @@ export type DesktopDictateResult = DictateOnceResult & {
   engine: string;
 };
 
-export { ensureLocalStt, stopLocalDictate };
+export { ensureLocalStt, stopLocalDictate, localDictateStatus };
 
 export async function dictateOnceDesktop(opts?: {
   lang?: string;

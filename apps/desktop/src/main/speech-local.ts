@@ -298,6 +298,32 @@ export async function stopLocalDictate(): Promise<void> {
   }
 }
 
+/** Live mic level / phase while local dictate is running. */
+export async function localDictateStatus(): Promise<{
+  ok: boolean;
+  recording?: boolean;
+  ready?: boolean;
+  phase?: string;
+  level?: number;
+  speech?: boolean;
+  elapsed_ms?: number;
+  partial?: string;
+}> {
+  if (sttDisabled()) return { ok: false };
+  const res = await httpJson<{
+    ok?: boolean;
+    recording?: boolean;
+    ready?: boolean;
+    phase?: string;
+    level?: number;
+    speech?: boolean;
+    elapsed_ms?: number;
+    partial?: string;
+  }>("GET", "/dictate/status", undefined, 1_500);
+  if (!res.ok || !res.data) return { ok: false };
+  return { ok: true, ...res.data };
+}
+
 /**
  * One-shot local dictation: record until silence / stop / max seconds, then Whisper.
  */
