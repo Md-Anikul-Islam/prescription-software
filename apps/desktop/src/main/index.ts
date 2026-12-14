@@ -3,6 +3,7 @@ import { registerIpcHandlers } from "./ipc";
 import { initLocalDb } from "./local-db";
 import { buildAppMenu } from "./menu";
 import { ensureDataDirs } from "./paths";
+import { ensureLocalStt } from "./speech-local";
 import { initAutoUpdater } from "./updater";
 import { createMainWindow } from "./window";
 
@@ -79,6 +80,12 @@ async function boot(): Promise<void> {
   });
 
   initAutoUpdater(getWindow);
+
+  // Local Whisper STT sidecar (optional) — warm in background; Mic falls back if missing.
+  void ensureLocalStt().then((ok) => {
+    if (ok) console.info("[stt] local faster-whisper sidecar ready");
+    else console.info("[stt] local sidecar not running — Mic uses Chrome/Edge or Windows SAPI");
+  });
 
   mainWindow.on("closed", () => {
     mainWindow = null;

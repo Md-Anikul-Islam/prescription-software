@@ -1,0 +1,6 @@
+# Local offline STT for Clinical OS desktop Mic (faster-whisper).
+fastapi>=0.115.0
+uvicorn[standard]>=0.32.0
+numpy>=1.26.0
+sounddevice>=0.5.0
+faster-whisper>=1.1.0

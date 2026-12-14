@@ -155,24 +155,28 @@ export function DictationMic({
     setListening(true);
     toast(
       langRef.current.toLowerCase().startsWith("bn")
-        ? "Listening — speak now (Chrome/Edge speech · বাংলা)"
-        : "Listening — speak clearly (Chrome/Edge speech, same as browser Mic)",
+        ? "Listening — speak now (local Whisper / desktop · বাংলা)"
+        : "Listening — speak clearly for ~14s (local Whisper when available)",
       "ok"
     );
     try {
-      const result = await dictate({ lang: langRef.current, seconds: 10 });
+      const result = await dictate({ lang: langRef.current, seconds: 14 });
       if (stopRequested.current) return true;
       if (!result?.ok || !result.transcript?.trim()) {
         toast(result?.error || "No speech heard — click Mic and speak again", "err");
         return true;
       }
-      const viaSapi = String(result.engine || "").includes("sapi");
-      // Chrome/Edge returns real confidence-ish quality; SAPI is weaker — still accept.
+      const engine = String(result.engine || "");
+      const viaLocal = engine.includes("whisper");
+      const viaSapi = engine.includes("sapi");
+      // Local Whisper / Chrome are high quality; SAPI weaker — still accept.
       applyFinalUtterance(result.transcript, viaSapi ? 0.85 : 0.92);
       toast(
-        viaSapi
-          ? "Dictation captured (Windows offline — install Chrome for better accuracy)"
-          : "Dictation captured",
+        viaLocal
+          ? "Dictation captured (local Whisper)"
+          : viaSapi
+            ? "Dictation captured (Windows offline — install local STT or Chrome for better accuracy)"
+            : "Dictation captured",
         "ok"
       );
     } catch (ex) {

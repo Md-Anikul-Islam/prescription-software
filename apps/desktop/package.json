@@ -108,6 +108,15 @@
         "filter": [
           "**/*"
         ]
+      },
+      {
+        "from": "stt-sidecar",
+        "to": "stt-sidecar",
+        "filter": [
+          "**/*",
+          "!**/__pycache__/**",
+          "!**/*.pyc"
+        ]
       }
     ],
     "win": {

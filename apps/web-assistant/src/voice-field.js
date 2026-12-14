@@ -180,7 +180,7 @@ async function startDesktopDictation(el, btn) {
   el.focus();
 
   try {
-    const result = await dictate({ lang: loadDictationLang(), seconds: 10 });
+    const result = await dictate({ lang: loadDictationLang(), seconds: 14 });
     if (stopRequested) return true;
     if (!result?.ok || !String(result.transcript || "").trim()) {
       window.alert(result?.error || "No speech heard — click Mic and speak again");
