@@ -336,6 +336,26 @@ body {
 
 .sheet.bd-pad .footer-grid.cols-3 {
   grid-template-columns: 1fr 1fr 1fr;
+  align-items: center;
+}
+
+/* Middle column: QR centered when 3-column footer is on. */
+.sheet.bd-pad .footer-grid.cols-3 > .pad-col[data-pad-col="1"] {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.sheet.bd-pad .footer-grid.cols-3 > .pad-col[data-pad-col="1"] .qr-box {
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.sheet.bd-pad .footer-grid.cols-3 > .pad-col[data-pad-col="2"] {
+  text-align: center;
+  justify-self: stretch;
 }
 
 .sheet.bd-pad .rx-main-blocks {
@@ -510,8 +530,17 @@ table.meds th {
   align-items: end;
 }
 
-.sheet.a5 .footer-grid {
+/* Legacy 2-slot A5 fallback — do not override explicit cols-2 / cols-3 from PadLayout. */
+.sheet.a5 .footer-grid:not(.cols-2):not(.cols-3) {
   grid-template-columns: 1fr auto;
+}
+
+.sheet.a5 .footer-grid.cols-2 {
+  grid-template-columns: 1fr 1fr;
+}
+
+.sheet.a5 .footer-grid.cols-3 {
+  grid-template-columns: 1fr 1fr 1fr;
 }
 
 .sign-line {

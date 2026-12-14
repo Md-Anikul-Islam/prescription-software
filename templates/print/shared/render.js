@@ -260,7 +260,21 @@
     };
   }
 
-  function fillZoneSlots(zoneEl, layoutPart, root) {
+  /** Footer: 3-col → chamber | QR | signature; 2-col → chamber+QR | signature. */
+  function arrangeFooterSlots(slots, cols) {
+    const list = Array.isArray(slots) ? slots : [];
+    return list.map((s) => {
+      if (!s) return s;
+      if (s.bind === "qr") return Object.assign({}, s, { column: cols === 3 ? 1 : 0 });
+      if (s.bind === "signature") return Object.assign({}, s, { column: cols === 3 ? 2 : 1 });
+      let col = Number(s.column) || 0;
+      if (cols === 3 && col === 1) col = 0;
+      if (cols === 2 && col > 1) col = 0;
+      return Object.assign({}, s, { column: Math.min(cols - 1, Math.max(0, col)) });
+    });
+  }
+
+  function fillZoneSlots(zoneEl, layoutPart, root, zoneKind) {
     if (!zoneEl || !layoutPart) return;
     const cols = Number(layoutPart.columns) === 3 ? 3 : 2;
     zoneEl.classList.toggle("cols-3", cols === 3);
@@ -270,7 +284,9 @@
       col.innerHTML = "";
       col.hidden = idx >= cols;
     });
-    (layoutPart.slots || []).forEach((slot) => {
+    const slots =
+      zoneKind === "footer" ? arrangeFooterSlots(layoutPart.slots || [], cols) : layoutPart.slots || [];
+    slots.forEach((slot) => {
       if (!slot || slot.visible === false) return;
       const colIdx = Math.min(cols - 1, Math.max(0, Number(slot.column) || 0));
       const col = zoneEl.querySelector(`[data-pad-col="${colIdx}"]`);
@@ -290,8 +306,18 @@
 
   function applyPadLayout(root, layoutIn) {
     const layout = layoutIn && typeof layoutIn === "object" ? layoutIn : defaultPadLayout();
-    fillZoneSlots(root.querySelector("[data-pad-header]"), layout.header || defaultPadLayout().header, root);
-    fillZoneSlots(root.querySelector("[data-pad-footer]"), layout.footer || defaultPadLayout().footer, root);
+    fillZoneSlots(
+      root.querySelector("[data-pad-header]"),
+      layout.header || defaultPadLayout().header,
+      root,
+      "header"
+    );
+    fillZoneSlots(
+      root.querySelector("[data-pad-footer]"),
+      layout.footer || defaultPadLayout().footer,
+      root,
+      "footer"
+    );
 
     const fields = (layout.patientStrip && layout.patientStrip.fields) || {};
     root.querySelectorAll("[data-strip-field]").forEach((el) => {

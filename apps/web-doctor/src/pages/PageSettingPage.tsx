@@ -5,6 +5,7 @@ import { buildPayload, renderToHost } from "../lib/padPrint";
 import {
   BIND_LABELS,
   BLOCK_LABELS,
+  arrangeFooterSlotsForColumns,
   defaultPadLayout,
   hydratePadLayoutFromServer,
   newSlotId,
@@ -32,13 +33,15 @@ function SlotEditor({
   locale: "en" | "bn";
 }) {
   const setColumns = (columns: 2 | 3) => {
+    const clamped = zone.slots.map((s) => ({
+      ...s,
+      column: Math.min(columns - 1, s.column) as 0 | 1 | 2,
+    }));
     onChange({
       ...zone,
       columns,
-      slots: zone.slots.map((s) => ({
-        ...s,
-        column: (Math.min(columns - 1, s.column) as 0 | 1 | 2),
-      })),
+      slots:
+        title === "Footer" ? arrangeFooterSlotsForColumns(clamped, columns) : clamped,
     });
   };
 

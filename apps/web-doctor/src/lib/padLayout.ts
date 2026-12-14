@@ -151,6 +151,28 @@ function asColumns(n: unknown): 2 | 3 {
   return Number(n) === 3 ? 3 : 2;
 }
 
+/**
+ * Footer column convention:
+ * - 2 cols → chamber (+ QR) | signature
+ * - 3 cols → chamber | QR (middle) | signature
+ */
+export function arrangeFooterSlotsForColumns(slots: PadSlot[], columns: 2 | 3): PadSlot[] {
+  const max = (columns - 1) as 0 | 1 | 2;
+  return slots.map((s) => {
+    if (s.bind === "qr") {
+      return { ...s, column: columns === 3 ? 1 : 0 };
+    }
+    if (s.bind === "signature") {
+      return { ...s, column: columns === 3 ? 2 : 1 };
+    }
+    // Keep other slots in left column when enabling 3-col (unless already on signature col).
+    let col = s.column;
+    if (columns === 3 && col === 1) col = 0;
+    if (columns === 2 && col > 1) col = 0;
+    return { ...s, column: Math.min(max, Math.max(0, col)) as 0 | 1 | 2 };
+  });
+}
+
 function normalizeSlots(raw: unknown, fallback: PadSlot[]): PadSlot[] {
   if (!Array.isArray(raw) || !raw.length) return fallback.map((s) => ({ ...s }));
   return raw
