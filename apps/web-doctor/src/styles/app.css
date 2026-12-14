@@ -3251,6 +3251,26 @@ kbd {
   flex-wrap: wrap;
 }
 
+.ct-tabs-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.clinical-tools-launch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ct-dock-title,
+.ct-section-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .ct-body {
   display: grid;
   grid-template-columns: 140px 1fr;

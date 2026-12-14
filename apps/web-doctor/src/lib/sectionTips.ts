@@ -23,7 +23,9 @@ export type SectionTipId =
   | "sign"
   | "timeline"
   | "queue"
-  | "clinicalTools";
+  | "clinicalTools"
+  | "specialtyModules"
+  | "clinicalCalculators";
 
 type Tip = { en: string; bn: string };
 
@@ -119,6 +121,14 @@ export const SECTION_TIPS: Record<SectionTipId, Tip> = {
   clinicalTools: {
     en: "Open specialty exam sheets (cardio, DM, gynae, dental…) and calculators (BMI, BSA, eGFR, GCS, TNM). Apply writes into today’s chart.",
     bn: "স্পেশালিটি শিট (কার্ডিও, ডায়াবেটিস, গাইনি, ডেন্টাল…) ও ক্যালকুলেটর (BMI, BSA, eGFR, GCS, TNM) খুলুন। Apply আজকের চার্টে লিখে।",
+  },
+  specialtyModules: {
+    en: "Pick a specialty, fill the exam sheet, optionally tap diagnosis/investigation chips, then Apply to chart. Findings merge into complaint, O/E, diagnosis, and investigations.",
+    bn: "স্পেশালিটি বেছে শিট পূরণ করুন, প্রয়োজনে রোগ/পরীক্ষা চিপ ট্যাপ করুন, তারপর Apply to chart। অভিযোগ, O/E, রোগ ও Investigation-এ মিশে যাবে।",
+  },
+  clinicalCalculators: {
+    en: "Choose a calculator, enter or confirm inputs (patient weight/height/age prefill when available), Compute, then Apply to O/E. Confirm clinically before signing.",
+    bn: "ক্যালকুলেটর বেছে ইনপুট দিন (রোগীর ওজন/উচ্চতা/বয়স থাকলে আগে ভরে), Compute, তারপর O/E-তে Apply। সাইন করার আগে ক্লিনিক্যালি নিশ্চিত করুন।",
   },
 };
 

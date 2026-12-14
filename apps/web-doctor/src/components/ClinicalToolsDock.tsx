@@ -27,6 +27,7 @@ import {
   type ChartPatch,
   type SpecialtyValues,
 } from "../lib/specialtyModules";
+import { SectionTip } from "./SectionTip";
 
 type PatientLite = {
   ageYears?: number | null;
@@ -42,6 +43,7 @@ type Props = {
   chart: ChartPatch;
   onApplyChart: (next: ChartPatch) => void;
   onToast: (msg: string, kind?: "ok" | "err") => void;
+  locale?: "en" | "bn";
 };
 
 function normalizeSex(sex: string | null | undefined): Sex {
@@ -73,6 +75,7 @@ export function ClinicalToolsDock({
   chart,
   onApplyChart,
   onToast,
+  locale = "en",
 }: Props) {
   const [tab, setTab] = useState<"calc" | "specialty">("specialty");
   const [calcId, setCalcId] = useState<CalculatorId>("bmi");
@@ -222,7 +225,9 @@ export function ClinicalToolsDock({
       <div className="wb-overlay-card ct-dock">
         <div className="ct-dock-head">
           <div>
-            <h2 className="ct-dock-title">Clinical tools</h2>
+            <h2 className="ct-dock-title">
+              Clinical tools <SectionTip tipId="clinicalTools" locale={locale} />
+            </h2>
             <p className="muted small" style={{ margin: 0 }}>
               Specialty sheets + calculators — apply into today’s Rx chart
             </p>
@@ -232,21 +237,27 @@ export function ClinicalToolsDock({
           </button>
         </div>
 
-        <div className="seg-group ct-tabs" role="tablist" aria-label="Tool type">
-          <button
-            type="button"
-            className={`chip ${tab === "specialty" ? "active" : ""}`}
-            onClick={() => setTab("specialty")}
-          >
-            Specialty modules
-          </button>
-          <button
-            type="button"
-            className={`chip ${tab === "calc" ? "active" : ""}`}
-            onClick={() => setTab("calc")}
-          >
-            Calculators
-          </button>
+        <div className="ct-tabs-row">
+          <div className="seg-group ct-tabs" role="tablist" aria-label="Tool type">
+            <button
+              type="button"
+              className={`chip ${tab === "specialty" ? "active" : ""}`}
+              onClick={() => setTab("specialty")}
+            >
+              Specialty modules
+            </button>
+            <button
+              type="button"
+              className={`chip ${tab === "calc" ? "active" : ""}`}
+              onClick={() => setTab("calc")}
+            >
+              Calculators
+            </button>
+          </div>
+          <SectionTip
+            tipId={tab === "specialty" ? "specialtyModules" : "clinicalCalculators"}
+            locale={locale}
+          />
         </div>
 
         {tab === "specialty" ? (
@@ -271,7 +282,9 @@ export function ClinicalToolsDock({
             <div className="ct-main">
               {mod ? (
                 <>
-                  <h3 className="ct-section-title">{mod.label}</h3>
+                  <h3 className="ct-section-title">
+                    {mod.label} <SectionTip tipId="specialtyModules" locale={locale} />
+                  </h3>
                   <div className="ct-grid">
                     {mod.fields.map((f) => (
                       <Field key={f.id} label={f.label}>
@@ -376,7 +389,8 @@ export function ClinicalToolsDock({
             </div>
             <div className="ct-main">
               <h3 className="ct-section-title">
-                {CALCULATOR_CATALOG.find((c) => c.id === calcId)?.label}
+                {CALCULATOR_CATALOG.find((c) => c.id === calcId)?.label}{" "}
+                <SectionTip tipId="clinicalCalculators" locale={locale} />
               </h3>
               <p className="muted small">
                 Prefills from patient weight/height/age/sex when available. Confirm before applying.

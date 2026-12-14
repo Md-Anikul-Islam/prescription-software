@@ -1072,14 +1072,17 @@ export function WorkbenchPage() {
         <div className="panel-head">
           <h2>Prescription</h2>
           <div className="panel-head-tools">
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              title="Specialty sheets + clinical calculators"
-              onClick={() => setClinicalToolsOpen(true)}
-            >
-              Clinical tools
-            </button>
+            <span className="clinical-tools-launch">
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                title="Specialty sheets + clinical calculators"
+                onClick={() => setClinicalToolsOpen(true)}
+              >
+                Clinical tools
+              </button>
+              <SectionTip tipId="clinicalTools" locale={locale} />
+            </span>
             <label className="field field-inline">
               <span>
                 Pad <SectionTip tipId="pad" locale={locale} />
@@ -2369,6 +2372,7 @@ export function WorkbenchPage() {
         open={clinicalToolsOpen}
         onClose={() => setClinicalToolsOpen(false)}
         patient={patient}
+        locale={locale}
         chart={{
           complaint,
           history: clinicalHistory,
