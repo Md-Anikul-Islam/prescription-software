@@ -4,6 +4,7 @@ import type { MedicineHit, Patient, QueueRow, RxLineDraft } from "../api/types";
 import { ConflictPanel } from "../components/ConflictPanel";
 import { DictationMic } from "../components/DictationMic";
 import { PharmaSpotlight } from "../components/PharmaSpotlight";
+import { SectionTip } from "../components/SectionTip";
 import { useAuth } from "../lib/auth";
 import { cdssBlockingAlerts, evaluateCdss } from "../lib/cdss";
 import {
@@ -985,7 +986,9 @@ export function WorkbenchPage() {
     <div className="workbench">
       <aside className="panel panel-queue">
         <div className="panel-head">
-          <h2>Today&apos;s queue</h2>
+          <h2 style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+            Today&apos;s queue <SectionTip tipId="queue" locale={locale} />
+          </h2>
           <button className="btn btn-secondary btn-sm" type="button" onClick={() => void refreshQueue()}>
             Refresh
           </button>
@@ -1032,7 +1035,9 @@ export function WorkbenchPage() {
           {followUps.length ? (
             <div className="followup-due" style={{ marginTop: 12 }}>
               <div className="chip-row">
-                <span className="chip-label">Follow-ups</span>
+                <span className="chip-label">
+                  Follow-ups <SectionTip tipId="followUp" locale={locale} />
+                </span>
                 <span className="muted small">due / upcoming</span>
               </div>
               <ul className="muted small" style={{ margin: "4px 0 0", paddingLeft: 18 }}>
@@ -1065,14 +1070,18 @@ export function WorkbenchPage() {
           <h2>Prescription</h2>
           <div className="panel-head-tools">
             <label className="field field-inline">
-              <span>Pad</span>
+              <span>
+                Pad <SectionTip tipId="pad" locale={locale} />
+              </span>
               <select value={paper} onChange={(e) => setPaper(e.target.value as "a5" | "a4")}>
                 <option value="a5">A5</option>
                 <option value="a4">A4</option>
               </select>
             </label>
             <label className="field field-inline">
-              <span>Language</span>
+              <span>
+                Language <SectionTip tipId="language" locale={locale} />
+              </span>
               <select
                 value={locale}
                 onChange={(e) => setLocale(e.target.value as "en" | "bn")}
@@ -1082,6 +1091,7 @@ export function WorkbenchPage() {
               </select>
             </label>
             <div className="sig-upload" title="Handwritten signature for printed pad">
+              <SectionTip tipId="signature" locale={locale} />
               <input
                 ref={sigInputRef}
                 type="file"
@@ -1122,6 +1132,7 @@ export function WorkbenchPage() {
 
         {patient ? (
           <div className="patient-chip">
+            <SectionTip tipId="patient" locale={locale} />
             <strong>{patient.name}</strong>
             <span>
               {patient.ageYears != null ? `${patient.ageYears}y` : "—"} · {patient.sex || "—"}
@@ -1141,7 +1152,9 @@ export function WorkbenchPage() {
         {patient && isPediatricAge(patient.ageYears) ? (
           <div className="ped-dose-row" style={{ marginTop: 8, marginBottom: 10 }}>
             <div className="chip-row">
-              <span className="chip-label">Ped dose</span>
+              <span className="chip-label">
+                Ped dose <SectionTip tipId="pedDose" locale={locale} />
+              </span>
               <span className="muted small">
                 {patient.weightKg != null
                   ? `mg/kg helper · ${patient.weightKg} kg`
@@ -1186,8 +1199,10 @@ export function WorkbenchPage() {
         ) : null}
 
         {patient ? (
-          <div className="chip-row" style={{ marginBottom: 10 }}>
-            <span className="chip-label">Allergies</span>
+          <div className="chip-row section-toolbar" style={{ marginBottom: 10 }}>
+            <span className="chip-label">
+              Allergies <SectionTip tipId="allergies" locale={locale} />
+            </span>
             <div className="seg-group" role="group" aria-label="Quick allergies">
               {ALLERGY_QUICK.map((label) => {
                 const active =
@@ -1219,27 +1234,24 @@ export function WorkbenchPage() {
                 </button>
               ) : null}
             </div>
-            <div className="actions-row" style={{ marginTop: 6 }}>
-              <input
-                className="header-select"
-                style={{ minWidth: 140 }}
-                placeholder="Rare allergy (e.g. Cephalexin)"
-                value={customAllergy}
-                onChange={(e) => setCustomAllergy(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    addCustomAllergy();
-                  }
-                }}
-                aria-label="Add custom allergy"
-              />
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => addCustomAllergy()}>
-                Add allergy
-              </button>
-            </div>
+            <input
+              className="chip-inline-input"
+              placeholder="Rare allergy (e.g. Cephalexin)"
+              value={customAllergy}
+              onChange={(e) => setCustomAllergy(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  addCustomAllergy();
+                }
+              }}
+              aria-label="Add custom allergy"
+            />
+            <button type="button" className="chip" onClick={() => addCustomAllergy()}>
+              Add allergy
+            </button>
             {(patient.allergies || []).filter((a) => a.toUpperCase() !== "NKDA").length ? (
-              <div className="chip-row" style={{ marginTop: 6 }}>
+              <div className="chip-row" style={{ width: "100%", marginTop: 2 }}>
                 <span className="chip-label">On chart</span>
                 <div className="seg-group" role="group" aria-label="Saved allergies">
                   {(patient.allergies || [])
@@ -1266,8 +1278,10 @@ export function WorkbenchPage() {
         ) : null}
 
         {patient ? (
-          <div className="chip-row" style={{ marginBottom: 10 }}>
-            <span className="chip-label">Flags</span>
+          <div className="chip-row section-toolbar" style={{ marginBottom: 10 }}>
+            <span className="chip-label">
+              Flags <SectionTip tipId="flags" locale={locale} />
+            </span>
             <div className="seg-group" role="group" aria-label="Clinical flags for CDSS">
               {CONDITION_QUICK.map((label) => {
                 const active = (patient.conditions || []).some(
@@ -1324,8 +1338,10 @@ export function WorkbenchPage() {
         ) : null}
 
         {patient?.chronicMeds?.length ? (
-          <div className="chip-row" style={{ marginBottom: 10 }}>
-            <span className="chip-label">Chronic</span>
+          <div className="chip-row section-toolbar" style={{ marginBottom: 10 }}>
+            <span className="chip-label">
+              Chronic <SectionTip tipId="chronic" locale={locale} />
+            </span>
             <div className="seg-group" role="group" aria-label="Chronic medicines">
               {patient.chronicMeds.map((line) => (
                 <button
@@ -1351,6 +1367,7 @@ export function WorkbenchPage() {
         >
           <summary className="quick-fill-summary">
             Visit presets
+            <SectionTip tipId="visitPresets" locale={locale} />
             <span className="muted small">seed complaint / Rx — not paper layout</span>
           </summary>
           <div className="chip-row quick-fill-body" style={{ marginBottom: 4 }}>
@@ -1402,7 +1419,9 @@ export function WorkbenchPage() {
           <div className="rx-compose-clinical">
             <label className="field">
               <div className="field-head">
-                <span>Chief complaint</span>
+                <span>
+                  Chief complaint <SectionTip tipId="complaint" locale={locale} />
+                </span>
                 <DictationMic value={complaint} onTranscript={setComplaint} label="Dictate complaint" />
               </div>
               <input
@@ -1419,7 +1438,9 @@ export function WorkbenchPage() {
             </label>
             <label className="field">
               <div className="field-head">
-                <span>History</span>
+                <span>
+                  History <SectionTip tipId="history" locale={locale} />
+                </span>
                 <DictationMic
                   value={clinicalHistory}
                   onTranscript={setClinicalHistory}
@@ -1436,7 +1457,9 @@ export function WorkbenchPage() {
             </label>
             <label className="field">
               <div className="field-head">
-                <span>On examination</span>
+                <span>
+                  On examination <SectionTip tipId="onExam" locale={locale} />
+                </span>
                 <DictationMic
                   value={onExamination}
                   onTranscript={setOnExamination}
@@ -1453,7 +1476,9 @@ export function WorkbenchPage() {
             </label>
             <label className="field">
               <div className="field-head">
-                <span>Diagnosis</span>
+                <span>
+                  Diagnosis <SectionTip tipId="diagnosis" locale={locale} />
+                </span>
                 <DictationMic value={diagnosis} onTranscript={setDiagnosis} label="Dictate diagnosis" />
               </div>
               <input
@@ -1470,7 +1495,9 @@ export function WorkbenchPage() {
             </label>
             <label className="field">
               <div className="field-head">
-                <span>Investigation</span>
+                <span>
+                  Investigation <SectionTip tipId="investigation" locale={locale} />
+                </span>
                 <DictationMic
                   value={investigations}
                   onTranscript={setInvestigations}
@@ -1489,7 +1516,9 @@ export function WorkbenchPage() {
             {patient ? (
               <div className="clinical-labs">
                 <div className="chip-row">
-                  <span className="chip-label">Labs</span>
+                  <span className="chip-label">
+                    Labs <SectionTip tipId="labs" locale={locale} />
+                  </span>
                   <span className="muted small">
                     {labs.length
                       ? `${labs.length} result(s) · feeds CDSS + print`
@@ -1593,7 +1622,9 @@ export function WorkbenchPage() {
           <div>
             <label className="field">
               <div className="field-head">
-                <span>Add medicine</span>
+                <span>
+                  Add medicine <SectionTip tipId="medicine" locale={locale} />
+                </span>
                 <DictationMic
                   value={drugQ}
                   onTranscript={setDrugQ}
@@ -1686,6 +1717,13 @@ export function WorkbenchPage() {
           </div>
 
           <div className="rx-lines">
+            {lines.length ? (
+              <div className="chip-row" style={{ marginBottom: 2 }}>
+                <span className="chip-label">
+                  Rx lines <SectionTip tipId="rxLines" locale={locale} />
+                </span>
+              </div>
+            ) : null}
             {lines.map((line) => (
               <div className="rx-line" key={line.key}>
                 <div>
@@ -1877,8 +1915,10 @@ export function WorkbenchPage() {
             </div>
           ) : null}
 
-          <div className="chip-row">
-            <span className="chip-label">Advice</span>
+          <div className="chip-row section-toolbar">
+            <span className="chip-label">
+              Advice <SectionTip tipId="advice" locale={locale} />
+            </span>
             <div className="seg-group" role="group" aria-label="Advice templates">
               {ADVICE_PAIRS.map((p) => (
                 <button
@@ -1929,8 +1969,10 @@ export function WorkbenchPage() {
               onKeyDown={dictationHotkey}
             />
           </label>
-          <div className="chip-row">
-            <span className="chip-label">Follow-up</span>
+          <div className="chip-row section-toolbar">
+            <span className="chip-label">
+              Follow-up <SectionTip tipId="followUp" locale={locale} />
+            </span>
             <div className="seg-group" role="group" aria-label="Follow-up shortcuts">
               {FOLLOWUP_CHIPS.map((c) => (
                 <button
@@ -1977,6 +2019,7 @@ export function WorkbenchPage() {
             </div>
           </div>
           <div className="actions-row">
+            <SectionTip tipId="sign" locale={locale} />
             <button
               className="btn"
               type="button"
@@ -2084,7 +2127,9 @@ export function WorkbenchPage() {
 
           {history.length ? (
             <div className="visit-timeline">
-              <h3 style={{ fontSize: "0.95rem" }}>Visit timeline</h3>
+              <h3 style={{ fontSize: "0.95rem", display: "inline-flex", alignItems: "center", gap: 6 }}>
+                Visit timeline <SectionTip tipId="timeline" locale={locale} />
+              </h3>
               <ol className="timeline-list muted small">
                 {history.slice(0, 8).map((rx) => (
                   <li key={rx.id} className="timeline-item">

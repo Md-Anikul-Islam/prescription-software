@@ -164,6 +164,9 @@ kbd {
 }
 
 .field-head > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   color: var(--muted);
   font-weight: 500;
 }
@@ -288,6 +291,9 @@ kbd {
 }
 
 .field-inline span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font-size: 0.78rem;
   white-space: nowrap;
 }
@@ -1388,12 +1394,124 @@ kbd {
 }
 
 .chip-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font-size: 0.72rem;
   font-weight: 600;
   color: var(--muted);
   text-transform: uppercase;
   letter-spacing: 0.03em;
   min-width: 4.5rem;
+  line-height: 1;
+  align-self: center;
+}
+
+/* One aligned toolbar: label + chips + inline input + action */
+.section-toolbar {
+  align-items: center;
+  row-gap: 8px;
+  column-gap: 8px;
+}
+
+.section-toolbar > .seg-group {
+  align-self: center;
+}
+
+.section-toolbar .chip-inline-input,
+.section-toolbar > .chip,
+.section-toolbar > .btn-sm {
+  height: var(--control-h-sm);
+  min-height: var(--control-h-sm);
+  max-height: var(--control-h-sm);
+  box-sizing: border-box;
+}
+
+.section-tip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  vertical-align: middle;
+}
+
+.section-tip-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  margin: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  color: var(--muted);
+  border-radius: 999px;
+}
+
+.section-tip-btn:hover,
+.section-tip-btn.is-open {
+  color: var(--brand, #0b5f4b);
+}
+
+.section-tip-bubble {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  background: var(--surface, #fff);
+  box-sizing: border-box;
+}
+
+.section-tip-bubble::after {
+  content: "";
+  position: absolute;
+  left: 2px;
+  bottom: -3px;
+  width: 5px;
+  height: 5px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  background: var(--surface, #fff);
+  transform: rotate(45deg);
+}
+
+.section-tip-i {
+  font-family: Georgia, "Times New Roman", serif;
+  font-style: italic;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  transform: translateY(-0.5px);
+}
+
+.section-tip-pop {
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + 8px);
+  left: 0;
+  width: min(280px, 70vw);
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: #fff;
+  box-shadow: 0 8px 24px rgba(18, 32, 24, 0.12);
+  color: var(--ink);
+}
+
+.section-tip-text {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 500;
+  line-height: 1.4;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--ink-2, #243028);
 }
 
 /* Same height/type as .chip so custom flag/allergy inputs sit on the chip row. */
