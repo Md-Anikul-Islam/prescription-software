@@ -1433,6 +1433,12 @@ kbd {
   align-items: center;
   flex: 0 0 auto;
   vertical-align: middle;
+  /* Isolate from chip-label uppercase / field letter-spacing */
+  text-transform: none;
+  letter-spacing: normal;
+  font-style: normal;
+  font-weight: 400;
+  line-height: 1;
 }
 
 .section-tip-btn {
@@ -1448,6 +1454,8 @@ kbd {
   cursor: pointer;
   color: var(--muted);
   border-radius: 999px;
+  flex: 0 0 auto;
+  line-height: 0;
 }
 
 .section-tip-btn:hover,
@@ -1455,62 +1463,43 @@ kbd {
   color: var(--brand, #0b5f4b);
 }
 
-.section-tip-bubble {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 15px;
-  height: 15px;
-  border: 1.5px solid currentColor;
-  border-radius: 50%;
-  background: var(--surface, #fff);
-  box-sizing: border-box;
+.section-tip-icon {
+  display: block;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  overflow: visible;
 }
 
-.section-tip-bubble::after {
-  content: "";
-  position: absolute;
-  left: 2px;
-  bottom: -3px;
-  width: 5px;
-  height: 5px;
-  border-right: 1.5px solid currentColor;
-  border-bottom: 1.5px solid currentColor;
-  background: var(--surface, #fff);
-  transform: rotate(45deg);
-}
-
-.section-tip-i {
-  font-family: Georgia, "Times New Roman", serif;
-  font-style: italic;
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 1;
-  transform: translateY(-0.5px);
-}
-
+/* Fixed popover escapes panel overflow; size fits wrapped tip text */
 .section-tip-pop {
-  position: absolute;
-  z-index: 40;
-  top: calc(100% + 8px);
-  left: 0;
-  width: min(280px, 70vw);
+  position: fixed;
+  z-index: 1200;
+  box-sizing: border-box;
+  min-width: 220px;
+  max-width: min(320px, calc(100vw - 16px));
+  width: min(320px, calc(100vw - 16px));
   padding: 10px 12px;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
   background: #fff;
-  box-shadow: 0 8px 24px rgba(18, 32, 24, 0.12);
+  box-shadow: 0 8px 24px rgba(18, 32, 24, 0.14);
   color: var(--ink);
+  overflow: visible;
 }
 
 .section-tip-text {
   margin: 0;
+  font-family: var(--font, inherit);
   font-size: 0.8rem;
   font-weight: 500;
-  line-height: 1.4;
+  font-style: normal;
+  line-height: 1.45;
   text-transform: none;
-  letter-spacing: 0;
+  letter-spacing: normal;
+  white-space: normal;
+  overflow-wrap: break-word;
+  word-break: normal;
   color: var(--ink-2, #243028);
 }
 
