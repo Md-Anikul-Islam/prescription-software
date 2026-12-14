@@ -3276,7 +3276,7 @@ kbd {
   grid-template-columns: 140px 1fr;
   gap: 12px;
   min-height: 320px;
-  max-height: min(62vh, 560px);
+  max-height: min(70vh, 640px);
   overflow: hidden;
 }
 
@@ -3316,16 +3316,23 @@ kbd {
   padding-right: 4px;
 }
 
+/* Specialty / calc sheet: roomy vertical rhythm between title → fields → chips → actions */
+.ct-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
 .ct-section-title {
-  margin: 0 0 8px;
+  margin: 0;
   font-size: 1rem;
 }
 
 .ct-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
-  gap: 10px;
-  margin-bottom: 10px;
+  gap: 12px;
+  margin-bottom: 0;
 }
 
 .ct-field {
@@ -3339,9 +3346,14 @@ kbd {
 }
 
 .ct-block {
-  margin-top: 10px;
+  margin-top: 0;
   display: grid;
-  gap: 6px;
+  gap: 10px;
+}
+
+.ct-actions {
+  margin-top: 0;
+  padding-top: 4px;
 }
 
 .ct-result {

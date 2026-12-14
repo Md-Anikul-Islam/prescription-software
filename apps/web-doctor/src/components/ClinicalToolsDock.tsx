@@ -283,7 +283,7 @@ export function ClinicalToolsDock({
             </div>
             <div className="ct-main">
               {mod ? (
-                <>
+                <div className="ct-sheet">
                   <h3 className="ct-section-title">
                     {mod.label} <SectionTip tipId="specialtyModules" locale={locale} />
                   </h3>
@@ -352,7 +352,7 @@ export function ClinicalToolsDock({
                     </div>
                   ) : null}
 
-                  <div className="actions-row" style={{ marginTop: 12 }}>
+                  <div className="actions-row ct-actions">
                     <button type="button" className="btn btn-primary" onClick={applySpecialty}>
                       Apply to chart
                     </button>
@@ -368,7 +368,7 @@ export function ClinicalToolsDock({
                       Clear sheet
                     </button>
                   </div>
-                </>
+                </div>
               ) : null}
             </div>
           </div>
