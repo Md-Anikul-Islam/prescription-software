@@ -46,7 +46,7 @@ export function savePersonalTemplate(input: {
   const label = input.label.trim() || "My template";
   const meds: TemplateMed[] = input.lines.map((l) => ({
     query: [l.brand, l.strength].filter(Boolean).join(" ").trim() || l.generic || l.brand,
-    dose: l.dose || "1 tablet",
+    dose: l.dose || "1 tab",
     frequency: String(l.frequency || "Once daily"),
     durationDays: Number(l.durationDays) || 5,
     instruction: l.instruction || "",

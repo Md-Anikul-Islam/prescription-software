@@ -14,8 +14,8 @@ const TIPS = {
     bn: "নতুন রোগী তৈরি করুন (নাম, ফোন, বয়স, লিঙ্গ)। তারপর খুঁজে কিউতে যোগ করে আজকের সিরিয়াল দিন।",
   },
   voice: {
-    en: "Mic / Alt+M dictates into the field. Shift+click Mic toggles English ↔ বাংলা speech. Save spelling teaches name fixes on this PC.",
-    bn: "Mic / Alt+M দিয়ে ফিল্ডে বলুন। Shift+ক্লিক ইংরেজি ↔ বাংলা বদলায়। Save spelling এই পিসিতে নামের বানান শেখায়।",
+    en: "Mic / Alt+M dictates into the field. Speak English or বাংলা — language is detected automatically. Save spelling teaches name fixes on this PC.",
+    bn: "Mic / Alt+M দিয়ে ফিল্ডে বলুন। ইংরেজি বা বাংলা — ভাষা অটো ধরা হয়। Save spelling এই পিসিতে নামের বানান শেখায়।",
   },
   addQueue: {
     en: "Search any patient by name or phone — including people who visited on earlier days. Then set fee/vitals and Assign serial for today’s chamber queue.",
@@ -26,8 +26,8 @@ const TIPS = {
     bn: "এই চেম্বারে আজকের চেক-ইন। Current = ডাক্তারের কাছে; Done = শেষ। অন্য ডেস্ক থেকে পরিবর্তন হলে Refresh করুন।",
   },
   language: {
-    en: "Assistant desk labels in English or Bangla. Mic language is separate — Shift+click each Mic for EN/বাংলা speech.",
-    bn: "সহকারী ডেস্কের লেবেল ইংরেজি বা বাংলা। Mic ভাষা আলাদা — প্রতি Mic-এ Shift+ক্লিক করে EN/বাংলা বলার ভাষা বদলান।",
+    en: "Assistant desk labels in English or Bangla. Mic speech accepts either language automatically — no Mic toggle.",
+    bn: "সহকারী ডেস্কের লেবেল ইংরেজি বা বাংলা। Mic যেকোনো ভাষায় বললেই টাইপ হয় — আলাদা Mic টগল নেই।",
   },
 };
 

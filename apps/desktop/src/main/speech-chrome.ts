@@ -47,7 +47,7 @@ function resolveChromium(): { exe: string; engine: ChromeDictateResult["engine"]
 }
 
 function speechPageHtml(lang: string, seconds: number): string {
-  const safeLang = JSON.stringify(lang || "en-US");
+  const safeLang = JSON.stringify(lang || "auto");
   const secs = Math.max(4, Math.min(20, Math.floor(seconds)));
   return `<!DOCTYPE html>
 <html lang="en">
@@ -63,12 +63,12 @@ function speechPageHtml(lang: string, seconds: number): string {
 <body>
   <main>
     <div>
-      <div><strong>Listening…</strong> speak clearly</div>
+      <div><strong>Listening…</strong> English or বাংলা</div>
       <div id="status" style="opacity:.75;margin-top:8px;font-size:12px">Starting mic</div>
     </div>
   </main>
   <script>
-    const lang = ${safeLang};
+    const langPref = ${safeLang};
     const seconds = ${secs};
     const status = document.getElementById('status');
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -87,55 +87,64 @@ function speechPageHtml(lang: string, seconds: number): string {
     if (!SR) {
       finish({ ok: false, transcript: '', error: 'Web Speech missing in this browser' });
     } else {
-      const rec = new SR();
-      rec.lang = lang;
-      rec.continuous = false;
-      rec.interimResults = true;
-      rec.maxAlternatives = 3;
+      const auto = !langPref || langPref === 'auto' || langPref === 'both';
+      const langs = auto
+        ? ['en-US', 'bn-BD']
+        : [String(langPref).toLowerCase().startsWith('bn') ? 'bn-BD' : 'en-US'];
       let best = '';
       let bestConf = 0;
-      rec.onresult = (ev) => {
-        for (let i = ev.resultIndex; i < ev.results.length; i++) {
-          const row = ev.results[i];
-          const alt = row[0];
-          if (!alt) continue;
-          const t = String(alt.transcript || '').trim();
-          const c = typeof alt.confidence === 'number' ? alt.confidence : 0.7;
-          if (t && (row.isFinal || c >= bestConf)) {
-            best = t;
-            bestConf = c;
-          }
-          if (row.isFinal && best) {
-            try { rec.stop(); } catch (_) {}
-            finish({ ok: true, transcript: best, confidence: bestConf });
-            return;
-          }
+      let bestLen = 0;
+      const recs = [];
+      function consider(t, c) {
+        const score = (typeof c === 'number' ? c : 0.7) + Math.min(0.2, t.length / 80);
+        if (t && (score > bestConf || (score === bestConf && t.length > bestLen))) {
+          best = t;
+          bestConf = score;
+          bestLen = t.length;
+          status.textContent = best;
         }
-        if (best) status.textContent = best;
-      };
-      rec.onerror = (ev) => {
-        const code = String(ev.error || '');
-        if (code === 'aborted' || code === 'no-speech') {
-          if (best) finish({ ok: true, transcript: best, confidence: bestConf });
-          else finish({ ok: false, transcript: '', error: code === 'no-speech' ? 'No speech heard' : 'Dictation aborted' });
-          return;
-        }
-        finish({ ok: false, transcript: '', error: 'Speech error: ' + code });
-      };
-      rec.onend = () => {
+      }
+      function stopAll() {
+        recs.forEach((r) => { try { r.stop(); } catch (_) {} });
+      }
+      langs.forEach((lang) => {
+        const rec = new SR();
+        recs.push(rec);
+        rec.lang = lang;
+        rec.continuous = false;
+        rec.interimResults = true;
+        rec.maxAlternatives = 3;
+        rec.onresult = (ev) => {
+          for (let i = ev.resultIndex; i < ev.results.length; i++) {
+            const row = ev.results[i];
+            for (let j = 0; j < row.length; j++) {
+              const alt = row[j];
+              if (!alt) continue;
+              const t = String(alt.transcript || '').trim();
+              const c = typeof alt.confidence === 'number' ? alt.confidence : 0.7;
+              if (t) consider(t, c);
+            }
+            if (row.isFinal && best) {
+              stopAll();
+              finish({ ok: true, transcript: best, confidence: bestConf });
+            }
+          }
+        };
+        rec.onerror = () => { /* other engine may still win */ };
+        rec.onend = () => {
+          if (!done && best && recs.every((r) => true)) {
+            /* wait for timeout or other engine */
+          }
+        };
+        try { rec.start(); } catch (e) { /* ignore one engine fail */ }
+      });
+      status.textContent = 'Mic on — speak English or বাংলা';
+      setTimeout(() => {
+        stopAll();
         if (!done) {
           if (best) finish({ ok: true, transcript: best, confidence: bestConf });
           else finish({ ok: false, transcript: '', error: 'No speech heard' });
         }
-      };
-      try {
-        rec.start();
-        status.textContent = 'Mic on — speak now';
-      } catch (e) {
-        finish({ ok: false, transcript: '', error: String(e && e.message || e) });
-      }
-      setTimeout(() => {
-        try { rec.stop(); } catch (_) {}
       }, seconds * 1000);
     }
   </script>
@@ -169,7 +178,7 @@ export function dictateOnceChrome(opts?: {
   }
 
   const seconds = opts?.seconds ?? 10;
-  const lang = opts?.lang || "en-US";
+  const lang = opts?.lang || "auto";
   const profileDir = path.join(os.tmpdir(), `clinical-os-speech-profile-${process.pid}`);
 
   return new Promise((resolve) => {

@@ -47,7 +47,7 @@ import {
   rememberRecent,
   toggleFavorite,
 } from "../lib/prefs";
-import { defaultDoseForForm } from "../lib/doseSchedule";
+import { canonicalizeDose, defaultDoseForForm } from "../lib/doseSchedule";
 import {
   FREQ_OPTIONS,
   formatDurationDays,
@@ -82,20 +82,26 @@ const ALLERGY_QUICK = ["NKDA", "Penicillin", "Sulfa", "NSAID", "Aspirin"] as con
 const CONDITION_QUICK = ["Pregnancy", "Lactation", "CKD", "Hepatic impairment"] as const;
 
 function newLine(hit?: MedicineHit): RxLineDraft {
+  const form = hit?.form || "";
   let line: RxLineDraft = {
     key: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     medicineId: hit?.medicineId,
     brand: hit?.brand || "",
     generic: hit?.generic || "",
     strength: hit?.strength || "",
-    dose: defaultDoseForForm(hit?.form),
+    form,
+    dose: defaultDoseForForm(form),
     frequency: "Once daily",
     durationDays: 5,
     instruction: "After food",
     instructionBn: "খাবারের পরে",
   };
-  if (hit?.medicineId) line = applyLastUsed(hit.medicineId, line);
-  line = { ...line, frequency: normalizeFrequency(line.frequency) };
+  if (hit?.medicineId) line = applyLastUsed(hit.medicineId, line, form);
+  line = {
+    ...line,
+    frequency: normalizeFrequency(line.frequency),
+    dose: canonicalizeDose(line.dose, form),
+  };
   return line;
 }
 
@@ -132,7 +138,6 @@ export function WorkbenchPage() {
   const [investigations, setInvestigations] = useState("");
   const [diagnosis, setDiagnosis] = useState("");
   const [advice, setAdvice] = useState("");
-  const [adviceBn, setAdviceBn] = useState("");
   const [followUp, setFollowUp] = useState("");
   const [quickFillOpen, setQuickFillOpen] = useState(false);
   const [lines, setLines] = useState<RxLineDraft[]>([]);
@@ -541,7 +546,6 @@ export function WorkbenchPage() {
     setInvestigations("");
     setDiagnosis("");
     setAdvice("");
-    setAdviceBn("");
     setFollowUp("");
     setLines([]);
     setDrugQ("");
@@ -625,8 +629,12 @@ export function WorkbenchPage() {
     }
     setComplaint(tpl.chiefComplaint);
     setDiagnosis(tpl.diagnosis);
-    setAdvice(tpl.advice);
-    setAdviceBn(tpl.adviceBn);
+    // Single patient-advice field (lifestyle). Medicine instructions stay on Rx lines.
+    setAdvice(
+      locale === "bn"
+        ? tpl.adviceBn || tpl.advice
+        : tpl.advice || tpl.adviceBn
+    );
     setFollowUp(tpl.followUpDays ? addDaysIso(tpl.followUpDays) : "");
     const added: RxLineDraft[] = [];
     const missing: string[] = [];
@@ -635,9 +643,10 @@ export function WorkbenchPage() {
         const found = await api.searchMedicines(m.query, 3);
         const hit = found[0];
         if (hit) {
+          const base = newLine(hit);
           added.push({
-            ...newLine(hit),
-            dose: m.dose,
+            ...base,
+            dose: canonicalizeDose(m.dose || base.dose, hit.form),
             frequency: normalizeFrequency(m.frequency),
             durationDays: m.durationDays,
             instruction: m.instruction,
@@ -685,7 +694,7 @@ export function WorkbenchPage() {
       chiefComplaint: complaint,
       diagnosis,
       advice,
-      adviceBn,
+      adviceBn: "",
       followUpDays: Number.isFinite(days as number) ? days : null,
       lines,
     });
@@ -749,7 +758,7 @@ export function WorkbenchPage() {
         meds: lines as unknown as Array<Record<string, unknown>>,
         diagnosis,
         advice,
-        adviceBn,
+        adviceBn: "",
         complaint,
         clinicalHistory,
         onExamination,
@@ -811,7 +820,7 @@ export function WorkbenchPage() {
         chiefComplaint: complaint,
         diagnosis,
         advice,
-        adviceBn,
+        adviceBn: "",
         followUpDate: followUp || undefined,
         lines: linePayload,
       });
@@ -871,7 +880,7 @@ export function WorkbenchPage() {
         chiefComplaint: complaint,
         diagnosis,
         advice,
-        adviceBn,
+        adviceBn: "",
         followUpDate: followUp || undefined,
         signedAt: now,
         shareToken,
@@ -898,7 +907,7 @@ export function WorkbenchPage() {
         chiefComplaint: complaint,
         diagnosis,
         advice,
-        adviceBn,
+        adviceBn: "",
         followUpDate: followUp,
         authoredOn: now,
         shareToken,
@@ -1829,6 +1838,15 @@ export function WorkbenchPage() {
                         prev.map((l) => (l.key === line.key ? { ...l, dose: e.target.value } : l))
                       )
                     }
+                    onBlur={() =>
+                      setLines((prev) =>
+                        prev.map((l) =>
+                          l.key === line.key
+                            ? { ...l, dose: canonicalizeDose(l.dose, l.form) }
+                            : l
+                        )
+                      )
+                    }
                     onKeyDown={dictationHotkey}
                   />
                 </div>
@@ -1886,9 +1904,14 @@ export function WorkbenchPage() {
                   <DoseScheduleStrip
                     value={line.dose}
                     locale={locale}
+                    form={line.form}
                     onChange={(next) =>
                       setLines((prev) =>
-                        prev.map((l) => (l.key === line.key ? { ...l, dose: next } : l))
+                        prev.map((l) =>
+                          l.key === line.key
+                            ? { ...l, dose: canonicalizeDose(next, l.form) }
+                            : l
+                        )
                       )
                     }
                   />
@@ -2014,10 +2037,7 @@ export function WorkbenchPage() {
                   key={p.id}
                   type="button"
                   className="chip"
-                  onClick={() => {
-                    setAdvice(p.en);
-                    setAdviceBn(p.bn);
-                  }}
+                  onClick={() => setAdvice(locale === "bn" ? p.bn : p.en)}
                 >
                   {p.label}
                 </button>
@@ -2026,36 +2046,19 @@ export function WorkbenchPage() {
           </div>
           <label className="field">
             <div className="field-head">
-              <span>{tr("adviceEn")}</span>
-              <DictationMic
-                value={advice}
-                onTranscript={setAdvice}
-                label="Dictate advice EN"
-                preferLang="en-US"
-              />
+              <span>{tr("advice")}</span>
+              <DictationMic value={advice} onTranscript={setAdvice} label="Dictate advice" />
             </div>
             <textarea
               rows={2}
               value={advice}
               onChange={(e) => setAdvice(e.target.value)}
               onKeyDown={dictationHotkey}
-            />
-          </label>
-          <label className="field">
-            <div className="field-head">
-              <span>{tr("adviceBn")}</span>
-              <DictationMic
-                value={adviceBn}
-                onTranscript={setAdviceBn}
-                label="Dictate advice BN"
-                preferLang="bn-BD"
-              />
-            </div>
-            <textarea
-              rows={2}
-              value={adviceBn}
-              onChange={(e) => setAdviceBn(e.target.value)}
-              onKeyDown={dictationHotkey}
+              placeholder={
+                locale === "bn"
+                  ? "বিশ্রাম, খাদ্য, হাঁটা ইত্যাদি — ওষুধের নির্দেশনা Instr. চিপে"
+                  : "Rest, diet, walk… — medicine instructions stay on each Rx line (Instr.)"
+              }
             />
           </label>
           <div className="chip-row section-toolbar">
@@ -2261,22 +2264,29 @@ export function WorkbenchPage() {
                           Array.isArray(inv) ? inv.join(", ") : String(inv || "")
                         );
                         setDiagnosis(rx.diagnosis || "");
-                        setAdvice(rx.advice || "");
-                        setAdviceBn(rx.adviceBn || "");
+                        setAdvice(rx.advice || rx.adviceBn || "");
                         if (rx.followUpDate) setFollowUp(String(rx.followUpDate).slice(0, 10));
                         setLines(
-                          (rx.medications || []).map((m) => ({
-                            key: `${m.drugId}-${Math.random().toString(16).slice(2)}`,
-                            medicineId: m.medicineId,
-                            brand: m.brand,
-                            generic: m.generic,
-                            strength: m.strength,
-                            dose: m.dose,
-                            frequency: normalizeFrequency(m.frequency),
-                            durationDays: m.durationDays,
-                            instruction: m.instruction || "",
-                            instructionBn: m.instructionBn || "",
-                          }))
+                          (rx.medications || []).map((m) => {
+                            const formGuess = /mg\s*\/\s*ml|\/\s*ml/i.test(m.strength || "")
+                              ? "Syrup"
+                              : /inj/i.test(m.brand || "")
+                                ? "Injection"
+                                : "Tablet";
+                            return {
+                              key: `${m.drugId}-${Math.random().toString(16).slice(2)}`,
+                              medicineId: m.medicineId,
+                              brand: m.brand,
+                              generic: m.generic,
+                              strength: m.strength,
+                              form: formGuess,
+                              dose: canonicalizeDose(m.dose || "1", formGuess),
+                              frequency: normalizeFrequency(m.frequency),
+                              durationDays: m.durationDays,
+                              instruction: m.instruction || "",
+                              instructionBn: m.instructionBn || "",
+                            };
+                          })
                         );
                         metrics.track("rerx", { rxId: rx.id });
                         toast("Re-Rx loaded — review then Sign + print", "ok");

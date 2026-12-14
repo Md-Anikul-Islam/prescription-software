@@ -14,10 +14,12 @@ import {
 type Props = {
   value: string;
   locale: DoseLocale;
+  /** DGDA form — keeps tab/ml/amp units consistent when picking chips. */
+  form?: string | null;
   onChange: (nextDose: string) => void;
 };
 
-export function DoseScheduleStrip({ value, locale, onChange }: Props) {
+export function DoseScheduleStrip({ value, locale, form, onChange }: Props) {
   const [custom, setCustom] = useState("");
   const [moreOpen, setMoreOpen] = useState(false);
   const [more2Open, setMore2Open] = useState(false);
@@ -82,7 +84,7 @@ export function DoseScheduleStrip({ value, locale, onChange }: Props) {
   }, [moreOpen, more2Open]);
 
   function pick(v: string) {
-    onChange(applyDoseSchedulePick(value, v));
+    onChange(applyDoseSchedulePick(value, v, form));
     setMoreOpen(false);
     setMore2Open(false);
   }

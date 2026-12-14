@@ -230,9 +230,14 @@ const BN_FIXES: Array<[RegExp, string]> = [
   [/বিশ্রাম নিন|বিশ্রাম করুন/g, "বিশ্রাম নিন"],
 ];
 
+/** True when transcript contains Bengali script. */
+export function transcriptHasBengali(transcript: string): boolean {
+  return /[\u0980-\u09FF]/.test(String(transcript || ""));
+}
+
 export function repairClinicalTranscript(
   transcript: string,
-  lang: string
+  _lang?: string
 ): string {
   let t = transcript.trim();
   if (!t) return t;
@@ -241,8 +246,9 @@ export function repairClinicalTranscript(
   // Bangla-ish duplicate tokens
   t = t.replace(/([\u0980-\u09FF]+)(?:\s+\1)+/g, "$1");
   t = t.replace(/\s{2,}/g, " ").trim();
-  const fixes = lang.toLowerCase().startsWith("bn") ? BN_FIXES : EN_FIXES;
-  for (const [re, rep] of fixes) t = t.replace(re, rep);
+  // Apply both EN + BN repairs — Mic accepts either language without a toggle.
+  for (const [re, rep] of EN_FIXES) t = t.replace(re, rep);
+  for (const [re, rep] of BN_FIXES) t = t.replace(re, rep);
   t = applyCustomNameFixes(t);
   return t.trim();
 }

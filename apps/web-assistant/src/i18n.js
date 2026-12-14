@@ -32,7 +32,7 @@ const STR = {
     registerTip:
       "Create a new patient chart stub (name, phone, age, sex). Then search and Add to queue to give a serial.",
     voiceTip:
-      "Click Mic on a field (or Alt+M while focused), speak with your headset — name, age, sex, phone, vitals, etc. fill in automatically. Shift+click Mic to switch English / বাংলা. If the name spelling is wrong, edit Name, then Save spelling.",
+      "Click Mic on a field (or Alt+M while focused), speak English or বাংলা with your headset — name, age, sex, phone, vitals, etc. fill in automatically. If the name spelling is wrong, edit Name, then Save spelling.",
     voiceTipError:
       "Voice dictation needs a microphone (desktop panel or Chromium). Check OS mic privacy settings if it fails.",
     name: "Name",
@@ -87,7 +87,7 @@ const STR = {
     registerTip:
       "নতুন রোগীর নাম, ফোন, বয়স, লিঙ্গ দিয়ে তৈরি করুন। তারপর খুঁজে Add to queue দিয়ে সিরিয়াল দিন।",
     voiceTip:
-      "ফিল্ডে Mic (বা Alt+M) চাপুন, হেডসেটে বলুন — নাম, বয়স, লিঙ্গ, ফোন, ভাইটালস ভরে যাবে। Shift+ক্লিক করে ইংরেজি / বাংলা বদলান। নাম ভুল হলে ঠিক করে Save spelling চাপুন।",
+      "ফিল্ডে Mic (বা Alt+M) চাপুন, হেডসেটে ইংরেজি বা বাংলা বলুন — নাম, বয়স, লিঙ্গ, ফোন, ভাইটালস ভরে যাবে। নাম ভুল হলে ঠিক করে Save spelling চাপুন।",
     voiceTipError:
       "ভয়েস ডিকটেশনে মাইক্রোফোন লাগে (ডেস্কটপ বা Chromium)। ব্যর্থ হলে Windows Mic প্রাইভেসি দেখুন।",
     name: "নাম",

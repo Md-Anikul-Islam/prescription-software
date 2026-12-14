@@ -433,21 +433,11 @@
     }
 
     root.querySelectorAll("[data-advice]").forEach((adviceEl) => {
-      const adviceEn = get(data, "rx.advice") || "";
-      const adviceBn = get(data, "rx.adviceBn") || "";
-      if (locale === "both") {
-        const parts = [];
-        if (adviceEn) parts.push(`<div class="adv-en i18n-en-only">${escapeHtml(adviceEn)}</div>`);
-        if (adviceBn) parts.push(`<div class="adv-bn i18n-bn-only">${escapeHtml(adviceBn)}</div>`);
-        if (!parts.length && adviceEn) parts.push(`<div>${escapeHtml(adviceEn)}</div>`);
-        adviceEl.innerHTML = parts.length
-          ? `<div class="advice-dual">${parts.join("")}</div>`
-          : "";
-      } else {
-        const advice =
-          locale === "bn" ? adviceBn || adviceEn : adviceEn || adviceBn;
-        adviceEl.textContent = advice;
-      }
+      // Single lifestyle advice field (medicine how-to lives on Rx lines).
+      // Legacy adviceBn is only a fallback for older prescriptions.
+      const advice =
+        get(data, "rx.advice") || get(data, "rx.adviceBn") || "";
+      adviceEl.textContent = advice;
     });
 
     root.querySelectorAll("[data-collapse-empty]").forEach((el) => {

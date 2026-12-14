@@ -2,21 +2,55 @@
 
 export type DoseLocale = "en" | "bn";
 
+/** Canonical unit suffix for a DGDA form (empty = amount-only / free text like Apply). */
+export function unitForForm(form?: string | null): string {
+  const f = String(form || "").toLowerCase();
+  if (/inj|ampoule|ampule|vial|iv\b|i\.?m\.?|s\.?c\.?|syringe/.test(f)) return "amp";
+  if (/drop/.test(f)) return "drops";
+  if (/syrup|suspension|solution|elixir|liquid/.test(f)) return "ml";
+  if (/cream|ointment|gel|lotion|topical|paste/.test(f)) return "";
+  if (/inhal|puff|aerosol|mdi|dpi|nebul/.test(f)) return "puffs";
+  if (/sachet|powder/.test(f)) return "sachet";
+  if (/cap/.test(f)) return "cap";
+  if (/tab/.test(f) || !f) return "tab";
+  return "";
+}
+
 /**
  * Sensible starting dose text from DGDA `form` (tablet / syrup / injection…).
- * Doctors can still edit freely; last-used prefs override this when present.
+ * Always the same shape for the same form — no bare "1" vs "1 tab" drift.
  */
 export function defaultDoseForForm(form?: string | null): string {
   const f = String(form || "").toLowerCase();
-  if (/inj|ampoule|ampule|vial|iv\b|i\.?m\.?|s\.?c\.?|syringe/.test(f)) return "1 amp";
-  if (/drop/.test(f)) return "2 drops";
-  if (/syrup|suspension|solution|elixir|liquid/.test(f)) return "5 ml";
   if (/cream|ointment|gel|lotion|topical|paste/.test(f)) return "Apply";
-  if (/inhal|puff|aerosol|mdi|dpi|nebul/.test(f)) return "2 puffs";
-  if (/sachet|powder/.test(f)) return "1 sachet";
-  if (/cap/.test(f)) return "1 cap";
-  if (/tab/.test(f) || !f) return "1 tab";
+  const unit = unitForForm(form);
+  if (unit === "ml") return "5 ml";
+  if (unit === "drops") return "2 drops";
+  if (unit === "puffs") return "2 puffs";
+  if (unit === "amp") return "1 amp";
+  if (unit === "sachet") return "1 sachet";
+  if (unit === "cap") return "1 cap";
+  if (unit === "tab") return "1 tab";
   return "1";
+}
+
+/**
+ * Force dose into the canonical unit for this medicine form.
+ * Amount comes from the dose string (or schedule pick); unit always matches form.
+ */
+export function canonicalizeDose(dose: string, form?: string | null): string {
+  const f = String(form || "").toLowerCase();
+  if (/cream|ointment|gel|lotion|topical|paste/.test(f)) {
+    const t = String(dose || "").trim();
+    return t && !/^[\d./¼½¾⅓⅔\s]+$/i.test(fromBanglaDigits(t)) ? t : "Apply";
+  }
+  const unit = unitForForm(form);
+  const amount =
+    normalizeDoseValue(dose) ||
+    fromBanglaDigits(String(dose || "").trim()).replace(/[^\d./]/g, "") ||
+    (unit === "ml" ? "5" : unit === "drops" || unit === "puffs" ? "2" : "1");
+  if (!unit) return amount || "1";
+  return `${amount} ${unit}`;
 }
 
 /** Canonical English values stored on the Rx line `dose` field. */
@@ -143,17 +177,16 @@ export function normalizeDoseValue(raw: unknown): string {
  * Apply a schedule pick onto the current dose string, preserving a trailing unit
  * when the doctor already typed one (e.g. "1 tab" → "½ tab").
  */
-export function applyDoseSchedulePick(currentDose: string, pick: string): string {
+export function applyDoseSchedulePick(
+  currentDose: string,
+  pick: string,
+  form?: string | null
+): string {
   const pickN = normalizeDoseValue(pick) || String(pick).trim();
-  const cur = String(currentDose || "").trim();
-  if (!cur) return pickN;
-  const unitMatch = cur.match(
-    /\s+(tabs?|tablets?|caps?|capsules?|ml|mL|puffs?|drops?|tsp|tbsp|sachets?|amps?|IU|units?)\b.*$/i
-  );
-  if (unitMatch) return `${pickN}${unitMatch[0]}`;
-  // Pure number / fraction already
-  if (/^[\d./¼½¾⅓⅔\s]+$/.test(fromBanglaDigits(cur))) return pickN;
-  return pickN;
+  // Always form-canonical so Napa/Amodis never drift (1 vs 1 tab / 5 ml).
+  // Unknown form → tablet unit (same as unitForForm empty default).
+  void currentDose;
+  return canonicalizeDose(pickN, form);
 }
 
 export function doseChipActive(currentDose: string, chipValue: string): boolean {

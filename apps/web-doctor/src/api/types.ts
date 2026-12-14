@@ -170,6 +170,8 @@ export interface RxLineDraft {
   brand: string;
   generic: string;
   strength: string;
+  /** DGDA form (Tablet, Syrup, Injection…) — drives canonical dose units. */
+  form?: string;
   dose: string;
   frequency: string;
   durationDays: number;

@@ -99,8 +99,8 @@ export const SECTION_TIPS: Record<SectionTipId, Tip> = {
     bn: "Mic-এর পাশের ডোজ বক্স প্যাডে ছাপা হয় (যেমন 1 tab / 5 ml)। সংখ্যা চিপ = পরিমাণ; ছোট খালি ঘর = কাস্টম; … = ৭–৩০। Form অনুযায়ী প্রথম ডোজ। Route আপাতত ডোজ লেখাতেই।",
   },
   advice: {
-    en: "Patient advice in English and/or Bangla. Phrase chips fill both quickly.",
-    bn: "রোগীর উপদেশ ইংরেজি ও/বা বাংলায়। ফ্রেজ চিপ দিয়ে দ্রুত ভরা যায়।",
+    en: "One advice box for the patient (rest, diet, walk…). Medicine how-to belongs on each Rx line under Instr. — not here.",
+    bn: "একটি উপদেশ বক্স (বিশ্রাম, খাদ্য, হাঁটা…)। ওষুধের নির্দেশনা প্রতি Rx লাইনের Instr.-এ — এখানে নয়।",
   },
   followUp: {
     en: "Pick a follow-up shortcut or set the date. Prints on the pad.",

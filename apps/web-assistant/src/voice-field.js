@@ -1,46 +1,11 @@
 /**
  * Field-level headset dictation for assistant desk forms.
- * Focus a field (or click its Mic), speak, transcript is applied to that control.
+ * Mic accepts English or বাংলা automatically — no language toggle.
  */
 
 import { repairSpeechTranscript, teachNameFix } from "./speech-repair.js";
 
 export { teachNameFix, repairSpeechTranscript };
-
-const DICT_LANG_KEY = "cos.assistant.dictationLang";
-
-export function loadDictationLang() {
-  const v = String(localStorage.getItem(DICT_LANG_KEY) || "en-US");
-  return v.toLowerCase().startsWith("bn") ? "bn-BD" : "en-US";
-}
-
-export function saveDictationLang(lang) {
-  const next = String(lang || "").toLowerCase().startsWith("bn") ? "bn-BD" : "en-US";
-  localStorage.setItem(DICT_LANG_KEY, next);
-  return next;
-}
-
-export function toggleDictationLang(current) {
-  return saveDictationLang(String(current || "").toLowerCase().startsWith("bn") ? "en-US" : "bn-BD");
-}
-
-function dictationLangLabel(lang) {
-  return String(lang || "").toLowerCase().startsWith("bn") ? "BN" : "EN";
-}
-
-function syncMicLabels(root = document) {
-  const lang = loadDictationLang();
-  const tag = dictationLangLabel(lang);
-  root.querySelectorAll(".voice-mic").forEach((btn) => {
-    if (btn.classList.contains("listening")) return;
-    btn.textContent = `Mic·${tag}`;
-    const base =
-      btn.dataset.voiceSex === "1"
-        ? "Dictate sex — say Male/Female/Others (পুরুষ/মহিলা/অন্যান্য)"
-        : "Dictate with headset / mic";
-    btn.title = `${base} · Shift+click EN/বাংলা (${lang})`;
-  });
-}
 
 function speechCtor() {
   return window.SpeechRecognition || window.webkitSpeechRecognition || null;
@@ -132,23 +97,28 @@ export function applyTranscriptToControl(el, transcript) {
   return true;
 }
 
-let activeRec = null;
+let activeRecs = [];
 let activeBtn = null;
 let stopRequested = false;
 
 function stopActive() {
   stopRequested = true;
-  try {
-    activeRec?.abort?.();
-    activeRec?.stop();
-  } catch {
-    /* ignore */
+  for (const rec of activeRecs) {
+    try {
+      rec.abort?.();
+      rec.stop();
+    } catch {
+      /* ignore */
+    }
   }
-  activeRec = null;
+  activeRecs = [];
   if (activeBtn) {
     activeBtn.classList.remove("listening");
     activeBtn.setAttribute("aria-pressed", "false");
-    activeBtn.title = "Dictate with headset / mic";
+    activeBtn.title =
+      activeBtn.dataset.voiceSex === "1"
+        ? "Dictate sex — say Male/Female/Others (পুরুষ/মহিলা/অন্যান্য)"
+        : "Dictate — speak English or বাংলা";
     activeBtn = null;
   }
 }
@@ -168,6 +138,18 @@ function isElectronShell() {
   return !!window.clinicalOSDesktop || /Electron/i.test(navigator.userAgent || "");
 }
 
+function applyHeard(el, transcript) {
+  const repaired = repairSpeechTranscript(transcript);
+  const ok = applyTranscriptToControl(el, repaired);
+  if (!ok) {
+    window.alert(
+      el.name === "sex"
+        ? `Heard “${repaired}” — say Male, Female, or Others`
+        : `Could not apply “${repaired}” to this field`
+    );
+  }
+}
+
 async function startDesktopDictation(el, btn) {
   const dictate = window.clinicalOSDesktop?.dictateOnce;
   if (typeof dictate !== "function") return false;
@@ -180,21 +162,13 @@ async function startDesktopDictation(el, btn) {
   el.focus();
 
   try {
-    const result = await dictate({ lang: loadDictationLang(), seconds: 10 });
+    const result = await dictate({ lang: "auto", seconds: 10 });
     if (stopRequested) return true;
     if (!result?.ok || !String(result.transcript || "").trim()) {
       window.alert(result?.error || "No speech heard — click Mic and speak again");
       return true;
     }
-    const repaired = repairSpeechTranscript(result.transcript);
-    const ok = applyTranscriptToControl(el, repaired);
-    if (!ok) {
-      window.alert(
-        el.name === "sex"
-          ? `Heard “${repaired}” — say Male, Female, or Others`
-          : `Could not apply “${repaired}” to this field`
-      );
-    }
+    applyHeard(el, result.transcript);
   } catch (ex) {
     window.alert(ex instanceof Error ? ex.message : "Desktop dictation failed");
   } finally {
@@ -206,7 +180,7 @@ async function startDesktopDictation(el, btn) {
 export async function startDictationFor(el, btn) {
   if (!el) return;
 
-  if (activeBtn === btn && activeRec) {
+  if (activeBtn === btn && activeRecs.length) {
     stopActive();
     return;
   }
@@ -238,66 +212,92 @@ export async function startDictationFor(el, btn) {
     return;
   }
 
-  const rec = new SR();
-  rec.lang = loadDictationLang();
-  rec.continuous = false;
-  rec.interimResults = false;
-  rec.maxAlternatives = 3;
-  rec.onresult = (ev) => {
-    let best = "";
-    let bestScore = -1;
-    const row = ev.results?.[0];
-    if (row) {
-      for (let i = 0; i < row.length; i++) {
-        const alt = row[i];
-        const conf = typeof alt.confidence === "number" ? alt.confidence : 0.7;
-        if (conf > bestScore) {
-          bestScore = conf;
-          best = alt.transcript || "";
-        }
-      }
-    }
-    const repaired = repairSpeechTranscript(best);
-    const ok = applyTranscriptToControl(el, repaired);
-    if (!ok) {
-      window.alert(
-        el.name === "sex"
-          ? `Heard “${repaired || "…"}” — say Male, Female, or Others`
-          : `Could not apply “${repaired || "…"}” to this field`
-      );
-    }
-  };
-  rec.onerror = (ev) => {
-    const code = String(ev?.error || "");
-    stopActive();
-    if (code === "not-allowed" || code === "service-not-allowed") {
-      window.alert("Microphone permission blocked. Allow mic access and try again.");
-    } else if (code === "audio-capture") {
-      window.alert("Microphone unavailable. Check Windows Privacy → Microphone.");
-    } else if (code === "network") {
-      window.alert(
-        "Browser speech needs network — use Clinical OS desktop Mic, or open assistant in Chrome."
-      );
-    } else if (code && code !== "aborted" && code !== "no-speech") {
-      window.alert("Dictation error — try again.");
-    }
-  };
-  rec.onend = () => {
-    if (!stopRequested) stopActive();
-  };
-
-  activeRec = rec;
   activeBtn = btn;
   btn.classList.add("listening");
   btn.setAttribute("aria-pressed", "true");
   btn.title = "Listening… click to stop";
   el.focus();
-  try {
-    rec.start();
-  } catch {
-    stopActive();
-    window.alert("Could not start microphone. Check headset permissions.");
+
+  let best = "";
+  let bestScore = -1;
+  let finished = false;
+
+  function consider(t, c) {
+    const score = (typeof c === "number" ? c : 0.7) + Math.min(0.2, t.length / 80);
+    if (t && score > bestScore) {
+      bestScore = score;
+      best = t;
+    }
   }
+
+  function finishOnce() {
+    if (finished || stopRequested) return;
+    finished = true;
+    const transcript = best;
+    stopActive();
+    if (!transcript.trim()) {
+      window.alert("No speech heard — click Mic and speak again");
+      return;
+    }
+    applyHeard(el, transcript);
+  }
+
+  const langs = ["en-US", "bn-BD"];
+  for (const lang of langs) {
+    const rec = new SR();
+    activeRecs.push(rec);
+    rec.lang = lang;
+    rec.continuous = false;
+    rec.interimResults = true;
+    rec.maxAlternatives = 3;
+    rec.onresult = (ev) => {
+      for (let i = ev.resultIndex; i < ev.results.length; i++) {
+        const row = ev.results[i];
+        for (let j = 0; j < row.length; j++) {
+          const alt = row[j];
+          if (!alt) continue;
+          const t = String(alt.transcript || "").trim();
+          const c = typeof alt.confidence === "number" ? alt.confidence : 0.7;
+          if (t) consider(t, c);
+        }
+        if (row.isFinal && best) {
+          for (const r of activeRecs) {
+            try {
+              r.stop();
+            } catch {
+              /* ignore */
+            }
+          }
+          finishOnce();
+        }
+      }
+    };
+    rec.onerror = (ev) => {
+      const code = String(ev?.error || "");
+      if (code === "aborted" || code === "no-speech") return;
+      if (code === "not-allowed" || code === "service-not-allowed") {
+        stopActive();
+        window.alert("Microphone permission blocked. Allow mic access and try again.");
+      } else if (code === "audio-capture") {
+        stopActive();
+        window.alert("Microphone unavailable. Check Windows Privacy → Microphone.");
+      } else if (code === "network") {
+        stopActive();
+        window.alert(
+          "Browser speech needs network — use Clinical OS desktop Mic, or open assistant in Chrome."
+        );
+      }
+    };
+    try {
+      rec.start();
+    } catch {
+      /* one engine may fail; other can still work */
+    }
+  }
+
+  window.setTimeout(() => {
+    if (!finished && !stopRequested) finishOnce();
+  }, 10_000);
 }
 
 function wrapControl(el) {
@@ -323,22 +323,16 @@ function wrapControl(el) {
   btn.type = "button";
   btn.className = "voice-mic";
   if (el.name === "sex") btn.dataset.voiceSex = "1";
-  const tag = dictationLangLabel(loadDictationLang());
-  btn.textContent = `Mic·${tag}`;
+  btn.textContent = "Mic";
   btn.title =
     el.name === "sex"
-      ? `Dictate sex — Male/Female/Others · Shift+click EN/বাংলা`
-      : `Dictate with headset / mic · Shift+click EN/বাংলা`;
+      ? "Dictate sex — say Male/Female/Others (পুরুষ/মহিলা/অন্যান্য)"
+      : "Dictate — speak English or বাংলা";
   btn.setAttribute("aria-label", el.name === "sex" ? "Dictate sex" : "Dictate into this field");
   btn.setAttribute("aria-pressed", "false");
   btn.addEventListener("click", (e) => {
     e.preventDefault();
     e.stopPropagation();
-    if (e.shiftKey) {
-      toggleDictationLang(loadDictationLang());
-      syncMicLabels(document);
-      return;
-    }
     void startDictationFor(el, btn);
   });
 
@@ -373,5 +367,4 @@ export function enableVoiceFields(root = document) {
       "#desk input:not([type=password]):not([type=hidden]):not([type=checkbox]), #desk textarea, #desk select"
     )
     .forEach((el) => wrapControl(el));
-  syncMicLabels(root);
 }
