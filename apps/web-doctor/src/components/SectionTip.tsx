@@ -7,7 +7,7 @@ type Props = {
   locale: "en" | "bn";
 };
 
-/** Speech-bubble “i” — click for EN/BN how-to for this section. */
+/** Clean info “i” — click for EN/BN how-to for this section. */
 export function SectionTip({ tipId, locale }: Props) {
   const [open, setOpen] = useState(false);
   const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
@@ -93,25 +93,17 @@ export function SectionTip({ tipId, locale }: Props) {
           className="section-tip-icon"
           width="16"
           height="16"
-          viewBox="0 0 16 16"
+          viewBox="0 0 24 24"
+          fill="none"
           aria-hidden="true"
           focusable="false"
         >
-          {/* Circle centered in the glyph; short tail; i padded inside the circle */}
-          <circle cx="8" cy="7.6" r="5.9" fill="#fff" stroke="currentColor" strokeWidth="1.35" />
+          <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="1.75" />
+          <circle cx="12" cy="8.25" r="1.15" fill="currentColor" stroke="none" />
           <path
-            d="M5.1 13.15 L6.55 11.35"
-            fill="none"
+            d="M12 11.25v5.25"
             stroke="currentColor"
-            strokeWidth="1.35"
-            strokeLinecap="round"
-          />
-          <circle cx="8" cy="5.35" r="0.78" fill="currentColor" />
-          <path
-            d="M8 6.85 v3.55"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.4"
+            strokeWidth="1.75"
             strokeLinecap="round"
           />
         </svg>

@@ -1555,19 +1555,27 @@ kbd {
   border-radius: 999px;
   flex: 0 0 auto;
   line-height: 0;
+  transition: color 0.12s ease, background-color 0.12s ease;
 }
 
 .section-tip-btn:hover,
 .section-tip-btn.is-open {
   color: var(--brand, #0b5f4b);
+  background: color-mix(in srgb, var(--brand, #0b5f4b) 12%, transparent);
+}
+
+.section-tip-btn:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--brand, #0b5f4b) 45%, transparent);
+  outline-offset: 1px;
 }
 
 .section-tip-icon {
   display: block;
-  width: 16px;
-  height: 16px;
+  width: 15px;
+  height: 15px;
   flex: 0 0 auto;
   overflow: visible;
+  shape-rendering: geometricPrecision;
 }
 
 /* Fixed popover escapes panel overflow; size fits wrapped tip text */
