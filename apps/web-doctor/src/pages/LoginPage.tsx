@@ -3,6 +3,7 @@ import { Navigate } from "react-router-dom";
 import * as api from "../api/client";
 import { PharmaSpotlight } from "../components/PharmaSpotlight";
 import { useAuth } from "../lib/auth";
+import { useLocale, useT } from "../lib/i18n";
 import {
   isDeviceTrusted,
   loadLoginRemember,
@@ -20,6 +21,8 @@ type SignInMethod = "otp" | "password";
 export function LoginPage() {
   const { session, loading, setSession } = useAuth();
   const { toast } = useToast();
+  const { locale, setLocale } = useLocale();
+  const tr = useT();
   const remembered = loadLoginRemember();
   const trusted = isDeviceTrusted(remembered);
   const [phone, setPhone] = useState(remembered?.phone || SEED_PHONE);
@@ -157,7 +160,21 @@ export function LoginPage() {
 
       <section className="login-panel">
         <form className="login-card" onSubmit={onSubmit} autoComplete="on">
-          <h2>Doctor sign-in</h2>
+          <div className="actions-row" style={{ justifyContent: "space-between", alignItems: "center" }}>
+            <h2 style={{ margin: 0 }}>{tr("signIn")}</h2>
+            <label className="field field-inline" style={{ margin: 0 }}>
+              <span className="muted small">{tr("language")}</span>
+              <select
+                className="header-select"
+                value={locale}
+                onChange={(e) => setLocale(e.target.value === "bn" ? "bn" : "en")}
+                aria-label={tr("language")}
+              >
+                <option value="en">{tr("langEn")}</option>
+                <option value="bn">{tr("langBn")}</option>
+              </select>
+            </label>
+          </div>
           <p className="lede">
             Choose one method below. This is not email login — use your clinic mobile and BMDC
             number.

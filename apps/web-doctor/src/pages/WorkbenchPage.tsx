@@ -63,6 +63,7 @@ import {
   type RxTemplate,
 } from "../lib/rxTemplates";
 import { getOrgPublicCached, loadOrgPublic, subscribeOrgPublic } from "../lib/orgControls";
+import { flagLabel, useLocale, useT } from "../lib/i18n";
 import { useToast } from "../lib/toast";
 import { loadVisitFlowPrefs, saveVisitFlowPrefs } from "../lib/visitFlow";
 import { buildWhatsAppShareUrl } from "../lib/whatsappShare";
@@ -115,6 +116,8 @@ function dictationHotkey(e: KeyboardEvent<HTMLElement>) {
 export function WorkbenchPage() {
   const { session } = useAuth();
   const { toast } = useToast();
+  const { locale, setLocale } = useLocale();
+  const tr = useT();
   const chamberId = session?.activeChamberId || "";
   const chamber = session?.chambers.find((c) => c.id === chamberId) || session?.chambers[0];
 
@@ -139,7 +142,6 @@ export function WorkbenchPage() {
   const [lastShare, setLastShare] = useState<{ url: string; code?: string; id?: string } | null>(
     null
   );
-  const [locale, setLocale] = useState<"en" | "bn">("en");
   const [paper, setPaper] = useState<"a5" | "a4">("a5");
   const [helpOpen, setHelpOpen] = useState(false);
   const [conflictsOpen, setConflictsOpen] = useState(false);
@@ -1000,23 +1002,22 @@ export function WorkbenchPage() {
       <aside className="panel panel-queue">
         <div className="panel-head">
           <h2 style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-            Today&apos;s queue <SectionTip tipId="queue" locale={locale} />
+            {tr("todaysQueue")} <SectionTip tipId="queue" locale={locale} />
           </h2>
           <button className="btn btn-secondary btn-sm" type="button" onClick={() => void refreshQueue()}>
-            Refresh
+            {tr("refresh")}
           </button>
         </div>
         <div className="panel-body">
           {!chamberId ? (
-            <p className="muted empty-hint">No chamber on session.</p>
+            <p className="muted empty-hint">{tr("noChamber")}</p>
           ) : queue.length === 0 ? (
             <p className="muted empty-hint">
-              No patients in this chamber&apos;s queue today.
+              {tr("emptyQueue")}
               {chamber ? (
                 <>
                   {" "}
-                  Active: <strong>{chamber.name}</strong>. Match the chamber on Assistant,
-                  then click Refresh. Creating a patient alone is not enough — use Add to queue.
+                  {tr("active")}: <strong>{chamber.name}</strong>
                 </>
               ) : null}
               {otherChamberHint ? (
@@ -1038,7 +1039,7 @@ export function WorkbenchPage() {
                     <div>
                       <span className="serial">#{row.serial}</span> · {row.status}
                     </div>
-                    <strong>{row.patient?.name || "Patient"}</strong>
+                    <strong>{row.patient?.name || tr("patient")}</strong>
                     <div className="muted small">{row.checkedInAt}</div>
                   </button>
                 </li>
@@ -1049,9 +1050,9 @@ export function WorkbenchPage() {
             <div className="followup-due" style={{ marginTop: 12 }}>
               <div className="chip-row">
                 <span className="chip-label">
-                  Follow-ups <SectionTip tipId="followUp" locale={locale} />
+                  {tr("followUps")} <SectionTip tipId="followUp" locale={locale} />
                 </span>
-                <span className="muted small">due / upcoming</span>
+                <span className="muted small">{tr("dueUpcoming")}</span>
               </div>
               <ul className="muted small" style={{ margin: "4px 0 0", paddingLeft: 18 }}>
                 {followUps.slice(0, 8).map((fu) => (
@@ -1070,32 +1071,32 @@ export function WorkbenchPage() {
         </div>
         <div className="panel-foot">
           <button className="btn btn-ghost btn-sm" type="button" onClick={() => setHelpOpen(true)}>
-            Shortcuts (?)
+            {tr("shortcuts")}
           </button>
           <button className="btn btn-ghost btn-sm" type="button" onClick={() => setConflictsOpen(true)}>
-            Conflicts ({conflictCount || getStatus().lastConflicts})
+            {tr("conflicts")} ({conflictCount || getStatus().lastConflicts})
           </button>
         </div>
       </aside>
 
       <section className="panel panel-rx">
         <div className="panel-head">
-          <h2>Prescription</h2>
+          <h2>{tr("prescription")}</h2>
           <div className="panel-head-tools">
             <span className="clinical-tools-launch">
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
-                title="Specialty sheets + clinical calculators"
+                title={tr("clinicalToolsTitle")}
                 onClick={() => setClinicalToolsOpen(true)}
               >
-                Clinical tools
+                {tr("clinicalTools")}
               </button>
               <SectionTip tipId="clinicalTools" locale={locale} />
             </span>
             <label className="field field-inline">
               <span>
-                Pad <SectionTip tipId="pad" locale={locale} />
+                {tr("pad")} <SectionTip tipId="pad" locale={locale} />
               </span>
               <select value={paper} onChange={(e) => setPaper(e.target.value as "a5" | "a4")}>
                 <option value="a5">A5</option>
@@ -1104,14 +1105,14 @@ export function WorkbenchPage() {
             </label>
             <label className="field field-inline">
               <span>
-                Language <SectionTip tipId="language" locale={locale} />
+                {tr("language")} <SectionTip tipId="language" locale={locale} />
               </span>
               <select
                 value={locale}
                 onChange={(e) => setLocale(e.target.value as "en" | "bn")}
               >
-                <option value="en">English</option>
-                <option value="bn">বাংলা</option>
+                <option value="en">{tr("langEn")}</option>
+                <option value="bn">{tr("langBn")}</option>
               </select>
             </label>
             <div className="sig-upload" title="Handwritten signature for printed pad">
@@ -1135,7 +1136,7 @@ export function WorkbenchPage() {
                 className="btn btn-ghost btn-sm"
                 onClick={() => sigInputRef.current?.click()}
               >
-                {signature ? "Change sign" : "Upload sign"}
+                {signature ? tr("changeSign") : tr("uploadSign")}
               </button>
               {signature ? (
                 <button
@@ -1147,7 +1148,7 @@ export function WorkbenchPage() {
                     toast("Signature cleared", "ok");
                   }}
                 >
-                  Clear
+                  {tr("clear")}
                 </button>
               ) : null}
             </div>
@@ -1162,27 +1163,29 @@ export function WorkbenchPage() {
               {patient.ageYears != null ? `${patient.ageYears}y` : "—"} · {patient.sex || "—"}
               {patient.weightKg != null ? ` · ${patient.weightKg} kg` : ""}
             </span>
-            <span>{patient.phone || "no phone"}</span>
+            <span>{patient.phone || tr("noPhone")}</span>
             {patient.allergies?.length ? (
-              <span className="error">Allergies: {patient.allergies.join(", ")}</span>
+              <span className="error">
+                {tr("allergies")}: {patient.allergies.join(", ")}
+              </span>
             ) : (
-              <span className="muted">No allergies listed</span>
+              <span className="muted">{tr("noAllergies")}</span>
             )}
           </div>
         ) : (
-          <p className="muted empty-hint">Select a patient from the queue (N/J next, P/K prev).</p>
+          <p className="muted empty-hint">{tr("selectPatient")}</p>
         )}
 
         {patient && isPediatricAge(patient.ageYears) ? (
           <div className="ped-dose-row" style={{ marginTop: 8, marginBottom: 10 }}>
             <div className="chip-row">
               <span className="chip-label">
-                Ped dose <SectionTip tipId="pedDose" locale={locale} />
+                {tr("pedDose")} <SectionTip tipId="pedDose" locale={locale} />
               </span>
               <span className="muted small">
                 {patient.weightKg != null
-                  ? `mg/kg helper · ${patient.weightKg} kg`
-                  : "Add weight on patient chart for mg/kg"}
+                  ? `${tr("pedDoseHintKg")} · ${patient.weightKg} kg`
+                  : tr("pedDoseNeedWeight")}
               </span>
             </div>
             <div className="actions-row">
@@ -1202,7 +1205,7 @@ export function WorkbenchPage() {
                 onChange={(e) => setPedLiquid(e.target.value)}
                 aria-label="Liquid strength"
               >
-                <option value="">Tablet / mg only</option>
+                <option value="">{tr("tabletMgOnly")}</option>
                 {PED_LIQUID_STRENGTHS.map((s) => (
                   <option key={s.label} value={String(s.mgPer5ml)}>
                     {s.label}
@@ -1215,7 +1218,7 @@ export function WorkbenchPage() {
                 disabled={patient.weightKg == null}
                 onClick={() => applyPedDoseToFirstLine()}
               >
-                Apply to 1st line
+                {tr("apply1stLine")}
               </button>
             </div>
             {pedHint ? <p className="muted small" style={{ margin: "4px 0 0" }}>{pedHint}</p> : null}
@@ -1225,7 +1228,7 @@ export function WorkbenchPage() {
         {patient ? (
           <div className="chip-row section-toolbar" style={{ marginBottom: 10 }}>
             <span className="chip-label">
-              Allergies <SectionTip tipId="allergies" locale={locale} />
+              {tr("allergies")} <SectionTip tipId="allergies" locale={locale} />
             </span>
             <div className="seg-group" role="group" aria-label="Quick allergies">
               {ALLERGY_QUICK.map((label) => {
@@ -1254,13 +1257,13 @@ export function WorkbenchPage() {
                   title="Clear allergy list"
                   onClick={() => void applyAllergies([])}
                 >
-                  Clear
+                  {tr("clear")}
                 </button>
               ) : null}
             </div>
             <input
               className="chip-inline-input"
-              placeholder="Rare allergy (e.g. Cephalexin)"
+              placeholder={tr("rareAllergyPh")}
               value={customAllergy}
               onChange={(e) => setCustomAllergy(e.target.value)}
               onKeyDown={(e) => {
@@ -1272,11 +1275,11 @@ export function WorkbenchPage() {
               aria-label="Add custom allergy"
             />
             <button type="button" className="chip" onClick={() => addCustomAllergy()}>
-              Add allergy
+              {tr("addAllergy")}
             </button>
             {(patient.allergies || []).filter((a) => a.toUpperCase() !== "NKDA").length ? (
               <div className="chip-row" style={{ width: "100%", marginTop: 2 }}>
-                <span className="chip-label">On chart</span>
+                <span className="chip-label">{tr("onChart")}</span>
                 <div className="seg-group" role="group" aria-label="Saved allergies">
                   {(patient.allergies || [])
                     .filter((a) => a.toUpperCase() !== "NKDA")
@@ -1304,7 +1307,7 @@ export function WorkbenchPage() {
         {patient ? (
           <div className="chip-row section-toolbar" style={{ marginBottom: 10 }}>
             <span className="chip-label">
-              Flags <SectionTip tipId="flags" locale={locale} />
+              {tr("flags")} <SectionTip tipId="flags" locale={locale} />
             </span>
             <div className="seg-group" role="group" aria-label="Clinical flags for CDSS">
               {CONDITION_QUICK.map((label) => {
@@ -1319,14 +1322,14 @@ export function WorkbenchPage() {
                     title="Doctor-only clinical flags (pregnancy / renal / hepatic)"
                     onClick={() => toggleConditionChip(label)}
                   >
-                    {label}
+                    {flagLabel(locale, label)}
                   </button>
                 );
               })}
             </div>
             <input
               className="chip-inline-input"
-              placeholder="Custom flag (e.g. G6PD)"
+              placeholder={tr("customFlagPh")}
               value={customFlag}
               onChange={(e) => setCustomFlag(e.target.value)}
               onKeyDown={(e) => {
@@ -1338,11 +1341,11 @@ export function WorkbenchPage() {
               aria-label="Add custom clinical flag"
             />
             <button type="button" className="chip" onClick={() => addCustomFlag()}>
-              Add flag
+              {tr("addFlag")}
             </button>
             {(patient.conditions || []).length ? (
               <div className="chip-row" style={{ width: "100%" }}>
-                <span className="chip-label">On chart</span>
+                <span className="chip-label">{tr("onChart")}</span>
                 <div className="seg-group" role="group" aria-label="Saved clinical flags">
                   {(patient.conditions || []).map((a) => (
                     <button
@@ -1352,7 +1355,7 @@ export function WorkbenchPage() {
                       title="Click to remove"
                       onClick={() => toggleConditionChip(a)}
                     >
-                      {a} ×
+                      {flagLabel(locale, a)} ×
                     </button>
                   ))}
                 </div>
@@ -1364,7 +1367,7 @@ export function WorkbenchPage() {
         {patient?.chronicMeds?.length ? (
           <div className="chip-row section-toolbar" style={{ marginBottom: 10 }}>
             <span className="chip-label">
-              Chronic <SectionTip tipId="chronic" locale={locale} />
+              {tr("chronic")} <SectionTip tipId="chronic" locale={locale} />
             </span>
             <div className="seg-group" role="group" aria-label="Chronic medicines">
               {patient.chronicMeds.map((line) => (
@@ -1390,9 +1393,9 @@ export function WorkbenchPage() {
           onToggle={(e) => setQuickFillOpen((e.target as HTMLDetailsElement).open)}
         >
           <summary className="quick-fill-summary">
-            Visit presets
+            {tr("visitPresets")}
             <SectionTip tipId="visitPresets" locale={locale} />
-            <span className="muted small">seed complaint / Rx — not paper layout</span>
+            <span className="muted small">{tr("visitPresetsHint")}</span>
           </summary>
           <div className="chip-row quick-fill-body" style={{ marginBottom: 4 }}>
             <div className="seg-group" role="group" aria-label="Visit presets">
@@ -1430,21 +1433,19 @@ export function WorkbenchPage() {
                 title="Save current complaint/diagnosis/meds as a personal preset"
                 onClick={() => onSavePersonalTemplate()}
               >
-                + Save mine
+                {tr("saveMine")}
               </button>
             </div>
           </div>
         </details>
 
-        <p className="voice-hint">
-          Mic / Alt+M for dictation · Shift+click toggles EN/বাংলা
-        </p>
+        <p className="voice-hint">{tr("voiceHint")}</p>
         <div className="rx-compose">
           <div className="rx-compose-clinical">
             <label className="field">
               <div className="field-head">
                 <span>
-                  Chief complaint <SectionTip tipId="complaint" locale={locale} />
+                  {tr("chiefComplaint")} <SectionTip tipId="complaint" locale={locale} />
                 </span>
                 <DictationMic value={complaint} onTranscript={setComplaint} label="Dictate complaint" />
               </div>
@@ -1463,7 +1464,7 @@ export function WorkbenchPage() {
             <label className="field">
               <div className="field-head">
                 <span>
-                  History <SectionTip tipId="history" locale={locale} />
+                  {tr("history")} <SectionTip tipId="history" locale={locale} />
                 </span>
                 <DictationMic
                   value={clinicalHistory}
@@ -1476,13 +1477,13 @@ export function WorkbenchPage() {
                 value={clinicalHistory}
                 onChange={(e) => setClinicalHistory(e.target.value)}
                 onKeyDown={dictationHotkey}
-                placeholder="Past Hx / relevant history"
+                placeholder={tr("historyPh")}
               />
             </label>
             <label className="field">
               <div className="field-head">
                 <span>
-                  On examination <SectionTip tipId="onExam" locale={locale} />
+                  {tr("onExamination")} <SectionTip tipId="onExam" locale={locale} />
                 </span>
                 <DictationMic
                   value={onExamination}
@@ -1495,13 +1496,13 @@ export function WorkbenchPage() {
                 value={onExamination}
                 onChange={(e) => setOnExamination(e.target.value)}
                 onKeyDown={dictationHotkey}
-                placeholder="O/E findings (vitals from queue also print)"
+                placeholder={tr("onExamPh")}
               />
             </label>
             <label className="field">
               <div className="field-head">
                 <span>
-                  Diagnosis <SectionTip tipId="diagnosis" locale={locale} />
+                  {tr("diagnosis")} <SectionTip tipId="diagnosis" locale={locale} />
                 </span>
                 <DictationMic value={diagnosis} onTranscript={setDiagnosis} label="Dictate diagnosis" />
               </div>
@@ -1520,7 +1521,7 @@ export function WorkbenchPage() {
             <label className="field">
               <div className="field-head">
                 <span>
-                  Investigation <SectionTip tipId="investigation" locale={locale} />
+                  {tr("investigation")} <SectionTip tipId="investigation" locale={locale} />
                 </span>
                 <DictationMic
                   value={investigations}
@@ -1556,7 +1557,7 @@ export function WorkbenchPage() {
                 value={investigations}
                 onChange={(e) => setInvestigations(e.target.value)}
                 onKeyDown={dictationHotkey}
-                placeholder="Ordered tests (CBC, X-Ray…) — attached labs also print"
+                placeholder={tr("investigationPh")}
               />
             </label>
 
@@ -1564,17 +1565,17 @@ export function WorkbenchPage() {
               <div className="clinical-labs">
                 <div className="chip-row">
                   <span className="chip-label">
-                    Labs <SectionTip tipId="labs" locale={locale} />
+                    {tr("labs")} <SectionTip tipId="labs" locale={locale} />
                   </span>
                   <span className="muted small">
                     {labs.length
-                      ? `${labs.length} result(s) · feeds CDSS + print`
-                      : "No labs yet — attach below (LIS-ready)"}
+                      ? `${labs.length} ${tr("labsFeed")}`
+                      : tr("labsNone")}
                   </span>
                 </div>
                 {labFlagSuggestions.length ? (
                   <div className="chip-row" style={{ marginBottom: 6 }}>
-                    <span className="chip-label">From labs</span>
+                    <span className="chip-label">{tr("fromLabs")}</span>
                     <div className="seg-group" role="group" aria-label="Suggested clinical flags">
                       {labFlagSuggestions.map((s) => (
                         <button
@@ -1603,7 +1604,7 @@ export function WorkbenchPage() {
                   </ul>
                 ) : null}
                 <div className="chip-row" style={{ marginBottom: 6 }}>
-                  <span className="chip-label">Quick</span>
+                  <span className="chip-label">{tr("quick")}</span>
                   <div className="seg-group" role="group" aria-label="Common lab tests">
                     {LAB_QUICK.map((q) => (
                       <button
@@ -1625,7 +1626,7 @@ export function WorkbenchPage() {
                   <input
                     className="chip-inline-input"
                     style={{ minWidth: "7.5rem", flexBasis: "8.5rem" }}
-                    placeholder="Test name"
+                    placeholder={tr("testName")}
                     value={labName}
                     onChange={(e) => setLabName(e.target.value)}
                     aria-label="Lab test name"
@@ -1633,7 +1634,7 @@ export function WorkbenchPage() {
                   <input
                     className="chip-inline-input"
                     style={{ minWidth: "4.5rem", maxWidth: "6.5rem", flexBasis: "5.5rem" }}
-                    placeholder="Value"
+                    placeholder={tr("value")}
                     value={labValue}
                     onChange={(e) => setLabValue(e.target.value)}
                     aria-label="Lab value"
@@ -1647,7 +1648,7 @@ export function WorkbenchPage() {
                   <input
                     className="chip-inline-input"
                     style={{ minWidth: "3.5rem", maxWidth: "5.5rem", flexBasis: "4.5rem" }}
-                    placeholder="Unit"
+                    placeholder={tr("unit")}
                     value={labUnit}
                     onChange={(e) => setLabUnit(e.target.value)}
                     aria-label="Lab unit"
@@ -1658,7 +1659,7 @@ export function WorkbenchPage() {
                     disabled={labBusy}
                     onClick={() => void addLabRow()}
                   >
-                    {labBusy ? "Saving…" : "Attach lab"}
+                    {labBusy ? tr("saving") : tr("attachLab")}
                   </button>
                 </div>
               </div>
@@ -1670,7 +1671,7 @@ export function WorkbenchPage() {
             <label className="field">
               <div className="field-head">
                 <span>
-                  Add medicine <SectionTip tipId="medicine" locale={locale} />
+                  {tr("addMedicine")} <SectionTip tipId="medicine" locale={locale} />
                 </span>
                 <DictationMic
                   value={drugQ}
@@ -1686,26 +1687,26 @@ export function WorkbenchPage() {
                 disabled={!getOrgPublicCached().features.medicineSearch}
                 placeholder={
                   !getOrgPublicCached().features.medicineSearch
-                    ? "Medicine search locked by Super Admin"
+                    ? tr("medSearchLocked")
                     : patient
-                      ? "Brand or generic… (Ctrl+K)"
-                      : "Search formulary… (select a patient to attach lines)"
+                      ? tr("medSearchPh")
+                      : tr("medSearchNoPatient")
                 }
               />
             </label>
             {!getOrgPublicCached().features.medicineSearch && (
               <p className="muted small" style={{ margin: "4px 0 0" }}>
-                Medicine search is locked by Super Admin.
+                {tr("medSearchLockedNote")}
               </p>
             )}
             {!patient && getOrgPublicCached().features.medicineSearch && (
               <p className="muted small" style={{ margin: "4px 0 0" }}>
-                Pick a queue patient before signing — you can still search the drug list now.
+                {tr("pickPatientNote")}
               </p>
             )}
             {drugQ.trim() && drugBusy && (
               <p className="muted small" style={{ margin: "4px 0 0" }}>
-                Searching…
+                {tr("searching")}
               </p>
             )}
             {drugQ.trim() &&
@@ -1713,7 +1714,7 @@ export function WorkbenchPage() {
               hits.length === 0 &&
               getOrgPublicCached().features.medicineSearch && (
               <p className="muted small" style={{ margin: "4px 0 0" }}>
-                No matches for “{drugQ.trim()}”. Try another brand or generic spelling.
+                {tr("noMatches")} (“{drugQ.trim()}”)
               </p>
             )}
             {hits.length > 0 && (
@@ -1756,7 +1757,7 @@ export function WorkbenchPage() {
                     disabled={drugBusy}
                     onClick={() => setDrugLimit((n) => Math.min(48, n + 12))}
                   >
-                    Show more matches
+                    {tr("showMore")}
                   </button>
                 ) : null}
               </>
@@ -1767,7 +1768,7 @@ export function WorkbenchPage() {
             {lines.length ? (
               <div className="chip-row" style={{ marginBottom: 2 }}>
                 <span className="chip-label">
-                  Rx lines <SectionTip tipId="rxLines" locale={locale} />
+                  {tr("rxLines")} <SectionTip tipId="rxLines" locale={locale} />
                 </span>
               </div>
             ) : null}
@@ -1849,7 +1850,7 @@ export function WorkbenchPage() {
                   type="button"
                   onClick={() => setLines((prev) => prev.filter((l) => l.key !== line.key))}
                 >
-                  Remove
+                  {tr("remove")}
                 </button>
                 <div className="rx-line-dose-sched">
                   <DoseScheduleStrip
@@ -1910,7 +1911,7 @@ export function WorkbenchPage() {
                   </div>
                 </div>
                 <div className="chip-row rx-line-instr">
-                  <span className="chip-label">Instr.</span>
+                  <span className="chip-label">{tr("instr")}</span>
                   <div className="seg-group seg-nowrap" role="group" aria-label="Instructions">
                     {INSTR_CHIPS.map((c) => {
                       const label = locale === "bn" ? c.bn : c.en;
@@ -1967,7 +1968,7 @@ export function WorkbenchPage() {
                     checked={forceCdss}
                     onChange={(e) => setForceCdss(e.target.checked)}
                   />{" "}
-                  Override high/medium alerts (Y)
+                  {tr("overrideCdss")}
                 </label>
               ) : null}
             </div>
@@ -1975,7 +1976,7 @@ export function WorkbenchPage() {
 
           <div className="chip-row section-toolbar">
             <span className="chip-label">
-              Advice <SectionTip tipId="advice" locale={locale} />
+              {tr("advice")} <SectionTip tipId="advice" locale={locale} />
             </span>
             <div className="seg-group" role="group" aria-label="Advice templates">
               {ADVICE_PAIRS.map((p) => (
@@ -1995,7 +1996,7 @@ export function WorkbenchPage() {
           </div>
           <label className="field">
             <div className="field-head">
-              <span>Advice (EN)</span>
+              <span>{tr("adviceEn")}</span>
               <DictationMic
                 value={advice}
                 onTranscript={setAdvice}
@@ -2012,7 +2013,7 @@ export function WorkbenchPage() {
           </label>
           <label className="field">
             <div className="field-head">
-              <span>Advice (BN)</span>
+              <span>{tr("adviceBn")}</span>
               <DictationMic
                 value={adviceBn}
                 onTranscript={setAdviceBn}
@@ -2029,7 +2030,7 @@ export function WorkbenchPage() {
           </label>
           <div className="chip-row section-toolbar">
             <span className="chip-label">
-              Follow-up <SectionTip tipId="followUp" locale={locale} />
+              {tr("followUp")} <SectionTip tipId="followUp" locale={locale} />
             </span>
             <div className="seg-group" role="group" aria-label="Follow-up shortcuts">
               {FOLLOWUP_CHIPS.map((c) => (
@@ -2039,18 +2040,18 @@ export function WorkbenchPage() {
                   className="chip"
                   onClick={() => setFollowUp(c.days == null ? "" : addDaysIso(c.days))}
                 >
-                  {c.label}
+                  {c.days == null ? tr("clear") : c.label}
                 </button>
               ))}
             </div>
           </div>
           <label className="field">
-            <span>Follow-up date</span>
+            <span>{tr("followUpDate")}</span>
             <input type="date" value={followUp} onChange={(e) => setFollowUp(e.target.value)} />
           </label>
 
           <div className="chip-row" style={{ marginBottom: 8 }}>
-            <span className="chip-label">After sign</span>
+            <span className="chip-label">{tr("afterSign")}</span>
             <div className="seg-group" role="group" aria-label="Visit flow after sign">
               <button
                 type="button"
@@ -2060,7 +2061,7 @@ export function WorkbenchPage() {
                   setVisitPrefs(saveVisitFlowPrefs({ autoWhatsApp: !visitPrefs.autoWhatsApp }))
                 }
               >
-                WhatsApp
+                {tr("whatsApp")}
               </button>
               <button
                 type="button"
@@ -2072,7 +2073,7 @@ export function WorkbenchPage() {
                   )
                 }
               >
-                Next patient
+                {tr("nextPatient")}
               </button>
             </div>
           </div>
@@ -2090,12 +2091,12 @@ export function WorkbenchPage() {
                   : !patient
                     ? "Select a patient from today’s queue first"
                     : signing
-                      ? "Signing…"
+                      ? tr("signing")
                       : "Sign prescription and print pad"
               }
               onClick={() => void onSign()}
             >
-              {signing ? "Signing…" : "Sign + print"}
+              {signing ? tr("signing") : tr("signPrint")}
             </button>
             {lastShare?.url && getOrgPublicCached().features.share ? (
               <button
@@ -2124,7 +2125,7 @@ export function WorkbenchPage() {
                   void openExternal(lastShare.url);
                 }}
               >
-                Share / open link
+                {tr("shareOpenLink")}
               </button>
             ) : null}
             {lastShare?.url && getOrgPublicCached().features.share ? (
@@ -2161,11 +2162,11 @@ export function WorkbenchPage() {
                   toast(phone ? "WhatsApp opened" : "WhatsApp opened (pick contact)", "ok");
                 }}
               >
-                WhatsApp
+                {tr("whatsApp")}
               </button>
             ) : null}
             {lastShare?.url && !getOrgPublicCached().features.share ? (
-              <span className="muted small">Share locked by Super Admin</span>
+              <span className="muted small">{tr("shareLocked")}</span>
             ) : null}
             {lastShare?.id ? (
               <button
@@ -2179,14 +2180,14 @@ export function WorkbenchPage() {
                   })
                 }
               >
-                Re-print
+                {tr("rePrint")}
               </button>
             ) : null}
           </div>
 
           {lastShare ? (
             <p className="muted small">
-              Verify <kbd>{lastShare.code || "—"}</kbd>
+              {tr("verify")} <kbd>{lastShare.code || "—"}</kbd>
               {lastShare.url ? (
                 <>
                   {" "}
@@ -2199,7 +2200,7 @@ export function WorkbenchPage() {
           {history.length ? (
             <div className="visit-timeline">
               <h3 style={{ fontSize: "0.95rem", display: "inline-flex", alignItems: "center", gap: 6 }}>
-                Visit timeline <SectionTip tipId="timeline" locale={locale} />
+                {tr("visitTimeline")} <SectionTip tipId="timeline" locale={locale} />
               </h3>
               <ol className="timeline-list muted small">
                 {history.slice(0, 8).map((rx) => (
@@ -2210,8 +2211,8 @@ export function WorkbenchPage() {
                       {rx.diagnosis || rx.chiefComplaint || "—"}
                       {rx.followUpDate ? ` · FU ${String(rx.followUpDate).slice(0, 10)}` : ""}
                       {" · "}
-                      {(rx.medications || []).length} med
-                      {(rx.medications || []).length === 1 ? "" : "s"}
+                      {(rx.medications || []).length}{" "}
+                      {(rx.medications || []).length === 1 ? tr("med") : tr("meds")}
                       {rx.verifyCode ? ` · ${rx.verifyCode}` : ""}
                     </div>
                     <button
@@ -2251,7 +2252,7 @@ export function WorkbenchPage() {
                         toast("Re-Rx loaded — review then Sign + print", "ok");
                       }}
                     >
-                      Re-Rx
+                      {tr("reRx")}
                     </button>
                   </li>
                 ))}
@@ -2268,9 +2269,9 @@ export function WorkbenchPage() {
         <div className="wb-overlay" role="dialog" aria-modal="true">
           <div className="wb-overlay-card">
             <div className="actions-row" style={{ justifyContent: "space-between" }}>
-              <h2 style={{ margin: 0 }}>Keyboard shortcuts</h2>
+              <h2 style={{ margin: 0 }}>{tr("keyboardShortcuts")}</h2>
               <button className="btn btn-ghost" type="button" onClick={() => setHelpOpen(false)}>
-                Close
+                {tr("close")}
               </button>
             </div>
             <table className="table">
@@ -2279,55 +2280,53 @@ export function WorkbenchPage() {
                   <td>
                     <kbd>N</kbd>/<kbd>J</kbd>
                   </td>
-                  <td>Next queue patient</td>
+                  <td>{tr("shortcutNext")}</td>
                 </tr>
                 <tr>
                   <td>
                     <kbd>P</kbd>/<kbd>K</kbd>
                   </td>
-                  <td>Previous queue patient</td>
+                  <td>{tr("shortcutPrev")}</td>
                 </tr>
                 <tr>
                   <td>
                     <kbd>1</kbd>–<kbd>6</kbd>
                   </td>
-                  <td>Apply visit preset (1–9)</td>
+                  <td>{tr("shortcutPreset")}</td>
                 </tr>
                 <tr>
                   <td>
                     <kbd>Ctrl</kbd>+<kbd>K</kbd>
                   </td>
-                  <td>Focus drug search</td>
+                  <td>{tr("shortcutDrug")}</td>
                 </tr>
                 <tr>
                   <td>
                     <kbd>Y</kbd>
                   </td>
-                  <td>CDSS override + sign</td>
+                  <td>{tr("shortcutCdss")}</td>
                 </tr>
                 <tr>
                   <td>
                     <kbd>Ctrl</kbd>+<kbd>Enter</kbd>
                   </td>
-                  <td>Sign + print</td>
+                  <td>{tr("shortcutSign")}</td>
                 </tr>
                 <tr>
                   <td>
                     <kbd>?</kbd>
                   </td>
-                  <td>This help</td>
+                  <td>{tr("shortcutHelp")}</td>
                 </tr>
                 <tr>
-                  <td>
-                    Clinical tools
-                  </td>
-                  <td>Specialty modules + BMI/BSA/eGFR/GCS/TNM and more</td>
+                  <td>{tr("clinicalTools")}</td>
+                  <td>{tr("shortcutTools")}</td>
                 </tr>
               </tbody>
             </table>
-            <p className="muted small">Visit flow (this PC only):</p>
+            <p className="muted small">{tr("visitFlowPc")}</p>
             <label className="field field-check">
-              <span>After sign</span>
+              <span>{tr("afterSign")}</span>
               <span className="field-check-control">
                 <input
                   type="checkbox"
@@ -2336,11 +2335,11 @@ export function WorkbenchPage() {
                     setVisitPrefs(saveVisitFlowPrefs({ autoWhatsApp: e.target.checked }))
                   }
                 />
-                <span className="field-check-caption">Open WhatsApp with Rx link</span>
+                <span className="field-check-caption">{tr("openWaAfterSign")}</span>
               </span>
             </label>
             <label className="field field-check">
-              <span>After sign</span>
+              <span>{tr("afterSign")}</span>
               <span className="field-check-control">
                 <input
                   type="checkbox"
@@ -2349,11 +2348,11 @@ export function WorkbenchPage() {
                     setVisitPrefs(saveVisitFlowPrefs({ autoNextPatient: e.target.checked }))
                   }
                 />
-                <span className="field-check-caption">Open next waiting patient</span>
+                <span className="field-check-caption">{tr("openNextAfterSign")}</span>
               </span>
             </label>
             <label className="field field-check">
-              <span>WhatsApp</span>
+              <span>{tr("whatsApp")}</span>
               <span className="field-check-control">
                 <input
                   type="checkbox"
@@ -2364,18 +2363,11 @@ export function WorkbenchPage() {
                     )
                   }
                 />
-                <span className="field-check-caption">
-                  Still open WhatsApp if patient has no phone
-                </span>
+                <span className="field-check-caption">{tr("waWithoutPhone")}</span>
               </span>
             </label>
-            <p className="muted small">
-              Mic: continuous listen · confidence gate · clinical pronunciation repair · Shift+click
-              EN/বাংলা. Upload sign (header) prints on the pad. Visit presets seed complaint/Rx
-              content (not paper layout). Save mine stores personal presets on this PC. Ped dose
-              shows under age &lt; 12. CDSS uses Flags + labs.
-            </p>
-            <p className="muted small">Phase D metrics (local):</p>
+            <p className="muted small">{tr("helpBlurb")}</p>
+            <p className="muted small">{tr("phaseDMetrics")}</p>
             <pre className="metrics-pre">{metrics.report()}</pre>
             <button
               className="btn btn-secondary"
@@ -2385,7 +2377,7 @@ export function WorkbenchPage() {
                 toast("Metrics reset", "ok");
               }}
             >
-              Reset metrics
+              {tr("resetMetrics")}
             </button>
           </div>
         </div>

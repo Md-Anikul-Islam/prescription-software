@@ -27,6 +27,7 @@ import {
   type ChartPatch,
   type SpecialtyValues,
 } from "../lib/specialtyModules";
+import { useT } from "../lib/i18n";
 import { SectionTip } from "./SectionTip";
 
 type PatientLite = {
@@ -77,6 +78,7 @@ export function ClinicalToolsDock({
   onToast,
   locale = "en",
 }: Props) {
+  const tr = useT();
   const [tab, setTab] = useState<"calc" | "specialty">("specialty");
   const [calcId, setCalcId] = useState<CalculatorId>("bmi");
   const [specId, setSpecId] = useState(SPECIALTY_MODULES[0]?.id || "cardiology");
@@ -221,19 +223,19 @@ export function ClinicalToolsDock({
   }
 
   return (
-    <div className="wb-overlay" role="dialog" aria-modal="true" aria-label="Clinical tools">
+    <div className="wb-overlay" role="dialog" aria-modal="true" aria-label={tr("clinicalTools")}>
       <div className="wb-overlay-card ct-dock">
         <div className="ct-dock-head">
           <div>
             <h2 className="ct-dock-title">
-              Clinical tools <SectionTip tipId="clinicalTools" locale={locale} />
+              {tr("clinicalTools")} <SectionTip tipId="clinicalTools" locale={locale} />
             </h2>
             <p className="muted small" style={{ margin: 0 }}>
-              Specialty sheets + calculators — apply into today’s Rx chart
+              {tr("clinicalToolsSub")}
             </p>
           </div>
           <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
-            Close
+            {tr("close")}
           </button>
         </div>
 
@@ -244,14 +246,14 @@ export function ClinicalToolsDock({
               className={`chip ${tab === "specialty" ? "active" : ""}`}
               onClick={() => setTab("specialty")}
             >
-              Specialty modules
+              {tr("specialtyModules")}
             </button>
             <button
               type="button"
               className={`chip ${tab === "calc" ? "active" : ""}`}
               onClick={() => setTab("calc")}
             >
-              Calculators
+              {tr("calculators")}
             </button>
           </div>
           <SectionTip
@@ -316,7 +318,7 @@ export function ClinicalToolsDock({
 
                   {mod.diagnoses?.length ? (
                     <div className="ct-block">
-                      <span className="chip-label">Diagnosis chips</span>
+                      <span className="chip-label">{tr("diagnosisChips")}</span>
                       <div className="seg-group" role="group">
                         {mod.diagnoses.map((d) => (
                           <button

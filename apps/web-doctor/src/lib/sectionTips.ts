@@ -35,8 +35,8 @@ export const SECTION_TIPS: Record<SectionTipId, Tip> = {
     bn: "প্রিন্টের জন্য A5/A4। হেডার, স্ট্রিপ, কলাম ও ফুটার কাস্টমাইজ করতে Page Setting খুলুন।",
   },
   language: {
-    en: "Pad language for dose chips and printed instructions — English or Bangla.",
-    bn: "ডোজ চিপ ও প্রিন্ট নির্দেশনার ভাষা — ইংরেজি বা বাংলা।",
+    en: "Workbench labels, dose chips, and printed instructions — English or Bangla.",
+    bn: "ওয়ার্কবেঞ্চ লেবেল, ডোজ চিপ ও প্রিন্ট নির্দেশনার ভাষা — ইংরেজি বা বাংলা।",
   },
   signature: {
     en: "Upload your handwritten signature once. It prints on every signed pad.",

@@ -7,6 +7,7 @@ import {
   setGeoChamberAutoEnabled,
 } from "../lib/chamberGeo";
 import { isDesktop } from "../lib/desktop";
+import { useT } from "../lib/i18n";
 import { getOrgPublicCached, loadOrgPublic, type OrgPublic } from "../lib/orgControls";
 import { hydratePrefsFromServer } from "../lib/prefs";
 import { useToast } from "../lib/toast";
@@ -24,6 +25,7 @@ import { HelperDock } from "./HelperDock";
 export function AppShell() {
   const { session, logout, setChamber } = useAuth();
   const { toast } = useToast();
+  const tr = useT();
   const [sync, setSync] = useState<SyncStatus>(() => getStatus());
   const [org, setOrg] = useState<OrgPublic>(() => getOrgPublicCached());
   const [geoOn, setGeoOn] = useState(() => isGeoChamberAutoEnabled());
@@ -104,27 +106,27 @@ export function AppShell() {
             <img src={`${import.meta.env.BASE_URL}logo.svg`} alt="" width={32} height={32} />
           </div>
           <div className="brand-text">
-            <strong>Clinical OS</strong>
-            <span>{isDesktop() ? "Desktop · React" : "Doctor · React"}</span>
+            <strong>{tr("brand")}</strong>
+            <span>{isDesktop() ? tr("brandDesktop") : tr("brandWeb")}</span>
           </div>
         </div>
         <nav className="app-nav">
           <NavLink to="/workbench" className={({ isActive }) => (isActive ? "active" : "")}>
-            Workbench
+            {tr("navWorkbench")}
           </NavLink>
           <NavLink to="/patients" className={({ isActive }) => (isActive ? "active" : "")}>
-            Patients
+            {tr("navPatients")}
           </NavLink>
           <NavLink to="/queue" className={({ isActive }) => (isActive ? "active" : "")}>
-            Queue
+            {tr("navQueue")}
           </NavLink>
           {org.features.library ? (
             <NavLink to="/library" className={({ isActive }) => (isActive ? "active" : "")}>
-              Library
+              {tr("navLibrary")}
             </NavLink>
           ) : null}
           <NavLink to="/page-setting" className={({ isActive }) => (isActive ? "active" : "")}>
-            Page Setting
+            {tr("navPageSetting")}
           </NavLink>
         </nav>
         <div className="header-spacer" />
@@ -151,18 +153,18 @@ export function AppShell() {
               })();
             }}
           >
-            Sync now
+            {tr("syncNow")}
           </button>
           {session.chambers.length > 0 && (
             <select
               className="header-select"
-              aria-label="Active chamber"
+              aria-label={tr("activeChamber")}
               value={session.activeChamberId || ""}
               disabled={geo.chamberSelectLocked}
               title={
                 geo.chamberSelectLocked
                   ? "Location has you at this chamber. Turn off auto chamber to pick a different one."
-                  : "Active chamber"
+                  : tr("activeChamber")
               }
               onChange={(e) => {
                 const id = e.target.value;
@@ -220,7 +222,7 @@ export function AppShell() {
             <em>{session.doctor.bmdc}</em>
           </span>
           <button className="btn btn-header" type="button" onClick={logout}>
-            Sign out
+            {tr("signOut")}
           </button>
         </div>
       </header>

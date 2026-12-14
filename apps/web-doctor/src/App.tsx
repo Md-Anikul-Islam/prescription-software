@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { AppShell } from "./components/AppShell";
 import { AuthProvider, useAuth } from "./lib/auth";
+import { LocaleProvider, useT } from "./lib/i18n";
 import { loadOrgPublic } from "./lib/orgControls";
 import { ToastProvider } from "./lib/toast";
 import { LibraryPage } from "./pages/LibraryPage";
@@ -14,10 +15,11 @@ import { WorkbenchPage } from "./pages/WorkbenchPage";
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const { session, loading } = useAuth();
+  const tr = useT();
   if (loading) {
     return (
       <div className="login-panel">
-        <p className="muted">Restoring session…</p>
+        <p className="muted">{tr("restoring")}</p>
       </div>
     );
   }
@@ -32,25 +34,27 @@ export default function App() {
 
   return (
     <ToastProvider>
-      <AuthProvider>
-        <Routes>
-          <Route path="/login" element={<LoginPage />} />
-          <Route
-            element={
-              <RequireAuth>
-                <AppShell />
-              </RequireAuth>
-            }
-          >
-            <Route path="/workbench" element={<WorkbenchPage />} />
-            <Route path="/patients" element={<PatientsPage />} />
-            <Route path="/queue" element={<QueuePage />} />
-            <Route path="/library" element={<LibraryPage />} />
-            <Route path="/page-setting" element={<PageSettingPage />} />
-          </Route>
-          <Route path="*" element={<Navigate to="/workbench" replace />} />
-        </Routes>
-      </AuthProvider>
+      <LocaleProvider>
+        <AuthProvider>
+          <Routes>
+            <Route path="/login" element={<LoginPage />} />
+            <Route
+              element={
+                <RequireAuth>
+                  <AppShell />
+                </RequireAuth>
+              }
+            >
+              <Route path="/workbench" element={<WorkbenchPage />} />
+              <Route path="/patients" element={<PatientsPage />} />
+              <Route path="/queue" element={<QueuePage />} />
+              <Route path="/library" element={<LibraryPage />} />
+              <Route path="/page-setting" element={<PageSettingPage />} />
+            </Route>
+            <Route path="*" element={<Navigate to="/workbench" replace />} />
+          </Routes>
+        </AuthProvider>
+      </LocaleProvider>
     </ToastProvider>
   );
 }

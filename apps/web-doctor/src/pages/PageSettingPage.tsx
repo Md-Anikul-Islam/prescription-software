@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SectionTip } from "../components/SectionTip";
 import { useAuth } from "../lib/auth";
+import { useLocale, useT } from "../lib/i18n";
 import { buildPayload, renderToHost } from "../lib/padPrint";
 import {
   BIND_LABELS,
@@ -186,9 +187,10 @@ function SlotEditor({
 export function PageSettingPage() {
   const { session } = useAuth();
   const { toast } = useToast();
+  const { locale } = useLocale();
+  const tr = useT();
   const chamber = session?.chambers.find((c) => c.id === session.activeChamberId) || session?.chambers[0];
   const [layout, setLayout] = useState<PadLayoutV1>(() => defaultPadLayout());
-  const [locale] = useState<"en" | "bn">("en");
   const [saving, setSaving] = useState(false);
   const [dragId, setDragId] = useState<PadBlockId | null>(null);
   const previewRef = useRef<HTMLDivElement | null>(null);
@@ -320,7 +322,7 @@ export function PageSettingPage() {
         <div>
           <p className="lib-kicker">Prescription pad</p>
           <h1>
-            Page Setting <SectionTip tipId="pad" locale={locale} />
+            {tr("pageSetting")} <SectionTip tipId="pad" locale={locale} />
           </h1>
           <p className="muted">
             Customize header, patient strip, body columns, and footer. Changes apply to Sign+print on
@@ -350,7 +352,7 @@ export function PageSettingPage() {
           <section className="page-set-card">
             <div className="page-set-card-head">
               <h3>
-                Patient strip <SectionTip tipId="patient" locale={locale} />
+                {tr("patientStrip")} <SectionTip tipId="patient" locale={locale} />
               </h3>
             </div>
             <div className="page-set-checks">
@@ -388,7 +390,7 @@ export function PageSettingPage() {
           <section className="page-set-card">
             <div className="page-set-card-head">
               <h3>
-                Body columns <SectionTip tipId="complaint" locale={locale} />
+                {tr("bodyColumns")} <SectionTip tipId="complaint" locale={locale} />
               </h3>
             </div>
             <label className="field">
