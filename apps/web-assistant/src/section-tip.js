@@ -18,8 +18,8 @@ const TIPS = {
     bn: "Mic / Alt+M দিয়ে ফিল্ডে বলুন। Shift+ক্লিক ইংরেজি ↔ বাংলা বদলায়। Save spelling এই পিসিতে নামের বানান শেখায়।",
   },
   addQueue: {
-    en: "Search an existing patient, set fee and vitals, then Assign serial onto today’s waiting list for this chamber.",
-    bn: "আগের রোগী খুঁজুন, ফি ও ভাইটালস দিন, Assign serial চাপলে আজকের অপেক্ষমাণ তালিকায় যাবে।",
+    en: "Search any patient by name or phone — including people who visited on earlier days. Then set fee/vitals and Assign serial for today’s chamber queue.",
+    bn: "নাম বা ফোন দিয়ে যেকোনো রোগী খুঁজুন — আগের দিনের ভিজিটও পাওয়া যায়। তারপর ফি/ভাইটালস দিয়ে আজকের কিউতে Assign serial করুন।",
   },
   queue: {
     en: "Today’s check-ins for this chamber. Current = with the doctor; Done = finished. Refresh after changes from another desk.",

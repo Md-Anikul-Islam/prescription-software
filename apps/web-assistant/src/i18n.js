@@ -46,14 +46,13 @@ const STR = {
     createPatient: "Create patient",
     addToQueue: "Add to queue",
     addTip:
-      "Search an existing patient, set fee and vitals, then Assign serial to put them on today’s waiting list for this chamber.",
+      "Search any existing patient by name or phone (including prior visits), set fee and vitals, then Assign serial onto today’s waiting list for this chamber.",
     patientSearch: "Patient search",
     patient: "Patient",
     fee: "Fee (BDT)",
     bp: "BP",
     pulse: "Pulse",
     assignSerial: "Assign serial",
-    rbacNote: "Clinical notes / diagnosis / full Rx history are hidden in this panel (RBAC).",
     todaysQueue: "Today’s queue",
     queueTip:
       "Patients checked in today for this chamber. Current = with doctor now; Done = finished. Refresh after changes from another desk.",
@@ -102,14 +101,13 @@ const STR = {
     createPatient: "রোগী তৈরি",
     addToQueue: "কিউতে যোগ",
     addTip:
-      "আগের রোগী খুঁজুন, ফি ও ভাইটালস দিন, Assign serial চাপলে আজকের অপেক্ষমাণ তালিকায় যাবে।",
+      "নাম বা ফোন দিয়ে যেকোনো আগের রোগী খুঁজুন (আগের ভিজিটসহ), ফি ও ভাইটালস দিন, Assign serial চাপলে আজকের অপেক্ষমাণ তালিকায় যাবে।",
     patientSearch: "রোগী খোঁজা",
     patient: "রোগী",
     fee: "ফি (টাকা)",
     bp: "রক্তচাপ",
     pulse: "নাড়ি",
     assignSerial: "সিরিয়াল দিন",
-    rbacNote: "ক্লিনিক্যাল নোট / রোগ নির্ণয় / পূর্ণ Rx ইতিহাস এই প্যানেলে নেই (RBAC)।",
     todaysQueue: "আজকের কিউ",
     queueTip:
       "এই চেম্বারে আজ চেক-ইন করা রোগী। Current = ডাক্তারের কাছে; Done = শেষ। অন্য ডেস্ক থেকে পরিবর্তন হলে Refresh করুন।",
