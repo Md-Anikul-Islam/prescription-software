@@ -1644,6 +1644,27 @@ kbd {
   vertical-align: middle;
 }
 
+/* NKDA hover wrap inside a segmented strip — match .seg-group > .chip (no double borders). */
+.seg-group > .chip-hover-wrap {
+  display: inline-flex;
+  align-items: stretch;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  vertical-align: stretch;
+}
+
+.seg-group > .chip-hover-wrap > .chip {
+  border: none;
+  border-right: 1px solid var(--line-strong);
+  border-radius: 0;
+  height: var(--control-h-sm);
+}
+
+.seg-group > .chip-hover-wrap:last-child > .chip {
+  border-right: none;
+}
+
 .chip-hover-pop {
   position: fixed;
   z-index: 1200;
@@ -1732,7 +1753,8 @@ kbd {
 }
 
 .seg-group > .chip:last-child,
-.seg-group > .chip-sm:last-child {
+.seg-group > .chip-sm:last-child,
+.seg-group > .chip-hover-wrap:last-child > .chip {
   border-right: none;
 }
 
@@ -1785,7 +1807,8 @@ kbd {
 .chip.active,
 .chip-sm.active,
 .seg-group > .chip.active,
-.seg-group > .chip-sm.active {
+.seg-group > .chip-sm.active,
+.seg-group > .chip-hover-wrap > .chip.active {
   border-color: var(--brand);
   background: var(--brand);
   color: #fff;
@@ -1793,7 +1816,8 @@ kbd {
 }
 
 .seg-group > .chip:hover:not(.active),
-.seg-group > .chip-sm:hover:not(.active) {
+.seg-group > .chip-sm:hover:not(.active),
+.seg-group > .chip-hover-wrap > .chip:hover:not(.active) {
   background: var(--surface-2);
   color: var(--ink);
   border-color: transparent;

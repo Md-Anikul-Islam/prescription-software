@@ -1265,7 +1265,17 @@ export function WorkbenchPage() {
                     </ChipHoverPop>
                   );
                 }
-                return <span key={label}>{chip}</span>;
+                return (
+                  <button
+                    key={label}
+                    type="button"
+                    className={`chip ${active ? "active" : ""}`}
+                    title="Doctor-only — assistants cannot edit allergies"
+                    onClick={() => toggleAllergyChip(label)}
+                  >
+                    {label}
+                  </button>
+                );
               })}
               {(patient.allergies || []).length ? (
                 <button
