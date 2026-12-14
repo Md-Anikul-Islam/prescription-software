@@ -1414,8 +1414,8 @@ export function WorkbenchPage() {
             <SectionTip tipId="visitPresets" locale={locale} />
             <span className="muted small">{tr("visitPresetsHint")}</span>
           </summary>
-          <div className="chip-row quick-fill-body" style={{ marginBottom: 4 }}>
-            <div className="seg-group" role="group" aria-label="Visit presets">
+          <div className="quick-fill-body">
+            <div className="quick-fill-presets" role="group" aria-label="Visit presets">
               {RX_TEMPLATES.map((t, i) => (
                 <button
                   key={t.id}
@@ -1444,6 +1444,8 @@ export function WorkbenchPage() {
                   ★ {t.label}
                 </button>
               ))}
+            </div>
+            <div className="quick-fill-save">
               <button
                 type="button"
                 className="chip"

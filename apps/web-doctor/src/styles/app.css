@@ -943,7 +943,36 @@ kbd {
 }
 
 .quick-fill-body {
-  padding-bottom: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-bottom: 10px;
+}
+
+/* Desktop Electron is often wide enough that a single segmented strip never wraps —
+   use free chips that wrap + a dedicated Save row so browser and desktop match. */
+.quick-fill-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+}
+
+.quick-fill-presets > .chip {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.quick-fill-save {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.quick-fill-save > .chip {
+  flex: 0 0 auto;
 }
 
 @media (max-width: 1100px) {
