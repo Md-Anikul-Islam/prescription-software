@@ -5,14 +5,18 @@
  * 3) Windows SAPI offline fallback
  */
 import { dictateOnceChrome } from "./speech-chrome";
-import { dictateOnceLocal, ensureLocalStt } from "./speech-local";
+import {
+  dictateOnceLocal,
+  ensureLocalStt,
+  stopLocalDictate,
+} from "./speech-local";
 import { dictateOnceWindows, type DictateOnceResult } from "./speech-win";
 
 export type DesktopDictateResult = DictateOnceResult & {
   engine: string;
 };
 
-export { ensureLocalStt };
+export { ensureLocalStt, stopLocalDictate };
 
 export async function dictateOnceDesktop(opts?: {
   lang?: string;
@@ -20,30 +24,45 @@ export async function dictateOnceDesktop(opts?: {
 }): Promise<DesktopDictateResult> {
   const local = await dictateOnceLocal({
     lang: opts?.lang,
-    // Slightly longer default so a full clinical phrase fits one buffer.
-    seconds: opts?.seconds ?? 14,
+    seconds: opts?.seconds ?? 16,
   });
-  if (local.attempted) {
-    // Local engine was available — trust it (success or clear no-speech / error).
-    // Do not fall through on failure: dual engines fighting the mic causes skips.
+
+  if (local.ok && local.transcript.trim()) {
     return {
-      ok: local.ok,
+      ok: true,
       transcript: local.transcript,
+      engine: local.engine,
+    };
+  }
+
+  // Local engine available but soft-failed in a way that should fall through
+  // (model missing / mic open failed). Do not fall through on plain "no speech".
+  if (local.attempted && !local.fallback) {
+    return {
+      ok: false,
+      transcript: "",
       error: local.error,
       engine: local.engine,
     };
   }
 
-  const chrome = await dictateOnceChrome(opts);
-  if (chrome.attempted) {
-    return {
-      ok: chrome.ok,
-      transcript: chrome.transcript,
-      error: chrome.error,
-      engine: chrome.engine,
-    };
+  if (!local.attempted || local.fallback) {
+    const chrome = await dictateOnceChrome(opts);
+    if (chrome.attempted) {
+      return {
+        ok: chrome.ok,
+        transcript: chrome.transcript,
+        error: chrome.error,
+        engine: chrome.engine,
+      };
+    }
+    return dictateOnceWindows(opts);
   }
 
-  // No Chrome/Edge binary — offline Windows SAPI (lower accuracy).
-  return dictateOnceWindows(opts);
+  return {
+    ok: false,
+    transcript: "",
+    error: local.error || "Dictation failed",
+    engine: local.engine,
+  };
 }

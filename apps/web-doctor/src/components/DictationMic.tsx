@@ -91,6 +91,11 @@ export function DictationMic({
   function hardStop() {
     stopRequested.current = true;
     try {
+      void window.clinicalOSDesktop?.dictateStop?.();
+    } catch {
+      /* ignore */
+    }
+    try {
       recRef.current?.abort?.();
       recRef.current?.stop();
     } catch {
@@ -155,13 +160,13 @@ export function DictationMic({
     setListening(true);
     toast(
       langRef.current.toLowerCase().startsWith("bn")
-        ? "Listening — speak now (local Whisper / desktop · বাংলা)"
-        : "Listening — speak clearly for ~14s (local Whisper when available)",
+        ? "Listening — speak now (local Whisper · বাংলা); click Mic again when done"
+        : "Listening — speak clearly (local Whisper); pauses end the phrase, or click Mic to finish",
       "ok"
     );
     try {
-      const result = await dictate({ lang: langRef.current, seconds: 14 });
-      if (stopRequested.current) return true;
+      const result = await dictate({ lang: langRef.current, seconds: 16 });
+      if (stopRequested.current && !result?.transcript?.trim()) return true;
       if (!result?.ok || !result.transcript?.trim()) {
         toast(result?.error || "No speech heard — click Mic and speak again", "err");
         return true;

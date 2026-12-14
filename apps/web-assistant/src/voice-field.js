@@ -139,6 +139,11 @@ let stopRequested = false;
 function stopActive() {
   stopRequested = true;
   try {
+    void window.clinicalOSDesktop?.dictateStop?.();
+  } catch {
+    /* ignore */
+  }
+  try {
     activeRec?.abort?.();
     activeRec?.stop();
   } catch {
@@ -180,7 +185,7 @@ async function startDesktopDictation(el, btn) {
   el.focus();
 
   try {
-    const result = await dictate({ lang: loadDictationLang(), seconds: 14 });
+    const result = await dictate({ lang: loadDictationLang(), seconds: 16 });
     if (stopRequested) return true;
     if (!result?.ok || !String(result.transcript || "").trim()) {
       window.alert(result?.error || "No speech heard — click Mic and speak again");

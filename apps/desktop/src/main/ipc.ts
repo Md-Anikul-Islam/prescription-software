@@ -12,7 +12,7 @@ import {
   localDbSetOutbox,
 } from "./local-db";
 import { ensureDataDirs, resolveUiRoot } from "./paths";
-import { dictateOnceDesktop } from "./speech";
+import { dictateOnceDesktop, stopLocalDictate } from "./speech";
 import { checkForUpdates, getUpdateState } from "./updater";
 
 /** Updated by renderer sync-engine via reportSyncStatus */
@@ -133,9 +133,14 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null, entry
     async (_event, opts?: { lang?: string; seconds?: number }) =>
       dictateOnceDesktop({
         lang: opts?.lang ? String(opts.lang) : undefined,
-        seconds: opts?.seconds != null ? Number(opts.seconds) : 10,
+        seconds: opts?.seconds != null ? Number(opts.seconds) : 16,
       })
   );
+
+  ipcMain.handle(IpcChannels.DICTATE_STOP, async () => {
+    await stopLocalDictate();
+    return { ok: true };
+  });
 }
 
 /** Allow main-process code to update sync indicator later */

@@ -1,27 +1,23 @@
 """
 Clinical OS local speech-to-text sidecar (faster-whisper).
 
-Records a continuous mic buffer, then transcribes the whole clip so phrases
-are not dropped between Web Speech "final" boundaries.
+Records mic audio with silence-based end-of-utterance (nothing skipped mid-phrase),
+then transcribes the full clip offline.
 
   GET  /health
-  POST /dictate  JSON { "lang": "en"|"bn"|"auto", "seconds": 10 }
+  POST /warmup
+  POST /dictate       JSON { "lang": "en"|"bn"|"auto", "seconds": 14 }
+  POST /dictate/stop  finish recording early (or cancel if nothing heard)
 
 Env:
-  CLINICAL_OS_STT_HOST   default 127.0.0.1
-  CLINICAL_OS_STT_PORT   default 8765
-  CLINICAL_OS_STT_MODEL  default small  (tiny|base|small|medium|large-v3)
-  CLINICAL_OS_STT_DEVICE default auto   (auto|cpu|cuda)
-  CLINICAL_OS_STT_COMPUTE default default (default|int8|float16|…)
+  CLINICAL_OS_STT_HOST / PORT / MODEL / DEVICE / COMPUTE
 """
 
 from __future__ import annotations
 
 import os
-import tempfile
 import threading
 import time
-import wave
 from typing import Any, Optional
 
 import numpy as np
@@ -36,15 +32,18 @@ MODEL_NAME = os.environ.get("CLINICAL_OS_STT_MODEL", "small")
 DEVICE = os.environ.get("CLINICAL_OS_STT_DEVICE", "auto")
 COMPUTE = os.environ.get("CLINICAL_OS_STT_COMPUTE", "default")
 SAMPLE_RATE = 16_000
+CHUNK_MS = 100
+CHUNK = int(SAMPLE_RATE * CHUNK_MS / 1000)
 
-# BD clinical priming — steers Whisper toward drug / chamber vocabulary.
 INITIAL_PROMPT = (
-    "Clinical prescription dictation. Medicines: Napa, Seclo, Amodis, Metformin, "
-    "Amoxicillin, Azithromycin, Pantoprazole, Amlodipine, Paracetamol. "
-    "Terms: fever, cough, diabetes, hypertension, after food, twice daily."
+    "Clinical prescription dictation Bangladesh. Medicines: Napa, Seclo, Amodis, "
+    "Metformin, Amoxicillin, Azithromycin, Pantoprazole, Amlodipine, Paracetamol, "
+    "Ibuprofen, Omeprazole, Losartan. "
+    "Phrases: fever, cough, sore throat, diabetes, hypertension, after food, "
+    "before food, twice daily, once daily, for five days."
 )
 
-app = FastAPI(title="Clinical OS Local STT", version="1.0.0")
+app = FastAPI(title="Clinical OS Local STT", version="1.1.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -56,11 +55,13 @@ _model = None
 _model_lock = threading.Lock()
 _model_error: Optional[str] = None
 _busy = threading.Lock()
+_stop_event = threading.Event()
+_recording = False
 
 
 class DictateBody(BaseModel):
     lang: str = Field(default="auto")
-    seconds: float = Field(default=12, ge=3, le=45)
+    seconds: float = Field(default=14, ge=3, le=45)
 
 
 def _resolve_device_compute() -> tuple[str, str]:
@@ -89,16 +90,21 @@ def get_model():
             from faster_whisper import WhisperModel
 
             device, compute = _resolve_device_compute()
+            print(
+                f"[clinical-os-stt] loading model={MODEL_NAME} device={device} compute={compute}",
+                flush=True,
+            )
             _model = WhisperModel(MODEL_NAME, device=device, compute_type=compute)
             _model_error = None
+            print("[clinical-os-stt] model ready", flush=True)
             return _model
         except Exception as ex:  # noqa: BLE001
             _model_error = str(ex)
+            print(f"[clinical-os-stt] model load failed: {ex}", flush=True)
             raise
 
 
 def map_lang(lang: str) -> Optional[str]:
-    """Whisper language code, or None for auto-detect."""
     v = (lang or "auto").strip().lower()
     if not v or v in ("auto", "both"):
         return None
@@ -109,21 +115,80 @@ def map_lang(lang: str) -> Optional[str]:
     return None
 
 
-def record_pcm(seconds: float) -> np.ndarray:
-    frames = int(SAMPLE_RATE * seconds)
-    audio = sd.rec(frames, samplerate=SAMPLE_RATE, channels=1, dtype="float32")
-    sd.wait()
-    pcm = np.squeeze(audio).astype(np.float32)
-    # Soft trim leading/trailing near-silence without cutting mid-phrase
-    if pcm.size < SAMPLE_RATE // 4:
+def _rms(chunk: np.ndarray) -> float:
+    if chunk.size == 0:
+        return 0.0
+    return float(np.sqrt(np.mean(np.square(chunk), dtype=np.float64)))
+
+
+def record_pcm(max_seconds: float) -> np.ndarray:
+    """
+    Continuous capture until:
+      - stop event (Mic clicked again), or
+      - speech heard then ~0.9s silence, or
+      - max_seconds reached
+    Keeps the whole spoken region so Whisper sees complete phrases.
+    """
+    global _recording
+    _stop_event.clear()
+    _recording = True
+    chunks: list[np.ndarray] = []
+    speech_seen = False
+    silence_ms = 0
+    # Adaptive noise floor from first 300ms
+    noise_samples: list[float] = []
+    max_chunks = max(1, int(max_seconds * 1000 / CHUNK_MS))
+    preroll_keep = int(300 / CHUNK_MS)  # keep quiet lead-in before first speech
+
+    try:
+        with sd.InputStream(
+            samplerate=SAMPLE_RATE,
+            channels=1,
+            dtype="float32",
+            blocksize=CHUNK,
+        ) as stream:
+            for i in range(max_chunks):
+                if _stop_event.is_set():
+                    break
+                data, _overflowed = stream.read(CHUNK)
+                chunk = np.squeeze(data).astype(np.float32)
+                chunks.append(chunk)
+                level = _rms(chunk)
+
+                if i < 3:
+                    noise_samples.append(level)
+                    continue
+
+                noise_floor = float(np.median(noise_samples)) if noise_samples else 0.005
+                speech_thr = max(0.012, noise_floor * 3.5)
+
+                if level >= speech_thr:
+                    speech_seen = True
+                    silence_ms = 0
+                elif speech_seen:
+                    silence_ms += CHUNK_MS
+                    # End utterance after sustained silence (don't cut mid-word).
+                    if silence_ms >= 900:
+                        break
+    finally:
+        _recording = False
+
+    if not chunks:
+        return np.zeros(0, dtype=np.float32)
+
+    pcm = np.concatenate(chunks).astype(np.float32)
+    if pcm.size < SAMPLE_RATE // 5:
         return pcm
+
     abs_pcm = np.abs(pcm)
-    thr = max(0.008, float(np.percentile(abs_pcm, 20)) * 2)
+    thr = max(0.008, float(np.percentile(abs_pcm, 15)) * 2.5)
     idx = np.where(abs_pcm > thr)[0]
     if idx.size == 0:
         return pcm
-    pad = int(SAMPLE_RATE * 0.15)
+    pad = int(SAMPLE_RATE * 0.2)
     start = max(0, int(idx[0]) - pad)
+    # Keep a little preroll but not empty leading minutes
+    start = max(0, min(start, max(0, int(idx[0]) - preroll_keep * CHUNK)))
     end = min(pcm.size, int(idx[-1]) + pad)
     return pcm[start:end]
 
@@ -133,58 +198,53 @@ def transcribe_pcm(pcm: np.ndarray, lang: Optional[str]) -> dict[str, Any]:
         return {"ok": False, "transcript": "", "error": "No speech heard"}
 
     model = get_model()
-    # Write temp wav — faster-whisper accepts path reliably across versions
-    fd, path = tempfile.mkstemp(suffix=".wav")
-    os.close(fd)
-    try:
-        clipped = np.clip(pcm, -1.0, 1.0)
-        pcm16 = (clipped * 32767.0).astype(np.int16)
-        with wave.open(path, "wb") as wf:
-            wf.setnchannels(1)
-            wf.setsampwidth(2)
-            wf.setframerate(SAMPLE_RATE)
-            wf.writeframes(pcm16.tobytes())
-        segments, info = model.transcribe(
-            path,
-            language=lang,
-            beam_size=5,
-            vad_filter=True,
-            vad_parameters=dict(min_silence_duration_ms=400),
-            condition_on_previous_text=True,
-            initial_prompt=INITIAL_PROMPT,
-            without_timestamps=False,
-        )
-        parts: list[str] = []
-        for seg in segments:
-            text = (seg.text or "").strip()
-            if text:
-                parts.append(text)
-        transcript = " ".join(parts).strip()
-        if not transcript:
-            return {"ok": False, "transcript": "", "error": "No speech heard"}
-        return {
-            "ok": True,
-            "transcript": transcript,
-            "language": getattr(info, "language", lang or "auto"),
-            "language_probability": float(getattr(info, "language_probability", 0) or 0),
-        }
-    finally:
-        try:
-            os.remove(path)
-        except OSError:
-            pass
-
+    # Pass float32 PCM directly — avoids PyAV/wav open() quirks on some Windows builds.
+    audio = np.ascontiguousarray(np.clip(pcm, -1.0, 1.0), dtype=np.float32)
+    segments, info = model.transcribe(
+        audio,
+        language=lang,
+        beam_size=5,
+        best_of=5,
+        vad_filter=True,
+        vad_parameters=dict(
+            min_silence_duration_ms=350,
+            speech_pad_ms=200,
+        ),
+        condition_on_previous_text=True,
+        initial_prompt=INITIAL_PROMPT,
+        temperature=0.0,
+        without_timestamps=True,
+    )
+    parts: list[str] = []
+    for seg in segments:
+        text = (seg.text or "").strip()
+        if text:
+            parts.append(text)
+    transcript = " ".join(parts).strip()
+    # Drop Whisper hallucination on silence
+    low = transcript.lower().rstrip(".")
+    if low in {"thanks for watching", "thank you", "you", "thanks"}:
+        return {"ok": False, "transcript": "", "error": "No speech heard"}
+    if not transcript:
+        return {"ok": False, "transcript": "", "error": "No speech heard"}
+    return {
+        "ok": True,
+        "transcript": transcript,
+        "language": getattr(info, "language", lang or "auto"),
+        "language_probability": float(getattr(info, "language_probability", 0) or 0),
+    }
 
 @app.get("/health")
 def health() -> dict[str, Any]:
-    ready = _model is not None
     return {
         "ok": True,
         "engine": "faster-whisper",
         "model": MODEL_NAME,
-        "ready": ready,
+        "ready": _model is not None,
+        "recording": _recording,
         "model_error": _model_error,
         "sample_rate": SAMPLE_RATE,
+        "version": "1.1.0",
     }
 
 
@@ -197,13 +257,17 @@ def warmup() -> dict[str, Any]:
         raise HTTPException(status_code=500, detail=str(ex)) from ex
 
 
+@app.post("/dictate/stop")
+def dictate_stop() -> dict[str, Any]:
+    _stop_event.set()
+    return {"ok": True, "recording": _recording}
+
+
 @app.post("/dictate")
 def dictate(body: DictateBody) -> dict[str, Any]:
     if not _busy.acquire(blocking=False):
         raise HTTPException(status_code=409, detail="Dictation already in progress")
     try:
-        # Ensure model is loaded before recording so first-run download
-        # does not eat into the listen window.
         try:
             get_model()
         except Exception as ex:  # noqa: BLE001
@@ -212,6 +276,7 @@ def dictate(body: DictateBody) -> dict[str, Any]:
                 "transcript": "",
                 "error": f"Local STT model failed to load: {ex}",
                 "engine": "faster-whisper",
+                "fallback": True,
             }
 
         seconds = float(body.seconds)
@@ -225,6 +290,7 @@ def dictate(body: DictateBody) -> dict[str, Any]:
                 "transcript": "",
                 "error": f"Microphone record failed: {ex}",
                 "engine": "faster-whisper",
+                "fallback": True,
             }
         try:
             result = transcribe_pcm(pcm, lang)
@@ -234,18 +300,29 @@ def dictate(body: DictateBody) -> dict[str, Any]:
                 "transcript": "",
                 "error": f"Transcription failed: {ex}",
                 "engine": "faster-whisper",
+                "fallback": True,
             }
         result["engine"] = "faster-whisper"
         result["elapsed_ms"] = int((time.time() - t0) * 1000)
         result["seconds"] = seconds
+        result["fallback"] = False
         return result
     finally:
         _busy.release()
+        _stop_event.clear()
+
+
+def _warmup_async() -> None:
+    try:
+        get_model()
+    except Exception as ex:  # noqa: BLE001
+        print(f"[clinical-os-stt] background warmup failed: {ex}", flush=True)
 
 
 def main() -> None:
     import uvicorn
 
+    threading.Thread(target=_warmup_async, name="stt-warmup", daemon=True).start()
     print(
         f"[clinical-os-stt] listening on http://{HOST}:{PORT} "
         f"model={MODEL_NAME} device={DEVICE}",

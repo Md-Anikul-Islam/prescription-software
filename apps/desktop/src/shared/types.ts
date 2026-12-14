@@ -65,9 +65,9 @@ export interface ClinicalOSDesktopApi {
     progress?: number;
   }>;
   /**
-   * Desktop-only dictation: prefers Chrome/Edge Web Speech (same engine as browser
-   * assistant Mic), falls back to Windows SAPI when Chrome/Edge is missing.
-   * Electron's own Chromium Web Speech usually errors with "network".
+   * Desktop-only dictation: prefers local Whisper sidecar, then Chrome/Edge Web
+   * Speech, then Windows SAPI. Electron's own Chromium Web Speech usually errors
+   * with "network".
    */
   dictateOnce?: (opts?: { lang?: string; seconds?: number }) => Promise<{
     ok: boolean;
@@ -75,6 +75,8 @@ export interface ClinicalOSDesktopApi {
     error?: string;
     engine: string;
   }>;
+  /** End local Whisper recording early (Mic click while listening). */
+  dictateStop?: () => Promise<{ ok: boolean }>;
 }
 
 declare global {

@@ -1,14 +1,14 @@
 /**
  * Local offline STT via faster-whisper sidecar (apps/desktop/stt-sidecar).
- * Records a continuous mic buffer then transcribes — avoids Web Speech skip gaps.
+ * Continuous mic buffer + silence end-of-utterance — avoids Web Speech skip gaps.
  *
  * Env:
  *   CLINICAL_OS_STT_URL      default http://127.0.0.1:8765
  *   CLINICAL_OS_STT_DISABLE  set 1 to skip local engine
- *   CLINICAL_OS_STT_PYTHON   python executable
- *   CLINICAL_OS_STT_AUTOSTART default 1 — spawn sidecar if health fails
+ *   CLINICAL_OS_STT_PYTHON   absolute path to python.exe (3.10–3.12)
+ *   CLINICAL_OS_STT_AUTOSTART default 1
  */
-import { type ChildProcess, spawn } from "node:child_process";
+import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
@@ -21,13 +21,30 @@ export type LocalDictateResult = {
   engine: "faster-whisper";
   /** False when local STT is disabled / unavailable (caller should fall back). */
   attempted: boolean;
+  /** True when caller should try Chrome/SAPI next. */
+  fallback?: boolean;
+};
+
+type HealthPayload = {
+  ok?: boolean;
+  ready?: boolean;
+  model_error?: string | null;
 };
 
 let sidecarProc: ChildProcess | null = null;
 let starting: Promise<boolean> | null = null;
+let logPath: string | null = null;
 
 function sttBaseUrl(): string {
   return String(process.env.CLINICAL_OS_STT_URL || "http://127.0.0.1:8765").replace(/\/$/, "");
+}
+
+function sttPort(): string {
+  try {
+    return new URL(sttBaseUrl()).port || "8765";
+  } catch {
+    return "8765";
+  }
 }
 
 function sttDisabled(): boolean {
@@ -40,7 +57,7 @@ function autostartEnabled(): boolean {
 }
 
 function repoRoot(): string {
-  // dist/main → apps/desktop → apps → repo
+  // dist/main → dist → desktop → apps → repo
   return path.resolve(__dirname, "..", "..", "..", "..");
 }
 
@@ -54,17 +71,59 @@ function resolveSidecarDir(): string | null {
   return null;
 }
 
-/** Prefer Python 3.12/3.11 — faster-whisper needs onnxruntime wheels. */
-function resolvePython(): { exe: string; prefixArgs: string[] } | null {
+function resolvePythonExe(): string | null {
   const fromEnv = process.env.CLINICAL_OS_STT_PYTHON;
-  if (fromEnv && fs.existsSync(fromEnv)) {
-    return { exe: fromEnv, prefixArgs: [] };
-  }
+  if (fromEnv && fs.existsSync(fromEnv)) return fromEnv;
+
   if (process.platform === "win32") {
-    // `py -3.12` / `py -3.11` — avoid default 3.13+ until onnxruntime ships wheels.
-    return { exe: "py", prefixArgs: ["-3.12"] };
+    for (const ver of ["-3.12", "-3.11", "-3.10"]) {
+      try {
+        const out = execFileSync("py", [ver, "-c", "import sys; print(sys.executable)"], {
+          encoding: "utf8",
+          windowsHide: true,
+          timeout: 5_000,
+        }).trim();
+        if (out && fs.existsSync(out)) return out;
+      } catch {
+        /* try next */
+      }
+    }
+    const guesses = [
+      "C:\\Python312\\python.exe",
+      "C:\\Python311\\python.exe",
+      "C:\\Python310\\python.exe",
+      path.join(process.env.LOCALAPPDATA || "", "Programs", "Python", "Python312", "python.exe"),
+      path.join(process.env.LOCALAPPDATA || "", "Programs", "Python", "Python311", "python.exe"),
+    ];
+    for (const g of guesses) {
+      if (g && fs.existsSync(g)) return g;
+    }
   }
-  return { exe: "python3", prefixArgs: [] };
+
+  for (const name of ["python3", "python"]) {
+    try {
+      const out = execFileSync(name, ["-c", "import sys; print(sys.executable)"], {
+        encoding: "utf8",
+        timeout: 5_000,
+      }).trim();
+      if (out && fs.existsSync(out)) return out;
+    } catch {
+      /* ignore */
+    }
+  }
+  return null;
+}
+
+function ensureLogPath(): string {
+  if (logPath) return logPath;
+  try {
+    const dir = path.join(app.getPath("userData"), "clinical-os", "logs");
+    fs.mkdirSync(dir, { recursive: true });
+    logPath = path.join(dir, "stt-sidecar.log");
+  } catch {
+    logPath = path.join(process.cwd(), "stt-sidecar.log");
+  }
+  return logPath;
 }
 
 function httpJson<T>(
@@ -127,17 +186,44 @@ function httpJson<T>(
   });
 }
 
+async function fetchHealth(): Promise<HealthPayload | null> {
+  const res = await httpJson<HealthPayload>("GET", "/health", undefined, 2_000);
+  if (!res.ok || !res.data?.ok) return null;
+  return res.data;
+}
+
 export async function localSttHealthy(): Promise<boolean> {
   if (sttDisabled()) return false;
-  const res = await httpJson<{ ok?: boolean }>("GET", "/health", undefined, 2_000);
-  return !!(res.ok && res.data && (res.data as { ok?: boolean }).ok);
+  return !!(await fetchHealth());
+}
+
+export async function localSttReady(): Promise<boolean> {
+  const h = await fetchHealth();
+  return !!(h && h.ready);
+}
+
+async function waitUntilReady(timeoutMs: number): Promise<boolean> {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    const h = await fetchHealth();
+    if (h?.ready) return true;
+    if (h && !h.ready) {
+      // Kick warmup; ignore errors while model downloads.
+      void httpJson("POST", "/warmup", {}, Math.max(60_000, timeoutMs));
+    }
+    await new Promise((r) => setTimeout(r, 1_000));
+  }
+  return localSttReady();
 }
 
 async function spawnSidecar(): Promise<boolean> {
   if (sttDisabled() || !autostartEnabled()) return false;
   const dir = resolveSidecarDir();
-  const py = resolvePython();
-  if (!dir || !py) return false;
+  const py = resolvePythonExe();
+  if (!dir || !py) {
+    console.warn("[stt] cannot autostart — missing sidecar dir or Python 3.10–3.12");
+    return false;
+  }
 
   if (sidecarProc && !sidecarProc.killed) {
     return localSttHealthy();
@@ -145,45 +231,35 @@ async function spawnSidecar(): Promise<boolean> {
 
   try {
     const serverPy = path.join(dir, "server.py");
-    // Try 3.12 then 3.11 then bare on Windows py launcher.
-    const attempts: string[][] =
-      process.platform === "win32" && py.exe === "py"
-        ? [
-            [...py.prefixArgs, serverPy],
-            ["-3.11", serverPy],
-            ["-3.10", serverPy],
-            [serverPy],
-          ]
-        : [[...py.prefixArgs, serverPy]];
-    const pyArgs = attempts[0];
-    sidecarProc = spawn(py.exe, pyArgs, {
+    const logFile = ensureLogPath();
+    const out = fs.openSync(logFile, "a");
+    sidecarProc = spawn(py, [serverPy], {
       cwd: dir,
       windowsHide: true,
-      stdio: "ignore",
+      stdio: ["ignore", out, out],
       detached: false,
       env: {
         ...process.env,
         CLINICAL_OS_STT_HOST: "127.0.0.1",
-        CLINICAL_OS_STT_PORT: String(
-          process.env.CLINICAL_OS_STT_PORT || new URL(sttBaseUrl()).port || "8765"
-        ),
+        CLINICAL_OS_STT_PORT: sttPort(),
         CLINICAL_OS_STT_MODEL: process.env.CLINICAL_OS_STT_MODEL || "small",
       },
     });
-    sidecarProc.on("exit", () => {
+    sidecarProc.on("exit", (code) => {
+      console.warn(`[stt] sidecar exited code=${code}`);
       sidecarProc = null;
     });
-    sidecarProc.unref?.();
-  } catch {
+    console.info(`[stt] spawned ${py} ${serverPy} (log: ${logFile})`);
+  } catch (ex) {
+    console.warn("[stt] spawn failed", ex);
     sidecarProc = null;
     return false;
   }
 
-  for (let i = 0; i < 40; i++) {
-    await new Promise((r) => setTimeout(r, 500));
+  for (let i = 0; i < 50; i++) {
+    await new Promise((r) => setTimeout(r, 400));
     if (await localSttHealthy()) {
-      // Warm model in background (first download can take minutes).
-      void httpJson("POST", "/warmup", {}, 600_000);
+      void waitUntilReady(180_000);
       return true;
     }
   }
@@ -193,7 +269,10 @@ async function spawnSidecar(): Promise<boolean> {
 /** Ensure sidecar is up (spawn once if needed). Safe to call on app boot. */
 export async function ensureLocalStt(): Promise<boolean> {
   if (sttDisabled()) return false;
-  if (await localSttHealthy()) return true;
+  if (await localSttHealthy()) {
+    void waitUntilReady(180_000);
+    return true;
+  }
   if (!autostartEnabled()) return false;
   if (!starting) {
     starting = spawnSidecar().finally(() => {
@@ -210,8 +289,17 @@ function mapLangHint(lang?: string): string {
   return "en";
 }
 
+/** Signal sidecar to end the current recording early (Mic click while listening). */
+export async function stopLocalDictate(): Promise<void> {
+  try {
+    await httpJson("POST", "/dictate/stop", {}, 2_000);
+  } catch {
+    /* ignore */
+  }
+}
+
 /**
- * One-shot local dictation: record continuous audio for `seconds`, then Whisper.
+ * One-shot local dictation: record until silence / stop / max seconds, then Whisper.
  */
 export async function dictateOnceLocal(opts?: {
   lang?: string;
@@ -223,6 +311,7 @@ export async function dictateOnceLocal(opts?: {
       transcript: "",
       engine: "faster-whisper",
       attempted: false,
+      fallback: true,
       error: "Local STT disabled",
     };
   }
@@ -234,19 +323,35 @@ export async function dictateOnceLocal(opts?: {
       transcript: "",
       engine: "faster-whisper",
       attempted: false,
+      fallback: true,
       error: "Local STT sidecar not running",
     };
   }
 
-  const seconds = Math.max(3, Math.min(45, Math.floor(opts?.seconds ?? 14)));
+  // First Mic after install: wait for model weights (do not steal the listen window).
+  if (!(await localSttReady())) {
+    const warmed = await waitUntilReady(120_000);
+    if (!warmed) {
+      return {
+        ok: false,
+        transcript: "",
+        engine: "faster-whisper",
+        attempted: true,
+        fallback: true,
+        error: "Local STT model still loading — try again in a moment, or use Chrome fallback",
+      };
+    }
+  }
+
+  const seconds = Math.max(3, Math.min(45, Math.floor(opts?.seconds ?? 16)));
   const lang = mapLangHint(opts?.lang);
-  // Allow record + first-run model time
-  const timeoutMs = (seconds + 90) * 1000;
+  const timeoutMs = (seconds + 120) * 1000;
 
   const res = await httpJson<{
     ok?: boolean;
     transcript?: string;
     error?: string;
+    fallback?: boolean;
   }>("POST", "/dictate", { lang, seconds }, timeoutMs);
 
   if (!res.ok || !res.data) {
@@ -255,6 +360,7 @@ export async function dictateOnceLocal(opts?: {
       transcript: "",
       engine: "faster-whisper",
       attempted: true,
+      fallback: true,
       error: res.error || "Local STT request failed",
     };
   }
@@ -266,6 +372,7 @@ export async function dictateOnceLocal(opts?: {
       transcript,
       engine: "faster-whisper",
       attempted: true,
+      fallback: false,
     };
   }
 
@@ -274,6 +381,8 @@ export async function dictateOnceLocal(opts?: {
     transcript: "",
     engine: "faster-whisper",
     attempted: true,
+    // No-speech is a real result — don't fight the mic with Chrome immediately.
+    fallback: !!res.data.fallback,
     error: res.data.error || "No speech heard",
   };
 }

@@ -61,6 +61,7 @@ interface ClinicalOSDesktopApi {
     error?: string;
     engine: string;
   }>;
+  dictateStop?: () => Promise<{ ok: boolean }>;
 }
 
 interface Window {
