@@ -1,4 +1,8 @@
+import { applyUiLocale, loadLocale, saveLocale, t } from "./i18n.js";
+import { mountSectionTips } from "./section-tip.js";
 import { enableVoiceFields, teachNameFix } from "./voice-field.js";
+
+let uiLocale = loadLocale();
 
 /** Resolve API at call time — Electron injects CLINICAL_OS_API_URL after first paint. */
 function apiBase() {
@@ -195,6 +199,8 @@ async function refreshQueue() {
   const chamberId = document.getElementById("chamber").value;
   if (!chamberId) return;
   const rows = await api(`/queue?chamberId=${chamberId}`);
+  const currentLabel = t(uiLocale, "btnCurrent");
+  const doneLabel = t(uiLocale, "btnDone");
   document.getElementById("queue-body").innerHTML = rows
     .map(
       (r) => `<tr>
@@ -205,8 +211,8 @@ async function refreshQueue() {
       <td>${r.status}</td>
       <td>
         <div class="actions">
-          <button type="button" class="secondary" data-id="${r.id}" data-status="current">Current</button>
-          <button type="button" data-id="${r.id}" data-status="done">Done</button>
+          <button type="button" class="secondary" data-id="${r.id}" data-status="current">${currentLabel}</button>
+          <button type="button" data-id="${r.id}" data-status="done">${doneLabel}</button>
         </div>
       </td>
     </tr>`
@@ -224,8 +230,23 @@ async function refreshQueue() {
   });
 }
 
-document.getElementById("refresh").addEventListener("click", refreshQueue);
-document.getElementById("chamber").addEventListener("change", refreshQueue);
+document.getElementById("refresh").addEventListener("click", () => {
+  void refreshQueue();
+});
+document.getElementById("chamber").addEventListener("change", () => {
+  void refreshQueue();
+});
+
+function refreshUiChrome() {
+  applyUiLocale(uiLocale);
+  mountSectionTips(document, () => uiLocale);
+}
+
+document.getElementById("ui-locale")?.addEventListener("change", (e) => {
+  uiLocale = saveLocale(e.target.value);
+  refreshUiChrome();
+  void refreshQueue().catch(() => {});
+});
 
 async function fillPatients(q) {
   const query = (q || "").trim();
@@ -331,4 +352,5 @@ document.getElementById("save-name-spelling")?.addEventListener("click", () => {
   if (msg) msg.textContent = `Spelling saved: “${heard}” → “${wanted}”. Next Mic on this PC will prefer that.`;
 });
 
+refreshUiChrome();
 void loadOrgPublic().then(() => boot());

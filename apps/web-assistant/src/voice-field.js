@@ -7,6 +7,41 @@ import { repairSpeechTranscript, teachNameFix } from "./speech-repair.js";
 
 export { teachNameFix, repairSpeechTranscript };
 
+const DICT_LANG_KEY = "cos.assistant.dictationLang";
+
+export function loadDictationLang() {
+  const v = String(localStorage.getItem(DICT_LANG_KEY) || "en-US");
+  return v.toLowerCase().startsWith("bn") ? "bn-BD" : "en-US";
+}
+
+export function saveDictationLang(lang) {
+  const next = String(lang || "").toLowerCase().startsWith("bn") ? "bn-BD" : "en-US";
+  localStorage.setItem(DICT_LANG_KEY, next);
+  return next;
+}
+
+export function toggleDictationLang(current) {
+  return saveDictationLang(String(current || "").toLowerCase().startsWith("bn") ? "en-US" : "bn-BD");
+}
+
+function dictationLangLabel(lang) {
+  return String(lang || "").toLowerCase().startsWith("bn") ? "BN" : "EN";
+}
+
+function syncMicLabels(root = document) {
+  const lang = loadDictationLang();
+  const tag = dictationLangLabel(lang);
+  root.querySelectorAll(".voice-mic").forEach((btn) => {
+    if (btn.classList.contains("listening")) return;
+    btn.textContent = `Mic·${tag}`;
+    const base =
+      btn.dataset.voiceSex === "1"
+        ? "Dictate sex — say Male/Female/Others (পুরুষ/মহিলা/অন্যান্য)"
+        : "Dictate with headset / mic";
+    btn.title = `${base} · Shift+click EN/বাংলা (${lang})`;
+  });
+}
+
 function speechCtor() {
   return window.SpeechRecognition || window.webkitSpeechRecognition || null;
 }
@@ -145,7 +180,7 @@ async function startDesktopDictation(el, btn) {
   el.focus();
 
   try {
-    const result = await dictate({ lang: "en-US", seconds: 10 });
+    const result = await dictate({ lang: loadDictationLang(), seconds: 10 });
     if (stopRequested) return true;
     if (!result?.ok || !String(result.transcript || "").trim()) {
       window.alert(result?.error || "No speech heard — click Mic and speak again");
@@ -204,7 +239,7 @@ export async function startDictationFor(el, btn) {
   }
 
   const rec = new SR();
-  rec.lang = "en-US";
+  rec.lang = loadDictationLang();
   rec.continuous = false;
   rec.interimResults = false;
   rec.maxAlternatives = 3;
@@ -287,16 +322,23 @@ function wrapControl(el) {
   const btn = document.createElement("button");
   btn.type = "button";
   btn.className = "voice-mic";
-  btn.textContent = "Mic";
+  if (el.name === "sex") btn.dataset.voiceSex = "1";
+  const tag = dictationLangLabel(loadDictationLang());
+  btn.textContent = `Mic·${tag}`;
   btn.title =
     el.name === "sex"
-      ? "Dictate sex — say Male, Female, or Others"
-      : "Dictate with headset / mic";
+      ? `Dictate sex — Male/Female/Others · Shift+click EN/বাংলা`
+      : `Dictate with headset / mic · Shift+click EN/বাংলা`;
   btn.setAttribute("aria-label", el.name === "sex" ? "Dictate sex" : "Dictate into this field");
   btn.setAttribute("aria-pressed", "false");
   btn.addEventListener("click", (e) => {
     e.preventDefault();
     e.stopPropagation();
+    if (e.shiftKey) {
+      toggleDictationLang(loadDictationLang());
+      syncMicLabels(document);
+      return;
+    }
     void startDictationFor(el, btn);
   });
 
@@ -320,7 +362,8 @@ function wrapControl(el) {
 }
 
 export function enableVoiceFields(root = document) {
-  if (!speechCtor()) {
+  const canDictate = !!speechCtor() || isElectronShell();
+  if (!canDictate) {
     const tip = document.getElementById("voice-tip");
     if (tip) tip.hidden = false;
     return;
@@ -330,4 +373,5 @@ export function enableVoiceFields(root = document) {
       "#desk input:not([type=password]):not([type=hidden]):not([type=checkbox]), #desk textarea, #desk select"
     )
     .forEach((el) => wrapControl(el));
+  syncMicLabels(root);
 }

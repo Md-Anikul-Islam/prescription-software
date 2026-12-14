@@ -225,6 +225,87 @@
       .error { color: var(--danger); }
       .note { margin: 12px 0 0; font-size: 0.88rem; }
       #create-msg { margin: 10px 0 0; min-height: 1.2em; }
+      .section-tip-host {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        vertical-align: middle;
+      }
+      .section-tip-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 18px;
+        height: 18px;
+        padding: 0;
+        margin: 0;
+        border: none;
+        background: transparent;
+        cursor: pointer;
+        color: var(--muted);
+        border-radius: 999px;
+        line-height: 0;
+        flex: 0 0 auto;
+      }
+      .section-tip-btn:hover {
+        color: var(--accent);
+        background: rgba(11, 95, 75, 0.12);
+      }
+      .section-tip-icon { display: block; width: 15px; height: 15px; }
+      .section-tip-pop {
+        position: fixed;
+        z-index: 1200;
+        box-sizing: border-box;
+        padding: 12px 14px;
+        border: 1px solid var(--line-strong);
+        border-radius: 8px;
+        background: #fff;
+        box-shadow: 0 8px 24px rgba(18, 32, 24, 0.14);
+        color: var(--ink);
+      }
+      .section-tip-text {
+        margin: 0;
+        font-size: 0.8rem;
+        font-weight: 500;
+        line-height: 1.45;
+        color: #243028;
+      }
+      .card-title {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        margin: 0 0 12px;
+        font-size: 1.05rem;
+      }
+      .card h3.card-title { margin: 0 0 12px; }
+      .field-label-row {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+      }
+      .header-tools {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      .lang-field {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        color: #b7e8d6;
+        font-size: 0.82rem;
+      }
+      .lang-field select {
+        height: 34px;
+        min-width: 7.5rem;
+        border-radius: 8px;
+        border: 1px solid rgba(223, 247, 238, 0.45);
+        background: rgba(255, 255, 255, 0.08);
+        color: #dff7ee;
+        padding: 0 8px;
+      }
+      .lang-field select option { color: var(--ink); background: #fff; }
       @media (max-width: 900px) {
         .row-chamber,
         .row-register,
@@ -246,24 +327,36 @@
   <body>
     <header>
       <div>
-        <strong>Clinical OS · Assistant</strong>
-        <div class="muted" style="color:#b7e8d6;font-size:.85rem">Queue · serial · vitals · fees — no full chart</div>
+        <strong data-i18n="brand">Clinical OS · Assistant</strong>
+        <div class="muted" style="color:#b7e8d6;font-size:.85rem" data-i18n="brandSub">Queue · serial · vitals · fees — no full chart</div>
       </div>
-      <div class="header-user" id="header-user" hidden>
-        <div id="who"></div>
-        <button type="button" class="ghost" id="logout" title="Sign out of assistant desk">
-          Log out
-        </button>
+      <div class="header-tools">
+        <label class="lang-field">
+          <span class="field-label-row">
+            <span data-i18n="language">Language</span>
+            <span data-tip="language"></span>
+          </span>
+          <select id="ui-locale" aria-label="Language">
+            <option value="en" data-i18n="langEn">English</option>
+            <option value="bn" data-i18n="langBn">বাংলা</option>
+          </select>
+        </label>
+        <div class="header-user" id="header-user" hidden>
+          <div id="who"></div>
+          <button type="button" class="ghost" id="logout" data-i18n="logout" data-i18n-title="logoutTitle" title="Sign out of assistant desk">
+            Log out
+          </button>
+        </div>
       </div>
     </header>
     <div id="org-banner" role="status"></div>
     <main>
       <div id="login" class="card">
-        <h2 style="margin-top:0">Sign in</h2>
+        <h2 style="margin-top:0" data-i18n="signIn">Sign in</h2>
         <form id="login-form" class="row" style="grid-template-columns:1fr 1fr auto; max-width:720px">
-          <label class="field"><span>Email</span><input name="email" value="assistant@clinicalos.local" /></label>
-          <label class="field"><span>Password</span><input name="password" type="password" value="Assistant123!" /></label>
-          <div class="field-action"><span>Go</span><button type="submit">Enter chamber desk</button></div>
+          <label class="field"><span data-i18n="email">Email</span><input name="email" value="assistant@clinicalos.local" /></label>
+          <label class="field"><span data-i18n="password">Password</span><input name="password" type="password" value="Assistant123!" /></label>
+          <div class="field-action"><span data-i18n="go">Go</span><button type="submit" data-i18n="enterDesk">Enter chamber desk</button></div>
         </form>
         <p id="login-error" class="error" hidden></p>
       </div>
@@ -271,62 +364,69 @@
         <div class="card">
           <div class="row row-chamber">
             <label class="field">
-              <span>Chamber</span>
+              <span class="field-label-row"><span data-i18n="chamber">Chamber</span><span data-tip="chamber"></span></span>
               <select id="chamber"></select>
             </label>
             <div class="field-action">
-              <span>Action</span>
-              <button type="button" id="refresh">Refresh queue</button>
+              <span class="field-label-row"><span data-i18n="action">Action</span><span data-tip="refresh"></span></span>
+              <button type="button" id="refresh" data-i18n="refreshQueue">Refresh queue</button>
             </div>
           </div>
         </div>
         <div class="card">
-          <h3>Register patient</h3>
-          <p class="voice-tip">Click <strong>Mic</strong> on a field (or Alt+M while focused), speak with your headset — name, age, sex, phone, vitals, etc. fill in automatically. If the name spelling is wrong, edit it in the Name box, then click <strong>Save spelling</strong> so next time the mic learns that fix.</p>
-          <p id="voice-tip" class="voice-tip error" hidden>Voice dictation needs a microphone (desktop panel or Chromium). Check OS mic privacy settings if it fails.</p>
+          <h3 class="card-title"><span data-i18n="register">Register patient</span><span data-tip="register"></span></h3>
+          <p class="voice-tip"><span data-i18n="voiceTip">Click <strong>Mic</strong> on a field (or Alt+M while focused), speak with your headset — name, age, sex, phone, vitals, etc. fill in automatically. Shift+click Mic to switch English / বাংলা. If the name spelling is wrong, edit Name, then Save spelling.</span> <span data-tip="voice"></span></p>
+          <p id="voice-tip" class="voice-tip error" hidden data-i18n="voiceTipError">Voice dictation needs a microphone (desktop panel or Chromium). Check OS mic privacy settings if it fails.</p>
           <form id="create-patient" class="row row-register">
-            <label class="field"><span>Name</span><input name="name" required placeholder="Karim Hossain" /></label>
-            <label class="field"><span>Phone</span><input name="phone" placeholder="+8801811000001" /></label>
-            <label class="field"><span>Age</span><input name="ageYears" type="number" min="0" max="120" /></label>
+            <label class="field"><span data-i18n="name">Name</span><input name="name" required placeholder="Karim Hossain" /></label>
+            <label class="field"><span data-i18n="phone">Phone</span><input name="phone" placeholder="+8801811000001" /></label>
+            <label class="field"><span data-i18n="age">Age</span><input name="ageYears" type="number" min="0" max="120" /></label>
             <label class="field">
-              <span>Sex</span>
+              <span data-i18n="sex">Sex</span>
               <select name="sex">
                 <option value="">—</option>
-                <option value="male">Male</option>
-                <option value="female">Female</option>
-                <option value="others">Others</option>
+                <option value="male" data-i18n="sexMale">Male</option>
+                <option value="female" data-i18n="sexFemale">Female</option>
+                <option value="others" data-i18n="sexOthers">Others</option>
               </select>
             </label>
             <div class="field-action">
-              <span>Action</span>
-              <button type="button" id="save-name-spelling" class="secondary" title="Remember mic misspelling → your corrected Name">Save spelling</button>
-              <button type="submit">Create patient</button>
+              <span data-i18n="action">Action</span>
+              <button type="button" id="save-name-spelling" class="secondary" data-i18n="saveSpelling" title="Remember mic misspelling → your corrected Name">Save spelling</button>
+              <button type="submit" data-i18n="createPatient">Create patient</button>
             </div>
           </form>
           <p id="create-msg" class="muted"></p>
         </div>
         <div class="card">
-          <h3>Add to queue</h3>
+          <h3 class="card-title"><span data-i18n="addToQueue">Add to queue</span><span data-tip="addQueue"></span></h3>
           <form id="add-form" class="row row-queue">
-            <label class="field"><span>Patient search</span><input id="pq" placeholder="Name or phone" value="Karim" /></label>
+            <label class="field"><span data-i18n="patientSearch">Patient search</span><input id="pq" placeholder="Name or phone" value="Karim" /></label>
             <label class="field">
-              <span>Patient</span>
+              <span data-i18n="patient">Patient</span>
               <select id="patient" required></select>
             </label>
-            <label class="field"><span>Fee (BDT)</span><input name="feeBdt" type="number" value="800" /></label>
-            <label class="field"><span>BP</span><input name="bp" placeholder="120/80" /></label>
-            <label class="field"><span>Pulse</span><input name="pulse" placeholder="78" /></label>
+            <label class="field"><span data-i18n="fee">Fee (BDT)</span><input name="feeBdt" type="number" value="800" /></label>
+            <label class="field"><span data-i18n="bp">BP</span><input name="bp" placeholder="120/80" /></label>
+            <label class="field"><span data-i18n="pulse">Pulse</span><input name="pulse" placeholder="78" /></label>
             <div class="field-action">
-              <span>Action</span>
-              <button type="submit">Assign serial</button>
+              <span data-i18n="action">Action</span>
+              <button type="submit" data-i18n="assignSerial">Assign serial</button>
             </div>
           </form>
-          <p class="muted note">Clinical notes / diagnosis / full Rx history are hidden in this panel (RBAC).</p>
+          <p class="muted note" data-i18n="rbacNote">Clinical notes / diagnosis / full Rx history are hidden in this panel (RBAC).</p>
         </div>
         <div class="card">
-          <h3>Today’s queue</h3>
+          <h3 class="card-title"><span data-i18n="todaysQueue">Today’s queue</span><span data-tip="queue"></span></h3>
           <table>
-            <thead><tr><th>#</th><th>Patient</th><th>Phone</th><th>Fee</th><th>Status</th><th></th></tr></thead>
+            <thead><tr>
+              <th data-i18n="thSerial">#</th>
+              <th data-i18n="thPatient">Patient</th>
+              <th data-i18n="thPhone">Phone</th>
+              <th data-i18n="thFee">Fee</th>
+              <th data-i18n="thStatus">Status</th>
+              <th></th>
+            </tr></thead>
             <tbody id="queue-body"></tbody>
           </table>
         </div>
