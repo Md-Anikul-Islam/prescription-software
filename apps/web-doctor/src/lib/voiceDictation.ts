@@ -82,8 +82,13 @@ export function pickBestAlternative(
  */
 const EN_FIXES: Array<[RegExp, string]> = [
   // Brand / generic mishears (BD chamber)
-  [/\bnapa\b/gi, "Napa"],
-  [/\bseclo\b/gi, "Seclo"],
+  // Seclo — engines often hear "cyclo" / "sicklo" for BD pronunciation
+  [
+    /\b(?:cyclo|sicklo|seeklo|siclo|seklo|ceklo|sucklo|siklo|syclo|see\s*clo|sea\s*clo|c\s*clo|psycho|circle|cycloo?|seclo)\b/gi,
+    "Seclo",
+  ],
+  [/\b(?:napa|napper|napha|knapper)\b/gi, "Napa"],
+  [/\b(?:amodis|a\s*modest|amodas|amodes)\b/gi, "Amodis"],
   [/\blosec\b/gi, "Losec"],
   [/\bmetaformin\b/gi, "metformin"],
   [/\bmetforman\b/gi, "metformin"],

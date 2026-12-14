@@ -42,11 +42,12 @@ CHUNK = int(SAMPLE_RATE * CHUNK_MS / 1000)
 MIN_SPEECH_MS = 450
 # End utterance after this much quiet (long enough not to clip "Paracetamol").
 SILENCE_END_MS = 1_050
-VERSION = "1.2.0"
+VERSION = "1.2.1"
 
 INITIAL_PROMPT = (
     "Bangladesh clinic prescription dictation. "
-    "Brand medicines: Napa, Seclo, Amodis, Losec, Amoxil, Maxpro, Serglex, "
+    "Important brand: Seclo (say Seclo — not cyclo, not psycho, not circle). "
+    "Seclo is omeprazole. Also: Napa, Amodis, Losec, Amoxil, Maxpro, Serglex, "
     "Metformin, Amoxicillin, Azithromycin, Pantoprazole, Esomeprazole, "
     "Amlodipine, Losartan, Atorvastatin, Rosuvastatin, Paracetamol, Ibuprofen, "
     "Diclofenac, Omeprazole, Montelukast, Salbutamol, Cetirizine, Fexofenadine, "
@@ -57,11 +58,43 @@ INITIAL_PROMPT = (
     "Bangla: জ্বর, কাশি, মাথাব্যথা, খাবারের পরে, খাবারের আগে, দিনে দুবার।"
 )
 
+# Whisper hotwords (supported by recent faster-whisper) — bias decoding toward brands.
+HOTWORDS = "Seclo Napa Amodis Losec Maxpro Serglex Amoxil Metformin Paracetamol Pantoprazole"
+
+# Canonical BD brands for fuzzy short-utterance rescue (cyclo → Seclo).
+BD_BRANDS = (
+    "Seclo",
+    "Napa",
+    "Amodis",
+    "Losec",
+    "Amoxil",
+    "Maxpro",
+    "Sertex",
+    "Metformin",
+    "Paracetamol",
+    "Pantoprazole",
+    "Omeprazole",
+    "Amlodipine",
+    "Azithromycin",
+    "Amoxicillin",
+)
+
 # Common mic mishears → clinical spellings (applied after Whisper).
 CLINICAL_FIXES: list[tuple[re.Pattern[str], str]] = [
-    (re.compile(r"\bnapa\b", re.I), "Napa"),
+    # Seclo — Whisper almost always writes "cyclo" / "sicklo" for BD pronunciation
+    (
+        re.compile(
+            r"\b(?:cyclo|sicklo|seeklo|siclo|seklo|ceklo|sucklo|siklo|syclo|"
+            r"see\s*clo|sea\s*clo|c\s*clo|psycho|circle|cycloo?)\b",
+            re.I,
+        ),
+        "Seclo",
+    ),
     (re.compile(r"\bseclo\b", re.I), "Seclo"),
-    (re.compile(r"\bamodis\b", re.I), "Amodis"),
+    # Napa
+    (re.compile(r"\b(?:napa|napper|napha|knapper|neighbour)\b", re.I), "Napa"),
+    # Amodis
+    (re.compile(r"\b(?:amodis|a\s*modest|amodas|amodes|our\s*modest)\b", re.I), "Amodis"),
     (re.compile(r"\blosec\b", re.I), "Losec"),
     (re.compile(r"\bmetaformin\b|\bmetforman\b|\bmet\s*formin\b", re.I), "Metformin"),
     (re.compile(r"\bamox[iy]cill?in\b|\bamoxycillin\b", re.I), "Amoxicillin"),
@@ -203,12 +236,87 @@ def soft_normalize(pcm: np.ndarray) -> np.ndarray:
     return np.clip(pcm * gain, -1.0, 1.0).astype(np.float32)
 
 
+def _norm_token(s: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", (s or "").lower())
+
+
+def _edit_distance(a: str, b: str) -> int:
+    if a == b:
+        return 0
+    if not a:
+        return len(b)
+    if not b:
+        return len(a)
+    prev = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        cur = [i]
+        for j, cb in enumerate(b, 1):
+            ins = cur[j - 1] + 1
+            delete = prev[j] + 1
+            sub = prev[j - 1] + (0 if ca == cb else 1)
+            cur.append(min(ins, delete, sub))
+        prev = cur
+    return prev[-1]
+
+
+def fuzzy_brand(token: str) -> Optional[str]:
+    """Map short Whisper tokens (e.g. cyclo) onto nearest BD brand."""
+    n = _norm_token(token)
+    if len(n) < 3 or len(n) > 18:
+        return None
+    # Hard overrides — highest-frequency BD chamber mishears
+    hard = {
+        "cyclo": "Seclo",
+        "sicklo": "Seclo",
+        "seeklo": "Seclo",
+        "siclo": "Seclo",
+        "seklo": "Seclo",
+        "ceklo": "Seclo",
+        "siklo": "Seclo",
+        "syclo": "Seclo",
+        "psycho": "Seclo",
+        "circle": "Seclo",
+        "seclo": "Seclo",
+        "napper": "Napa",
+        "napha": "Napa",
+        "napa": "Napa",
+        "amodis": "Amodis",
+        "amodas": "Amodis",
+        "amodes": "Amodis",
+    }
+    if n in hard:
+        return hard[n]
+    best: Optional[str] = None
+    best_d = 99
+    for brand in BD_BRANDS:
+        bn = _norm_token(brand)
+        d = _edit_distance(n, bn)
+        # Allow 1–2 edits for short brands (Seclo↔cyclo is 2: s↔c, e↔y… actually
+        # seclo vs cyclo: s/c, e/y → 2). Cap relative to length.
+        limit = 1 if len(bn) <= 4 else 2
+        if d <= limit and d < best_d:
+            best_d = d
+            best = brand
+    return best
+
+
 def repair_clinical(text: str) -> str:
     t = re.sub(r"\s{2,}", " ", (text or "").strip())
     t = re.sub(r"\b(\w+)(?:\s+\1\b)+", r"\1", t, flags=re.I)
     for pat, rep in CLINICAL_FIXES:
         t = pat.sub(rep, t)
-    return t.strip()
+    # Fuzzy rescue per token (fixes cyclo→Seclo when regex missed)
+    parts = t.split()
+    out: list[str] = []
+    for p in parts:
+        core = re.sub(r"^[^\w]+|[^\w]+$", "", p)
+        hit = fuzzy_brand(core) if core else None
+        if hit:
+            # Keep surrounding punctuation if any
+            out.append(p.replace(core, hit) if core in p else hit)
+        else:
+            out.append(p)
+    return " ".join(out).strip()
 
 
 def record_pcm(max_seconds: float) -> np.ndarray:
@@ -316,6 +424,14 @@ def _run_whisper(audio: np.ndarray, lang: Optional[str], use_vad: bool) -> tuple
     )
     if use_vad:
         kwargs["vad_parameters"] = dict(min_silence_duration_ms=320, speech_pad_ms=220)
+    # Bias toward BD brands when this faster-whisper build supports hotwords.
+    try:
+        import inspect
+
+        if "hotwords" in inspect.signature(model.transcribe).parameters:
+            kwargs["hotwords"] = HOTWORDS
+    except Exception:
+        pass
     segments, info = model.transcribe(audio, **kwargs)
     parts: list[str] = []
     for seg in segments:
