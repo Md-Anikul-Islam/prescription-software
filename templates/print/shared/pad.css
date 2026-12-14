@@ -77,9 +77,50 @@ body {
 }
 
 .sheet.bd-pad .pad-header {
-  grid-template-columns: 1.4fr auto;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 12px;
   border-bottom: 1px solid var(--pad-ink);
   margin-bottom: 0;
+  align-items: start;
+}
+
+.sheet.bd-pad .pad-header.cols-3 {
+  grid-template-columns: 1fr 1fr 1fr;
+}
+
+.sheet.bd-pad .pad-header .pad-col:first-child {
+  text-align: left;
+}
+
+.sheet.bd-pad .pad-header .pad-col:nth-child(2),
+.sheet.bd-pad .pad-header.cols-2 .pad-col:nth-child(2) {
+  text-align: right;
+}
+
+.sheet.bd-pad .pad-header.cols-3 .pad-col:nth-child(2) {
+  text-align: center;
+}
+
+.sheet.bd-pad .pad-header.cols-3 .pad-col:nth-child(3) {
+  text-align: right;
+}
+
+.sheet.bd-pad .pad-col .prescriber-name {
+  font-weight: 700;
+  margin: 0;
+}
+
+.sheet.bd-pad .pad-col .chamber-name,
+.sheet.bd-pad .pad-col .footer-chamber-name {
+  font-size: 1em;
+  font-weight: 700;
+  color: var(--pad-accent);
+  margin: 0;
+}
+
+.sheet.bd-pad .patient-strip-field.is-layout-hidden {
+  display: none !important;
 }
 
 .sheet.bd-pad .prescriber-primary {
@@ -132,16 +173,13 @@ body {
 }
 
 .sheet.bd-pad .pad-body {
+  --pad-left-ratio: 0.34;
   display: grid;
-  grid-template-columns: minmax(72px, 0.32fr) minmax(0, 0.68fr);
+  grid-template-columns: minmax(64px, calc(var(--pad-left-ratio) * 100%)) minmax(0, 1fr);
   gap: 0;
   flex: 1 1 auto;
   min-height: 0;
   border-bottom: 1px solid var(--pad-line);
-}
-
-.sheet.a5.bd-pad .pad-body {
-  grid-template-columns: minmax(64px, 0.34fr) minmax(0, 0.66fr);
 }
 
 .sheet.bd-pad .clinical-sidebar {
@@ -275,9 +313,29 @@ body {
 }
 
 .sheet.bd-pad .footer-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
   margin-top: 8px;
   padding-top: 6px;
   border-top: 1px solid var(--pad-line);
+  align-items: end;
+}
+
+.sheet.bd-pad .footer-grid.cols-3 {
+  grid-template-columns: 1fr 1fr 1fr;
+}
+
+.sheet.bd-pad .rx-main-blocks {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.sheet.bd-pad .pad-custom-line {
+  white-space: pre-wrap;
+  margin: 2px 0;
 }
 
 .sheet.bd-pad .footer-chamber-name {

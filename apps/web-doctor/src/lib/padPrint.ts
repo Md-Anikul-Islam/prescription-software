@@ -6,6 +6,7 @@ import {
   formatFrequency,
   freqLocaleFromPad,
 } from "./frequency";
+import { loadPadLayoutLocal, type PadLayoutV1 } from "./padLayout";
 
 type PadCtx = {
   patient: Record<string, unknown> | null;
@@ -30,6 +31,7 @@ type PadCtx = {
   rxMeta?: Record<string, unknown> | null;
   paper?: string;
   locale?: string;
+  padLayout?: PadLayoutV1 | null;
 };
 
 function vitalsSummary(vitals: Record<string, unknown> | null | undefined) {
@@ -165,12 +167,14 @@ export function buildPayload(ctx: PadCtx) {
   const accent = String(chamber?.padAccent || "#0b5f4b");
   const vitals = (queueRow?.vitals || {}) as Record<string, unknown>;
   const investigations = investigationsFromCtx(ctx);
+  const padLayout = ctx.padLayout || loadPadLayoutLocal();
 
   return {
     meta: {
       templateId: "general",
       paper: paperSize === "a4" ? "a4" : "a5",
       locale: normalizeLocale(locale),
+      padLayout,
     },
     rx: {
       id: String(rxMeta?.id || `RX-${Date.now()}`),

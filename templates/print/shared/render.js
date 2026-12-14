@@ -206,6 +206,119 @@
     return `<img src="https://api.qrserver.com/v1/create-qr-code/?size=136x136&amp;margin=8&amp;data=${safe}" width="68" height="68" alt="QR" title="${escapeHtml(payload)}" onerror="this.style.display='none';this.nextElementSibling&&(this.nextElementSibling.hidden=false)" /><div class="qr-fallback" hidden style="width:68px;height:68px;font-size:7px;line-height:1.2;word-break:break-all;padding:4px;border:1px solid #ccc;background:#fafafa">${short}</div>`;
   }
 
+  function defaultPadLayout() {
+    return {
+      version: 1,
+      header: {
+        columns: 2,
+        slots: [
+          { id: "h-name", column: 0, kind: "bound", bind: "prescriber.name", visible: true },
+          { id: "h-qual", column: 0, kind: "bound", bind: "prescriber.qualification", visible: true },
+          { id: "h-bmdc", column: 0, kind: "bound", bind: "prescriber.bmdc", visible: true },
+          { id: "h-phone", column: 0, kind: "bound", bind: "prescriber.phone", visible: true },
+          { id: "h-chamber", column: 1, kind: "bound", bind: "chamber.name", visible: true },
+          { id: "h-addr", column: 1, kind: "bound", bind: "chamber.address", visible: true },
+          { id: "h-verify", column: 1, kind: "bound", bind: "rx.verifyCode", visible: true },
+        ],
+      },
+      patientStrip: {
+        fields: { name: true, id: true, age: true, sex: true, weight: true, date: true },
+      },
+      body: {
+        leftRatio: 0.34,
+        leftBlocks: [
+          "chiefComplaint",
+          "history",
+          "onExamination",
+          "diagnosis",
+          "investigation",
+        ],
+        rightBlocks: ["advice", "followUp"],
+      },
+      footer: {
+        columns: 2,
+        slots: [
+          { id: "f-chamber", column: 0, kind: "bound", bind: "chamber.name", visible: true },
+          { id: "f-addr", column: 0, kind: "bound", bind: "chamber.address", visible: true },
+          { id: "f-phone", column: 0, kind: "bound", bind: "chamber.phone", visible: true },
+          { id: "f-hours", column: 0, kind: "bound", bind: "chamber.hours", visible: true },
+          { id: "f-rxid", column: 0, kind: "bound", bind: "rx.id", visible: true },
+          { id: "f-qr", column: 0, kind: "bound", bind: "qr", visible: true },
+          { id: "f-sig", column: 1, kind: "bound", bind: "signature", visible: true },
+        ],
+      },
+    };
+  }
+
+  function fillZoneSlots(zoneEl, layoutPart, root) {
+    if (!zoneEl || !layoutPart) return;
+    const cols = Number(layoutPart.columns) === 3 ? 3 : 2;
+    zoneEl.classList.toggle("cols-3", cols === 3);
+    zoneEl.classList.toggle("cols-2", cols !== 3);
+    zoneEl.querySelectorAll("[data-pad-col]").forEach((col) => {
+      const idx = Number(col.getAttribute("data-pad-col"));
+      col.innerHTML = "";
+      col.hidden = idx >= cols;
+    });
+    (layoutPart.slots || []).forEach((slot) => {
+      if (!slot || slot.visible === false) return;
+      const colIdx = Math.min(cols - 1, Math.max(0, Number(slot.column) || 0));
+      const col = zoneEl.querySelector(`[data-pad-col="${colIdx}"]`);
+      if (!col) return;
+      if (slot.kind === "custom") {
+        const div = document.createElement("div");
+        div.className = "pad-custom-line small";
+        div.textContent = String(slot.text || "");
+        col.appendChild(div);
+        return;
+      }
+      const tpl = root.querySelector(`template[data-slot-bind="${slot.bind}"]`);
+      if (!tpl) return;
+      col.appendChild(tpl.content.cloneNode(true));
+    });
+  }
+
+  function applyPadLayout(root, layoutIn) {
+    const layout = layoutIn && typeof layoutIn === "object" ? layoutIn : defaultPadLayout();
+    fillZoneSlots(root.querySelector("[data-pad-header]"), layout.header || defaultPadLayout().header, root);
+    fillZoneSlots(root.querySelector("[data-pad-footer]"), layout.footer || defaultPadLayout().footer, root);
+
+    const fields = (layout.patientStrip && layout.patientStrip.fields) || {};
+    root.querySelectorAll("[data-strip-field]").forEach((el) => {
+      const key = el.getAttribute("data-strip-field");
+      const on = fields[key] !== false;
+      el.classList.toggle("is-layout-hidden", !on);
+      if (!on) el.setAttribute("hidden", "");
+      else el.removeAttribute("hidden");
+    });
+
+    const body = layout.body || defaultPadLayout().body;
+    const ratio = Math.min(0.45, Math.max(0.25, Number(body.leftRatio) || 0.34));
+    const padBody = root.querySelector("[data-pad-body]");
+    if (padBody) {
+      padBody.style.setProperty("--pad-left-ratio", String(ratio));
+    }
+
+    const leftHost = root.querySelector("[data-pad-left]");
+    const rightHost = root.querySelector("[data-pad-right-blocks]");
+    if (leftHost && rightHost) {
+      const leftIds = Array.isArray(body.leftBlocks) ? body.leftBlocks : [];
+      const rightIds = Array.isArray(body.rightBlocks) ? body.rightBlocks : [];
+      leftIds.forEach((id) => {
+        const el = root.querySelector(`[data-pad-block="${id}"]`);
+        if (!el) return;
+        el.hidden = false;
+        leftHost.appendChild(el);
+      });
+      rightIds.forEach((id) => {
+        const el = root.querySelector(`[data-pad-block="${id}"]`);
+        if (!el) return;
+        el.hidden = false;
+        rightHost.appendChild(el);
+      });
+    }
+  }
+
   function fill(root, data, labels, options) {
     const locale = normalizeLocale(options.locale || get(data, "meta.locale") || "en");
     const paper = options.paper || get(data, "meta.paper") || "a5";
@@ -221,6 +334,8 @@
     else if (locale === "en") root.classList.add("hide-bn");
     // "both" → neither hide class
     applyAccent(root, data);
+
+    applyPadLayout(root, get(data, "meta.padLayout") || options.padLayout);
 
     root.querySelectorAll("[data-text]").forEach((el) => {
       const path = el.getAttribute("data-text");
@@ -278,8 +393,7 @@
       invEl.innerHTML = items.map((x) => `<li>${escapeHtml(x)}</li>`).join("");
     }
 
-    const adviceEl = root.querySelector("[data-advice]");
-    if (adviceEl) {
+    root.querySelectorAll("[data-advice]").forEach((adviceEl) => {
       const adviceEn = get(data, "rx.advice") || "";
       const adviceBn = get(data, "rx.adviceBn") || "";
       if (locale === "both") {
@@ -295,9 +409,10 @@
           locale === "bn" ? adviceBn || adviceEn : adviceEn || adviceBn;
         adviceEl.textContent = advice;
       }
-    }
+    });
 
     root.querySelectorAll("[data-collapse-empty]").forEach((el) => {
+      if (el.classList.contains("is-layout-hidden")) return;
       const spec = el.getAttribute("data-collapse-empty") || "";
       const paths = spec.split("|").map((p) => p.trim()).filter(Boolean);
       const empty = !paths.length || paths.every((p) => isBlank(get(data, p)));
@@ -306,12 +421,11 @@
       else el.removeAttribute("hidden");
     });
 
-    const qr = root.querySelector("[data-qr]");
-    if (qr) {
+    root.querySelectorAll("[data-qr]").forEach((qr) => {
       const payload = get(data, "rx.qrPayload") || get(data, "rx.verifyUrl") || "";
       qr.setAttribute("title", payload);
       qr.innerHTML = qrMarkup(payload);
-    }
+    });
   }
 
   function mount(host, templateHtml, data, labels, options = {}) {

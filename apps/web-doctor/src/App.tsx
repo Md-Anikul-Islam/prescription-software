@@ -7,6 +7,7 @@ import { loadOrgPublic } from "./lib/orgControls";
 import { ToastProvider } from "./lib/toast";
 import { LibraryPage } from "./pages/LibraryPage";
 import { LoginPage } from "./pages/LoginPage";
+import { PageSettingPage } from "./pages/PageSettingPage";
 import { PatientsPage } from "./pages/PatientsPage";
 import { QueuePage } from "./pages/QueuePage";
 import { WorkbenchPage } from "./pages/WorkbenchPage";
@@ -45,6 +46,7 @@ export default function App() {
             <Route path="/patients" element={<PatientsPage />} />
             <Route path="/queue" element={<QueuePage />} />
             <Route path="/library" element={<LibraryPage />} />
+            <Route path="/page-setting" element={<PageSettingPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/workbench" replace />} />
         </Routes>

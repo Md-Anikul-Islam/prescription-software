@@ -28,8 +28,8 @@ type Tip = { en: string; bn: string };
 
 export const SECTION_TIPS: Record<SectionTipId, Tip> = {
   pad: {
-    en: "Choose A5 (usual BD pad) or A4 paper for Sign+print.",
-    bn: "প্রিন্টের জন্য A5 (সাধারণ বিডি প্যাড) বা A4 কাগজ বেছে নিন।",
+    en: "A5/A4 for Sign+print. Open Page Setting to customize header, strip fields, body columns, and footer.",
+    bn: "প্রিন্টের জন্য A5/A4। হেডার, স্ট্রিপ, কলাম ও ফুটার কাস্টমাইজ করতে Page Setting খুলুন।",
   },
   language: {
     en: "Pad language for dose chips and printed instructions — English or Bangla.",

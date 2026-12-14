@@ -76,7 +76,7 @@ KNOWN_MODULES: list[dict[str, str]] = [
     {
         "name": "web-doctor",
         "path": "apps/web-doctor",
-        "role": "Doctor React/Vite shell (JWT login, queue, sign Rx, library, helper dock)",
+        "role": "Doctor React/Vite shell (JWT login, queue, sign Rx, library, helper dock, Page Setting)",
         "maturity": "Implemented (foundation port)",
     },
     {

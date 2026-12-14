@@ -1,81 +1,103 @@
 <!-- Bangladesh classic L-layout Rx pad. Paper size set by .a4 / .a5 on .sheet -->
 <article class="sheet a5 bd-pad" data-template="general">
-  <header class="pad-header">
-    <div class="prescriber-block prescriber-primary">
-      <p class="prescriber-name" data-text="prescriber.name"></p>
-      <div class="prescriber-meta" data-text="prescriber.qualification"></div>
-      <div class="bmdc"><span data-label="bmdc"></span>: <span data-text="prescriber.bmdc"></span></div>
-      <div class="prescriber-meta" data-text="prescriber.phone"></div>
-    </div>
-    <div class="brand-block brand-secondary">
-      <img class="chamber-logo" data-logo="chamber.logoUrl" alt="" hidden />
-      <div>
-        <h1 class="chamber-name" data-text="chamber.name">Chamber</h1>
-        <div class="chamber-meta small">
-          <div data-text="chamber.address"></div>
-        </div>
-        <div class="verify-code small">
-          <span data-label="verify"></span>:
-          <strong data-text="rx.verifyCode"></strong>
-        </div>
-      </div>
-    </div>
+  <header class="pad-header" data-pad-header>
+    <div class="pad-col" data-pad-col="0"></div>
+    <div class="pad-col" data-pad-col="1"></div>
+    <div class="pad-col" data-pad-col="2" hidden></div>
   </header>
 
-  <section class="patient-strip">
-    <div class="patient-strip-field">
+  <section class="patient-strip" data-pad-strip>
+    <div class="patient-strip-field" data-strip-field="name">
       <span class="label" data-label="name"></span>
       <span class="value" data-text="patient.name"></span>
     </div>
-    <div class="patient-strip-field" data-collapse-empty="patient.id">
+    <div class="patient-strip-field" data-strip-field="id" data-collapse-empty="patient.id">
       <span class="label" data-label="patient_id"></span>
       <span class="value" data-text="patient.id"></span>
     </div>
-    <div class="patient-strip-field">
+    <div class="patient-strip-field" data-strip-field="age">
       <span class="label" data-label="age"></span>
       <span class="value"><span data-text="patient.ageYears"></span> <span data-label="years"></span></span>
     </div>
-    <div class="patient-strip-field" data-collapse-empty="patient.sex">
+    <div class="patient-strip-field" data-strip-field="sex" data-collapse-empty="patient.sex">
       <span class="label" data-label="sex"></span>
       <span class="value" data-text="patient.sex"></span>
     </div>
-    <div class="patient-strip-field" data-collapse-empty="patient.weightKg">
+    <div class="patient-strip-field" data-strip-field="weight" data-collapse-empty="patient.weightKg">
       <span class="label" data-label="weight"></span>
       <span class="value"><span data-text="patient.weightKg"></span> <span data-label="kg"></span></span>
     </div>
-    <div class="patient-strip-field">
+    <div class="patient-strip-field" data-strip-field="date">
       <span class="label" data-label="date"></span>
       <span class="value" data-date="rx.authoredOn"></span>
     </div>
   </section>
 
-  <div class="pad-body">
-    <aside class="clinical-sidebar">
-      <section class="clinical-block" data-collapse-empty="rx.chiefComplaint">
+  <div class="pad-body" data-pad-body>
+    <aside class="clinical-sidebar" data-pad-left>
+      <section
+        class="clinical-block"
+        data-pad-block="chiefComplaint"
+        data-collapse-empty="rx.chiefComplaint"
+      >
         <div class="section-title" data-label="chief_complaint"></div>
         <div class="clinical-text" data-text="rx.chiefComplaint"></div>
       </section>
-      <section class="clinical-block" data-collapse-empty="rx.clinicalHistory">
+      <section
+        class="clinical-block"
+        data-pad-block="history"
+        data-collapse-empty="rx.clinicalHistory"
+      >
         <div class="section-title" data-label="history"></div>
         <div class="clinical-text" data-text="rx.clinicalHistory"></div>
       </section>
-      <section class="clinical-block" data-collapse-empty="rx.onExamination|visit.vitalsSummary">
+      <section
+        class="clinical-block"
+        data-pad-block="onExamination"
+        data-collapse-empty="rx.onExamination|visit.vitalsSummary"
+      >
         <div class="section-title" data-label="on_examination"></div>
         <div class="clinical-text" data-text="rx.onExamination"></div>
         <div class="clinical-text small muted" data-text="visit.vitalsSummary"></div>
       </section>
-      <section class="clinical-block" data-collapse-empty="rx.diagnosis">
+      <section class="clinical-block" data-pad-block="diagnosis" data-collapse-empty="rx.diagnosis">
         <div class="section-title" data-label="diagnosis"></div>
         <div class="clinical-text clinical-dx" data-text="rx.diagnosis"></div>
       </section>
-      <section class="clinical-block" data-collapse-empty="rx.investigations">
+      <section
+        class="clinical-block"
+        data-pad-block="investigation"
+        data-collapse-empty="rx.investigations"
+      >
         <div class="section-title" data-label="investigation"></div>
         <ul class="clinical-list" data-investigations></ul>
       </section>
+      <section
+        class="clinical-block advice-box"
+        data-pad-block="advice"
+        data-collapse-empty="rx.advice|rx.adviceBn"
+        hidden
+      >
+        <div class="section-title" data-label="advice"></div>
+        <div data-advice></div>
+      </section>
+      <section
+        class="clinical-block followup-box"
+        data-pad-block="followUp"
+        data-collapse-empty="rx.followUpDate"
+        hidden
+      >
+        <div class="section-title" data-label="follow_up"></div>
+        <div class="followup-line">
+          <span class="value" data-text="rx.followUpDate"></span>
+          <span class="followup-dots" aria-hidden="true"></span>
+        </div>
+        <div class="small muted" data-label="superseded_note"></div>
+      </section>
     </aside>
 
-    <main class="rx-main">
-      <div class="rx-main-head">
+    <main class="rx-main" data-pad-right>
+      <div class="rx-main-head" data-pad-rx-fixed>
         <span class="rx-badge" data-label="rx_symbol">Rx</span>
         <span class="meta-quiet small muted">
           <span data-label="serial"></span>
@@ -84,45 +106,65 @@
         </span>
       </div>
 
-      <section class="meds-box meds-list-box">
+      <section class="meds-box meds-list-box" data-pad-rx-fixed>
         <ol class="meds-list" data-meds-list></ol>
       </section>
 
-      <section class="advice-box" data-collapse-empty="rx.advice|rx.adviceBn">
-        <div class="section-title" data-label="advice"></div>
-        <div data-advice></div>
-      </section>
-
-      <section class="followup-box">
-        <div class="section-title" data-label="follow_up"></div>
-        <div class="followup-line">
-          <span class="value" data-text="rx.followUpDate"></span>
-          <span class="followup-dots" aria-hidden="true"></span>
-        </div>
-        <div class="small muted" data-label="superseded_note"></div>
-      </section>
+      <div class="rx-main-blocks" data-pad-right-blocks></div>
     </main>
   </div>
 
-  <footer class="footer-grid">
-    <div class="footer-chamber">
-      <div class="footer-chamber-name" data-text="chamber.name"></div>
-      <div class="small muted" data-text="chamber.address"></div>
-      <div class="small muted">
-        <span data-text="chamber.phone"></span>
-        <span class="muted"> · </span>
-        <span data-text="chamber.hours"></span>
-      </div>
-      <div class="small muted" data-text="rx.id"></div>
+  <footer class="footer-grid" data-pad-footer>
+    <div class="pad-col" data-pad-col="0"></div>
+    <div class="pad-col" data-pad-col="1"></div>
+    <div class="pad-col" data-pad-col="2" hidden></div>
+  </footer>
+
+  <!-- Bound slot templates (cloned into header/footer by PadRender) -->
+  <template data-slot-bind="prescriber.name">
+    <p class="prescriber-name" data-text="prescriber.name"></p>
+  </template>
+  <template data-slot-bind="prescriber.qualification">
+    <div class="prescriber-meta" data-text="prescriber.qualification"></div>
+  </template>
+  <template data-slot-bind="prescriber.bmdc">
+    <div class="bmdc"><span data-label="bmdc"></span>: <span data-text="prescriber.bmdc"></span></div>
+  </template>
+  <template data-slot-bind="prescriber.phone">
+    <div class="prescriber-meta" data-text="prescriber.phone"></div>
+  </template>
+  <template data-slot-bind="chamber.name">
+    <div class="footer-chamber-name chamber-name" data-text="chamber.name"></div>
+  </template>
+  <template data-slot-bind="chamber.address">
+    <div class="small muted" data-text="chamber.address"></div>
+  </template>
+  <template data-slot-bind="chamber.phone">
+    <div class="small muted" data-text="chamber.phone"></div>
+  </template>
+  <template data-slot-bind="chamber.hours">
+    <div class="small muted" data-text="chamber.hours"></div>
+  </template>
+  <template data-slot-bind="rx.verifyCode">
+    <div class="verify-code small">
+      <span data-label="verify"></span>:
+      <strong data-text="rx.verifyCode"></strong>
     </div>
+  </template>
+  <template data-slot-bind="rx.id">
+    <div class="small muted" data-text="rx.id"></div>
+  </template>
+  <template data-slot-bind="signature">
     <div class="sign-line">
       <img class="sig-img" data-logo="prescriber.signatureDataUrl" alt="" hidden />
       <div data-label="signature"></div>
       <div class="small" data-text="prescriber.name"></div>
     </div>
+  </template>
+  <template data-slot-bind="qr">
     <div class="qr-box">
       <div data-qr></div>
       <div data-label="verify"></div>
     </div>
-  </footer>
+  </template>
 </article>

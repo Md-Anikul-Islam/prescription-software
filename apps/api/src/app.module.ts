@@ -6,6 +6,7 @@ import { AuthModule } from "./auth/auth.module";
 import { BillingModule } from "./billing/billing.module";
 import { ChambersModule } from "./chambers/chambers.module";
 import { MaintenanceInterceptor } from "./common/maintenance.interceptor";
+import { DoctorsModule } from "./doctors/doctors.module";
 import { HealthController } from "./health/health.controller";
 import { HelperModule } from "./helper/helper.module";
 import { LibraryModule } from "./library/library.module";
@@ -28,6 +29,7 @@ import { UsersModule } from "./users/users.module";
     PrismaModule,
     AuthModule,
     UsersModule,
+    DoctorsModule,
     MedicinesModule,
     ChambersModule,
     PatientsModule,

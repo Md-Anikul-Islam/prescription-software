@@ -48,6 +48,8 @@ model User {
   bmdcVerifiedAt DateTime? @map("bmdc_verified_at")
   /// Clinical discipline for medicine favorites (e.g. general, cardiology, pediatrics)
   specialty      String?   @default("general")
+  /// Doctor-owned prescription pad layout (Page Setting JSON, PadLayoutV1)
+  padLayout      Json?     @map("pad_layout")
   role           Role
   isActive       Boolean   @default(true) @map("is_active")
   clinicId       String?   @map("clinic_id")

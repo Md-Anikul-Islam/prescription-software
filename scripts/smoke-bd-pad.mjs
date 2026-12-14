@@ -19,9 +19,32 @@ const needHtml = [
   "data-investigations",
   "data-collapse-empty",
   "data-date=\"rx.authoredOn\"",
+  "data-pad-header",
+  "data-pad-strip",
+  "data-pad-left",
+  "data-pad-right-blocks",
+  "data-pad-footer",
+  'data-slot-bind="prescriber.name"',
 ];
-const needCss = [".sheet.bd-pad", ".patient-strip", ".clinical-sidebar", ".meds-list", ".pad-body"];
-const needRender = ["data-meds-list", "data-investigations", "data-collapse-empty", "formatDateOnly", "medListItems"];
+const needCss = [
+  ".sheet.bd-pad",
+  ".patient-strip",
+  ".clinical-sidebar",
+  ".meds-list",
+  ".pad-body",
+  "--pad-left-ratio",
+  ".patient-strip-field.is-layout-hidden",
+];
+const needRender = [
+  "data-meds-list",
+  "data-investigations",
+  "data-collapse-empty",
+  "formatDateOnly",
+  "medListItems",
+  "applyPadLayout",
+  "defaultPadLayout",
+  "fillZoneSlots",
+];
 const needLabels = ["history", "on_examination", "investigation"];
 
 const missing = [];
