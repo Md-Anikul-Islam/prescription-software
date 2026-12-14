@@ -4,6 +4,7 @@ import type { MedicineHit, Patient, QueueRow, RxLineDraft } from "../api/types";
 import { ClinicalToolsDock } from "../components/ClinicalToolsDock";
 import { ConflictPanel } from "../components/ConflictPanel";
 import { DictationMic } from "../components/DictationMic";
+import { DoseScheduleStrip } from "../components/DoseScheduleStrip";
 import { PharmaSpotlight } from "../components/PharmaSpotlight";
 import { SectionTip } from "../components/SectionTip";
 import { useAuth } from "../lib/auth";
@@ -1837,6 +1838,17 @@ export function WorkbenchPage() {
                 >
                   Remove
                 </button>
+                <div className="rx-line-dose-sched">
+                  <DoseScheduleStrip
+                    value={line.dose}
+                    locale={locale}
+                    onChange={(next) =>
+                      setLines((prev) =>
+                        prev.map((l) => (l.key === line.key ? { ...l, dose: next } : l))
+                      )
+                    }
+                  />
+                </div>
                 <div className="chip-row rx-line-chips">
                   <div className="seg-group freq-seg seg-nowrap" role="group" aria-label="How often">
                     {FREQ_OPTIONS.slice(0, 4).map((f) => {

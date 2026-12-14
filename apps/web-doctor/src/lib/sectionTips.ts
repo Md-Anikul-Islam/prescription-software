@@ -93,8 +93,8 @@ export const SECTION_TIPS: Record<SectionTipId, Tip> = {
     bn: "ব্র্যান্ড বা জেনেরিক খুঁজুন, তারপর ক্লিক করে লাইন যোগ করুন। Ctrl+K এই বক্সে ফোকাস করে।",
   },
   rxLines: {
-    en: "Set dose, how often, days, and before/after food chips for each medicine.",
-    bn: "প্রতি ওষুধে ডোজ, কতবার, কত দিন, এবং খাওয়ার আগে/পরে চিপ সেট করুন।",
+    en: "Pick dose from the schedule strip (¼–6, custom, …), then how often, days, and before/after food.",
+    bn: "ডোজ শিডিউল স্ট্রিপ (¼–৬, কাস্টম, …) থেকে নিন, তারপর কতবার, কত দিন, খাওয়ার আগে/পরে।",
   },
   advice: {
     en: "Patient advice in English and/or Bangla. Phrase chips fill both quickly.",

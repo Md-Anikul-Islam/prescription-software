@@ -982,12 +982,105 @@ kbd {
 }
 
 .rx-line-chips,
-.rx-line-instr {
+.rx-line-instr,
+.rx-line-dose-sched {
   grid-column: 1 / -1;
   margin: 0;
   gap: 8px;
   flex-wrap: wrap;
   align-items: center;
+}
+
+/* DoctorKoi-style dose schedule (single horizontal strip). */
+.dose-sched {
+  width: 100%;
+  min-width: 0;
+}
+
+.dose-sched-track {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 4px;
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 2px 0;
+}
+
+.dose-sched-chip {
+  flex: 0 0 auto;
+  min-width: 2rem;
+  height: var(--control-h-sm);
+  padding: 0 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 0.78rem;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.dose-sched-chip:hover {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+.dose-sched-chip.active {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #fff;
+  font-weight: 600;
+}
+
+.dose-sched-input {
+  flex: 0 0 auto;
+  width: 2.75rem;
+  min-width: 2.75rem;
+  height: var(--control-h-sm);
+  padding: 0 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.78rem;
+  text-align: center;
+}
+
+.dose-sched-input:focus {
+  outline: 2px solid rgba(31, 111, 235, 0.28);
+  border-color: var(--focus);
+}
+
+.dose-sched-more-wrap {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.dose-sched-more {
+  min-width: 2.25rem;
+  letter-spacing: 0.08em;
+}
+
+.dose-sched-popover {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 4px);
+  z-index: 40;
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 4px;
+  padding: 6px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow);
+  max-width: min(92vw, 420px);
+  overflow-x: auto;
 }
 
 .rx-line > .rx-dose,
@@ -1035,7 +1128,8 @@ kbd {
     grid-column: 1 / -1;
   }
   .rx-line-chips,
-  .rx-line-instr {
+  .rx-line-instr,
+  .rx-line-dose-sched {
     grid-column: 1 / -1;
   }
 }
