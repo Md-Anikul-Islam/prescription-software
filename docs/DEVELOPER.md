@@ -139,7 +139,7 @@ Full workflow: [`docs/BRANCHING.md`](./BRANCHING.md).
 - **Helper** (`HelperMessage` + ask engine): floating Helper dock — text or voice reply (browser TTS/STT), richer intents (sync/print/OTP/queue/sign/BMDC/`case_study`/`anatomy_3d`/library/`diagnose`), suggestion chips, clickable Library hits (`/library?open=`), step lists, transactional ask writes, and escalation contacts from admin users + `org_settings`. **System diagnose** (`POST /helper/diagnose` + Ask “Diagnose my system”): live DB/migration checks, client error journal (failed GET/POST/sync), and plain-English translation of technical failures for non-tech users. Endpoints: `POST /helper/ask`, `POST /helper/diagnose`, `GET /helper/history`, `DELETE /helper/history`, `GET /helper/contacts`.
 - **Doctor UI type size**: one token `--fs-ui` (0.8125rem) for the whole prescription surface — inputs, placeholders, chips, Mic, buttons, and field labels share that size (weight/color may still differ). Print pad templates keep separate typography.
 - **Field headset dictation**: assistant desk (`voice-field.js` + `speech-repair.js`) and doctor workbench (`DictationMic` + `voiceDictation.ts`) — focus/press **Mic** (or **Alt+M**), speak, transcript fills the field. **Desktop Electron never uses its own Web Speech** (Google STT returns `network` there). IPC `dictateOnce` prefers a short **headed Chrome/Edge `--app` helper** (same Google cloud STT as the assistant browser Mic — headless Chrome cannot do this). If Chrome/Edge is missing, falls back to Windows **System.Speech** via absolute `powershell.exe` (lower accuracy). BrowserWindow uses `sandbox: false` + `contextIsolation` so preload exposes `window.clinicalOSDesktop`. Override browser binary with `CLINICAL_OS_CHROME`. Doctor mic: clinical scoring, confidence gate, EN/BN repair (Shift+click; Advice BN prefers `bn-BD`). **BD name pronunciation repairs** (e.g. Murshid→Morshed) plus teachable lexicon: Mic fills Name → user edits → **Save spelling** (stores mic text → corrected Name in `cos.voice.nameFixes.v1`). Allow mic under Windows Privacy for **Chrome/Edge** / **Electron** / **Clinical OS**.
-- **Phase 2 clinical assist**: workbench CDSS (`cdss.ts`) covers allergy/class, duplicates, curated DDI, pregnancy/lactation, renal/hepatic — and now **lab-aware** cues from attached `lab_observations` (`labHints.ts` quick picks + H/L/N inference + Flags suggestions). Visit-flow chips near Sign+print (auto WhatsApp / next patient; optional WA without phone).
+- **Phase 2 clinical assist**: workbench CDSS (`cdss.ts`) covers allergy/class, duplicates, curated DDI, pregnancy/lactation, renal/hepatic — and now **lab-aware** cues from attached `lab_observations` (`labHints.ts` quick picks + H/L/N inference + Flags suggestions). Visit-flow chips near Sign+print (auto WhatsApp / next patient). **No patient phone → WhatsApp and SMS/link forward are skipped** by default (print + share URL on pad still work); opt-in “Still open WhatsApp if patient has no phone” in Shortcuts (?).
 - **Specialty + calculators**: doctor workbench **Clinical tools** dock (`ClinicalToolsDock`) — 16 specialty exam sheets (`specialtyModules.ts`) and body/cardio/renal/neuro/obs/rheum/oncology calculators (`clinicalCalculators.ts`) that apply into complaint / O/E / diagnosis / investigations / advice. Quick investigation chips + expanded specialty visit presets. Client talk track: [`SALES_BATTLE_CARD.md`](./SALES_BATTLE_CARD.md).
 - **Dose schedule strip**: each Rx line has a DoctorKoi-style single-line dose chip strip (`DoseScheduleStrip` / `doseSchedule.ts`) — 0…6 with fractions, custom input, and nested “…” more amounts; BN digits when Prescription Language is বাংলা.
 - **Assistant EN/BN**: `apps/web-assistant` header Language toggle (labels + tips), Mic·EN/BN via Shift+click (web Speech + desktop `dictateOnce`), and section “i” tips (`section-tip.js`). Desktop assistant panel loads the same Vite UI.
@@ -474,7 +474,7 @@ Doctor React workbench mirrors the same L-shape (clinical left / Rx right) and f
 | Phase 2 CDSS depth | Done — DDI, pregnancy/lactation, renal/hepatic, duplicates; lab-aware renal/hepatic/glycemic; Flags chips |
 | Lab / LIS attach | Done — `lab_observations`, patient labs API, LIS ingest, workbench quick picks + flag inference + CDSS feed |
 | Bangla dictation | Done — continuous Mic·EN/BN, confidence/alternatives, clinical pronunciation repair; Advice BN defaults `bn-BD` |
-| Visit-flow toggles | Done — After-sign chips + Shortcuts (?): WhatsApp / next patient / WA without phone |
+| Visit-flow toggles | Done — After-sign chips + Shortcuts (?): WhatsApp / next patient; WA-without-phone opt-in (off by default) |
 | Doctor signature on pad | Done — Upload sign in workbench header; prints via `signatureDataUrl` |
 | Doctor Page Setting (pad layout) | Done — `/page-setting`, `PadLayoutV1`, `GET/PUT /doctors/me/pad-layout`, render apply |
 | Personal Rx templates | Done — `+ Save mine` / ★ chips (this PC) |
@@ -592,6 +592,7 @@ Update the **narrative** sections (not only run the script) if you:
 <!-- AUTO:CHANGELOG:START -->
 | Date | Change |
 |---|---|
+| 2026-12-14 | No-phone patients: skip WhatsApp/SMS link forward by default (opt-in WA without phone) |
 | 2026-12-14 | Assistant EN/BN UI, Mic language, tip icons |
 | 2026-12-14 | Footer 3-col: QR centered in middle column |
 | 2026-12-14 | Pad patient strip: short ID, single line |
@@ -784,7 +785,7 @@ Full list: [`DEFERRED_FEATURES.md`](./DEFERRED_FEATURES.md).
 <!-- AUTO:SNAPSHOT:START -->
 _Generated snapshot — regenerated by `scripts/sync-developer-doc.py`._
 
-- Snapshot time (UTC): `2026-12-14T11:05:12Z`
+- Snapshot time (UTC): `2026-12-14T11:17:21Z`
 - Desktop package name/version: `clinical-os-desktop@0.1.1`
 - Electron: `^33.2.1`
 - TypeScript: `^5.7.2`

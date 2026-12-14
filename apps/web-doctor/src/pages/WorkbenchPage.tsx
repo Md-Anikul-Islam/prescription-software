@@ -479,7 +479,7 @@ export function WorkbenchPage() {
     const prefsFlow = loadVisitFlowPrefs();
     if (prefsFlow.autoWhatsApp && share.url && getOrgPublicCached().features.share) {
       const hasPhone = !!String(share.patientPhone || "").trim();
-      if (hasPhone || prefsFlow.whatsAppWithoutPhone) {
+      if (hasPhone) {
         const wa = buildWhatsAppShareUrl({
           phone: share.patientPhone,
           shareUrl: share.url,
@@ -487,7 +487,17 @@ export function WorkbenchPage() {
           patientName: share.patientName,
         });
         if (wa) void openExternal(wa);
+      } else if (prefsFlow.whatsAppWithoutPhone) {
+        // Explicit opt-in: open draft WA without a prefilled number.
+        const wa = buildWhatsAppShareUrl({
+          phone: null,
+          shareUrl: share.url,
+          verifyCode: share.code,
+          patientName: share.patientName,
+        });
+        if (wa) void openExternal(wa);
       }
+      // else: no phone → skip WhatsApp / link forward (print + share URL on pad remain)
     }
     if (!prefsFlow.autoNextPatient || !chamberId) return;
     const rows = await refreshQueue();
@@ -2091,17 +2101,25 @@ export function WorkbenchPage() {
               <button
                 className="btn btn-secondary"
                 type="button"
+                title={
+                  String(patient?.phone || "").trim()
+                    ? "Send SMS share + open link"
+                    : "No patient phone — open link only (SMS not sent)"
+                }
                 onClick={() => {
-                  if (lastShare.id) {
+                  const phone = String(patient?.phone || "").trim();
+                  if (lastShare.id && phone) {
                     void api
                       .sharePrescription(lastShare.id, {
                         channel: "sms",
-                        phone: patient?.phone,
+                        phone,
                       })
                       .then(() => toast("Share requested", "ok"))
                       .catch((ex) =>
                         toast(ex instanceof Error ? ex.message : "Share failed", "err")
                       );
+                  } else if (!phone) {
+                    toast("No patient phone — SMS not sent (link opened for you)", "ok");
                   }
                   void openExternal(lastShare.url);
                 }}
@@ -2116,8 +2134,13 @@ export function WorkbenchPage() {
                 title="Open WhatsApp with prescription link"
                 onClick={() => {
                   window.dispatchEvent(new Event("cos:stop-dictation"));
+                  const phone = String(patient?.phone || "").trim();
+                  if (!phone && !loadVisitFlowPrefs().whatsAppWithoutPhone) {
+                    toast("No patient phone — WhatsApp not opened", "err");
+                    return;
+                  }
                   const wa = buildWhatsAppShareUrl({
-                    phone: patient?.phone,
+                    phone: phone || null,
                     shareUrl: lastShare.url,
                     verifyCode: lastShare.code,
                     patientName: patient?.name,
@@ -2126,16 +2149,16 @@ export function WorkbenchPage() {
                     toast("Could not build WhatsApp link", "err");
                     return;
                   }
-                  if (lastShare.id) {
+                  if (lastShare.id && phone) {
                     void api
                       .sharePrescription(lastShare.id, {
                         channel: "whatsapp",
-                        phone: patient?.phone,
+                        phone,
                       })
                       .catch(() => undefined);
                   }
                   void openExternal(wa);
-                  toast("WhatsApp opened", "ok");
+                  toast(phone ? "WhatsApp opened" : "WhatsApp opened (pick contact)", "ok");
                 }}
               >
                 WhatsApp
