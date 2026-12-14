@@ -173,6 +173,14 @@
       },
       patient: {
         id: patient?.id || "",
+        displayId: (function shortId(raw) {
+          const s = String(raw || "").trim();
+          if (!s) return "";
+          const hex = s.replace(/-/g, "");
+          if (/^[0-9a-fA-F]{8,}$/.test(hex)) return hex.slice(0, 8).toLowerCase();
+          if (s.length <= 10) return s;
+          return s.slice(0, 4) + "…" + s.slice(-4);
+        })(patient?.id),
         name: patient?.name || "",
         ageYears: patient?.ageYears,
         sex: patient?.sex || "",

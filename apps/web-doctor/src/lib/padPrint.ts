@@ -135,6 +135,16 @@ function normalizeLocale(locale?: string) {
   return "en";
 }
 
+/** Compact patient id for the pad strip (full UUID stays in payload.patient.id). */
+export function shortPatientDisplayId(raw: unknown): string {
+  const s = String(raw || "").trim();
+  if (!s) return "";
+  const hex = s.replace(/-/g, "");
+  if (/^[0-9a-fA-F]{8,}$/.test(hex)) return hex.slice(0, 8).toLowerCase();
+  if (s.length <= 10) return s;
+  return `${s.slice(0, 4)}…${s.slice(-4)}`;
+}
+
 export function buildPayload(ctx: PadCtx) {
   const {
     patient,
@@ -213,6 +223,7 @@ export function buildPayload(ctx: PadCtx) {
     },
     patient: {
       id: String(patient?.id || ""),
+      displayId: shortPatientDisplayId(patient?.id),
       name: String(patient?.name || ""),
       ageYears: patient?.ageYears,
       sex: String(patient?.sex || ""),

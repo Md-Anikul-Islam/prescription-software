@@ -11,9 +11,13 @@
       <span class="label" data-label="name"></span>
       <span class="value" data-text="patient.name"></span>
     </div>
-    <div class="patient-strip-field" data-strip-field="id" data-collapse-empty="patient.id">
+    <div class="patient-strip-field patient-strip-id" data-strip-field="id" data-collapse-empty="patient.displayId|patient.id">
       <span class="label" data-label="patient_id"></span>
-      <span class="value" data-text="patient.id"></span>
+      <span
+        class="value patient-id-short"
+        data-text="patient.displayId"
+        data-attr="title:patient.id"
+      ></span>
     </div>
     <div class="patient-strip-field" data-strip-field="age">
       <span class="label" data-label="age"></span>

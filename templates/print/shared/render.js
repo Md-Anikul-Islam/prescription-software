@@ -84,6 +84,16 @@
 
   const sexLabel = (sex, labels) => labels[sex] || sex || "";
 
+  /** Compact pad ID — UUID → first 8 hex chars (e.g. 51107fd5). */
+  const shortPatientId = (raw) => {
+    const s = String(raw || "").trim();
+    if (!s) return "";
+    const hex = s.replace(/-/g, "");
+    if (/^[0-9a-fA-F]{8,}$/.test(hex)) return hex.slice(0, 8).toLowerCase();
+    if (s.length <= 10) return s;
+    return `${s.slice(0, 4)}…${s.slice(-4)}`;
+  };
+
   function mergeBilingualLabels(enLabels, bnLabels) {
     const en = enLabels || {};
     const bn = bnLabels || {};
@@ -343,6 +353,9 @@
       if (path === "rx.authoredOn") val = formatDate(val, locale);
       if (path === "patient.sex") val = sexLabel(val, resolvedLabels);
       if (path === "patient.allergies" && !val) val = resolvedLabels.no_allergy;
+      if (path === "patient.displayId") {
+        val = val || shortPatientId(get(data, "patient.id"));
+      }
       el.textContent = val == null ? "" : String(val);
     });
 
