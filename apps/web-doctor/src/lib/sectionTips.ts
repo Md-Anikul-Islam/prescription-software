@@ -22,7 +22,8 @@ export type SectionTipId =
   | "followUp"
   | "sign"
   | "timeline"
-  | "queue";
+  | "queue"
+  | "clinicalTools";
 
 type Tip = { en: string; bn: string };
 
@@ -114,6 +115,10 @@ export const SECTION_TIPS: Record<SectionTipId, Tip> = {
   queue: {
     en: "Today’s patients. Click a row to open the chart. N/J next, P/K previous.",
     bn: "আজকের রোগী। সারি ক্লিক করে চার্ট খুলুন। N/J পরের, P/K আগের।",
+  },
+  clinicalTools: {
+    en: "Open specialty exam sheets (cardio, DM, gynae, dental…) and calculators (BMI, BSA, eGFR, GCS, TNM). Apply writes into today’s chart.",
+    bn: "স্পেশালিটি শিট (কার্ডিও, ডায়াবেটিস, গাইনি, ডেন্টাল…) ও ক্যালকুলেটর (BMI, BSA, eGFR, GCS, TNM) খুলুন। Apply আজকের চার্টে লিখে।",
   },
 };
 

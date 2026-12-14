@@ -23,6 +23,7 @@ Related docs:
 | [`ENTRY_POINTS.md`](./ENTRY_POINTS.md) | Mermaid diagrams — roles, apps, visit flow |
 | [`posters/clinical-os-data-flow-map.png`](./posters/clinical-os-data-flow-map.png) | A2 landscape wiring map (SEND/BACK in cards · API · stores · traces) |
 | [`USAGE_GUIDE.md`](./USAGE_GUIDE.md) | How each user type uses the product |
+| [`SALES_BATTLE_CARD.md`](./SALES_BATTLE_CARD.md) | Client talk track vs DoctorKoi + gap backlog |
 | [`apps/api/README.md`](../apps/api/README.md) | API + seed accounts |
 | [`apps/desktop/README.md`](../apps/desktop/README.md) | Desktop app quick start |
 | [`templates/README.md`](../templates/README.md) | Print/PDF pad kit |
@@ -139,6 +140,7 @@ Full workflow: [`docs/BRANCHING.md`](./BRANCHING.md).
 - **Doctor UI type size**: one token `--fs-ui` (0.8125rem) for the whole prescription surface — inputs, placeholders, chips, Mic, buttons, and field labels share that size (weight/color may still differ). Print pad templates keep separate typography.
 - **Field headset dictation**: assistant desk (`voice-field.js` + `speech-repair.js`) and doctor workbench (`DictationMic` + `voiceDictation.ts`) — focus/press **Mic** (or **Alt+M**), speak, transcript fills the field. **Desktop Electron never uses its own Web Speech** (Google STT returns `network` there). IPC `dictateOnce` prefers a short **headed Chrome/Edge `--app` helper** (same Google cloud STT as the assistant browser Mic — headless Chrome cannot do this). If Chrome/Edge is missing, falls back to Windows **System.Speech** via absolute `powershell.exe` (lower accuracy). BrowserWindow uses `sandbox: false` + `contextIsolation` so preload exposes `window.clinicalOSDesktop`. Override browser binary with `CLINICAL_OS_CHROME`. Doctor mic: clinical scoring, confidence gate, EN/BN repair (Shift+click; Advice BN prefers `bn-BD`). **BD name pronunciation repairs** (e.g. Murshid→Morshed) plus teachable lexicon: Mic fills Name → user edits → **Save spelling** (stores mic text → corrected Name in `cos.voice.nameFixes.v1`). Allow mic under Windows Privacy for **Chrome/Edge** / **Electron** / **Clinical OS**.
 - **Phase 2 clinical assist**: workbench CDSS (`cdss.ts`) covers allergy/class, duplicates, curated DDI, pregnancy/lactation, renal/hepatic — and now **lab-aware** cues from attached `lab_observations` (`labHints.ts` quick picks + H/L/N inference + Flags suggestions). Visit-flow chips near Sign+print (auto WhatsApp / next patient; optional WA without phone).
+- **Specialty + calculators**: doctor workbench **Clinical tools** dock (`ClinicalToolsDock`) — 16 specialty exam sheets (`specialtyModules.ts`) and body/cardio/renal/neuro/obs/rheum/oncology calculators (`clinicalCalculators.ts`) that apply into complaint / O/E / diagnosis / investigations / advice. Quick investigation chips + expanded specialty visit presets. Client talk track: [`SALES_BATTLE_CARD.md`](./SALES_BATTLE_CARD.md).
 - **Doctor help slice**: handwritten **signature upload** (local `cos.doctor.signature.v1` → `prescriber.signatureDataUrl` via pad `data-logo`); demo **Dr. Ayesha Rahman** auto-loads sample sign (`public/demo/ayesha-rahman-signature.svg` / `installSampleAyeshaRahmanSignature`); **personal templates** (`+ Save mine`); **pediatric mg/kg helper** (age &lt; 12); **visit timeline** (Re-Rx); **follow-ups due** list in queue panel (`listMyPrescriptions` + `followUps.ts`). Smoke: `node scripts/smoke-doctor-assist.mjs`.
 - Seed ships sample guidelines / 3D anatomy / case studies / journals / how-tos + support phone numbers.
 
@@ -453,7 +455,7 @@ Doctor React workbench mirrors the same L-shape (clinical left / Rx right) and f
 | Chamber pad branding (logo / accent / A4·A5) | Done — chamber fields + admin edit + pad header |
 | SMS/WhatsApp notify gateway | Done (dry-run console; Twilio/MSG91/Meta ready via env) |
 | Workbench speed UI (favorites, chronic chips, last-used, advice/follow-up chips, inline CDSS, next patient) | Done (Phase A) |
-| Specialty / syndrome templates + complaint autocomplete + partial re-Rx | Done (Phase B) |
+| Specialty / syndrome templates + complaint autocomplete + partial re-Rx | Done (Phase B) — expanded specialty visit presets + Clinical tools sheets |
 | Workbench keyboard path + shortcut help + patient/queue overlays | Done (Phase C) |
 | Bilingual pad (`meta.locale: both`) | Done |
 | Header chamber switcher | Done |
@@ -475,6 +477,8 @@ Doctor React workbench mirrors the same L-shape (clinical left / Rx right) and f
 | Doctor Page Setting (pad layout) | Done — `/page-setting`, `PadLayoutV1`, `GET/PUT /doctors/me/pad-layout`, render apply |
 | Personal Rx templates | Done — `+ Save mine` / ★ chips (this PC) |
 | Pediatric mg/kg helper | Done — additive row when age &lt; 12 |
+| Specialty clinical modules | Done — Clinical tools dock · 16 specialty sheets apply into Rx chart |
+| Clinical calculators | Done — BMI/BMR/BSA/TDEE/IBW/MAP/eGFR/CHA₂DS₂-VASc/GCS/APGAR/ASDAS/TNM/QTc |
 | Visit timeline + follow-ups due | Done — timeline Re-Rx; queue-panel due list |
 | Optional PgBouncer | Done — `docker-compose.pgbouncer.yml` + `infra/pgbouncer/` |
 | Doctor Helper (text/voice ask + contacts) | Done — `POST /helper/ask`, Helper dock in web-doctor |
@@ -585,6 +589,7 @@ Update the **narrative** sections (not only run the script) if you:
 <!-- AUTO:CHANGELOG:START -->
 | Date | Change |
 |---|---|
+| 2026-12-14 | Doctor Clinical tools: 16 specialty sheets + calculators; sales battle card |
 | 2026-12-14 | Doctor Page Setting pad layout (PadLayoutV1 + /page-setting) |
 | 2026-12-14 | SectionTip i-icons EN/BN + aligned allergies toolbar |
 | 2026-12-14 | Doctor Page Setting — per-doctor PadLayoutV1, pad mounts, Sign+print apply |
@@ -771,7 +776,7 @@ Full list: [`DEFERRED_FEATURES.md`](./DEFERRED_FEATURES.md).
 <!-- AUTO:SNAPSHOT:START -->
 _Generated snapshot — regenerated by `scripts/sync-developer-doc.py`._
 
-- Snapshot time (UTC): `2026-12-14T09:27:26Z`
+- Snapshot time (UTC): `2026-12-14T10:17:46Z`
 - Desktop package name/version: `clinical-os-desktop@0.1.1`
 - Electron: `^33.2.1`
 - TypeScript: `^5.7.2`

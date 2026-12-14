@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import * as api from "../api/client";
 import type { MedicineHit, Patient, QueueRow, RxLineDraft } from "../api/types";
+import { ClinicalToolsDock } from "../components/ClinicalToolsDock";
 import { ConflictPanel } from "../components/ConflictPanel";
 import { DictationMic } from "../components/DictationMic";
 import { PharmaSpotlight } from "../components/PharmaSpotlight";
@@ -141,6 +142,7 @@ export function WorkbenchPage() {
   const [paper, setPaper] = useState<"a5" | "a4">("a5");
   const [helpOpen, setHelpOpen] = useState(false);
   const [conflictsOpen, setConflictsOpen] = useState(false);
+  const [clinicalToolsOpen, setClinicalToolsOpen] = useState(false);
   const [forceCdss, setForceCdss] = useState(false);
   const [prefsTick, setPrefsTick] = useState(0);
   const [orgTick, setOrgTick] = useState(0);
@@ -955,7 +957,7 @@ export function WorkbenchPage() {
         const cur = selectedRef.current;
         if (cur) void selectRowRef.current(cur, -1);
       }
-      if (/^[1-6]$/.test(e.key)) {
+      if (/^[1-9]$/.test(e.key)) {
         const tpl = RX_TEMPLATES[Number(e.key) - 1];
         if (tpl) {
           e.preventDefault();
@@ -1069,6 +1071,14 @@ export function WorkbenchPage() {
         <div className="panel-head">
           <h2>Prescription</h2>
           <div className="panel-head-tools">
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              title="Specialty sheets + clinical calculators"
+              onClick={() => setClinicalToolsOpen(true)}
+            >
+              Clinical tools
+            </button>
             <label className="field field-inline">
               <span>
                 Pad <SectionTip tipId="pad" locale={locale} />
@@ -1503,6 +1513,29 @@ export function WorkbenchPage() {
                   onTranscript={setInvestigations}
                   label="Dictate investigations"
                 />
+              </div>
+              <div className="seg-group" role="group" aria-label="Quick investigations" style={{ marginBottom: 6 }}>
+                {["CBC", "RBS", "HbA1c", "Creatinine", "ECG", "CXR", "USG", "Urine R/E", "LFT", "Lipid"].map(
+                  (inv) => (
+                    <button
+                      key={inv}
+                      type="button"
+                      className="chip chip-sm"
+                      title={`Add ${inv} to investigations`}
+                      onClick={() => {
+                        setInvestigations((prev) => {
+                          const p = (prev || "").trim();
+                          if (!p) return inv;
+                          if (p.toLowerCase().split(/[\n,;]+/).some((x) => x.trim().toLowerCase() === inv.toLowerCase()))
+                            return p;
+                          return `${p}, ${inv}`;
+                        });
+                      }}
+                    >
+                      {inv}
+                    </button>
+                  )
+                )}
               </div>
               <textarea
                 rows={2}
@@ -2220,7 +2253,7 @@ export function WorkbenchPage() {
                   <td>
                     <kbd>1</kbd>–<kbd>6</kbd>
                   </td>
-                  <td>Apply visit preset (1–6)</td>
+                  <td>Apply visit preset (1–9)</td>
                 </tr>
                 <tr>
                   <td>
@@ -2245,6 +2278,12 @@ export function WorkbenchPage() {
                     <kbd>?</kbd>
                   </td>
                   <td>This help</td>
+                </tr>
+                <tr>
+                  <td>
+                    Clinical tools
+                  </td>
+                  <td>Specialty modules + BMI/BSA/eGFR/GCS/TNM and more</td>
                 </tr>
               </tbody>
             </table>
@@ -2313,6 +2352,30 @@ export function WorkbenchPage() {
           </div>
         </div>
       ) : null}
+
+      <ClinicalToolsDock
+        open={clinicalToolsOpen}
+        onClose={() => setClinicalToolsOpen(false)}
+        patient={patient}
+        chart={{
+          complaint,
+          history: clinicalHistory,
+          onExamination,
+          diagnosis,
+          investigations,
+          advice,
+        }}
+        onApplyChart={(next) => {
+          if (next.complaint != null) setComplaint(next.complaint);
+          if (next.history != null) setClinicalHistory(next.history);
+          if (next.onExamination != null) setOnExamination(next.onExamination);
+          if (next.diagnosis != null) setDiagnosis(next.diagnosis);
+          if (next.investigations != null) setInvestigations(next.investigations);
+          if (next.advice != null) setAdvice(next.advice);
+          metrics.track("clinical_tools_apply", {});
+        }}
+        onToast={(msg, kind) => toast(msg, kind || "ok")}
+      />
 
       <ConflictPanel open={conflictsOpen} onClose={() => setConflictsOpen(false)} />
     </div>
