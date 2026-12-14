@@ -1764,53 +1764,6 @@ export function WorkbenchPage() {
                   <div className="muted small">
                     {line.generic} {line.strength}
                   </div>
-                  <div className="chip-row rx-line-chips">
-                    <div className="seg-group freq-seg" role="group" aria-label="How often">
-                      {FREQ_OPTIONS.slice(0, 4).map((f) => {
-                        const active = normalizeFrequency(line.frequency) === f.value;
-                        const label = formatFrequency(f.value, locale);
-                        return (
-                          <button
-                            key={f.value}
-                            type="button"
-                            className={`chip chip-sm chip-freq ${active ? "active" : ""}`}
-                            title={label}
-                            onClick={() =>
-                              setLines((prev) =>
-                                prev.map((l) =>
-                                  l.key === line.key ? { ...l, frequency: f.value } : l
-                                )
-                              )
-                            }
-                          >
-                            {label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                    <div className="seg-group" role="group" aria-label="How many days">
-                      {DAY_CHIPS.map((d) => {
-                        const label = formatDurationDays(d, locale);
-                        return (
-                          <button
-                            key={d}
-                            type="button"
-                            className={`chip chip-sm ${line.durationDays === d ? "active" : ""}`}
-                            title={label}
-                            onClick={() =>
-                              setLines((prev) =>
-                                prev.map((l) =>
-                                  l.key === line.key ? { ...l, durationDays: d } : l
-                                )
-                              )
-                            }
-                          >
-                            {label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
                 </div>
                 <div className="field rx-dose" style={{ margin: 0 }}>
                   <DictationMic
@@ -1884,9 +1837,56 @@ export function WorkbenchPage() {
                 >
                   Remove
                 </button>
-                <div className="chip-row" style={{ gridColumn: "1 / -1" }}>
+                <div className="chip-row rx-line-chips">
+                  <div className="seg-group freq-seg seg-nowrap" role="group" aria-label="How often">
+                    {FREQ_OPTIONS.slice(0, 4).map((f) => {
+                      const active = normalizeFrequency(line.frequency) === f.value;
+                      const label = formatFrequency(f.value, locale);
+                      return (
+                        <button
+                          key={f.value}
+                          type="button"
+                          className={`chip chip-sm chip-freq ${active ? "active" : ""}`}
+                          title={label}
+                          onClick={() =>
+                            setLines((prev) =>
+                              prev.map((l) =>
+                                l.key === line.key ? { ...l, frequency: f.value } : l
+                              )
+                            )
+                          }
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="seg-group seg-nowrap" role="group" aria-label="How many days">
+                    {DAY_CHIPS.map((d) => {
+                      const label = formatDurationDays(d, locale);
+                      return (
+                        <button
+                          key={d}
+                          type="button"
+                          className={`chip chip-sm ${line.durationDays === d ? "active" : ""}`}
+                          title={label}
+                          onClick={() =>
+                            setLines((prev) =>
+                              prev.map((l) =>
+                                l.key === line.key ? { ...l, durationDays: d } : l
+                              )
+                            )
+                          }
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+                <div className="chip-row rx-line-instr">
                   <span className="chip-label">Instr.</span>
-                  <div className="seg-group" role="group" aria-label="Instructions">
+                  <div className="seg-group seg-nowrap" role="group" aria-label="Instructions">
                     {INSTR_CHIPS.map((c) => {
                       const label = locale === "bn" ? c.bn : c.en;
                       const active =

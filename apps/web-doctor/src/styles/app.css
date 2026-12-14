@@ -981,9 +981,13 @@ kbd {
   gap: 10px;
 }
 
-.rx-line-chips {
+.rx-line-chips,
+.rx-line-instr {
+  grid-column: 1 / -1;
   margin: 0;
   gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
 }
 
 .rx-line > .rx-dose,
@@ -1030,7 +1034,8 @@ kbd {
   .rx-line > :first-child {
     grid-column: 1 / -1;
   }
-  .rx-line .chip-row[style*="grid-column"] {
+  .rx-line-chips,
+  .rx-line-instr {
     grid-column: 1 / -1;
   }
 }
@@ -1593,12 +1598,19 @@ kbd {
   padding-left: 6px;
   padding-right: 6px;
 }
+/* Keep frequency / days / instr segments on one horizontal strip. */
+.seg-nowrap {
+  flex-wrap: nowrap;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
 .freq-seg {
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   max-width: 100%;
 }
 .freq-seg > .chip-sm {
-  flex: 1 1 auto;
+  flex: 0 0 auto;
 }
 
 .chip:hover,
