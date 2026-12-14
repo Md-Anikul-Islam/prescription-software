@@ -126,31 +126,12 @@ export function DictationMic({
     );
   }
 
-  function followLangFromTranscript(text: string) {
-    // Web Speech allows only one lang engine — never run EN+BN together.
-    // After a good capture, follow the script so the next restart matches the speaker.
-    if (/[\u0980-\u09FF]/.test(text)) {
-      if (langRef.current !== "bn-BD") {
-        langRef.current = "bn-BD";
-        setLang("bn-BD");
-        if (!preferLang) saveDictationLang("bn-BD");
-      }
-    } else if (/[A-Za-z]{3,}/.test(text)) {
-      if (langRef.current !== "en-US") {
-        langRef.current = "en-US";
-        setLang("en-US");
-        if (!preferLang) saveDictationLang("en-US");
-      }
-    }
-  }
-
   function applyFinalUtterance(raw: string, confidence: number) {
     if (confidence < MIN_SPEECH_CONFIDENCE) {
       toast("Unclear speech — please repeat a bit slower", "err");
       return;
     }
     const repaired = repairClinicalTranscript(raw, langRef.current);
-    followLangFromTranscript(repaired);
     if (modeRef.current === "text") {
       const merged = mergeDictationChunk(valueRef.current, repaired);
       onTranscript(merged);
@@ -292,8 +273,6 @@ export function DictationMic({
     rec.onend = () => {
       if (!stopRequested.current && !fatalError.current) {
         try {
-          // Keep a single engine; refresh lang in case script-follow switched EN↔BN.
-          rec.lang = langRef.current;
           rec.start();
           return;
         } catch {
@@ -332,6 +311,8 @@ export function DictationMic({
     void startRecognition();
   }
 
+  const langTag = dictationLangLabel(lang);
+
   if (!supported) {
     return (
       <button
@@ -353,8 +334,12 @@ export function DictationMic({
       aria-label={label || "Dictate into this field"}
       title={
         listening
-          ? "Listening… click to stop"
-          : `Dictate (${dictationLangLabel(lang)}) — speak clearly. Shift+click switches English / বাংলা if needed.`
+          ? hasDesktopDictate()
+            ? "Listening (desktop)… click to stop"
+            : "Listening… click to stop"
+          : hasDesktopDictate()
+            ? `Desktop dictation (${lang}) — Chrome/Edge speech when available · Shift+click EN/BN`
+            : `Dictate (${lang}) — click start · Shift+click EN/BN · speak clearly, pause between phrases`
       }
       onClick={(e) => {
         e.preventDefault();
@@ -362,7 +347,7 @@ export function DictationMic({
         toggle(e);
       }}
     >
-      {listening ? "Listening" : "Mic"}
+      {listening ? "Listening" : `Mic·${langTag}`}
     </button>
   );
 }
