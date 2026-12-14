@@ -2,6 +2,23 @@
 
 export type DoseLocale = "en" | "bn";
 
+/**
+ * Sensible starting dose text from DGDA `form` (tablet / syrup / injection…).
+ * Doctors can still edit freely; last-used prefs override this when present.
+ */
+export function defaultDoseForForm(form?: string | null): string {
+  const f = String(form || "").toLowerCase();
+  if (/inj|ampoule|ampule|vial|iv\b|i\.?m\.?|s\.?c\.?|syringe/.test(f)) return "1 amp";
+  if (/drop/.test(f)) return "2 drops";
+  if (/syrup|suspension|solution|elixir|liquid/.test(f)) return "5 ml";
+  if (/cream|ointment|gel|lotion|topical|paste/.test(f)) return "Apply";
+  if (/inhal|puff|aerosol|mdi|dpi|nebul/.test(f)) return "2 puffs";
+  if (/sachet|powder/.test(f)) return "1 sachet";
+  if (/cap/.test(f)) return "1 cap";
+  if (/tab/.test(f) || !f) return "1 tab";
+  return "1";
+}
+
 /** Canonical English values stored on the Rx line `dose` field. */
 export const DOSE_SCHEDULE_PRIMARY = [
   "0",

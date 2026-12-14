@@ -47,6 +47,7 @@ import {
   rememberRecent,
   toggleFavorite,
 } from "../lib/prefs";
+import { defaultDoseForForm } from "../lib/doseSchedule";
 import {
   FREQ_OPTIONS,
   formatDurationDays,
@@ -87,7 +88,7 @@ function newLine(hit?: MedicineHit): RxLineDraft {
     brand: hit?.brand || "",
     generic: hit?.generic || "",
     strength: hit?.strength || "",
-    dose: "1",
+    dose: defaultDoseForForm(hit?.form),
     frequency: "Once daily",
     durationDays: 5,
     instruction: "After food",
