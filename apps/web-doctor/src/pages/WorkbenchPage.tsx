@@ -119,10 +119,14 @@ export function WorkbenchPage() {
   const [selected, setSelected] = useState<QueueRow | null>(null);
   const [patient, setPatient] = useState<Patient | null>(null);
   const [complaint, setComplaint] = useState("");
+  const [clinicalHistory, setClinicalHistory] = useState("");
+  const [onExamination, setOnExamination] = useState("");
+  const [investigations, setInvestigations] = useState("");
   const [diagnosis, setDiagnosis] = useState("");
   const [advice, setAdvice] = useState("");
   const [adviceBn, setAdviceBn] = useState("");
   const [followUp, setFollowUp] = useState("");
+  const [quickFillOpen, setQuickFillOpen] = useState(false);
   const [lines, setLines] = useState<RxLineDraft[]>([]);
   const [drugQ, setDrugQ] = useState("");
   const [drugBusy, setDrugBusy] = useState(false);
@@ -514,6 +518,9 @@ export function WorkbenchPage() {
     setLastShare(null);
     setForceCdss(false);
     setComplaint("");
+    setClinicalHistory("");
+    setOnExamination("");
+    setInvestigations("");
     setDiagnosis("");
     setAdvice("");
     setAdviceBn("");
@@ -726,6 +733,10 @@ export function WorkbenchPage() {
         advice,
         adviceBn,
         complaint,
+        clinicalHistory,
+        onExamination,
+        investigations,
+        labs,
         followUp,
         chamber: chamber as unknown as Record<string, unknown>,
         doctor: session?.doctor as unknown as Record<string, unknown>,
@@ -1333,89 +1344,252 @@ export function WorkbenchPage() {
           </div>
         ) : null}
 
-        <div className="chip-row" style={{ marginBottom: 10 }}>
-          <span className="chip-label">Templates</span>
-          <div className="seg-group" role="group" aria-label="Rx templates">
-            {RX_TEMPLATES.map((t, i) => (
+        <details
+          className="quick-fill"
+          open={quickFillOpen}
+          onToggle={(e) => setQuickFillOpen((e.target as HTMLDetailsElement).open)}
+        >
+          <summary className="quick-fill-summary">
+            Visit presets
+            <span className="muted small">seed complaint / Rx — not paper layout</span>
+          </summary>
+          <div className="chip-row quick-fill-body" style={{ marginBottom: 4 }}>
+            <div className="seg-group" role="group" aria-label="Visit presets">
+              {RX_TEMPLATES.map((t, i) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  className="chip"
+                  title={`Key ${i + 1}`}
+                  onClick={() => void applyTemplate(t.id)}
+                >
+                  <span className="mono">{i + 1}</span> {t.label}
+                </button>
+              ))}
+              {personalTpls.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  className="chip"
+                  title="Personal preset (this PC) — right-click to delete"
+                  onClick={() => void applyTemplate(t.id)}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    if (!window.confirm(`Delete preset “${t.label}”?`)) return;
+                    setPersonalTpls(deletePersonalTemplate(t.id));
+                    toast("Preset deleted", "ok");
+                  }}
+                >
+                  ★ {t.label}
+                </button>
+              ))}
               <button
-                key={t.id}
                 type="button"
                 className="chip"
-                title={`Key ${i + 1}`}
-                onClick={() => void applyTemplate(t.id)}
+                title="Save current complaint/diagnosis/meds as a personal preset"
+                onClick={() => onSavePersonalTemplate()}
               >
-                <span className="mono">{i + 1}</span> {t.label}
+                + Save mine
               </button>
-            ))}
-            {personalTpls.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                className="chip"
-                title="Personal template (this PC) — right-click to delete"
-                onClick={() => void applyTemplate(t.id)}
-                onContextMenu={(e) => {
-                  e.preventDefault();
-                  if (!window.confirm(`Delete template “${t.label}”?`)) return;
-                  setPersonalTpls(deletePersonalTemplate(t.id));
-                  toast("Template deleted", "ok");
-                }}
-              >
-                ★ {t.label}
-              </button>
-            ))}
-            <button
-              type="button"
-              className="chip"
-              title="Save current complaint/diagnosis/meds as a personal template"
-              onClick={() => onSavePersonalTemplate()}
-            >
-              + Save mine
-            </button>
+            </div>
           </div>
-        </div>
+        </details>
 
         <p className="voice-hint">
-          Headset dictation: click <strong>Mic</strong> (or Alt+M), speak clearly and pause between phrases —
-          continuous listening keeps the field open until you click Mic again. Low-confidence guesses are
-          rejected; Shift+click toggles EN/বাংলা. Works in desktop app and Chromium.
+          Mic / Alt+M for dictation · Shift+click toggles EN/বাংলা
         </p>
-        <div className="rx-grid">
-          <label className="field">
-            <div className="field-head">
-              <span>Chief complaint</span>
-              <DictationMic value={complaint} onTranscript={setComplaint} label="Dictate complaint" />
-            </div>
-            <input
-              value={complaint}
-              list="complaint-suggest"
-              onChange={(e) => setComplaint(e.target.value)}
-              onKeyDown={dictationHotkey}
-            />
-            <datalist id="complaint-suggest">
-              {prefs.complaints.slice(0, 8).map((c) => (
-                <option key={c} value={c} />
-              ))}
-            </datalist>
-          </label>
-          <label className="field">
-            <div className="field-head">
-              <span>Diagnosis</span>
-              <DictationMic value={diagnosis} onTranscript={setDiagnosis} label="Dictate diagnosis" />
-            </div>
-            <input
-              value={diagnosis}
-              list="dx-suggest"
-              onChange={(e) => setDiagnosis(e.target.value)}
-              onKeyDown={dictationHotkey}
-            />
-            <datalist id="dx-suggest">
-              {prefs.diagnoses.slice(0, 8).map((c) => (
-                <option key={c} value={c} />
-              ))}
-            </datalist>
-          </label>
+        <div className="rx-compose">
+          <div className="rx-compose-clinical">
+            <label className="field">
+              <div className="field-head">
+                <span>Chief complaint</span>
+                <DictationMic value={complaint} onTranscript={setComplaint} label="Dictate complaint" />
+              </div>
+              <input
+                value={complaint}
+                list="complaint-suggest"
+                onChange={(e) => setComplaint(e.target.value)}
+                onKeyDown={dictationHotkey}
+              />
+              <datalist id="complaint-suggest">
+                {prefs.complaints.slice(0, 8).map((c) => (
+                  <option key={c} value={c} />
+                ))}
+              </datalist>
+            </label>
+            <label className="field">
+              <div className="field-head">
+                <span>History</span>
+                <DictationMic
+                  value={clinicalHistory}
+                  onTranscript={setClinicalHistory}
+                  label="Dictate history"
+                />
+              </div>
+              <textarea
+                rows={2}
+                value={clinicalHistory}
+                onChange={(e) => setClinicalHistory(e.target.value)}
+                onKeyDown={dictationHotkey}
+                placeholder="Past Hx / relevant history"
+              />
+            </label>
+            <label className="field">
+              <div className="field-head">
+                <span>On examination</span>
+                <DictationMic
+                  value={onExamination}
+                  onTranscript={setOnExamination}
+                  label="Dictate examination"
+                />
+              </div>
+              <textarea
+                rows={2}
+                value={onExamination}
+                onChange={(e) => setOnExamination(e.target.value)}
+                onKeyDown={dictationHotkey}
+                placeholder="O/E findings (vitals from queue also print)"
+              />
+            </label>
+            <label className="field">
+              <div className="field-head">
+                <span>Diagnosis</span>
+                <DictationMic value={diagnosis} onTranscript={setDiagnosis} label="Dictate diagnosis" />
+              </div>
+              <input
+                value={diagnosis}
+                list="dx-suggest"
+                onChange={(e) => setDiagnosis(e.target.value)}
+                onKeyDown={dictationHotkey}
+              />
+              <datalist id="dx-suggest">
+                {prefs.diagnoses.slice(0, 8).map((c) => (
+                  <option key={c} value={c} />
+                ))}
+              </datalist>
+            </label>
+            <label className="field">
+              <div className="field-head">
+                <span>Investigation</span>
+                <DictationMic
+                  value={investigations}
+                  onTranscript={setInvestigations}
+                  label="Dictate investigations"
+                />
+              </div>
+              <textarea
+                rows={2}
+                value={investigations}
+                onChange={(e) => setInvestigations(e.target.value)}
+                onKeyDown={dictationHotkey}
+                placeholder="Ordered tests (CBC, X-Ray…) — attached labs also print"
+              />
+            </label>
 
+            {patient ? (
+              <div className="clinical-labs">
+                <div className="chip-row">
+                  <span className="chip-label">Labs</span>
+                  <span className="muted small">
+                    {labs.length
+                      ? `${labs.length} result(s) · feeds CDSS + print`
+                      : "No labs yet — attach below (LIS-ready)"}
+                  </span>
+                </div>
+                {labFlagSuggestions.length ? (
+                  <div className="chip-row" style={{ marginBottom: 6 }}>
+                    <span className="chip-label">From labs</span>
+                    <div className="seg-group" role="group" aria-label="Suggested clinical flags">
+                      {labFlagSuggestions.map((s) => (
+                        <button
+                          key={s}
+                          type="button"
+                          className="chip"
+                          title="Apply suggested Flags from abnormal labs"
+                          onClick={() => void applySuggestedLabFlag(s)}
+                        >
+                          + {s}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+                {labs.length ? (
+                  <ul className="muted small" style={{ margin: "4px 0 8px", paddingLeft: 18 }}>
+                    {labs.slice(0, 8).map((lab) => (
+                      <li key={lab.id}>
+                        <strong>{lab.name}</strong>: {lab.value}
+                        {lab.unit ? ` ${lab.unit}` : ""}
+                        {lab.flag ? ` · ${lab.flag}` : ""}
+                        <span className="muted"> · {String(lab.observedAt).slice(0, 10)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+                <div className="chip-row" style={{ marginBottom: 6 }}>
+                  <span className="chip-label">Quick</span>
+                  <div className="seg-group" role="group" aria-label="Common lab tests">
+                    {LAB_QUICK.map((q) => (
+                      <button
+                        key={q.name}
+                        type="button"
+                        className="chip chip-sm"
+                        title={`${q.name} (${q.unit}) — fills name/unit; enter value then Attach`}
+                        onClick={() => {
+                          setLabName(q.name);
+                          setLabUnit(q.unit);
+                        }}
+                      >
+                        {q.name}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="chip-row lab-attach-row">
+                  <input
+                    className="chip-inline-input"
+                    style={{ minWidth: "7.5rem", flexBasis: "8.5rem" }}
+                    placeholder="Test name"
+                    value={labName}
+                    onChange={(e) => setLabName(e.target.value)}
+                    aria-label="Lab test name"
+                  />
+                  <input
+                    className="chip-inline-input"
+                    style={{ minWidth: "4.5rem", maxWidth: "6.5rem", flexBasis: "5.5rem" }}
+                    placeholder="Value"
+                    value={labValue}
+                    onChange={(e) => setLabValue(e.target.value)}
+                    aria-label="Lab value"
+                  />
+                  <DictationMic
+                    mode="number"
+                    value={labValue}
+                    onTranscript={setLabValue}
+                    label="Dictate lab value"
+                  />
+                  <input
+                    className="chip-inline-input"
+                    style={{ minWidth: "3.5rem", maxWidth: "5.5rem", flexBasis: "4.5rem" }}
+                    placeholder="Unit"
+                    value={labUnit}
+                    onChange={(e) => setLabUnit(e.target.value)}
+                    aria-label="Lab unit"
+                  />
+                  <button
+                    className="chip"
+                    type="button"
+                    disabled={labBusy}
+                    onClick={() => void addLabRow()}
+                  >
+                    {labBusy ? "Saving…" : "Attach lab"}
+                  </button>
+                </div>
+              </div>
+            ) : null}
+          </div>
+
+          <div className="rx-compose-rx">
           <div>
             <label className="field">
               <div className="field-head">
@@ -1703,112 +1877,6 @@ export function WorkbenchPage() {
             </div>
           ) : null}
 
-          {patient ? (
-            <div style={{ marginBottom: 12 }}>
-              <div className="chip-row">
-                <span className="chip-label">Labs</span>
-                <span className="muted small">
-                  {labs.length
-                    ? `${labs.length} result(s) · feeds CDSS`
-                    : "No labs yet — attach below (LIS-ready)"}
-                </span>
-              </div>
-              {labFlagSuggestions.length ? (
-                <div className="chip-row" style={{ marginBottom: 6 }}>
-                  <span className="chip-label">From labs</span>
-                  <div className="seg-group" role="group" aria-label="Suggested clinical flags">
-                    {labFlagSuggestions.map((s) => (
-                      <button
-                        key={s}
-                        type="button"
-                        className="chip"
-                        title="Apply suggested Flags from abnormal labs"
-                        onClick={() => void applySuggestedLabFlag(s)}
-                      >
-                        + {s}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              ) : null}
-              {labs.length ? (
-                <ul className="muted small" style={{ margin: "4px 0 8px", paddingLeft: 18 }}>
-                  {labs.slice(0, 8).map((lab) => (
-                    <li key={lab.id}>
-                      <strong>{lab.name}</strong>: {lab.value}
-                      {lab.unit ? ` ${lab.unit}` : ""}
-                      {lab.flag ? ` · ${lab.flag}` : ""}
-                      <span className="muted"> · {String(lab.observedAt).slice(0, 10)}</span>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-              <div className="chip-row" style={{ marginBottom: 6 }}>
-                <span className="chip-label">Quick</span>
-                <div className="seg-group" role="group" aria-label="Common lab tests">
-                  {LAB_QUICK.map((q) => (
-                    <button
-                      key={q.name}
-                      type="button"
-                      className="chip chip-sm"
-                      title={`${q.name} (${q.unit}) — fills name/unit; enter value then Attach`}
-                      onClick={() => {
-                        setLabName(q.name);
-                        setLabUnit(q.unit);
-                      }}
-                    >
-                      {q.name}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <p className="muted small" style={{ margin: "0 0 6px" }}>
-                Pick a Quick test (fills name/unit) → type or Mic the value → Attach lab. Both name and
-                value are required.
-              </p>
-              <div className="chip-row lab-attach-row">
-                <input
-                  className="chip-inline-input"
-                  style={{ minWidth: "7.5rem", flexBasis: "8.5rem" }}
-                  placeholder="Test name"
-                  value={labName}
-                  onChange={(e) => setLabName(e.target.value)}
-                  aria-label="Lab test name"
-                />
-                <input
-                  className="chip-inline-input"
-                  style={{ minWidth: "4.5rem", maxWidth: "6.5rem", flexBasis: "5.5rem" }}
-                  placeholder="Value"
-                  value={labValue}
-                  onChange={(e) => setLabValue(e.target.value)}
-                  aria-label="Lab value"
-                />
-                <DictationMic
-                  mode="number"
-                  value={labValue}
-                  onTranscript={setLabValue}
-                  label="Dictate lab value"
-                />
-                <input
-                  className="chip-inline-input"
-                  style={{ minWidth: "3.5rem", maxWidth: "5.5rem", flexBasis: "4.5rem" }}
-                  placeholder="Unit"
-                  value={labUnit}
-                  onChange={(e) => setLabUnit(e.target.value)}
-                  aria-label="Lab unit"
-                />
-                <button
-                  className="chip"
-                  type="button"
-                  disabled={labBusy}
-                  onClick={() => void addLabRow()}
-                >
-                  {labBusy ? "Saving…" : "Attach lab"}
-                </button>
-              </div>
-            </div>
-          ) : null}
-
           <div className="chip-row">
             <span className="chip-label">Advice</span>
             <div className="seg-group" role="group" aria-label="Advice templates">
@@ -2035,6 +2103,16 @@ export function WorkbenchPage() {
                       className="btn btn-ghost btn-sm"
                       onClick={() => {
                         setComplaint(rx.chiefComplaint || "");
+                        setClinicalHistory(
+                          String((rx as { clinicalHistory?: string }).clinicalHistory || "")
+                        );
+                        setOnExamination(
+                          String((rx as { onExamination?: string }).onExamination || "")
+                        );
+                        const inv = (rx as { investigations?: string | string[] }).investigations;
+                        setInvestigations(
+                          Array.isArray(inv) ? inv.join(", ") : String(inv || "")
+                        );
                         setDiagnosis(rx.diagnosis || "");
                         setAdvice(rx.advice || "");
                         setAdviceBn(rx.adviceBn || "");
@@ -2066,6 +2144,7 @@ export function WorkbenchPage() {
           ) : null}
 
           <pre className="metrics-pre muted small">{metrics.report()}</pre>
+          </div>
         </div>
       </section>
 
@@ -2096,7 +2175,7 @@ export function WorkbenchPage() {
                   <td>
                     <kbd>1</kbd>–<kbd>6</kbd>
                   </td>
-                  <td>Apply visit template</td>
+                  <td>Apply visit preset (1–6)</td>
                 </tr>
                 <tr>
                   <td>
@@ -2170,9 +2249,9 @@ export function WorkbenchPage() {
             </label>
             <p className="muted small">
               Mic: continuous listen · confidence gate · clinical pronunciation repair · Shift+click
-              EN/বাংলা. Upload sign (header) prints on the pad. Save mine stores personal templates
-              on this PC. Ped dose shows under age &lt; 12. Visit timeline + follow-ups due are
-              additive. CDSS uses Flags + labs.
+              EN/বাংলা. Upload sign (header) prints on the pad. Visit presets seed complaint/Rx
+              content (not paper layout). Save mine stores personal presets on this PC. Ped dose
+              shows under age &lt; 12. CDSS uses Flags + labs.
             </p>
             <p className="muted small">Phase D metrics (local):</p>
             <pre className="metrics-pre">{metrics.report()}</pre>

@@ -4,7 +4,7 @@
 **Product:** Unified Clinical Practice Platform for Bangladesh  
 **Tagline:** One Doctor. One Patient Record. Every Chamber.  
 **Status:** Phase 1 skeleton in progress — doctor JWT shares Postgres with admin/assistant  
-**Last reviewed:** 2026-12-12  
+**Last reviewed:** 2026-12-14  
 
 > **Keep this document current.** After any meaningful change (new module, DB wiring, IPC, schema, dependency, or runtime path), update the narrative sections below **and** run `python scripts/sync-developer-doc.py`. Cursor agents are instructed to do this automatically via `.cursor/rules/update-developer-doc.mdc`.
 
@@ -382,11 +382,11 @@ Shared assets: `app.js`, `demo-db.js`, `drug-kb.js`, `rx-templates.js`, `metrics
 ### 8.3 Prescription compose → print (current)
 
 1. Ensure demo DB; resolve active patient (session or queue “current”).
-2. Seed the visit via **syndrome templates** (`rx-templates.js`) or add meds via favorites/recent/chronic chips / DGDA search; last-used dosing restores per drug (`clinicalos.doctor.prefs.v1`).
-3. Complaint/diagnosis autocomplete from seed corpus + learned phrases; prior Rx uses **partial re-Rx** (checkbox lines).
+2. Seed the visit via **Visit presets** (syndrome seeds in `rx-templates.js` / personal “Save mine”) or add meds via DGDA search; last-used dosing restores per drug (`clinicalos.doctor.prefs.v1`). Presets fill content only — they are not print-layout pickers.
+3. Compose mirrors the BD pad: **left** chief complaint / history / O/E / diagnosis / investigation+labs; **right** Rx lines / advice / follow-up / Sign+print. Autocomplete from seed corpus + learned phrases; prior Rx supports Re-Rx.
 4. Demo allergy CDSS is **inline** (override with `Y` / dismiss `Esc`) — no browser `confirm()`.
 5. Advice EN+BN phrase chips and follow-up day chips cut free typing on the action rail.
-6. Keyboard path (Phase C): `Ctrl+K` / `Ctrl+Q` overlays (both always), `N`/`J` next and `P`/`K` prev queue, `1`–`6` templates, `?` cheat sheet — no Patients/Queue page reload for day-to-day flow.
+6. Keyboard path (Phase C): `Ctrl+K` / `Ctrl+Q` overlays (both always), `N`/`J` next and `P`/`K` prev queue, `1`–`6` visit presets, `?` cheat sheet — no Patients/Queue page reload for day-to-day flow.
 7. Header **chamber switcher** updates `session.activeChamberId` (demo + API), filters queue by chamber, applies `paperDefault`, then loads that chamber’s current patient. When **auto chamber is on** (online + location allowed), doctor web/desktop selects the nearest assigned chamber whose Admin map pin + `geoRadiusM` contains the device (`useChamberGeoAuto`) and **locks** the chamber dropdown while matched on-site. When auto is **off**, the doctor’s manual chamber choice stays until they change it (no timed resume). Offline keeps the last chamber; desktop Electron grants `geolocation`.
 8. **Sign & print** uses pad locale `en` / `bn` / `both`, then opens **Share** (API: patient link + QR; local: verify-code honesty). Next patient advances only on intentional Share dismiss (Esc / backdrop / Close) — opening Patient/Queue/Help while Share is up advances; re-opening the same overlay does not.
 9. Phase D **metrics** (`metrics.js`) record open→sign duration, keystrokes, and reuse events locally (`clinicalos.metrics.v1`); view via `?` help.
@@ -394,13 +394,13 @@ Shared assets: `app.js`, `demo-db.js`, `drug-kb.js`, `rx-templates.js`, `metrics
 
 ### 8.4 Print template kit
 
-1. Build payload conforming to `prescription.schema.json` (`meta.locale`: `en` | `bn` | `both`).
+1. Build payload conforming to `prescription.schema.json` (`meta.locale`: `en` | `bn` | `both`). Extra clinical fields for BD pads: `rx.clinicalHistory`, `rx.onExamination`, `rx.investigations` (string or string[]).
 2. Choose paper (A5 default / A4) and locale (EN / BN / bilingual).
-3. `PadRender.mount(...)` fills `print/shared/*.body.html` — bilingual skips `hide-en`/`hide-bn` and shows dual advice/instructions.
+3. `PadRender.mount(...)` fills `print/shared/*.body.html` — bilingual skips `hide-en`/`hide-bn` and shows dual advice/instructions. **General pad** uses Bangladesh classic **L-layout**: doctor header → bordered patient strip (Name / ID / Age / Date) → left clinical sidebar (CC / History / O/E / Dx / Investigation) → right Rx list + advice + follow-up → chamber footer. Empty clinical blocks collapse via `data-collapse-empty`.
 4. QR / share URL points at the **patient app** (`CLINICAL_OS_PATIENT_URL`, default `http://localhost:5175/?token=…`), not raw API JSON.
 5. Preview at `templates/preview/index.html` (local static server) includes Bilingual.
 
-Workbench print is wired (`pad-print.js`); patient share view also offers **Download PDF** via jsPDF.
+Doctor React workbench mirrors the same L-shape (clinical left / Rx right) and folds syndrome seeds into **Visit presets** (content only — not paper layout). Print bridges: `apps/web-doctor/src/lib/padPrint.ts` and `pad-print.js`. Patient share view also offers **Download PDF** via jsPDF.
 
 ### 8.5 Packaging
 
@@ -582,6 +582,7 @@ Update the **narrative** sections (not only run the script) if you:
 <!-- AUTO:CHANGELOG:START -->
 | Date | Change |
 |---|---|
+| 2026-12-14 | BD L-layout general Rx pad + workbench clinical/Rx compose mirror |
 | 2026-12-12 | Remove clinic cash ledger (receipts, cash-up, revenue share) |
 | 2026-12-12 | Assistant Save spelling uses single Name field (no dual teach inputs) |
 | 2026-12-12 | Clinic cash ledger + BD voice name repairs (Murshid→Morshed) |
@@ -764,7 +765,7 @@ Full list: [`DEFERRED_FEATURES.md`](./DEFERRED_FEATURES.md).
 <!-- AUTO:SNAPSHOT:START -->
 _Generated snapshot — regenerated by `scripts/sync-developer-doc.py`._
 
-- Snapshot time (UTC): `2026-12-12T12:40:48Z`
+- Snapshot time (UTC): `2026-12-14T05:34:49Z`
 - Desktop package name/version: `clinical-os-desktop@0.1.1`
 - Electron: `^33.2.1`
 - TypeScript: `^5.7.2`

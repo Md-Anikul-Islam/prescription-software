@@ -46,6 +46,48 @@
     return "en";
   }
 
+  function vitalsSummary(vitals) {
+    if (!vitals || typeof vitals !== "object") return "";
+    const bits = [];
+    if (vitals.bp) bits.push(`BP ${vitals.bp}`);
+    if (vitals.pulse) bits.push(`Pulse ${vitals.pulse}`);
+    if (vitals.tempC != null && vitals.tempC !== "") bits.push(`Temp ${vitals.tempC}°C`);
+    if (vitals.spo2 != null && vitals.spo2 !== "") bits.push(`SpO2 ${vitals.spo2}%`);
+    return bits.join(" · ");
+  }
+
+  function investigationsFromCtx(ctx) {
+    const out = [];
+    const raw = ctx.investigations;
+    if (Array.isArray(raw)) {
+      raw.forEach((item) => {
+        const s = String(item || "").trim();
+        if (s) out.push(s);
+      });
+    } else if (raw) {
+      String(raw)
+        .split(/[\n,;]+/)
+        .forEach((part) => {
+          const s = part.trim();
+          if (s) out.push(s);
+        });
+    }
+    (ctx.labs || []).forEach((lab) => {
+      const name = String(lab?.name || "").trim();
+      if (!name) return;
+      const value = String(lab?.value || "").trim();
+      const unit = String(lab?.unit || "").trim();
+      const flag = String(lab?.flag || "").trim();
+      const line = value
+        ? `${name}: ${value}${unit ? ` ${unit}` : ""}${flag ? ` (${flag})` : ""}`
+        : name;
+      if (!out.some((x) => x.toLowerCase() === line.toLowerCase() || x.toLowerCase() === name.toLowerCase())) {
+        out.push(line);
+      }
+    });
+    return out;
+  }
+
   function buildPayload(ctx) {
     const {
       patient,
@@ -54,6 +96,8 @@
       advice,
       adviceBn,
       complaint,
+      clinicalHistory,
+      onExamination,
       followUp,
       chamber,
       doctor,
@@ -74,6 +118,8 @@
     const qrPayload = shareUrl || verifyApi || verifyCode;
     const paperSize = paper || chamber?.paperDefault || "a5";
     const accent = chamber?.padAccent || "#0b5f4b";
+    const vitals = queueRow?.vitals || {};
+    const investigations = investigationsFromCtx(ctx);
 
     return {
       meta: {
@@ -89,6 +135,9 @@
         followUpDate: followUp || "",
         diagnosis: diagnosis || "",
         chiefComplaint: complaint || "",
+        clinicalHistory: clinicalHistory || "",
+        onExamination: onExamination || "",
+        investigations,
         advice: advice || "",
         adviceBn: adviceBn || "",
         qrPayload,
@@ -138,7 +187,8 @@
       visit: {
         serial: queueRow?.serial != null ? String(queueRow.serial) : "",
         fee: queueRow?.feeBdt ?? chamber?.fee ?? chamber?.feeBdt,
-        vitals: queueRow?.vitals || {},
+        vitals,
+        vitalsSummary: vitalsSummary(vitals),
       },
       medications: (meds || []).map((m, i) => ({
         lineNo: i + 1,

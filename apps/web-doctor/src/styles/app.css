@@ -760,8 +760,13 @@ kbd {
   overflow: auto;
 }
 
-.panel-rx .rx-grid {
+.panel-rx .rx-grid,
+.panel-rx .rx-compose {
   gap: 14px;
+}
+
+.panel-rx .rx-compose {
+  gap: 16px 18px;
 }
 
 .panel-rx .field span {
@@ -866,6 +871,79 @@ kbd {
 .rx-grid {
   display: grid;
   gap: 12px;
+}
+
+.rx-compose {
+  display: grid;
+  grid-template-columns: minmax(220px, 0.38fr) minmax(0, 0.62fr);
+  gap: 16px 18px;
+  align-items: start;
+}
+
+.rx-compose-clinical,
+.rx-compose-rx {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.rx-compose-clinical {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.clinical-labs {
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--line);
+}
+
+.quick-fill {
+  margin: 0 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  padding: 0 10px 2px;
+}
+
+.quick-fill-summary {
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 12px;
+  padding: 8px 2px;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.quick-fill-summary::-webkit-details-marker {
+  display: none;
+}
+
+.quick-fill-summary::before {
+  content: "▸";
+  display: inline-block;
+  width: 1em;
+  color: var(--muted, #5a6b62);
+  transition: transform 0.12s ease;
+}
+
+.quick-fill[open] > .quick-fill-summary::before {
+  transform: rotate(90deg);
+}
+
+.quick-fill-body {
+  padding-bottom: 8px;
+}
+
+@media (max-width: 1100px) {
+  .rx-compose {
+    grid-template-columns: 1fr;
+  }
 }
 
 .rx-lines {

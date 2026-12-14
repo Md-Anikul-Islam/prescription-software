@@ -54,6 +54,34 @@
     }
   };
 
+  const formatDateOnly = (iso, locale) => {
+    if (!iso) return "";
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) {
+      const s = String(iso);
+      return escapeHtml(s.length >= 10 ? s.slice(0, 10) : s);
+    }
+    try {
+      const primary = locale === "bn" ? "bn-BD" : "en-GB";
+      return new Intl.DateTimeFormat(primary, {
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }).format(d);
+    } catch {
+      return d.toLocaleDateString();
+    }
+  };
+
+  const isBlank = (val) => {
+    if (val == null) return true;
+    if (Array.isArray(val)) return val.length === 0 || val.every((x) => isBlank(x));
+    if (typeof val === "object") {
+      return Object.values(val).every((x) => isBlank(x));
+    }
+    return String(val).trim() === "";
+  };
+
   const sexLabel = (sex, labels) => labels[sex] || sex || "";
 
   function mergeBilingualLabels(enLabels, bnLabels) {
@@ -70,29 +98,44 @@
     return out;
   }
 
+  function medInstructionHtml(m, locale) {
+    let instrBlock = "";
+    if (locale === "both") {
+      const en = m.instruction || "";
+      const bn = m.instructionBn || "";
+      if (en) instrBlock += `<div class="med-sig i18n-en-only">${escapeHtml(en)}</div>`;
+      if (bn && bn !== en) {
+        instrBlock += `<div class="med-bn i18n-bn-only">${escapeHtml(bn)}</div>`;
+      } else if (!en && bn) {
+        instrBlock += `<div class="med-bn i18n-bn-only">${escapeHtml(bn)}</div>`;
+      }
+    } else {
+      const instr =
+        locale === "bn"
+          ? m.instructionBn || m.instruction || ""
+          : m.instruction || m.instructionBn || "";
+      if (instr) instrBlock += `<div class="med-sig">${escapeHtml(instr)}</div>`;
+      if (locale === "en" && m.instructionBn && m.instructionBn !== m.instruction) {
+        instrBlock += `<span class="med-bn i18n-bn-only">${escapeHtml(m.instructionBn)}</span>`;
+      }
+    }
+    return instrBlock;
+  }
+
+  function medTitle(m) {
+    const brand = m.brandName ? escapeHtml(m.brandName) : "";
+    const generic = escapeHtml(m.genericName || "");
+    const strength = escapeHtml(m.strength || "");
+    const form = escapeHtml(m.form || "");
+    const name = brand || generic;
+    const bits = [form, name, strength].filter(Boolean);
+    return bits.join(" ");
+  }
+
   function medRows(meds, labels, locale) {
     return (meds || [])
       .map((m) => {
-        let instrBlock = "";
-        if (locale === "both") {
-          const en = m.instruction || "";
-          const bn = m.instructionBn || "";
-          if (en) instrBlock += `<div class="med-sig i18n-en-only">${escapeHtml(en)}</div>`;
-          if (bn && bn !== en) {
-            instrBlock += `<div class="med-bn i18n-bn-only">${escapeHtml(bn)}</div>`;
-          } else if (!en && bn) {
-            instrBlock += `<div class="med-bn i18n-bn-only">${escapeHtml(bn)}</div>`;
-          }
-        } else {
-          const instr =
-            locale === "bn"
-              ? m.instructionBn || m.instruction || ""
-              : m.instruction || m.instructionBn || "";
-          if (instr) instrBlock += `<div class="med-sig">${escapeHtml(instr)}</div>`;
-          if (locale === "en" && m.instructionBn && m.instructionBn !== m.instruction) {
-            instrBlock += `<span class="med-bn i18n-bn-only">${escapeHtml(m.instructionBn)}</span>`;
-          }
-        }
+        const instrBlock = medInstructionHtml(m, locale);
         return `<tr>
           <td>${escapeHtml(m.lineNo)}</td>
           <td>
@@ -104,6 +147,46 @@
           </td>
           <td>${escapeHtml(m.quantity || "")}</td>
         </tr>`;
+      })
+      .join("");
+  }
+
+  function medListItems(meds, locale) {
+    return (meds || [])
+      .map((m) => {
+        const freq = escapeHtml(m.frequency || m.dose || "");
+        const dose = m.dose && m.frequency && m.dose !== m.frequency ? escapeHtml(m.dose) : "";
+        const duration = escapeHtml(m.duration || "");
+        let instr = "";
+        if (locale === "both") {
+          const en = m.instruction || "";
+          const bn = m.instructionBn || "";
+          if (en) instr += `<span class="med-instr i18n-en-only">${escapeHtml(en)}</span>`;
+          if (bn && bn !== en) instr += `<span class="med-instr i18n-bn-only">${escapeHtml(bn)}</span>`;
+          else if (!en && bn) instr += `<span class="med-instr i18n-bn-only">${escapeHtml(bn)}</span>`;
+        } else {
+          const text =
+            locale === "bn"
+              ? m.instructionBn || m.instruction || ""
+              : m.instruction || m.instructionBn || "";
+          if (text) instr = `<span class="med-instr">${escapeHtml(text)}</span>`;
+        }
+        const subtitle =
+          m.brandName && m.genericName
+            ? `<div class="med-brand muted small">${escapeHtml(m.genericName)}</div>`
+            : "";
+        return `<li>
+          <div>
+            <div class="med-name">${medTitle(m)}</div>
+            ${subtitle}
+            <div class="med-sig-row">
+              ${dose ? `<span class="med-dose">${dose}</span>` : ""}
+              ${freq ? `<span class="med-freq">${freq}</span>` : ""}
+              ${duration ? `<span class="med-duration">${duration}</span>` : ""}
+              ${instr}
+            </div>
+          </div>
+        </li>`;
       })
       .join("");
   }
@@ -148,6 +231,11 @@
       el.textContent = val == null ? "" : String(val);
     });
 
+    root.querySelectorAll("[data-date]").forEach((el) => {
+      const path = el.getAttribute("data-date");
+      el.textContent = formatDateOnly(get(data, path), locale);
+    });
+
     root.querySelectorAll("[data-label]").forEach((el) => {
       const key = el.getAttribute("data-label");
       el.textContent = resolvedLabels[key] || key;
@@ -175,6 +263,21 @@
     const medBody = root.querySelector("[data-meds]");
     if (medBody) medBody.innerHTML = medRows(data.medications, resolvedLabels, locale);
 
+    const medList = root.querySelector("[data-meds-list]");
+    if (medList) medList.innerHTML = medListItems(data.medications, locale);
+
+    const invEl = root.querySelector("[data-investigations]");
+    if (invEl) {
+      const raw = get(data, "rx.investigations");
+      const items = Array.isArray(raw)
+        ? raw.map((x) => String(x || "").trim()).filter(Boolean)
+        : String(raw || "")
+            .split(/[\n,;]+/)
+            .map((x) => x.trim())
+            .filter(Boolean);
+      invEl.innerHTML = items.map((x) => `<li>${escapeHtml(x)}</li>`).join("");
+    }
+
     const adviceEl = root.querySelector("[data-advice]");
     if (adviceEl) {
       const adviceEn = get(data, "rx.advice") || "";
@@ -193,6 +296,15 @@
         adviceEl.textContent = advice;
       }
     }
+
+    root.querySelectorAll("[data-collapse-empty]").forEach((el) => {
+      const spec = el.getAttribute("data-collapse-empty") || "";
+      const paths = spec.split("|").map((p) => p.trim()).filter(Boolean);
+      const empty = !paths.length || paths.every((p) => isBlank(get(data, p)));
+      el.classList.toggle("is-empty", empty);
+      if (empty) el.setAttribute("hidden", "");
+      else el.removeAttribute("hidden");
+    });
 
     const qr = root.querySelector("[data-qr]");
     if (qr) {
