@@ -1573,12 +1573,6 @@ export function WorkbenchPage() {
                 <span>
                   {tr("investigation")} <SectionTip tipId="investigation" locale={locale} />
                 </span>
-                <DictationMic
-                  value={investigations}
-                  onTranscript={setInvestigations}
-                  label="Dictate investigations"
-                  preferLang={locale === "bn" ? "bn-BD" : "en-US"}
-                />
               </div>
               <div className="seg-group" role="group" aria-label="Quick investigations" style={{ marginBottom: 6 }}>
                 {["CBC", "RBS", "HbA1c", "Creatinine", "ECG", "CXR", "USG", "Urine R/E", "LFT", "Lipid"].map(
@@ -1607,7 +1601,6 @@ export function WorkbenchPage() {
                 rows={2}
                 value={investigations}
                 onChange={(e) => setInvestigations(e.target.value)}
-                onKeyDown={dictationHotkey}
                 placeholder={tr("investigationPh")}
               />
             </label>
