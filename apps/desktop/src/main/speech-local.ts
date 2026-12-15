@@ -556,7 +556,7 @@ export async function dictateOnceLocal(opts?: {
     }
   }
 
-  const seconds = Math.max(3, Math.min(45, Math.floor(opts?.seconds ?? 16)));
+  const seconds = Math.max(3, Math.min(45, Math.floor(opts?.seconds ?? 12)));
   const lang = mapLangHint(opts?.lang);
   const timeoutMs = (seconds + 120) * 1000;
 

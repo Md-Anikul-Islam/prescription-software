@@ -36,12 +36,15 @@ PORT = int(os.environ.get("CLINICAL_OS_STT_PORT", "8765"))
 MODEL_NAME = os.environ.get("CLINICAL_OS_STT_MODEL", "small")
 DEVICE = os.environ.get("CLINICAL_OS_STT_DEVICE", "auto")
 COMPUTE = os.environ.get("CLINICAL_OS_STT_COMPUTE", "default")
+# beam 1 ≈ several× faster on CPU than beam/best_of 5; drug repair still runs after.
+BEAM_SIZE = max(1, min(5, int(os.environ.get("CLINICAL_OS_STT_BEAM", "1"))))
 SAMPLE_RATE = 16_000
 CHUNK_MS = 80
 CHUNK = int(SAMPLE_RATE * CHUNK_MS / 1000)
-MIN_SPEECH_MS = 450
-SILENCE_END_MS = 1_050
-VERSION = "1.4.0"
+MIN_SPEECH_MS = 350
+# End utterance sooner after the doctor pauses (was 1050ms — felt like lag).
+SILENCE_END_MS = max(400, min(2000, int(os.environ.get("CLINICAL_OS_STT_SILENCE_MS", "600"))))
+VERSION = "1.4.1"
 
 INITIAL_PROMPT = build_initial_prompt()
 HOTWORDS = build_hotwords()
@@ -257,10 +260,11 @@ def _run_whisper(audio: np.ndarray, lang: Optional[str], use_vad: bool) -> tuple
     model = get_model()
     kwargs: dict[str, Any] = dict(
         language=lang,
-        beam_size=5,
-        best_of=5,
+        beam_size=BEAM_SIZE,
+        best_of=BEAM_SIZE,
         vad_filter=use_vad,
-        condition_on_previous_text=True,
+        # Short clinic phrases — previous-text conditioning adds latency and loops.
+        condition_on_previous_text=False,
         initial_prompt=INITIAL_PROMPT,
         temperature=0.0,
         compression_ratio_threshold=2.6,
@@ -400,6 +404,7 @@ def dictate(body: DictateBody) -> dict[str, Any]:
                 "engine": "faster-whisper",
                 "fallback": True,
             }
+        t_record = time.time()
         try:
             result = transcribe_pcm(pcm, lang)
         except Exception as ex:  # noqa: BLE001
@@ -411,9 +416,13 @@ def dictate(body: DictateBody) -> dict[str, Any]:
                 "engine": "faster-whisper",
                 "fallback": True,
             }
+        t_end = time.time()
         result["engine"] = "faster-whisper"
-        result["elapsed_ms"] = int((time.time() - t0) * 1000)
+        result["elapsed_ms"] = int((t_end - t0) * 1000)
+        result["record_ms"] = int((t_record - t0) * 1000)
+        result["transcribe_ms"] = int((t_end - t_record) * 1000)
         result["seconds"] = seconds
+        result["beam"] = BEAM_SIZE
         result["fallback"] = False
         result["version"] = VERSION
         if result.get("ok") and result.get("transcript"):

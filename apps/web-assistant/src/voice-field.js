@@ -195,7 +195,7 @@ async function startDesktopDictation(el, btn) {
   el.focus();
 
   try {
-    const result = await dictate({ lang: loadDictationLang(), seconds: 16 });
+    const result = await dictate({ lang: loadDictationLang(), seconds: 12 });
     if (stopRequested) return true;
     if (!result?.ok || !String(result.transcript || "").trim()) {
       window.alert(result?.error || "No speech heard — click Mic and speak again");
@@ -231,7 +231,7 @@ async function startLocalHttpDictation(el, btn) {
   el.focus();
 
   try {
-    const result = await dictateOnceLocal({ lang: loadDictationLang(), seconds: 16 });
+    const result = await dictateOnceLocal({ lang: loadDictationLang(), seconds: 12 });
     if (stopRequested) return true;
     if (!result?.ok || !String(result.transcript || "").trim()) {
       window.alert(result?.error || "No speech heard — click Mic and speak again");

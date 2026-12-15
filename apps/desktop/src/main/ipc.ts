@@ -135,7 +135,7 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null, entry
     async (_event, opts?: { lang?: string; seconds?: number }) =>
       dictateOnceDesktop({
         lang: opts?.lang ? String(opts.lang) : undefined,
-        seconds: opts?.seconds != null ? Number(opts.seconds) : 16,
+        seconds: opts?.seconds != null ? Number(opts.seconds) : 12,
       })
   );
 

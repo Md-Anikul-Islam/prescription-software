@@ -365,7 +365,7 @@ export function HelperDock() {
       if (inElectron && typeof desktopDictate === "function") {
         setListening(true);
         try {
-          const result = await desktopDictate({ lang: "en-US", seconds: 16 });
+          const result = await desktopDictate({ lang: "en-US", seconds: 12 });
           if (result?.ok && String(result.transcript || "").trim()) {
             void send(String(result.transcript).trim());
           } else if (result?.error) {
@@ -387,7 +387,7 @@ export function HelperDock() {
       setListening(true);
       if (await probeLocalStt()) {
         try {
-          const result = await dictateOnceLocal({ lang: "en-US", seconds: 16 });
+          const result = await dictateOnceLocal({ lang: "en-US", seconds: 12 });
           if (result.ok && result.transcript.trim()) {
             void send(result.transcript.trim());
           } else if (result.error) {

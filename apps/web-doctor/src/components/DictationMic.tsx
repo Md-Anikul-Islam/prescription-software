@@ -226,7 +226,7 @@ export function DictationMic({
       "ok"
     );
     try {
-      const result = await dictate({ lang: langRef.current, seconds: 18 });
+      const result = await dictate({ lang: langRef.current, seconds: 12 });
       if (stopRequested.current && !result?.transcript?.trim()) return true;
       if (!result?.ok || !result.transcript?.trim()) {
         toast(result?.error || "No speech heard — click Mic and speak again", "err");
@@ -275,7 +275,7 @@ export function DictationMic({
       "ok"
     );
     try {
-      const result = await dictateOnceLocal({ lang: langRef.current, seconds: 18 });
+      const result = await dictateOnceLocal({ lang: langRef.current, seconds: 12 });
       if (stopRequested.current && !result?.transcript?.trim()) return true;
       if (!result?.ok || !result.transcript?.trim()) {
         toast(result?.error || "No speech heard — click Mic and speak again", "err");
