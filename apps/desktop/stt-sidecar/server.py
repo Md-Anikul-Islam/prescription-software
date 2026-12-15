@@ -45,19 +45,15 @@ CHUNK = int(SAMPLE_RATE * CHUNK_MS / 1000)
 MIN_SPEECH_MS = 350
 # End utterance sooner after the doctor pauses (was 1050ms — felt like lag).
 SILENCE_END_MS = max(400, min(2000, int(os.environ.get("CLINICAL_OS_STT_SILENCE_MS", "600"))))
-VERSION = "1.4.4"
+VERSION = "1.4.5"
 
 NAME_PROMPT = (
     "Bangladesh patient full name in English letters only. "
     "Spellings: Rahman, Hossain, Chowdhury, Ahmed, Karim, Morshed, Islam, Khan, Akter, Begum."
 )[:180]
 
-# Keep SHORT — English clinical prompts force Latin garbage when Mic·BN / language=bn.
-BN_PROMPT = (
-    "বাংলাদেশি ক্লিনিক উপদেশ। শুধু বাংলা অক্ষরে লিখুন। "
-    "উদাহরণ: বিশ্রাম নিন, প্রচুর পানি খাবেন, খাবারের পরে ওষুধ, "
-    "দিনে দুবার, রাতে ঘুমানোর আগে, তিন দিন পর দেখা।"
-)[:180]
+# Keep SHORT — long Bangla example lists bias Whisper into syllable loops (নেনেনে…).
+BN_PROMPT = "বাংলাদেশি ক্লিনিক উপদেশ। শুধু বাংলা অক্ষরে লিখুন।"[:120]
 
 INITIAL_PROMPT = build_initial_prompt()
 HOTWORDS = build_hotwords()
@@ -276,6 +272,39 @@ def _has_bengali(text: str) -> bool:
     return any("\u0980" <= ch <= "\u09FF" for ch in (text or ""))
 
 
+def _collapse_repetitions(text: str) -> str:
+    """Kill Whisper decode loops: নেনেনেনে… / blah blah blah blah."""
+    t = (text or "").strip()
+    if not t:
+        return t
+    # Same Unicode grapheme cluster-ish char run (নেনেনে → নেনে)
+    t = re.sub(r"(.)\1{2,}", lambda m: m.group(1) * 2, t)
+    # 2–4 char blocks repeated without spaces (নেনেনেনেনেনে → নে)
+    for n in (4, 3, 2):
+        t = re.sub(rf"(.{{{n}}})\1{{2,}}", r"\1", t)
+    # Spaced token stutter
+    t = re.sub(r"\b(\S+)(?:\s+\1){2,}\b", r"\1", t)
+    return re.sub(r"\s{2,}", " ", t).strip()
+
+
+def _is_loop_hallucination(text: str) -> bool:
+    """True when transcript is mostly one syllable/char looping (classic Whisper fail)."""
+    raw = (text or "").strip()
+    if len(raw) < 10:
+        return False
+    collapsed = _collapse_repetitions(raw)
+    if len(raw) >= 16 and len(collapsed) <= max(4, int(len(raw) * 0.28)):
+        return True
+    letters = [c for c in raw if c.isalpha() or ("\u0980" <= c <= "\u09FF")]
+    if len(letters) >= 12:
+        from collections import Counter
+
+        top_n = Counter(letters).most_common(1)[0][1]
+        if top_n / len(letters) >= 0.42:
+            return True
+    return False
+
+
 def _run_whisper(
     audio: np.ndarray,
     lang: Optional[str],
@@ -288,13 +317,17 @@ def _run_whisper(
     model = get_model()
     is_name = (mode or "").strip().lower() == "name"
     is_bn = (lang or "") == "bn"
-    beam = max(BEAM_SIZE, 2) if (is_name or is_bn) else BEAM_SIZE
+    # BN: slightly wider beam helps real phrases; loops are caught by compression + sanitize.
+    beam = max(BEAM_SIZE, 3) if is_bn else (max(BEAM_SIZE, 2) if is_name else BEAM_SIZE)
     if is_name:
         prompt = NAME_PROMPT
     elif is_bn:
         prompt = BN_PROMPT
     else:
         prompt = INITIAL_PROMPT
+    # Stricter compression on BN — default 2.4+ lets syllable loops through.
+    compression = 1.85 if is_bn else 2.6
+    no_speech = 0.62 if is_bn else 0.55
     kwargs: dict[str, Any] = dict(
         # Force bn/en when Mic language is set — auto often picks English for BD accents.
         language=lang or ("en" if is_name else None),
@@ -304,16 +337,20 @@ def _run_whisper(
         # Short clinic phrases — previous-text conditioning adds latency and loops.
         condition_on_previous_text=False,
         temperature=0.0,
-        compression_ratio_threshold=2.6,
+        compression_ratio_threshold=compression,
         log_prob_threshold=-0.85,
-        no_speech_threshold=0.55,
+        no_speech_threshold=no_speech,
         without_timestamps=True,
     )
     if use_prompt and prompt:
         # Hard cap — long prompts + audio overflow Whisper's 448 position budget.
-        kwargs["initial_prompt"] = prompt[:180]
+        kwargs["initial_prompt"] = prompt[:120] if is_bn else prompt[:180]
     if use_vad:
-        kwargs["vad_parameters"] = dict(min_silence_duration_ms=320, speech_pad_ms=220)
+        # BN: longer min silence so trailing noise is less likely to spawn loops.
+        kwargs["vad_parameters"] = dict(
+            min_silence_duration_ms=420 if is_bn else 320,
+            speech_pad_ms=180 if is_bn else 220,
+        )
     # Never bias patient names OR Bangla advice with English drug hotwords.
     if use_hotwords and not is_name and not is_bn:
         try:
@@ -357,8 +394,28 @@ def transcribe_pcm(pcm: np.ndarray, lang: Optional[str], mode: str = "auto") -> 
         if is_bn and transcript and not _has_bengali(transcript) and energy > 0.008:
             print("[clinical-os-stt] bn pass lacked Bangla script — retry", flush=True)
             transcript, info = _run_whisper(
-                audio, "bn", use_vad=False, use_prompt=True, use_hotwords=False, mode=mode
+                audio, "bn", use_vad=True, use_prompt=True, use_hotwords=False, mode=mode
             )
+        # Syllable loop (কানেনেনেনে…) — drop prompt bias and retry lean once.
+        if transcript and _is_loop_hallucination(transcript):
+            print("[clinical-os-stt] repetition loop — lean retry", flush=True)
+            lean_lang = "bn" if is_bn else lang
+            transcript, info = _run_whisper(
+                audio,
+                lean_lang,
+                use_vad=True,
+                use_prompt=False,
+                use_hotwords=False,
+                mode=mode,
+            )
+            if transcript and _is_loop_hallucination(transcript):
+                transcript = _collapse_repetitions(transcript)
+                if _is_loop_hallucination(transcript) or len(transcript) < 3:
+                    return {
+                        "ok": False,
+                        "transcript": "",
+                        "error": "Unclear speech — speak a short Bangla phrase, then pause",
+                    }
     except Exception as ex:  # noqa: BLE001
         # Prompt overflow / decoder glitch — retry lean (no prompt/hotwords).
         print(f"[clinical-os-stt] whisper retry lean: {ex}", flush=True)
@@ -370,6 +427,14 @@ def transcribe_pcm(pcm: np.ndarray, lang: Optional[str], mode: str = "auto") -> 
             use_hotwords=False,
             mode=mode,
         )
+
+    transcript = _collapse_repetitions(transcript)
+    if transcript and _is_loop_hallucination(transcript):
+        return {
+            "ok": False,
+            "transcript": "",
+            "error": "Unclear speech — speak a short Bangla phrase, then pause",
+        }
 
     if is_name:
         # Drug fuzzy repair must NOT run on patient names (Karim→random brand, etc.).

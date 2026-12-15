@@ -254,8 +254,14 @@ export function repairClinicalTranscript(
   if (!t) return t;
   // Collapse stutter / duplicate words from interim merges: "pain pain" → "pain"
   t = t.replace(/\b(\w+)(?:\s+\1\b)+/gi, "$1");
-  // Bangla-ish duplicate tokens
+  // Bangla-ish duplicate tokens (spaced)
   t = t.replace(/([\u0980-\u09FF]+)(?:\s+\1)+/g, "$1");
+  // Whisper syllable loops without spaces: নেনেনেনে… → নেনে
+  t = t.replace(/(.)\1{2,}/gu, "$1$1");
+  for (const n of [4, 3, 2]) {
+    const re = new RegExp(`(.{${n}})\\1{2,}`, "gu");
+    t = t.replace(re, "$1");
+  }
   t = t.replace(/\s{2,}/g, " ").trim();
   // Apply both EN + BN repairs — Mic accepts either language without a toggle.
   for (const [re, rep] of EN_FIXES) t = t.replace(re, rep);
