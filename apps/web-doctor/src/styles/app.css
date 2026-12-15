@@ -230,6 +230,28 @@ kbd {
   cursor: not-allowed;
 }
 
+.patient-section {
+  margin-bottom: 10px;
+}
+
+.solo-intake {
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--border, #c5d0cb) 80%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--surface, #fff) 92%, var(--brand-soft, #e8f2ee));
+}
+
+.solo-intake-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 8px 10px;
+}
+
+.solo-intake-forms .field {
+  margin: 0;
+}
+
 /* Dose row: Mic sits beside the input (never stacked — that broke rx-line alignment). */
 .rx-dose {
   display: grid !important;

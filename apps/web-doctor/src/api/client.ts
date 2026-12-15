@@ -428,6 +428,49 @@ export type PatientUpdateFields = Partial<{
   conditions: string[];
 }>;
 
+/** Create a patient (doctor solo intake or assistant desk). */
+export async function createPatient(body: {
+  name: string;
+  phone?: string;
+  ageYears?: number;
+  sex?: string;
+  chamberId?: string;
+}): Promise<Patient> {
+  const payload: Record<string, unknown> = {
+    name: String(body.name || "").trim(),
+  };
+  if (body.phone?.trim()) payload.phone = body.phone.trim();
+  if (body.ageYears != null && Number.isFinite(body.ageYears)) payload.ageYears = body.ageYears;
+  if (body.sex?.trim()) payload.sex = body.sex.trim();
+  if (body.chamberId) payload.chamberId = body.chamberId;
+  const row = await request<Record<string, unknown>>("/patients", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+  const mapped = mapPatient(row);
+  if (!mapped) throw new Error("Patient create returned empty");
+  return mapped;
+}
+
+/** Assign today’s serial for a chamber (doctor or assistant). */
+export async function createQueueItem(body: {
+  chamberId: string;
+  patientId: string;
+  feeBdt?: number;
+  vitalsJson?: Record<string, unknown>;
+}): Promise<QueueRow> {
+  const row = await request<Record<string, unknown>>("/queue", {
+    method: "POST",
+    body: JSON.stringify({
+      chamberId: body.chamberId,
+      patientId: body.patientId,
+      feeBdt: body.feeBdt,
+      vitalsJson: body.vitalsJson,
+    }),
+  });
+  return mapQueueRow(row);
+}
+
 /** PATCH clinical / demographic fields. Assistants cannot send allergies/conditions/chronicMeds. */
 export async function updatePatient(id: string, fields: PatientUpdateFields): Promise<Patient | null> {
   const body: Record<string, unknown> = {};

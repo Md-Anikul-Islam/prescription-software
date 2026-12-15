@@ -43,8 +43,8 @@ export const SECTION_TIPS: Record<SectionTipId, Tip> = {
     bn: "একবার হাতের স্বাক্ষর আপলোড করুন। স্বাক্ষরিত প্রতিটি প্যাডে ছাপা হবে।",
   },
   patient: {
-    en: "Select a patient from today’s queue first. Chart and Sign stay locked until then.",
-    bn: "আগে আজকের কিউ থেকে রোগী বেছে নিন। তার আগে চার্ট ও সাইন লক থাকে।",
+    en: "Say if this chamber has an assistant. With no assistant you can register or queue patients here. Chart and Sign need a selected queue patient.",
+    bn: "এই চেম্বারে সহকারী আছেন কিনা বলুন। না থাকলে এখান থেকে রোগী নিবন্ধন/কিউতে যোগ করুন। চার্ট ও সাইনের জন্য কিউ থেকে রোগী বেছে নিন।",
   },
   pedDose: {
     en: "For children under 12: enter mg/kg (and liquid strength if needed), then Apply to 1st line.",

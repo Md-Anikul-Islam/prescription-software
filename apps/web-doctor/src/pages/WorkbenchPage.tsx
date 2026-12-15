@@ -8,7 +8,9 @@ import { DictationMic } from "../components/DictationMic";
 import { DoseScheduleStrip } from "../components/DoseScheduleStrip";
 import { PharmaSpotlight } from "../components/PharmaSpotlight";
 import { SectionTip } from "../components/SectionTip";
+import { SoloPatientIntake } from "../components/SoloPatientIntake";
 import { useAuth } from "../lib/auth";
+import { loadChamberHasAssistant } from "../lib/chamberAssistantPref";
 import { cdssBlockingAlerts, evaluateCdss } from "../lib/cdss";
 import {
   clearDoctorSignature,
@@ -162,6 +164,7 @@ export function WorkbenchPage() {
   const [labValue, setLabValue] = useState("");
   const [labUnit, setLabUnit] = useState("");
   const [labBusy, setLabBusy] = useState(false);
+  const [assistantPrefTick, setAssistantPrefTick] = useState(0);
   const [visitPrefs, setVisitPrefs] = useState(() => loadVisitFlowPrefs());
   const [signature, setSignature] = useState(() => loadDoctorSignature());
   const [personalTpls, setPersonalTpls] = useState<PersonalTemplate[]>(() =>
@@ -198,6 +201,10 @@ export function WorkbenchPage() {
     return suggested.filter((s) => !have.has(s.toLowerCase()));
   }, [patient, labs]);
   const prefs = useMemo(() => loadPrefs(), [prefsTick]);
+  const chamberSoloIntake = useMemo(
+    () => loadChamberHasAssistant(chamberId) === "no",
+    [chamberId, assistantPrefTick]
+  );
 
   const refreshQueue = useCallback(async (): Promise<QueueRow[]> => {
     if (!chamberId) {
@@ -1024,7 +1031,7 @@ export function WorkbenchPage() {
             <p className="muted empty-hint">{tr("noChamber")}</p>
           ) : queue.length === 0 ? (
             <p className="muted empty-hint">
-              {tr("emptyQueue")}
+              {chamberSoloIntake ? tr("emptyQueueSolo") : tr("emptyQueue")}
               {chamber ? (
                 <>
                   {" "}
@@ -1166,26 +1173,43 @@ export function WorkbenchPage() {
           </div>
         </div>
 
-        {patient ? (
-          <div className="patient-chip">
-            <SectionTip tipId="patient" locale={locale} />
-            <strong>{patient.name}</strong>
-            <span>
-              {patient.ageYears != null ? `${patient.ageYears}y` : "—"} · {patient.sex || "—"}
-              {patient.weightKg != null ? ` · ${patient.weightKg} kg` : ""}
+        <div className="patient-section">
+          <div className="chip-row" style={{ marginBottom: 8 }}>
+            <span className="chip-label">
+              {tr("patient")} <SectionTip tipId="patient" locale={locale} />
             </span>
-            <span>{patient.phone || tr("noPhone")}</span>
-            {patient.allergies?.length ? (
-              <span className="error">
-                {tr("allergies")}: {patient.allergies.join(", ")}
-              </span>
-            ) : (
-              <span className="muted">{tr("noAllergies")}</span>
-            )}
           </div>
-        ) : (
-          <p className="muted empty-hint">{tr("selectPatient")}</p>
-        )}
+          <SoloPatientIntake
+            chamberId={chamberId}
+            locale={locale}
+            onModeChange={() => setAssistantPrefTick((n) => n + 1)}
+            onQueued={(row) => {
+              void (async () => {
+                await refreshQueue();
+                await selectRow(row);
+              })();
+            }}
+          />
+          {patient ? (
+            <div className="patient-chip">
+              <strong>{patient.name}</strong>
+              <span>
+                {patient.ageYears != null ? `${patient.ageYears}y` : "—"} · {patient.sex || "—"}
+                {patient.weightKg != null ? ` · ${patient.weightKg} kg` : ""}
+              </span>
+              <span>{patient.phone || tr("noPhone")}</span>
+              {patient.allergies?.length ? (
+                <span className="error">
+                  {tr("allergies")}: {patient.allergies.join(", ")}
+                </span>
+              ) : (
+                <span className="muted">{tr("noAllergies")}</span>
+              )}
+            </div>
+          ) : (
+            <p className="muted empty-hint">{tr("selectPatient")}</p>
+          )}
+        </div>
 
         {patient && isPediatricAge(patient.ageYears) ? (
           <div className="ped-dose-row" style={{ marginTop: 8, marginBottom: 10 }}>
