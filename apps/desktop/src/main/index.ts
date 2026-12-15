@@ -6,7 +6,8 @@ import { ensureDataDirs } from "./paths";
 import { ensureLocalLlm } from "./llm-local";
 import { ensureLocalStt } from "./speech-local";
 import { initAutoUpdater } from "./updater";
-import { createMainWindow } from "./window";
+import { createMainWindow, openPanelWindow } from "./window";
+import type { PanelKind } from "./paths";
 
 app.setName("Clinical OS");
 // Helps Windows Privacy → Microphone list this app (packaged builds show "Clinical OS";
@@ -79,6 +80,12 @@ async function boot(): Promise<void> {
     entry: ENTRY,
     remoteUrl: REMOTE,
   });
+
+  // Dev/check: CLINICAL_OS_OPEN_ALL=1 opens every role panel beside Doctor.
+  if (String(process.env.CLINICAL_OS_OPEN_ALL || "").trim() === "1") {
+    const all: PanelKind[] = ["admin", "assistant", "patient", "pharmacy", "store"];
+    for (const kind of all) void openPanelWindow(kind);
+  }
 
   initAutoUpdater(getWindow);
 
