@@ -45,11 +45,18 @@ CHUNK = int(SAMPLE_RATE * CHUNK_MS / 1000)
 MIN_SPEECH_MS = 350
 # End utterance sooner after the doctor pauses (was 1050ms — felt like lag).
 SILENCE_END_MS = max(400, min(2000, int(os.environ.get("CLINICAL_OS_STT_SILENCE_MS", "600"))))
-VERSION = "1.4.3"
+VERSION = "1.4.4"
 
 NAME_PROMPT = (
     "Bangladesh patient full name in English letters only. "
     "Spellings: Rahman, Hossain, Chowdhury, Ahmed, Karim, Morshed, Islam, Khan, Akter, Begum."
+)[:180]
+
+# Keep SHORT — English clinical prompts force Latin garbage when Mic·BN / language=bn.
+BN_PROMPT = (
+    "বাংলাদেশি ক্লিনিক উপদেশ। শুধু বাংলা অক্ষরে লিখুন। "
+    "উদাহরণ: বিশ্রাম নিন, প্রচুর পানি খাবেন, খাবারের পরে ওষুধ, "
+    "দিনে দুবার, রাতে ঘুমানোর আগে, তিন দিন পর দেখা।"
 )[:180]
 
 INITIAL_PROMPT = build_initial_prompt()
@@ -265,6 +272,10 @@ def record_pcm(max_seconds: float) -> np.ndarray:
     return soft_normalize(pcm[start:end])
 
 
+def _has_bengali(text: str) -> bool:
+    return any("\u0980" <= ch <= "\u09FF" for ch in (text or ""))
+
+
 def _run_whisper(
     audio: np.ndarray,
     lang: Optional[str],
@@ -276,9 +287,16 @@ def _run_whisper(
 ) -> tuple[str, Any]:
     model = get_model()
     is_name = (mode or "").strip().lower() == "name"
-    beam = max(BEAM_SIZE, 2) if is_name else BEAM_SIZE
-    prompt = NAME_PROMPT if is_name else INITIAL_PROMPT
+    is_bn = (lang or "") == "bn"
+    beam = max(BEAM_SIZE, 2) if (is_name or is_bn) else BEAM_SIZE
+    if is_name:
+        prompt = NAME_PROMPT
+    elif is_bn:
+        prompt = BN_PROMPT
+    else:
+        prompt = INITIAL_PROMPT
     kwargs: dict[str, Any] = dict(
+        # Force bn/en when Mic language is set — auto often picks English for BD accents.
         language=lang or ("en" if is_name else None),
         beam_size=beam,
         best_of=beam,
@@ -296,8 +314,8 @@ def _run_whisper(
         kwargs["initial_prompt"] = prompt[:180]
     if use_vad:
         kwargs["vad_parameters"] = dict(min_silence_duration_ms=320, speech_pad_ms=220)
-    # Never bias patient names with drug hotwords.
-    if use_hotwords and not is_name:
+    # Never bias patient names OR Bangla advice with English drug hotwords.
+    if use_hotwords and not is_name and not is_bn:
         try:
             import inspect
 
@@ -327,6 +345,7 @@ def transcribe_pcm(pcm: np.ndarray, lang: Optional[str], mode: str = "auto") -> 
     audio = np.ascontiguousarray(np.clip(pcm, -1.0, 1.0), dtype=np.float32)
     energy = float(np.sqrt(np.mean(np.square(audio))))
     is_name = (mode or "").strip().lower() == "name"
+    is_bn = (lang or "") == "bn"
 
     transcript = ""
     info: Any = None
@@ -334,6 +353,12 @@ def transcribe_pcm(pcm: np.ndarray, lang: Optional[str], mode: str = "auto") -> 
         transcript, info = _run_whisper(audio, lang, use_vad=True, mode=mode)
         if not transcript and energy > 0.008:
             transcript, info = _run_whisper(audio, lang, use_vad=False, mode=mode)
+        # Mic·BN but Latin-only output → retry once with Bangla prompt, no drug bias.
+        if is_bn and transcript and not _has_bengali(transcript) and energy > 0.008:
+            print("[clinical-os-stt] bn pass lacked Bangla script — retry", flush=True)
+            transcript, info = _run_whisper(
+                audio, "bn", use_vad=False, use_prompt=True, use_hotwords=False, mode=mode
+            )
     except Exception as ex:  # noqa: BLE001
         # Prompt overflow / decoder glitch — retry lean (no prompt/hotwords).
         print(f"[clinical-os-stt] whisper retry lean: {ex}", flush=True)
@@ -349,6 +374,12 @@ def transcribe_pcm(pcm: np.ndarray, lang: Optional[str], mode: str = "auto") -> 
     if is_name:
         # Drug fuzzy repair must NOT run on patient names (Karim→random brand, etc.).
         transcript = _title_name(transcript)
+    elif is_bn and _has_bengali(transcript):
+        # Keep Bangla script — English brand fuzzy would garble উপদেশ.
+        transcript = re.sub(r"\s{2,}", " ", transcript).strip()
+    elif is_bn:
+        # Banglish / Latin leftovers — light cleanup only (no drug fuzzy).
+        transcript = re.sub(r"\s{2,}", " ", transcript).strip()
     else:
         transcript = repair_clinical(transcript)
 
@@ -363,7 +394,7 @@ def transcribe_pcm(pcm: np.ndarray, lang: Optional[str], mode: str = "auto") -> 
         "transcript": transcript,
         "language": getattr(info, "language", lang or "auto"),
         "language_probability": float(getattr(info, "language_probability", 0) or 0),
-        "mode": "name" if is_name else "clinical",
+        "mode": "name" if is_name else ("bn" if is_bn else "clinical"),
     }
 
 

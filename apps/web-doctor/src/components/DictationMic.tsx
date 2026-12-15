@@ -221,12 +221,16 @@ export function DictationMic({
     startStatusPoll(false);
     toast(
       langRef.current.toLowerCase().startsWith("bn")
-        ? "Listening — speak now (local Whisper · বাংলা); pause or click Mic when done"
+        ? "Listening (Whisper · বাংলা) — speak Bangla clearly; English/Banglish → switch Mic·EN"
         : "Listening — speak clearly (local Whisper); pause or click Mic when done",
       "ok"
     );
     try {
-      const result = await dictate({ lang: langRef.current, seconds: 12 });
+      const result = await dictate({
+        lang: langRef.current,
+        seconds: 12,
+        mode: "clinical",
+      });
       if (stopRequested.current && !result?.transcript?.trim()) return true;
       if (!result?.ok || !result.transcript?.trim()) {
         toast(result?.error || "No speech heard — click Mic and speak again", "err");
@@ -270,12 +274,16 @@ export function DictationMic({
     startStatusPoll(true);
     toast(
       langRef.current.toLowerCase().startsWith("bn")
-        ? "Listening — speak now (local Whisper · বাংলা); pause or click Mic when done"
+        ? "Listening (Whisper · বাংলা) — speak Bangla clearly; English/Banglish → switch Mic·EN"
         : "Listening — speak clearly (local Whisper); pause or click Mic when done",
       "ok"
     );
     try {
-      const result = await dictateOnceLocal({ lang: langRef.current, seconds: 12 });
+      const result = await dictateOnceLocal({
+        lang: langRef.current,
+        seconds: 12,
+        mode: "clinical",
+      });
       if (stopRequested.current && !result?.transcript?.trim()) return true;
       if (!result?.ok || !result.transcript?.trim()) {
         toast(result?.error || "No speech heard — click Mic and speak again", "err");

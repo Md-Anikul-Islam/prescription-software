@@ -113,9 +113,12 @@ export async function localDictateStop(): Promise<{ ok: boolean }> {
 export async function dictateOnceLocal(opts?: {
   lang?: string;
   seconds?: number;
+  mode?: string;
 }): Promise<LocalSttDictateResult> {
-  const seconds = Math.max(3, Math.min(45, Math.floor(opts?.seconds ?? 16)));
+  const seconds = Math.max(3, Math.min(45, Math.floor(opts?.seconds ?? 12)));
   const lang = mapLang(opts?.lang);
+  const modeRaw = String(opts?.mode || "auto").toLowerCase();
+  const mode = ["name", "clinical", "auto"].includes(modeRaw) ? modeRaw : "auto";
   const timeoutMs = (seconds + 120) * 1000;
   const res = await getJson<{
     ok?: boolean;
@@ -127,7 +130,7 @@ export async function dictateOnceLocal(opts?: {
     "/dictate",
     {
       method: "POST",
-      body: JSON.stringify({ lang, seconds }),
+      body: JSON.stringify({ lang, seconds, mode }),
     },
     timeoutMs
   );
