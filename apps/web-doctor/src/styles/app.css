@@ -244,12 +244,50 @@ kbd {
 
 .solo-intake-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px 10px;
+  align-items: end;
 }
 
 .solo-intake-forms .field {
   margin: 0;
+}
+
+.solo-field {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.solo-field-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 1.75rem;
+  margin-bottom: 4px;
+}
+
+.solo-field-head > span {
+  line-height: 1.2;
+}
+
+.solo-field input,
+.solo-field select {
+  width: 100%;
+  min-height: 2.15rem;
+}
+
+@media (max-width: 1100px) {
+  .solo-intake-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .solo-intake-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* Dose row: Mic sits beside the input (never stacked — that broke rx-line alignment). */

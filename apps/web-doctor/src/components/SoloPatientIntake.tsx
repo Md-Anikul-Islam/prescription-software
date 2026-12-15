@@ -18,9 +18,15 @@ type Props = {
   onModeChange?: (mode: ChamberAssistantMode) => void;
 };
 
+function digitsOnlyPhone(raw: string): string {
+  const bn = raw.replace(/[০-৯]/g, (ch) => String("০১২৩৪৫৬৭৮৯".indexOf(ch)));
+  return bn.replace(/[^\d+]/g, "").trim();
+}
+
 export function SoloPatientIntake({ chamberId, locale, onQueued, onModeChange }: Props) {
   const tr = useT();
   const { toast } = useToast();
+  const micLang = locale === "bn" ? ("bn-BD" as const) : ("en-US" as const);
   const [mode, setMode] = useState<ChamberAssistantMode>(() =>
     loadChamberHasAssistant(chamberId)
   );
@@ -178,14 +184,15 @@ export function SoloPatientIntake({ chamberId, locale, onQueued, onModeChange }:
             {tr("soloIntakeHint")}
           </p>
           <div className="solo-intake-grid">
-            <label className="field">
-              <div className="field-head">
+            <label className="field solo-field">
+              <div className="field-head solo-field-head">
                 <span>{tr("soloName")}</span>
                 <DictationMic
+                  sttMode="intake"
                   value={name}
                   onTranscript={setName}
                   label="Dictate name"
-                  preferLang={locale === "bn" ? "bn-BD" : "en-US"}
+                  preferLang={micLang}
                 />
               </div>
               <input
@@ -195,8 +202,17 @@ export function SoloPatientIntake({ chamberId, locale, onQueued, onModeChange }:
                 autoComplete="off"
               />
             </label>
-            <label className="field">
-              <span>{tr("phone")}</span>
+            <label className="field solo-field">
+              <div className="field-head solo-field-head">
+                <span>{tr("phone")}</span>
+                <DictationMic
+                  sttMode="intake"
+                  value={phone}
+                  onTranscript={(t) => setPhone(digitsOnlyPhone(t) || t.trim())}
+                  label="Dictate phone"
+                  preferLang={micLang}
+                />
+              </div>
               <input
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
@@ -204,8 +220,18 @@ export function SoloPatientIntake({ chamberId, locale, onQueued, onModeChange }:
                 inputMode="tel"
               />
             </label>
-            <label className="field">
-              <span>{tr("soloAge")}</span>
+            <label className="field solo-field">
+              <div className="field-head solo-field-head">
+                <span>{tr("soloAge")}</span>
+                <DictationMic
+                  mode="number"
+                  sttMode="intake"
+                  value={ageYears}
+                  onTranscript={setAgeYears}
+                  label="Dictate age"
+                  preferLang={micLang}
+                />
+              </div>
               <input
                 value={ageYears}
                 onChange={(e) => setAgeYears(e.target.value)}
@@ -213,8 +239,18 @@ export function SoloPatientIntake({ chamberId, locale, onQueued, onModeChange }:
                 inputMode="numeric"
               />
             </label>
-            <label className="field">
-              <span>{tr("soloSex")}</span>
+            <label className="field solo-field">
+              <div className="field-head solo-field-head">
+                <span>{tr("soloSex")}</span>
+                <DictationMic
+                  mode="sex"
+                  sttMode="intake"
+                  value={sex}
+                  onTranscript={setSex}
+                  label="Dictate sex"
+                  preferLang={micLang}
+                />
+              </div>
               <select value={sex} onChange={(e) => setSex(e.target.value)}>
                 <option value="">{tr("soloSexAny")}</option>
                 <option value="male">{tr("sexMale")}</option>
@@ -239,8 +275,17 @@ export function SoloPatientIntake({ chamberId, locale, onQueued, onModeChange }:
               <span className="chip-label">{tr("soloExisting")}</span>
               {searchBusy ? <span className="muted small">{tr("searching")}</span> : null}
             </div>
-            <label className="field">
-              <span>{tr("searchNamePhone")}</span>
+            <label className="field solo-field">
+              <div className="field-head solo-field-head">
+                <span>{tr("searchNamePhone")}</span>
+                <DictationMic
+                  sttMode="intake"
+                  value={searchQ}
+                  onTranscript={setSearchQ}
+                  label="Dictate patient search"
+                  preferLang={micLang}
+                />
+              </div>
               <input
                 value={searchQ}
                 onChange={(e) => setSearchQ(e.target.value)}

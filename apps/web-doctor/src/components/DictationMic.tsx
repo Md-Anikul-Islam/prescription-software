@@ -25,8 +25,16 @@ import {
 } from "../lib/voiceDictation";
 import { useToast } from "../lib/toast";
 
+export type SttFieldMode = "clinical" | "name" | "intake";
+
 type Props = {
   mode?: DictationMode;
+  /**
+   * Desktop/local Whisper routing:
+   * - clinical → Whisper + Ollama (may fix drug spellings)
+   * - name / intake → Whisper + Ollama demographics only (no medicine polish); BN → Chrome/Edge
+   */
+  sttMode?: SttFieldMode;
   /** Current controlled value (for append on text fields). */
   value?: string;
   onTranscript: (next: string) => void;
@@ -34,6 +42,15 @@ type Props = {
   /** Prefer a language for this field (e.g. advice BN → bn-BD) without changing global prefs. */
   preferLang?: DictationLang;
 };
+
+function lightTranscriptRepair(transcript: string): string {
+  let t = transcript.trim();
+  if (!t) return t;
+  t = t.replace(/\b(\w+)(?:\s+\1\b)+/gi, "$1");
+  t = t.replace(/([\u0980-\u09FF]+)(?:\s+\1)+/g, "$1");
+  t = t.replace(/(.)\1{2,}/gu, "$1$1");
+  return t.replace(/\s{2,}/g, " ").trim();
+}
 
 const FATAL_SPEECH_ERRORS = new Set([
   "not-allowed",
@@ -63,6 +80,7 @@ function hasDesktopDictate(): boolean {
 
 export function DictationMic({
   mode = "text",
+  sttMode = "clinical",
   value = "",
   onTranscript,
   label,
@@ -78,6 +96,7 @@ export function DictationMic({
   const valueRef = useRef(value);
   const langRef = useRef(lang);
   const modeRef = useRef(mode);
+  const sttModeRef = useRef(sttMode);
   const statusTimer = useRef<number | null>(null);
   const usingLocalHttp = useRef(false);
   const startingRef = useRef(false);
@@ -95,6 +114,9 @@ export function DictationMic({
   useEffect(() => {
     modeRef.current = mode;
   }, [mode]);
+  useEffect(() => {
+    sttModeRef.current = sttMode;
+  }, [sttMode]);
   useEffect(() => {
     if (preferLang) setLang(preferLang);
   }, [preferLang]);
@@ -195,7 +217,11 @@ export function DictationMic({
       toast("Unclear speech — please repeat a bit slower", "err");
       return;
     }
-    const repaired = repairClinicalTranscript(raw, langRef.current);
+    const skipDrugRepair =
+      sttModeRef.current === "intake" || sttModeRef.current === "name";
+    const repaired = skipDrugRepair
+      ? lightTranscriptRepair(raw)
+      : repairClinicalTranscript(raw, langRef.current);
     if (modeRef.current === "text") {
       const merged = mergeDictationChunk(valueRef.current, repaired);
       onTranscript(merged);
@@ -209,6 +235,12 @@ export function DictationMic({
     }
     onTranscript(next);
     valueRef.current = next;
+  }
+
+  function desktopSttMode(): SttFieldMode {
+    return sttModeRef.current === "name" || sttModeRef.current === "intake"
+      ? sttModeRef.current
+      : "clinical";
   }
 
   async function startDesktopNativeDictation() {
@@ -230,7 +262,7 @@ export function DictationMic({
       const result = await dictate({
         lang: langRef.current,
         seconds: 12,
-        mode: "clinical",
+        mode: desktopSttMode(),
       });
       if (stopRequested.current && !result?.transcript?.trim()) return true;
       if (!result?.ok || !result.transcript?.trim()) {
@@ -285,7 +317,8 @@ export function DictationMic({
       const result = await dictateOnceLocal({
         lang: langRef.current,
         seconds: 12,
-        mode: "clinical",
+        // HTTP sidecar only knows name|clinical|auto — intake → name (no drug bias).
+        mode: desktopSttMode() === "clinical" ? "clinical" : "name",
       });
       if (stopRequested.current && !result?.transcript?.trim()) return true;
       if (!result?.ok || !result.transcript?.trim()) {
