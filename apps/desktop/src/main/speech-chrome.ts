@@ -11,6 +11,7 @@ import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
+import { app } from "electron";
 
 export type ChromeDictateResult = {
   ok: boolean;
@@ -98,7 +99,7 @@ function speechPageHtml(lang: string, seconds: number): string {
       rec.lang = lang;
       rec.continuous = false;
       rec.interimResults = true;
-      rec.maxAlternatives = 3;
+      rec.maxAlternatives = 5;
       let best = '';
       let bestConf = 0;
       rec.onresult = (ev) => {
@@ -175,7 +176,8 @@ export function dictateOnceChrome(opts?: {
     });
   }
 
-  const seconds = opts?.seconds ?? 10;
+  // Short max — page stops on first final result; leftover was dead wait.
+  const seconds = Math.max(4, Math.min(10, Math.floor(opts?.seconds ?? 6)));
   // Dual EN+BN engines break capture — one recognizer only. "auto" → en-US
   // (caller / UI can pass bn-BD when Bangla is needed).
   const rawLang = String(opts?.lang || "en-US");
@@ -185,7 +187,13 @@ export function dictateOnceChrome(opts?: {
       : rawLang.toLowerCase().startsWith("bn")
         ? "bn-BD"
         : "en-US";
-  const profileDir = path.join(os.tmpdir(), `clinical-os-speech-profile-${process.pid}`);
+  // Persistent profile — second Mic is much faster than a fresh tmp profile each time.
+  let profileDir: string;
+  try {
+    profileDir = path.join(app.getPath("userData"), "clinical-os-speech-profile");
+  } catch {
+    profileDir = path.join(os.tmpdir(), "clinical-os-speech-profile");
+  }
 
   return new Promise((resolve) => {
     let settled = false;
@@ -326,7 +334,7 @@ export function dictateOnceChrome(opts?: {
           attempted: true,
           error: "Dictation timed out — click Mic and speak again",
         });
-      }, (seconds + 12) * 1000);
+      }, (seconds + 5) * 1000);
     });
 
     server.on("error", (err) => {

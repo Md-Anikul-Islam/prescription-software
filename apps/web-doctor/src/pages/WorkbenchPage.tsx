@@ -1513,6 +1513,7 @@ export function WorkbenchPage() {
                   value={complaint}
                   onTranscript={setComplaint}
                   label="Dictate complaint"
+                  sttMode="chrome"
                   preferLang={locale === "bn" ? "bn-BD" : "en-US"}
                 />
               </div>
@@ -1537,6 +1538,7 @@ export function WorkbenchPage() {
                   value={clinicalHistory}
                   onTranscript={setClinicalHistory}
                   label="Dictate history"
+                  sttMode="chrome"
                   preferLang={locale === "bn" ? "bn-BD" : "en-US"}
                 />
               </div>
@@ -1557,6 +1559,7 @@ export function WorkbenchPage() {
                   value={onExamination}
                   onTranscript={setOnExamination}
                   label="Dictate examination"
+                  sttMode="chrome"
                   preferLang={locale === "bn" ? "bn-BD" : "en-US"}
                 />
               </div>
@@ -1577,6 +1580,7 @@ export function WorkbenchPage() {
                   value={diagnosis}
                   onTranscript={setDiagnosis}
                   label="Dictate diagnosis"
+                  sttMode="chrome"
                   preferLang={locale === "bn" ? "bn-BD" : "en-US"}
                 />
               </div>
@@ -1739,6 +1743,8 @@ export function WorkbenchPage() {
                   value={drugQ}
                   onTranscript={setDrugQ}
                   label="Dictate medicine search"
+                  sttMode="drug"
+                  preferLang="en-US"
                 />
               </div>
               <input
@@ -2074,6 +2080,7 @@ export function WorkbenchPage() {
                 value={advice}
                 onTranscript={setAdvice}
                 label="Dictate advice"
+                sttMode="chrome"
                 preferLang={locale === "bn" ? "bn-BD" : "en-US"}
               />
             </div>

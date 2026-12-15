@@ -25,15 +25,16 @@ import {
 } from "../lib/voiceDictation";
 import { useToast } from "../lib/toast";
 
-export type SttFieldMode = "clinical" | "name" | "intake";
+export type SttFieldMode = "clinical" | "name" | "intake" | "chrome" | "drug";
 
 type Props = {
   mode?: DictationMode;
   /**
    * Desktop routing:
    * - clinical → EN Whisper+Ollama (drugs OK); BN Chrome/Edge
+   * - drug → EN Whisper+Ollama drug/search bias (medicine Mic)
    * - name → EN Whisper+Ollama name polish; BN Chrome/Edge
-   * - intake → Chrome/Edge for EN and BN (doctor solo Name/Phone/Age)
+   * - intake / chrome → Chrome/Edge for EN and BN
    */
   sttMode?: SttFieldMode;
   /** Current controlled value (for append on text fields). */
@@ -239,9 +240,9 @@ export function DictationMic({
   }
 
   function desktopSttMode(): SttFieldMode {
-    return sttModeRef.current === "name" || sttModeRef.current === "intake"
-      ? sttModeRef.current
-      : "clinical";
+    const m = sttModeRef.current;
+    if (m === "name" || m === "intake" || m === "chrome" || m === "drug") return m;
+    return "clinical";
   }
 
   async function startDesktopNativeDictation() {
@@ -253,20 +254,24 @@ export function DictationMic({
     setListening(true);
     startStatusPoll(false);
     const wantBn = langRef.current.toLowerCase().startsWith("bn");
-    const intake = sttModeRef.current === "intake";
+    const chromeField =
+      sttModeRef.current === "intake" || sttModeRef.current === "chrome";
     toast(
-      intake || wantBn
+      chromeField || wantBn
         ? wantBn
-          ? "Listening (Chrome/Edge · বাংলা) — small window opens; speak clearly"
-          : "Listening (Chrome/Edge · English) — small window opens; speak clearly"
-        : "Listening (Whisper + Ollama) — speak English; pause or click Mic when done",
+          ? "Listening (Chrome/Edge · বাংলা) — speak, then pause"
+          : "Listening (Chrome/Edge · English) — speak, then pause"
+        : sttModeRef.current === "drug"
+          ? "Listening (Whisper · medicine) — say the brand clearly, then pause"
+          : "Listening (Whisper + Ollama) — speak English; pause when done",
       "ok"
     );
     try {
+      const stt = desktopSttMode();
       const result = await dictate({
         lang: langRef.current,
-        seconds: 12,
-        mode: desktopSttMode(),
+        seconds: chromeField ? 7 : stt === "drug" ? 8 : 10,
+        mode: stt,
       });
       if (stopRequested.current && !result?.transcript?.trim()) return true;
       if (!result?.ok || !result.transcript?.trim()) {
@@ -302,10 +307,10 @@ export function DictationMic({
     return true;
   }
 
-  /** Chrome/Edge on same PC → HTTP sidecar (Desktop or start-local-stt.ps1). Skip for BN and intake (browser Web Speech). */
+  /** Local Whisper HTTP — skip BN and Chrome-field modes (use browser Web Speech). */
   async function startLocalHttpDictation() {
     if (langRef.current.toLowerCase().startsWith("bn")) return false;
-    if (sttModeRef.current === "intake") return false;
+    if (sttModeRef.current === "intake" || sttModeRef.current === "chrome") return false;
     const up = await probeLocalStt(true);
     if (!up) {
       setLocalSttOk(false);
@@ -319,11 +324,12 @@ export function DictationMic({
     startStatusPoll(true);
     toast("Listening (Whisper) — speak English; pause or click Mic when done", "ok");
     try {
+      const stt = desktopSttMode();
       const result = await dictateOnceLocal({
         lang: langRef.current,
-        seconds: 12,
-        // HTTP sidecar only knows name|clinical|auto — intake → name (no drug bias).
-        mode: desktopSttMode() === "clinical" ? "clinical" : "name",
+        seconds: stt === "drug" ? 8 : 10,
+        // Sidecar: name|clinical|auto — drug/clinical → clinical; name → name.
+        mode: stt === "name" ? "name" : "clinical",
       });
       if (stopRequested.current && !result?.transcript?.trim()) return true;
       if (!result?.ok || !result.transcript?.trim()) {

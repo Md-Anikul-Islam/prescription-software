@@ -45,7 +45,7 @@ CHUNK = int(SAMPLE_RATE * CHUNK_MS / 1000)
 MIN_SPEECH_MS = 350
 # End utterance sooner after the doctor pauses (was 1050ms — felt like lag).
 SILENCE_END_MS = max(400, min(2000, int(os.environ.get("CLINICAL_OS_STT_SILENCE_MS", "600"))))
-VERSION = "1.4.5"
+VERSION = "1.4.6"
 
 NAME_PROMPT = (
     "Bangladesh patient full name in English letters only. "
@@ -316,9 +316,10 @@ def _run_whisper(
 ) -> tuple[str, Any]:
     model = get_model()
     is_name = (mode or "").strip().lower() == "name"
+    is_drug = (mode or "").strip().lower() in ("drug", "clinical")
     is_bn = (lang or "") == "bn"
-    # BN: slightly wider beam helps real phrases; loops are caught by compression + sanitize.
-    beam = max(BEAM_SIZE, 3) if is_bn else (max(BEAM_SIZE, 2) if is_name else BEAM_SIZE)
+    # BN / drug: slightly wider beam; loops caught by compression + sanitize.
+    beam = max(BEAM_SIZE, 3) if is_bn else (max(BEAM_SIZE, 2) if (is_name or is_drug) else BEAM_SIZE)
     if is_name:
         prompt = NAME_PROMPT
     elif is_bn:
@@ -357,7 +358,9 @@ def _run_whisper(
             import inspect
 
             if "hotwords" in inspect.signature(model.transcribe).parameters and HOTWORDS:
-                kwargs["hotwords"] = " ".join(HOTWORDS.split()[:48])
+                # Drug Mic needs more brand bias for BD accents.
+                n = 72 if is_drug else 48
+                kwargs["hotwords"] = " ".join(HOTWORDS.split()[:n])
         except Exception:
             pass
     segments, info = model.transcribe(audio, **kwargs)

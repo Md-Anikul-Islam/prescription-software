@@ -35,14 +35,17 @@ function normalizeMode(mode?: string): string {
     .toLowerCase();
 }
 
-function isIntakeMode(mode?: string): boolean {
-  return normalizeMode(mode) === "intake";
+/** Chrome/Edge for both EN and BN (intake demographics + clinical chart text). */
+function isChromeFieldMode(mode?: string): boolean {
+  const m = normalizeMode(mode);
+  return m === "intake" || m === "chrome";
 }
 
 function whisperModeFor(mode?: string): string {
   const m = normalizeMode(mode);
   if (m === "name") return "name";
-  if (m === "clinical") return "clinical";
+  // drug search uses clinical Whisper + formulary repair (no name-mode skip).
+  if (m === "clinical" || m === "drug") return "clinical";
   return "auto";
 }
 
@@ -50,29 +53,37 @@ function chromeLang(lang?: string): string {
   return isBanglaLang(lang) ? "bn-BD" : "en-US";
 }
 
-async function polishEnglishClinical(transcript: string): Promise<{
+async function polishEnglishClinical(
+  transcript: string,
+  opts?: { drugSearch?: boolean }
+): Promise<{
   text: string;
   polished: boolean;
   engine?: string;
 }> {
+  const drugSearch = !!opts?.drugSearch;
   const raw = String(transcript || "").trim();
   if (!raw) return { text: raw, polished: false };
   try {
     const res = await localLlmAsk({
-      system:
-        "You clean English clinical dictation for a Bangladesh clinic prescription. " +
-        "Fix obvious spelling of common drug brands and medical terms. " +
-        "Keep the doctor's meaning and length. Do not add diagnoses, doses, or advice. " +
-        "Output ONLY the cleaned transcript — no quotes, no preamble.",
-      user: raw.slice(0, 2000),
-      temperature: 0.1,
-      numPredict: 160,
+      system: drugSearch
+        ? "You fix Bangladesh clinic spoken medicine search text (BD accents OK). " +
+          "Map misheard brands to common DGDA spellings (e.g. cyclo/sicklo→Seclo, faxo→Fexo, " +
+          "nappa→Napa, amodis, maxpro, losec, pantoprazole brands). " +
+          "Output ONLY the corrected brand/generic search phrase — no quotes, no extra words."
+        : "You clean English clinical dictation for a Bangladesh clinic prescription. " +
+          "Fix obvious spelling of common drug brands and medical terms. " +
+          "Keep the doctor's meaning and length. Do not add diagnoses, doses, or advice. " +
+          "Output ONLY the cleaned transcript — no quotes, no preamble.",
+      user: raw.slice(0, drugSearch ? 200 : 2000),
+      temperature: 0.05,
+      numPredict: drugSearch ? 48 : 160,
     });
     if (!res.ok) return { text: raw, polished: false };
     let out = String(res.text || "")
       .trim()
       .replace(/^["'`]+|["'`]+$/g, "")
-      .replace(/^(cleaned|transcript|output)\s*:\s*/i, "")
+      .replace(/^(cleaned|transcript|output|brand)\s*:\s*/i, "")
       .trim();
     if (!out) return { text: raw, polished: false };
     if (out.length > Math.max(40, raw.length * 3)) return { text: raw, polished: false };
@@ -136,9 +147,10 @@ export async function dictateOnceDesktop(opts?: {
   const mode = opts?.mode;
   const lang = opts?.lang;
 
-  // —— Doctor solo intake (Name/Phone/Age): Chrome/Edge for EN and BN ——
-  if (isIntakeMode(mode)) {
-    return dictateChromeBothLangs(lang, seconds);
+  // —— Intake + clinical chart (complaint/history/O/E/dx/advice): Chrome/Edge EN+BN ——
+  if (isChromeFieldMode(mode)) {
+    // Short window — helper stops on first final transcript; long max felt like lag.
+    return dictateChromeBothLangs(lang, Math.min(seconds, 7));
   }
 
   // —— Bangla (clinical / name): Chrome / Edge only ——
@@ -154,10 +166,11 @@ export async function dictateOnceDesktop(opts?: {
   });
 
   if (local.ok && local.transcript.trim()) {
+    const m = normalizeMode(mode);
     const polished =
-      normalizeMode(mode) === "name"
+      m === "name"
         ? await polishEnglishName(local.transcript)
-        : await polishEnglishClinical(local.transcript);
+        : await polishEnglishClinical(local.transcript, { drugSearch: m === "drug" });
     return {
       ok: true,
       transcript: polished.text,

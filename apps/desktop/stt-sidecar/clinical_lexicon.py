@@ -487,14 +487,33 @@ def build_initial_prompt() -> str:
 
 
 def build_hotwords() -> str:
-    priority = ["Seclo", "Seclo", "Fexo", "Fexo", "Napa", "Napa", "Amodis", "Maxpro", "Losec"]
+    priority = [
+        "Seclo",
+        "Seclo",
+        "Fexo",
+        "Fexo",
+        "Napa",
+        "Napa",
+        "Amodis",
+        "Maxpro",
+        "Losec",
+        "Pantonix",
+        "Sergel",
+        "Neoceptin",
+        "Filmet",
+        "Ciprocin",
+        "Azithrocin",
+        "Napa Extra",
+        "Ace",
+        "Ace Plus",
+    ]
     rest = [
         b
         for b in CATALOG.hotword_brands
-        if b not in {"Seclo", "Fexo", "Napa", "Amodis", "Maxpro", "Losec"} and " " not in b
+        if b not in set(priority) and " " not in b
     ]
-    # Small hotword set; full formulary catch-up is repair_clinical / fuzzy match.
-    return " ".join(priority + rest[:40])
+    # Broader hotword set for BD accent Mic; full formulary still via repair_clinical.
+    return " ".join(priority + rest[:64])
 
 
 def catalog_stats() -> dict[str, object]:
