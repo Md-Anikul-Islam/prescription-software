@@ -1,12 +1,13 @@
 """
-Clinical OS local speech-to-text sidecar (faster-whisper) v1.3.
+Clinical OS local speech-to-text sidecar (faster-whisper) v1.4.
 
-Pronunciation: clinical_lexicon.py biases Whisper (prompt + hotwords) and
-repairs BD brand mishears (Fexo/faxo, Seclo/cyclo, Napa, Amodis, …).
+Pronunciation: clinical_lexicon.py loads formulary drug_catalog.json, biases
+Whisper (prompt + hotwords), and fuzzy-repairs spoken brands to DGDA spellings.
 
   GET  /health
   GET  /dictate/status
   POST /warmup
+  POST /repair        JSON { "text": "faxo 120" }  — lexicon catch-up only
   POST /dictate       JSON { "lang": "en"|"bn"|"auto", "seconds": 16 }
   POST /dictate/stop
 """
@@ -20,7 +21,12 @@ from typing import Any, Optional
 
 import numpy as np
 import sounddevice as sd
-from clinical_lexicon import build_hotwords, build_initial_prompt, repair_clinical
+from clinical_lexicon import (
+    build_hotwords,
+    build_initial_prompt,
+    catalog_stats,
+    repair_clinical,
+)
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
@@ -35,7 +41,7 @@ CHUNK_MS = 80
 CHUNK = int(SAMPLE_RATE * CHUNK_MS / 1000)
 MIN_SPEECH_MS = 450
 SILENCE_END_MS = 1_050
-VERSION = "1.3.0"
+VERSION = "1.4.0"
 
 INITIAL_PROMPT = build_initial_prompt()
 HOTWORDS = build_hotwords()
@@ -78,6 +84,10 @@ _live: dict[str, Any] = {
 class DictateBody(BaseModel):
     lang: str = Field(default="auto")
     seconds: float = Field(default=16, ge=3, le=45)
+
+
+class RepairBody(BaseModel):
+    text: str = Field(default="")
 
 
 def _set_live(**kwargs: Any) -> None:
@@ -316,6 +326,21 @@ def health() -> dict[str, Any]:
         "sample_rate": SAMPLE_RATE,
         "version": VERSION,
         "phase": live.get("phase", "idle"),
+        "drugCatalog": catalog_stats(),
+    }
+
+
+@app.post("/repair")
+def repair(body: RepairBody) -> dict[str, Any]:
+    """Lexicon-only drug-name catch-up (no mic). Used by smoke tests."""
+    text = (body.text or "").strip()
+    fixed = repair_clinical(text)
+    return {
+        "ok": True,
+        "text": fixed,
+        "changed": fixed != text,
+        "version": VERSION,
+        "drugCatalog": catalog_stats(),
     }
 
 

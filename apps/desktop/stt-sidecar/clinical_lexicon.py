@@ -3,24 +3,27 @@ BD clinic pronunciation lexicon for local Whisper STT.
 
 Whisper often mangles short Bangladesh brand names (Seclo→cyclo, Fexo→faxo).
 This module:
-  - biases decoding via INITIAL_PROMPT + HOTWORDS
+  - loads the project formulary catalog (drug_catalog.json) — all active brands
+  - biases decoding via INITIAL_PROMPT + HOTWORDS (top / priority brands)
   - rewrites known mishears
-  - fuzzy-matches short tokens onto curated chamber brands
+  - fuzzy-matches short spoken tokens onto formulary brands/generics
+
+This is lexicon catch-up, not neural fine-tuning of Whisper/Qwen.
 """
 
 from __future__ import annotations
 
+import json
 import re
+from pathlib import Path
 from typing import Optional
 
-# Curated high-frequency chamber brands (canonical display form).
+# Curated high-frequency chamber brands (always prioritized in prompt/hotwords).
 BD_BRANDS: tuple[str, ...] = (
-    # Analgesic / antipyretic
     "Napa",
     "Ace",
     "Reset",
     "Xpa",
-    # PPI / GI
     "Seclo",
     "Losec",
     "Maxpro",
@@ -29,7 +32,6 @@ BD_BRANDS: tuple[str, ...] = (
     "Exium",
     "Domperon",
     "Omidon",
-    # Antibiotic / antiprotozoal
     "Amodis",
     "Amoxil",
     "Moxacil",
@@ -38,7 +40,6 @@ BD_BRANDS: tuple[str, ...] = (
     "Ciprocin",
     "Neogyl",
     "Flagyl",
-    # Respiratory / allergy
     "Fexo",
     "Allegra",
     "Fenadin",
@@ -48,7 +49,6 @@ BD_BRANDS: tuple[str, ...] = (
     "Monas",
     "Salbutamol",
     "Bexitra",
-    # Cardio / metabolic
     "Amlodipine",
     "Amdocal",
     "Camlo",
@@ -59,13 +59,11 @@ BD_BRANDS: tuple[str, ...] = (
     "Metformin",
     "Comet",
     "Diamicron",
-    # Pain / steroid
     "Napa Extra",
     "Ace Plus",
     "Flamyd",
     "Diclofenac",
     "Prednisolone",
-    # Generics often spoken as brands
     "Paracetamol",
     "Omeprazole",
     "Pantoprazole",
@@ -78,10 +76,7 @@ BD_BRANDS: tuple[str, ...] = (
     "Ibuprofen",
 )
 
-# Explicit Whisper/SAPI mishears → canonical brand (highest priority).
-# Include spaced / doubled forms Whisper invents.
 EXPLICIT_MISHEARS: dict[str, str] = {
-    # Seclo
     "cyclo": "Seclo",
     "sicklo": "Seclo",
     "seeklo": "Seclo",
@@ -96,7 +91,6 @@ EXPLICIT_MISHEARS: dict[str, str] = {
     "seclo": "Seclo",
     "seeclo": "Seclo",
     "seecclo": "Seclo",
-    # Fexo (fexofenadine) — Whisper: faxo, fekso, pexo…
     "fexo": "Fexo",
     "faxo": "Fexo",
     "fekso": "Fexo",
@@ -112,19 +106,16 @@ EXPLICIT_MISHEARS: dict[str, str] = {
     "faxofenadine": "Fexo",
     "allegra": "Allegra",
     "fenadin": "Fenadin",
-    # Napa
     "napa": "Napa",
     "napper": "Napa",
     "napha": "Napa",
     "knapper": "Napa",
     "neighbour": "Napa",
     "nepa": "Napa",
-    # Amodis
     "amodis": "Amodis",
     "amodas": "Amodis",
     "amodes": "Amodis",
     "amodous": "Amodis",
-    # Losec / Maxpro
     "losec": "Losec",
     "lowsec": "Losec",
     "maxpro": "Maxpro",
@@ -132,7 +123,6 @@ EXPLICIT_MISHEARS: dict[str, str] = {
     "sergel": "Sergel",
     "pantonix": "Pantonix",
     "exium": "Exium",
-    # Antibiotics
     "amoxil": "Amoxil",
     "moxacil": "Moxacil",
     "azithrocin": "Azithrocin",
@@ -140,10 +130,11 @@ EXPLICIT_MISHEARS: dict[str, str] = {
     "ciprocin": "Ciprocin",
     "neogyl": "Neogyl",
     "flagyl": "Flagyl",
-    # Others
     "montair": "Montair",
     "monas": "Monas",
     "histacin": "Histacin",
+    "histasin": "Histacin",
+    "histasine": "Histacin",
     "amdocal": "Amdocal",
     "camlo": "Camlo",
     "osartil": "Osartil",
@@ -152,7 +143,6 @@ EXPLICIT_MISHEARS: dict[str, str] = {
     "domperon": "Domperon",
 }
 
-# Regex multi-word / messy forms (applied before token fuzzy).
 REGEX_FIXES: list[tuple[re.Pattern[str], str]] = [
     (
         re.compile(
@@ -192,49 +182,6 @@ REGEX_FIXES: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"\bblood\s*pressure\b", re.I), "blood pressure"),
 ]
 
-
-def _norm(s: str) -> str:
-    return re.sub(r"[^a-z0-9]", "", (s or "").lower())
-
-
-def _consonant_skeleton(s: str) -> str:
-    """Rough phonetic skeleton for short BD brands (fexo≈faxo→fx)."""
-    n = _norm(s)
-    if not n:
-        return ""
-    n = n.replace("ph", "f").replace("cks", "x").replace("ks", "x").replace("cs", "x")
-    n = n.translate(str.maketrans({"c": "k", "q": "k", "z": "s"}))
-    out = [n[0]]
-    for ch in n[1:]:
-        if ch in "aeiou":
-            continue
-        if ch != out[-1]:
-            out.append(ch)
-    return "".join(out)
-
-def _edit_distance(a: str, b: str) -> int:
-    if a == b:
-        return 0
-    if not a:
-        return len(b)
-    if not b:
-        return len(a)
-    prev = list(range(len(b) + 1))
-    for i, ca in enumerate(a, 1):
-        cur = [i]
-        for j, cb in enumerate(b, 1):
-            cur.append(
-                min(
-                    cur[j - 1] + 1,
-                    prev[j] + 1,
-                    prev[j - 1] + (0 if ca == cb else 1),
-                )
-            )
-        prev = cur
-    return prev[-1]
-
-
-# Never rewrite ordinary clinical English into a brand via fuzzy match.
 _STOPWORDS = {
     "extra",
     "plus",
@@ -263,47 +210,253 @@ _STOPWORDS = {
     "cough",
     "pain",
     "headache",
+    "give",
+    "take",
+    "patient",
+    "doctor",
+    # Spoken numbers / doses — never rewrite into a brand
+    "one",
+    "two",
+    "four",
+    "five",
+    "six",
+    "seven",
+    "eight",
+    "nine",
+    "ten",
+    "twenty",
+    "thirty",
+    "forty",
+    "fifty",
+    "hundred",
+    "half",
 }
 
 
+def _norm(s: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", (s or "").lower())
+
+
+def _consonant_skeleton(s: str) -> str:
+    """Rough phonetic skeleton for short BD brands (fexo≈faxo→fx)."""
+    n = _norm(s)
+    if not n:
+        return ""
+    n = n.replace("ph", "f").replace("cks", "x").replace("ks", "x").replace("cs", "x")
+    n = n.translate(str.maketrans({"c": "k", "q": "k", "z": "s"}))
+    out = [n[0]]
+    for ch in n[1:]:
+        if ch in "aeiou":
+            continue
+        if ch != out[-1]:
+            out.append(ch)
+    return "".join(out)
+
+
+def _edit_distance(a: str, b: str) -> int:
+    if a == b:
+        return 0
+    if not a:
+        return len(b)
+    if not b:
+        return len(a)
+    if abs(len(a) - len(b)) > 3:
+        return 99
+    prev = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        cur = [i]
+        for j, cb in enumerate(b, 1):
+            cur.append(
+                min(
+                    cur[j - 1] + 1,
+                    prev[j] + 1,
+                    prev[j - 1] + (0 if ca == cb else 1),
+                )
+            )
+        prev = cur
+    return prev[-1]
+
+
+_PRIORITY_NORMS = {_norm(b) for b in BD_BRANDS}
+
+
+class DrugCatalog:
+    """Formulary-backed brand/generic index for spoken catch-up."""
+
+    def __init__(self) -> None:
+        self.brands: list[str] = list(BD_BRANDS)
+        self.generics: list[str] = []
+        self.exact: dict[str, str] = {}
+        self.by_initial: dict[str, list[tuple[str, str, str]]] = {}
+        self.by_skeleton: dict[str, list[str]] = {}
+        self.hotword_brands: list[str] = list(BD_BRANDS)
+        self.loaded_from: str = "(seed BD_BRANDS only)"
+        self.brand_count = len(BD_BRANDS)
+        self._rebuild_indexes(self.brands, [])
+
+    def _rebuild_indexes(self, brands: list[str], generics: list[str]) -> None:
+        self.brands = brands
+        self.generics = generics
+        self.exact = {}
+        self.by_initial = {}
+        self.by_skeleton = {}
+
+        def add_name(name: str, is_brand: bool) -> None:
+            n = _norm(name)
+            if len(n) < 3 or len(n) > 32:
+                return
+            # Prefer first-seen / shorter display for exact key
+            if n not in self.exact or (is_brand and len(name) < len(self.exact[n])):
+                self.exact[n] = name
+            if " " in name:
+                return  # multi-word handled via regex / join paths
+            sk = _consonant_skeleton(n)
+            init = n[0]
+            self.by_initial.setdefault(init, []).append((n, sk, name))
+            if sk:
+                self.by_skeleton.setdefault(sk, []).append(name)
+
+        for b in brands:
+            add_name(b, True)
+        for g in generics:
+            add_name(g, False)
+
+        self.brand_count = len(brands)
+
+    def load(self, path: Optional[Path] = None) -> None:
+        data_path = path or (Path(__file__).resolve().parent / "data" / "drug_catalog.json")
+        if not data_path.is_file():
+            return
+        try:
+            raw = json.loads(data_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return
+
+        catalog_brands = [str(x).strip() for x in (raw.get("brands") or []) if str(x).strip()]
+        catalog_generics = [
+            str(x).strip() for x in (raw.get("generics") or []) if str(x).strip()
+        ]
+
+        # Merge curated first, then full formulary (dedupe by norm).
+        merged: list[str] = []
+        seen: set[str] = set()
+        for name in list(BD_BRANDS) + catalog_brands:
+            key = _norm(name)
+            if not key or key in seen:
+                continue
+            seen.add(key)
+            merged.append(name)
+
+        gen_merged: list[str] = []
+        gen_seen: set[str] = set()
+        for name in catalog_generics:
+            key = _norm(name)
+            if not key or key in gen_seen or key in seen:
+                continue
+            gen_seen.add(key)
+            gen_merged.append(name)
+
+        meta = raw.get("brandMeta") or []
+        hot: list[str] = []
+        hot_seen: set[str] = set()
+        for b in BD_BRANDS:
+            k = _norm(b)
+            if k and k not in hot_seen and " " not in b:
+                hot_seen.add(k)
+                hot.append(b)
+        for row in meta:
+            name = str((row or {}).get("name") or "").strip()
+            if not name or " " in name:
+                continue
+            k = _norm(name)
+            if not k or k in hot_seen:
+                continue
+            hot_seen.add(k)
+            hot.append(name)
+            if len(hot) >= 220:
+                break
+
+        self.hotword_brands = hot
+        self.loaded_from = str(data_path)
+        self._rebuild_indexes(merged, gen_merged)
+
+    def resolve(self, token: str) -> Optional[str]:
+        n = _norm(token)
+        if len(n) < 3 or len(n) > 24:
+            return None
+        if n in _STOPWORDS:
+            return None
+        if n in EXPLICIT_MISHEARS:
+            return EXPLICIT_MISHEARS[n]
+        if n in self.exact:
+            return self.exact[n]
+
+        sk = _consonant_skeleton(n)
+
+        def score_name(name: str) -> Optional[float]:
+            bn = _norm(name)
+            if not bn:
+                return None
+            d = _edit_distance(n, bn)
+            limit = 1 if len(bn) <= 4 else (2 if len(bn) <= 8 else 2)
+            bsk = _consonant_skeleton(bn)
+            same_skeleton = bool(sk and bsk and sk == bsk)
+            if d > 0 and n[0] != bn[0] and not same_skeleton:
+                return None
+            if d > limit:
+                return None
+            score = float(d)
+            if same_skeleton:
+                score -= 0.6
+            if abs(len(bn) - len(n)) > 2:
+                score += 0.5
+            # Prefer curated chamber brands / prompt list on ties.
+            if bn in _PRIORITY_NORMS:
+                score -= 0.35
+            return score
+
+        # Skeleton bucket first (fexo/faxo), then same-initial brands.
+        pool: list[str] = []
+        if sk and sk in self.by_skeleton:
+            pool.extend(self.by_skeleton[sk])
+        pool.extend(name for _, _, name in self.by_initial.get(n[0], []))
+
+        def best_of(names: list[str]) -> Optional[str]:
+            winner: Optional[str] = None
+            win_score = 99.0
+            seen: set[str] = set()
+            for name in names:
+                if name in seen:
+                    continue
+                seen.add(name)
+                score = score_name(name)
+                if score is None:
+                    continue
+                if score < win_score:
+                    win_score = score
+                    winner = name
+            return winner
+
+        # Prefer curated chamber brands when they are a close match.
+        priority_hit = best_of(
+            [b for b in BD_BRANDS if " " not in b and _norm(b)[:1] == n[:1]]
+        )
+        if priority_hit is not None:
+            return priority_hit
+        return best_of(pool)
+
+
+CATALOG = DrugCatalog()
+CATALOG.load()
+
+
 def fuzzy_brand(token: str) -> Optional[str]:
-    n = _norm(token)
-    if len(n) < 3 or len(n) > 20:
-        return None
-    if n in _STOPWORDS:
-        return None
-    if n in EXPLICIT_MISHEARS:
-        return EXPLICIT_MISHEARS[n]
-
-    sk = _consonant_skeleton(n)
-    best: Optional[str] = None
-    best_score = 99.0
-
-    for brand in BD_BRANDS:
-        bn = _norm(brand)
-        if not bn or " " in brand.lower():
-            continue
-        d = _edit_distance(n, bn)
-        limit = 1 if len(bn) <= 4 else (2 if len(bn) <= 8 else 2)
-        bsk = _consonant_skeleton(bn)
-        same_skeleton = bool(sk and bsk and sk == bsk)
-        # Require shared first letter OR matching skeleton (allows fexo↔faxo;
-        # cyclo↔Seclo is handled only via EXPLICIT_MISHEARS).
-        if d > 0 and n[0] != bn[0] and not same_skeleton:
-            continue
-        score = float(d)
-        if same_skeleton:
-            score -= 0.6
-        if d <= limit and score < best_score:
-            best_score = score
-            best = brand
-    return best
+    return CATALOG.resolve(token)
 
 
 def repair_clinical(text: str) -> str:
     t = re.sub(r"\s{2,}", " ", (text or "").strip())
     t = re.sub(r"\b(\w+)(?:\s+\1\b)+", r"\1", t, flags=re.I)
-    # Multi-word brands first
     t = re.sub(r"\bnapa\s+extra\b", "Napa Extra", t, flags=re.I)
     t = re.sub(r"\bace\s+plus\b", "Ace Plus", t, flags=re.I)
     for pat, rep in REGEX_FIXES:
@@ -322,9 +475,10 @@ def repair_clinical(text: str) -> str:
 
 
 def build_initial_prompt() -> str:
-    brands = ", ".join(BD_BRANDS[:40])
+    brands = ", ".join(CATALOG.hotword_brands[:50])
     return (
         "Bangladesh clinic prescription dictation. "
+        "Prefer exact DGDA brand spellings from the formulary when the doctor names a medicine. "
         "Say brand names clearly: Seclo (not cyclo), Fexo (not faxo), Napa, Amodis. "
         f"Common brands: {brands}. "
         "Also: after food, before food, twice daily, once daily, fever, cough, diabetes, hypertension. "
@@ -333,7 +487,21 @@ def build_initial_prompt() -> str:
 
 
 def build_hotwords() -> str:
-    # Repeat high-confusion brands so the decoder leans toward them.
     priority = ["Seclo", "Seclo", "Fexo", "Fexo", "Napa", "Napa", "Amodis", "Maxpro", "Losec"]
-    rest = [b for b in BD_BRANDS if b not in {"Seclo", "Fexo", "Napa", "Amodis", "Maxpro", "Losec"}]
-    return " ".join(priority + rest)
+    rest = [
+        b
+        for b in CATALOG.hotword_brands
+        if b not in {"Seclo", "Fexo", "Napa", "Amodis", "Maxpro", "Losec"} and " " not in b
+    ]
+    # Cap so Whisper hotwords stay effective (full catalog is used in fuzzy repair).
+    return " ".join(priority + rest[:180])
+
+
+def catalog_stats() -> dict[str, object]:
+    return {
+        "brands": CATALOG.brand_count,
+        "generics": len(CATALOG.generics),
+        "exactKeys": len(CATALOG.exact),
+        "hotwords": len(CATALOG.hotword_brands),
+        "loadedFrom": CATALOG.loaded_from,
+    }
