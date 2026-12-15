@@ -49,8 +49,15 @@ function resolveChromium(): { exe: string; engine: ChromeDictateResult["engine"]
 function speechPageHtml(lang: string, seconds: number): string {
   const safeLang = JSON.stringify(lang || "en-US");
   const secs = Math.max(4, Math.min(20, Math.floor(seconds)));
+  const isBn = String(lang || "")
+    .toLowerCase()
+    .startsWith("bn");
+  const headline = isBn
+    ? "<strong>শুনছি…</strong> স্পষ্ট বাংলায় বলুন"
+    : "<strong>Listening…</strong> speak clearly";
+  const starting = isBn ? "মাইক চালু হচ্ছে (Chrome/Edge)" : "Starting mic (Chrome/Edge)";
   return `<!DOCTYPE html>
-<html lang="en">
+<html lang="${isBn ? "bn" : "en"}">
 <head>
   <meta charset="utf-8" />
   <title>Clinical OS dictation</title>
@@ -63,8 +70,8 @@ function speechPageHtml(lang: string, seconds: number): string {
 <body>
   <main>
     <div>
-      <div><strong>Listening…</strong> speak clearly</div>
-      <div id="status" style="opacity:.75;margin-top:8px;font-size:12px">Starting mic</div>
+      <div>${headline}</div>
+      <div id="status" style="opacity:.75;margin-top:8px;font-size:12px">${starting}</div>
     </div>
   </main>
   <script>

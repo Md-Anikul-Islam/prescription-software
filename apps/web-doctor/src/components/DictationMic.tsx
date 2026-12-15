@@ -219,10 +219,11 @@ export function DictationMic({
     fatalError.current = false;
     setListening(true);
     startStatusPoll(false);
+    const wantBn = langRef.current.toLowerCase().startsWith("bn");
     toast(
-      langRef.current.toLowerCase().startsWith("bn")
-        ? "Listening (Whisper · বাংলা) — speak Bangla clearly; English/Banglish → switch Mic·EN"
-        : "Listening — speak clearly (local Whisper); pause or click Mic when done",
+      wantBn
+        ? "Listening (Chrome/Edge · বাংলা) — small window opens; speak Bangla clearly"
+        : "Listening (Whisper + Ollama) — speak English; pause or click Mic when done",
       "ok"
     );
     try {
@@ -238,15 +239,21 @@ export function DictationMic({
       }
       const engine = String(result.engine || "");
       const viaLocal = engine.includes("whisper");
+      const viaChrome = engine.includes("web-speech");
       const viaSapi = engine.includes("sapi");
-      // Local Whisper is high-confidence; skip harsh gate that rejects good clinical phrases.
-      applyFinalUtterance(result.transcript, viaLocal ? 0.95 : viaSapi ? 0.85 : 0.92);
+      const viaOllama = engine.includes("ollama");
+      // Local Whisper / Chrome BN are high-confidence; skip harsh gate.
+      applyFinalUtterance(result.transcript, viaLocal || viaChrome ? 0.95 : viaSapi ? 0.85 : 0.92);
       toast(
-        viaLocal
-          ? "Dictation captured (local Whisper)"
-          : viaSapi
-            ? "Dictation captured (Windows offline — install local STT or Chrome for better accuracy)"
-            : "Dictation captured",
+        viaChrome
+          ? "Dictation captured (Chrome/Edge · বাংলা)"
+          : viaLocal
+            ? viaOllama
+              ? "Dictation captured (Whisper + Ollama)"
+              : "Dictation captured (local Whisper)"
+            : viaSapi
+              ? "Dictation captured (Windows offline)"
+              : "Dictation captured",
         "ok"
       );
     } catch (ex) {
@@ -259,8 +266,9 @@ export function DictationMic({
     return true;
   }
 
-  /** Chrome/Edge on same PC → HTTP sidecar (Desktop or start-local-stt.ps1). */
+  /** Chrome/Edge on same PC → HTTP sidecar (Desktop or start-local-stt.ps1). EN only — BN uses browser Web Speech. */
   async function startLocalHttpDictation() {
+    if (langRef.current.toLowerCase().startsWith("bn")) return false;
     const up = await probeLocalStt(true);
     if (!up) {
       setLocalSttOk(false);
@@ -272,12 +280,7 @@ export function DictationMic({
     fatalError.current = false;
     setListening(true);
     startStatusPoll(true);
-    toast(
-      langRef.current.toLowerCase().startsWith("bn")
-        ? "Listening (Whisper · বাংলা) — speak Bangla clearly; English/Banglish → switch Mic·EN"
-        : "Listening — speak clearly (local Whisper); pause or click Mic when done",
-      "ok"
-    );
+    toast("Listening (Whisper) — speak English; pause or click Mic when done", "ok");
     try {
       const result = await dictateOnceLocal({
         lang: langRef.current,

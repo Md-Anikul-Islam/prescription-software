@@ -196,7 +196,10 @@ async function startDesktopDictation(el, btn) {
   activeRec = { stop: () => void window.clinicalOSDesktop?.dictateStop?.() };
   btn.classList.add("listening");
   btn.setAttribute("aria-pressed", "true");
-  btn.title = "Listening (local Whisper)… click to stop";
+  const wantBn = String(loadDictationLang() || "").toLowerCase().startsWith("bn");
+  btn.title = wantBn
+    ? "Listening (Chrome/Edge · বাংলা)… click to stop"
+    : "Listening (Whisper + Ollama)… click to stop";
   el.focus();
 
   try {
@@ -227,6 +230,8 @@ async function startDesktopDictation(el, btn) {
 }
 
 async function startLocalHttpDictation(el, btn) {
+  // Bangla: use Chrome/Edge Web Speech only — skip local Whisper.
+  if (String(loadDictationLang() || "").toLowerCase().startsWith("bn")) return false;
   if (!(await probeLocalStt(true))) return false;
 
   usingLocalHttp = true;
@@ -235,7 +240,7 @@ async function startLocalHttpDictation(el, btn) {
   activeRec = { stop: () => void localDictateStop() };
   btn.classList.add("listening");
   btn.setAttribute("aria-pressed", "true");
-  btn.title = "Listening (local Whisper)… click to stop";
+  btn.title = "Listening (Whisper)… click to stop";
   el.focus();
 
   try {
