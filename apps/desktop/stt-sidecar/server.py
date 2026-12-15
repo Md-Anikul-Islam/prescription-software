@@ -15,6 +15,7 @@ Whisper (prompt + hotwords), and fuzzy-repairs spoken brands to DGDA spellings.
 from __future__ import annotations
 
 import os
+import re
 import threading
 import time
 from typing import Any, Optional
@@ -44,7 +45,12 @@ CHUNK = int(SAMPLE_RATE * CHUNK_MS / 1000)
 MIN_SPEECH_MS = 350
 # End utterance sooner after the doctor pauses (was 1050ms — felt like lag).
 SILENCE_END_MS = max(400, min(2000, int(os.environ.get("CLINICAL_OS_STT_SILENCE_MS", "600"))))
-VERSION = "1.4.2"
+VERSION = "1.4.3"
+
+NAME_PROMPT = (
+    "Bangladesh patient full name in English letters only. "
+    "Spellings: Rahman, Hossain, Chowdhury, Ahmed, Karim, Morshed, Islam, Khan, Akter, Begum."
+)[:180]
 
 INITIAL_PROMPT = build_initial_prompt()
 HOTWORDS = build_hotwords()
@@ -87,6 +93,9 @@ _live: dict[str, Any] = {
 class DictateBody(BaseModel):
     lang: str = Field(default="auto")
     seconds: float = Field(default=16, ge=3, le=45)
+    # name = patient Name field (no drug fuzzy — that was mangling BD names into brands)
+    # clinical = Rx / vitals / complaint style
+    mode: str = Field(default="auto")
 
 
 class RepairBody(BaseModel):
@@ -263,12 +272,16 @@ def _run_whisper(
     *,
     use_prompt: bool = True,
     use_hotwords: bool = True,
+    mode: str = "auto",
 ) -> tuple[str, Any]:
     model = get_model()
+    is_name = (mode or "").strip().lower() == "name"
+    beam = max(BEAM_SIZE, 2) if is_name else BEAM_SIZE
+    prompt = NAME_PROMPT if is_name else INITIAL_PROMPT
     kwargs: dict[str, Any] = dict(
-        language=lang,
-        beam_size=BEAM_SIZE,
-        best_of=BEAM_SIZE,
+        language=lang or ("en" if is_name else None),
+        beam_size=beam,
+        best_of=beam,
         vad_filter=use_vad,
         # Short clinic phrases — previous-text conditioning adds latency and loops.
         condition_on_previous_text=False,
@@ -278,12 +291,13 @@ def _run_whisper(
         no_speech_threshold=0.55,
         without_timestamps=True,
     )
-    if use_prompt and INITIAL_PROMPT:
+    if use_prompt and prompt:
         # Hard cap — long prompts + audio overflow Whisper's 448 position budget.
-        kwargs["initial_prompt"] = INITIAL_PROMPT[:180]
+        kwargs["initial_prompt"] = prompt[:180]
     if use_vad:
         kwargs["vad_parameters"] = dict(min_silence_duration_ms=320, speech_pad_ms=220)
-    if use_hotwords:
+    # Never bias patient names with drug hotwords.
+    if use_hotwords and not is_name:
         try:
             import inspect
 
@@ -300,28 +314,44 @@ def _run_whisper(
     return " ".join(parts).strip(), info
 
 
-def transcribe_pcm(pcm: np.ndarray, lang: Optional[str]) -> dict[str, Any]:
+def _title_name(text: str) -> str:
+    parts = re.sub(r"\s{2,}", " ", (text or "").strip()).split()
+    return " ".join(p[:1].upper() + p[1:].lower() if p else p for p in parts)
+
+
+def transcribe_pcm(pcm: np.ndarray, lang: Optional[str], mode: str = "auto") -> dict[str, Any]:
     if pcm.size < SAMPLE_RATE // 5:
         return {"ok": False, "transcript": "", "error": "No speech heard"}
 
     _set_live(phase="transcribing", speech=False)
     audio = np.ascontiguousarray(np.clip(pcm, -1.0, 1.0), dtype=np.float32)
     energy = float(np.sqrt(np.mean(np.square(audio))))
+    is_name = (mode or "").strip().lower() == "name"
 
     transcript = ""
     info: Any = None
     try:
-        transcript, info = _run_whisper(audio, lang, use_vad=True)
+        transcript, info = _run_whisper(audio, lang, use_vad=True, mode=mode)
         if not transcript and energy > 0.008:
-            transcript, info = _run_whisper(audio, lang, use_vad=False)
+            transcript, info = _run_whisper(audio, lang, use_vad=False, mode=mode)
     except Exception as ex:  # noqa: BLE001
         # Prompt overflow / decoder glitch — retry lean (no prompt/hotwords).
         print(f"[clinical-os-stt] whisper retry lean: {ex}", flush=True)
         transcript, info = _run_whisper(
-            audio, lang, use_vad=False, use_prompt=False, use_hotwords=False
+            audio,
+            lang,
+            use_vad=False,
+            use_prompt=False,
+            use_hotwords=False,
+            mode=mode,
         )
 
-    transcript = repair_clinical(transcript)
+    if is_name:
+        # Drug fuzzy repair must NOT run on patient names (Karim→random brand, etc.).
+        transcript = _title_name(transcript)
+    else:
+        transcript = repair_clinical(transcript)
+
     low = transcript.lower().rstrip(".! ")
     if low in HALLUCINATIONS or len(low) <= 1:
         return {"ok": False, "transcript": "", "error": "No speech heard"}
@@ -333,6 +363,7 @@ def transcribe_pcm(pcm: np.ndarray, lang: Optional[str]) -> dict[str, Any]:
         "transcript": transcript,
         "language": getattr(info, "language", lang or "auto"),
         "language_probability": float(getattr(info, "language_probability", 0) or 0),
+        "mode": "name" if is_name else "clinical",
     }
 
 
@@ -411,6 +442,9 @@ def dictate(body: DictateBody) -> dict[str, Any]:
 
         seconds = float(body.seconds)
         lang = map_lang(body.lang)
+        mode = (body.mode or "auto").strip().lower()
+        if mode not in ("name", "clinical", "auto"):
+            mode = "auto"
         t0 = time.time()
         try:
             pcm = record_pcm(seconds)
@@ -425,7 +459,7 @@ def dictate(body: DictateBody) -> dict[str, Any]:
             }
         t_record = time.time()
         try:
-            result = transcribe_pcm(pcm, lang)
+            result = transcribe_pcm(pcm, lang, mode=mode)
         except Exception as ex:  # noqa: BLE001
             _set_live(phase="idle", level=0.0, speech=False)
             # Do NOT set fallback=True — that opens the slow Chrome helper window.

@@ -4,9 +4,13 @@
  */
 
 import { dictateOnceLocal, localDictateStop, probeLocalStt } from "./local-stt.js";
-import { repairSpeechTranscript, teachNameFix } from "./speech-repair.js";
+import {
+  dictateModeForControl,
+  repairSpeechTranscript,
+  teachNameFix,
+} from "./speech-repair.js";
 
-export { teachNameFix, repairSpeechTranscript };
+export { teachNameFix, repairSpeechTranscript, dictateModeForControl };
 
 const DICT_LANG_KEY = "cos.assistant.dictationLang";
 
@@ -78,7 +82,8 @@ function extractNumber(transcript) {
 
 export function applyTranscriptToControl(el, transcript) {
   const engineRaw = String(transcript || "").trim();
-  const raw = repairSpeechTranscript(engineRaw);
+  const asName = dictateModeForControl(el) === "name";
+  const raw = repairSpeechTranscript(engineRaw, { asName });
   if (!el || !raw) return false;
   // Remember what the mic produced (pre-repair) so “Save spelling” can teach from one Name field.
   if (el.tagName !== "SELECT" && el.type !== "number") {
@@ -195,13 +200,16 @@ async function startDesktopDictation(el, btn) {
   el.focus();
 
   try {
-    const result = await dictate({ lang: loadDictationLang(), seconds: 12 });
+    const mode = dictateModeForControl(el);
+    const result = await dictate({ lang: loadDictationLang(), seconds: 12, mode });
     if (stopRequested) return true;
     if (!result?.ok || !String(result.transcript || "").trim()) {
       window.alert(result?.error || "No speech heard — click Mic and speak again");
       return true;
     }
-    const repaired = repairSpeechTranscript(result.transcript);
+    const repaired = repairSpeechTranscript(result.transcript, {
+      asName: mode === "name",
+    });
     const ok = applyTranscriptToControl(el, repaired);
     if (!ok) {
       window.alert(
@@ -231,13 +239,20 @@ async function startLocalHttpDictation(el, btn) {
   el.focus();
 
   try {
-    const result = await dictateOnceLocal({ lang: loadDictationLang(), seconds: 12 });
+    const mode = dictateModeForControl(el);
+    const result = await dictateOnceLocal({
+      lang: loadDictationLang(),
+      seconds: 12,
+      mode,
+    });
     if (stopRequested) return true;
     if (!result?.ok || !String(result.transcript || "").trim()) {
       window.alert(result?.error || "No speech heard — click Mic and speak again");
       return true;
     }
-    const repaired = repairSpeechTranscript(result.transcript);
+    const repaired = repairSpeechTranscript(result.transcript, {
+      asName: mode === "name",
+    });
     const ok = applyTranscriptToControl(el, repaired);
     if (!ok) {
       window.alert(

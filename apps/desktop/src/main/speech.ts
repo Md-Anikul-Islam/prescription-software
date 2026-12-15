@@ -22,10 +22,12 @@ export { ensureLocalStt, stopLocalDictate, localDictateStatus };
 export async function dictateOnceDesktop(opts?: {
   lang?: string;
   seconds?: number;
+  mode?: string;
 }): Promise<DesktopDictateResult> {
   const local = await dictateOnceLocal({
     lang: opts?.lang,
     seconds: opts?.seconds ?? 12,
+    mode: opts?.mode,
   });
 
   if (local.ok && local.transcript.trim()) {

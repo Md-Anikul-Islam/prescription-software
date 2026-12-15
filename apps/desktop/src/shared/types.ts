@@ -69,7 +69,7 @@ export interface ClinicalOSDesktopApi {
    * Speech, then Windows SAPI. Electron's own Chromium Web Speech usually errors
    * with "network".
    */
-  dictateOnce?: (opts?: { lang?: string; seconds?: number }) => Promise<{
+  dictateOnce?: (opts?: { lang?: string; seconds?: number; mode?: string }) => Promise<{
     ok: boolean;
     transcript: string;
     error?: string;

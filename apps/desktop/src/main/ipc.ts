@@ -132,10 +132,11 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null, entry
 
   ipcMain.handle(
     IpcChannels.DICTATE_ONCE,
-    async (_event, opts?: { lang?: string; seconds?: number }) =>
+    async (_event, opts?: { lang?: string; seconds?: number; mode?: string }) =>
       dictateOnceDesktop({
         lang: opts?.lang ? String(opts.lang) : undefined,
         seconds: opts?.seconds != null ? Number(opts.seconds) : 12,
+        mode: opts?.mode ? String(opts.mode) : undefined,
       })
   );
 

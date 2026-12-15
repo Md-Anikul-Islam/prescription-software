@@ -82,14 +82,19 @@ export async function localDictateStop() {
 }
 
 export async function dictateOnceLocal(opts = {}) {
-  const seconds = Math.max(3, Math.min(45, Math.floor(opts.seconds ?? 16)));
+  const seconds = Math.max(3, Math.min(45, Math.floor(opts.seconds ?? 12)));
   const lang = mapLang(opts.lang);
+  const mode = String(opts.mode || "auto").toLowerCase();
   const timeoutMs = (seconds + 120) * 1000;
   const res = await getJson(
     "/dictate",
     {
       method: "POST",
-      body: JSON.stringify({ lang, seconds }),
+      body: JSON.stringify({
+        lang,
+        seconds,
+        mode: ["name", "clinical", "auto"].includes(mode) ? mode : "auto",
+      }),
     },
     timeoutMs
   );
