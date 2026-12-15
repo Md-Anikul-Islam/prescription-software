@@ -1,20 +1,28 @@
 ---
-description: Always commit and push product changes to main
+description: Major work on feature branches; merge to main only after Kawsar accepts
 alwaysApply: true
 ---
 
-# Commit + push to main (Kawsar standing order)
+# Feature branch first — merge to main only on accept (Kawsar standing order)
 
-Any feature update, bug fix, new capability, UI change, or meaningful docs/script change **must** be committed on **`main`** and **pushed to `origin/main`** in the same effort — do not leave work only in the working tree or stranded on a side branch.
+**Do not** land major updates, new capabilities, or experimental AI/infra directly on `main`.
 
-## Do this after the work lands
+## Major updates (default for new capabilities)
 
-1. Stage the relevant files (exclude secrets / `.env` / credentials).
-2. Create a clear commit on `main` (follow repo commit-message style).
-3. `git push origin main` unless the user explicitly says not to push for that change.
-4. Prefer putting real product capability on **`main`**; keep only client-demo *presentation* reductions on `client-demo`.
+Examples: local AI / STT / LLM agents, new modules, large UX changes, packaging, sync/DB behavior, anything that needs a demo before accept.
+
+1. Create a **new feature branch** from current `main` (name like `feat/<short-topic>`).
+2. Implement and commit **only on that branch**; push the branch to `origin`.
+3. Run / show the **working version from that branch** so Kawsar can try it.
+4. **Merge into `main` and push `origin/main` only after Kawsar explicitly accepts** (e.g. “merge”, “accept”, “ship to main”).
+5. Until accept: do not cherry-pick or silently port the major work onto `main`.
+
+## Small fixes (optional exception)
+
+Tiny bugfixes / docs typos that Kawsar did not call a major update may still go to `main` in the same effort **only if** he did not ask for a branch review. When unsure → use a feature branch.
 
 ## Overrides
 
-- The generic “only commit when asked” habit does **not** apply here — this rule wins for this repo.
-- Skip commit/push only if the user says so for that specific change (e.g. WIP experiment, secrets).
+- This rule **replaces** the old “always commit+push straight to main” habit for major work.
+- `client-demo` presentation-only reductions may stay on `client-demo`; real product capability still follows feature-branch → accept → `main`.
+- Skip commit/push only if Kawsar says so for that change (WIP, secrets).
