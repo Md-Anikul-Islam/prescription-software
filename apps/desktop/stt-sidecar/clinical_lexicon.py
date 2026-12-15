@@ -475,15 +475,15 @@ def repair_clinical(text: str) -> str:
 
 
 def build_initial_prompt() -> str:
-    brands = ", ".join(CATALOG.hotword_brands[:50])
-    return (
-        "Bangladesh clinic prescription dictation. "
-        "Prefer exact DGDA brand spellings from the formulary when the doctor names a medicine. "
-        "Say brand names clearly: Seclo (not cyclo), Fexo (not faxo), Napa, Amodis. "
-        f"Common brands: {brands}. "
-        "Also: after food, before food, twice daily, once daily, fever, cough, diabetes, hypertension. "
-        "Bangla: জ্বর, কাশি, মাথাব্যথা, খাবারের পরে, খাবারের আগে।"
+    # Keep this SHORT — Whisper encoder context is ~448 positions; a long prompt
+    # + audio raises "No position encodings are defined for positions >= 448"
+    # and desktop then falls back to the slow Chrome helper window.
+    core = ", ".join(BD_BRANDS[:24])
+    prompt = (
+        "BD clinic Rx dictation. Brands: Seclo not cyclo, Fexo not faxo, "
+        f"Napa, Amodis. {core}. After food, twice daily."
     )
+    return prompt[:220]
 
 
 def build_hotwords() -> str:
@@ -493,8 +493,8 @@ def build_hotwords() -> str:
         for b in CATALOG.hotword_brands
         if b not in {"Seclo", "Fexo", "Napa", "Amodis", "Maxpro", "Losec"} and " " not in b
     ]
-    # Cap so Whisper hotwords stay effective (full catalog is used in fuzzy repair).
-    return " ".join(priority + rest[:180])
+    # Small hotword set; full formulary catch-up is repair_clinical / fuzzy match.
+    return " ".join(priority + rest[:40])
 
 
 def catalog_stats() -> dict[str, object]:

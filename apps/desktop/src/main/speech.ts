@@ -47,6 +47,8 @@ export async function dictateOnceDesktop(opts?: {
     };
   }
 
+  // Chrome --app helper is slow to appear — only when Whisper sidecar is missing
+  // or mic/model hard-failed (fallback:true). Transcription errors stay on Whisper.
   if (!local.attempted || local.fallback) {
     const chrome = await dictateOnceChrome(opts);
     if (chrome.attempted) {

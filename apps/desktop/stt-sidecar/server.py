@@ -44,7 +44,7 @@ CHUNK = int(SAMPLE_RATE * CHUNK_MS / 1000)
 MIN_SPEECH_MS = 350
 # End utterance sooner after the doctor pauses (was 1050ms — felt like lag).
 SILENCE_END_MS = max(400, min(2000, int(os.environ.get("CLINICAL_OS_STT_SILENCE_MS", "600"))))
-VERSION = "1.4.1"
+VERSION = "1.4.2"
 
 INITIAL_PROMPT = build_initial_prompt()
 HOTWORDS = build_hotwords()
@@ -256,7 +256,14 @@ def record_pcm(max_seconds: float) -> np.ndarray:
     return soft_normalize(pcm[start:end])
 
 
-def _run_whisper(audio: np.ndarray, lang: Optional[str], use_vad: bool) -> tuple[str, Any]:
+def _run_whisper(
+    audio: np.ndarray,
+    lang: Optional[str],
+    use_vad: bool,
+    *,
+    use_prompt: bool = True,
+    use_hotwords: bool = True,
+) -> tuple[str, Any]:
     model = get_model()
     kwargs: dict[str, Any] = dict(
         language=lang,
@@ -265,22 +272,25 @@ def _run_whisper(audio: np.ndarray, lang: Optional[str], use_vad: bool) -> tuple
         vad_filter=use_vad,
         # Short clinic phrases — previous-text conditioning adds latency and loops.
         condition_on_previous_text=False,
-        initial_prompt=INITIAL_PROMPT,
         temperature=0.0,
         compression_ratio_threshold=2.6,
         log_prob_threshold=-0.85,
         no_speech_threshold=0.55,
         without_timestamps=True,
     )
+    if use_prompt and INITIAL_PROMPT:
+        # Hard cap — long prompts + audio overflow Whisper's 448 position budget.
+        kwargs["initial_prompt"] = INITIAL_PROMPT[:180]
     if use_vad:
         kwargs["vad_parameters"] = dict(min_silence_duration_ms=320, speech_pad_ms=220)
-    try:
-        import inspect
+    if use_hotwords:
+        try:
+            import inspect
 
-        if "hotwords" in inspect.signature(model.transcribe).parameters:
-            kwargs["hotwords"] = HOTWORDS
-    except Exception:
-        pass
+            if "hotwords" in inspect.signature(model.transcribe).parameters and HOTWORDS:
+                kwargs["hotwords"] = " ".join(HOTWORDS.split()[:48])
+        except Exception:
+            pass
     segments, info = model.transcribe(audio, **kwargs)
     parts: list[str] = []
     for seg in segments:
@@ -298,9 +308,18 @@ def transcribe_pcm(pcm: np.ndarray, lang: Optional[str]) -> dict[str, Any]:
     audio = np.ascontiguousarray(np.clip(pcm, -1.0, 1.0), dtype=np.float32)
     energy = float(np.sqrt(np.mean(np.square(audio))))
 
-    transcript, info = _run_whisper(audio, lang, use_vad=True)
-    if not transcript and energy > 0.008:
-        transcript, info = _run_whisper(audio, lang, use_vad=False)
+    transcript = ""
+    info: Any = None
+    try:
+        transcript, info = _run_whisper(audio, lang, use_vad=True)
+        if not transcript and energy > 0.008:
+            transcript, info = _run_whisper(audio, lang, use_vad=False)
+    except Exception as ex:  # noqa: BLE001
+        # Prompt overflow / decoder glitch — retry lean (no prompt/hotwords).
+        print(f"[clinical-os-stt] whisper retry lean: {ex}", flush=True)
+        transcript, info = _run_whisper(
+            audio, lang, use_vad=False, use_prompt=False, use_hotwords=False
+        )
 
     transcript = repair_clinical(transcript)
     low = transcript.lower().rstrip(".! ")
@@ -409,12 +428,14 @@ def dictate(body: DictateBody) -> dict[str, Any]:
             result = transcribe_pcm(pcm, lang)
         except Exception as ex:  # noqa: BLE001
             _set_live(phase="idle", level=0.0, speech=False)
+            # Do NOT set fallback=True — that opens the slow Chrome helper window.
+            # Lexicon repair still works on a later successful Whisper pass.
             return {
                 "ok": False,
                 "transcript": "",
                 "error": f"Transcription failed: {ex}",
                 "engine": "faster-whisper",
-                "fallback": True,
+                "fallback": False,
             }
         t_end = time.time()
         result["engine"] = "faster-whisper"
