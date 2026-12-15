@@ -14,6 +14,8 @@ import { DictationMic } from "./DictationMic";
 type Props = {
   chamberId: string;
   locale: "en" | "bn";
+  /** Tighter padding / shorter copy for collapsed workbench. */
+  compact?: boolean;
   onQueued: (row: QueueRow) => void;
   onModeChange?: (mode: ChamberAssistantMode) => void;
 };
@@ -23,7 +25,13 @@ function digitsOnlyPhone(raw: string): string {
   return bn.replace(/[^\d+]/g, "").trim();
 }
 
-export function SoloPatientIntake({ chamberId, locale, onQueued, onModeChange }: Props) {
+export function SoloPatientIntake({
+  chamberId,
+  locale,
+  compact = false,
+  onQueued,
+  onModeChange,
+}: Props) {
   const tr = useT();
   const { toast } = useToast();
   const micLang = locale === "bn" ? ("bn-BD" as const) : ("en-US" as const);
@@ -151,8 +159,8 @@ export function SoloPatientIntake({ chamberId, locale, onQueued, onModeChange }:
   if (!chamberId) return null;
 
   return (
-    <div className="solo-intake">
-      <div className="chip-row" style={{ marginBottom: 8 }}>
+    <div className={`solo-intake${compact ? " solo-intake-compact" : ""}`}>
+      <div className="chip-row" style={{ marginBottom: compact ? 4 : 8 }}>
         <span className="chip-label">{tr("soloAssistantQ")}</span>
         <div className="seg-group" role="group" aria-label={tr("soloAssistantQ")}>
           <button
@@ -172,7 +180,7 @@ export function SoloPatientIntake({ chamberId, locale, onQueued, onModeChange }:
         </div>
       </div>
 
-      {mode === "yes" || mode === "unset" ? (
+      {!compact && (mode === "yes" || mode === "unset") ? (
         <p className="muted small" style={{ margin: "0 0 8px" }}>
           {mode === "unset" ? tr("soloPickHint") : tr("soloUseAssistant")}
         </p>
@@ -180,9 +188,11 @@ export function SoloPatientIntake({ chamberId, locale, onQueued, onModeChange }:
 
       {mode === "no" ? (
         <div className="solo-intake-forms">
-          <p className="muted small" style={{ margin: "0 0 8px" }}>
-            {tr("soloIntakeHint")}
-          </p>
+          {!compact ? (
+            <p className="muted small" style={{ margin: "0 0 8px" }}>
+              {tr("soloIntakeHint")}
+            </p>
+          ) : null}
           <div className="solo-intake-grid">
             <label className="field solo-field">
               <div className="field-head solo-field-head">

@@ -165,6 +165,7 @@ export function WorkbenchPage() {
   const [labUnit, setLabUnit] = useState("");
   const [labBusy, setLabBusy] = useState(false);
   const [assistantPrefTick, setAssistantPrefTick] = useState(0);
+  const [patientSectionOpen, setPatientSectionOpen] = useState(false);
   const [visitPrefs, setVisitPrefs] = useState(() => loadVisitFlowPrefs());
   const [signature, setSignature] = useState(() => loadDoctorSignature());
   const [personalTpls, setPersonalTpls] = useState<PersonalTemplate[]>(() =>
@@ -205,6 +206,18 @@ export function WorkbenchPage() {
     () => loadChamberHasAssistant(chamberId) === "no",
     [chamberId, assistantPrefTick]
   );
+
+  useEffect(() => {
+    // Keep workbench calm: collapse after a patient is on the pad.
+    if (patient) setPatientSectionOpen(false);
+  }, [patient?.id]);
+
+  useEffect(() => {
+    // Solo doctors with empty pad may need intake — open once per chamber.
+    if (!patient && chamberSoloIntake) setPatientSectionOpen(true);
+    else if (!patient && !chamberSoloIntake) setPatientSectionOpen(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chamberId, chamberSoloIntake]);
 
   const refreshQueue = useCallback(async (): Promise<QueueRow[]> => {
     if (!chamberId) {
@@ -1173,43 +1186,64 @@ export function WorkbenchPage() {
           </div>
         </div>
 
-        <div className="patient-section">
-          <div className="chip-row" style={{ marginBottom: 8 }}>
-            <span className="chip-label">
+        <details
+          className="patient-section"
+          open={patientSectionOpen}
+          onToggle={(e) => setPatientSectionOpen((e.target as HTMLDetailsElement).open)}
+        >
+          <summary className="patient-section-summary">
+            <span className="patient-section-summary-label">
               {tr("patient")} <SectionTip tipId="patient" locale={locale} />
             </span>
-          </div>
-          <SoloPatientIntake
-            chamberId={chamberId}
-            locale={locale}
-            onModeChange={() => setAssistantPrefTick((n) => n + 1)}
-            onQueued={(row) => {
-              void (async () => {
-                await refreshQueue();
-                await selectRow(row);
-              })();
-            }}
-          />
-          {patient ? (
-            <div className="patient-chip">
-              <strong>{patient.name}</strong>
-              <span>
-                {patient.ageYears != null ? `${patient.ageYears}y` : "—"} · {patient.sex || "—"}
-                {patient.weightKg != null ? ` · ${patient.weightKg} kg` : ""}
-              </span>
-              <span>{patient.phone || tr("noPhone")}</span>
-              {patient.allergies?.length ? (
-                <span className="error">
-                  {tr("allergies")}: {patient.allergies.join(", ")}
+            {patient ? (
+              <span className="patient-section-summary-meta">
+                <strong>{patient.name}</strong>
+                <span className="muted">
+                  {patient.ageYears != null ? `${patient.ageYears}y` : "—"} · {patient.sex || "—"}
+                  {patient.weightKg != null ? ` · ${patient.weightKg} kg` : ""}
+                  {patient.phone ? ` · ${patient.phone}` : ""}
                 </span>
-              ) : (
-                <span className="muted">{tr("noAllergies")}</span>
-              )}
-            </div>
-          ) : (
-            <p className="muted empty-hint">{tr("selectPatient")}</p>
-          )}
-        </div>
+              </span>
+            ) : (
+              <span className="muted patient-section-summary-meta">{tr("patientSectionHint")}</span>
+            )}
+          </summary>
+          <div className="patient-section-body">
+            <SoloPatientIntake
+              chamberId={chamberId}
+              locale={locale}
+              compact
+              onModeChange={() => setAssistantPrefTick((n) => n + 1)}
+              onQueued={(row) => {
+                void (async () => {
+                  await refreshQueue();
+                  await selectRow(row);
+                })();
+              }}
+            />
+            {patient ? (
+              <div className="patient-chip patient-chip-compact">
+                <strong>{patient.name}</strong>
+                <span>
+                  {patient.ageYears != null ? `${patient.ageYears}y` : "—"} · {patient.sex || "—"}
+                  {patient.weightKg != null ? ` · ${patient.weightKg} kg` : ""}
+                </span>
+                <span>{patient.phone || tr("noPhone")}</span>
+                {patient.allergies?.length ? (
+                  <span className="error">
+                    {tr("allergies")}: {patient.allergies.join(", ")}
+                  </span>
+                ) : (
+                  <span className="muted">{tr("noAllergies")}</span>
+                )}
+              </div>
+            ) : (
+              <p className="muted empty-hint" style={{ margin: "6px 0 0" }}>
+                {tr("selectPatient")}
+              </p>
+            )}
+          </div>
+        </details>
 
         {patient && isPediatricAge(patient.ageYears) ? (
           <div className="ped-dose-row" style={{ marginTop: 8, marginBottom: 10 }}>
