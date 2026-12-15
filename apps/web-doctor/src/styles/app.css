@@ -230,12 +230,6 @@ kbd {
   cursor: not-allowed;
 }
 
-.voice-hint {
-  margin: 0 0 10px;
-  font-size: 0.8rem;
-  color: var(--muted);
-}
-
 /* Dose row: Mic sits beside the input (never stacked — that broke rx-line alignment). */
 .rx-dose {
   display: grid !important;
@@ -3071,7 +3065,6 @@ kbd {
   .header-doctor,
   .geo-chamber-chip,
   .voice-mic,
-  .voice-hint,
   .field,
   .field span,
   .field-head > span,
@@ -3107,7 +3100,6 @@ kbd {
   .chip-inline-input,
   .header-select,
   .voice-mic,
-  .voice-hint,
   .field,
   .field span,
   .muted,

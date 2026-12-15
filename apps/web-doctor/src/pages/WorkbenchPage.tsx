@@ -1478,7 +1478,6 @@ export function WorkbenchPage() {
           </div>
         </details>
 
-        <p className="voice-hint">{tr("voiceHint")}</p>
         <div className="rx-compose">
           <div className="rx-compose-clinical">
             <label className="field">
@@ -1486,7 +1485,12 @@ export function WorkbenchPage() {
                 <span>
                   {tr("chiefComplaint")} <SectionTip tipId="complaint" locale={locale} />
                 </span>
-                <DictationMic value={complaint} onTranscript={setComplaint} label="Dictate complaint" />
+                <DictationMic
+                  value={complaint}
+                  onTranscript={setComplaint}
+                  label="Dictate complaint"
+                  preferLang={locale === "bn" ? "bn-BD" : "en-US"}
+                />
               </div>
               <input
                 value={complaint}
@@ -1509,6 +1513,7 @@ export function WorkbenchPage() {
                   value={clinicalHistory}
                   onTranscript={setClinicalHistory}
                   label="Dictate history"
+                  preferLang={locale === "bn" ? "bn-BD" : "en-US"}
                 />
               </div>
               <textarea
@@ -1528,6 +1533,7 @@ export function WorkbenchPage() {
                   value={onExamination}
                   onTranscript={setOnExamination}
                   label="Dictate examination"
+                  preferLang={locale === "bn" ? "bn-BD" : "en-US"}
                 />
               </div>
               <textarea
@@ -1543,7 +1549,12 @@ export function WorkbenchPage() {
                 <span>
                   {tr("diagnosis")} <SectionTip tipId="diagnosis" locale={locale} />
                 </span>
-                <DictationMic value={diagnosis} onTranscript={setDiagnosis} label="Dictate diagnosis" />
+                <DictationMic
+                  value={diagnosis}
+                  onTranscript={setDiagnosis}
+                  label="Dictate diagnosis"
+                  preferLang={locale === "bn" ? "bn-BD" : "en-US"}
+                />
               </div>
               <input
                 value={diagnosis}
@@ -1566,6 +1577,7 @@ export function WorkbenchPage() {
                   value={investigations}
                   onTranscript={setInvestigations}
                   label="Dictate investigations"
+                  preferLang={locale === "bn" ? "bn-BD" : "en-US"}
                 />
               </div>
               <div className="seg-group" role="group" aria-label="Quick investigations" style={{ marginBottom: 6 }}>
