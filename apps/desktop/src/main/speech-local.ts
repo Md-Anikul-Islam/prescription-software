@@ -13,6 +13,7 @@ import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { app } from "electron";
+import { resolveBundledPython, resolveWhisperCacheDir } from "./runtime-paths";
 
 export type LocalDictateResult = {
   ok: boolean;
@@ -99,6 +100,10 @@ function resolvePythonExe(): string | null {
   const fromEnv = process.env.CLINICAL_OS_STT_PYTHON;
   if (fromEnv && fs.existsSync(fromEnv)) return fromEnv;
 
+  // Prefer self-contained runtime shipped with the desktop app.
+  const bundled = resolveBundledPython();
+  if (bundled) return bundled;
+
   if (process.platform === "win32") {
     for (const ver of ["-3.12", "-3.11", "-3.10"]) {
       try {
@@ -156,8 +161,23 @@ function sttStateDir(): string {
   return dir;
 }
 
-/** One-time pip install of faster-whisper stack for client PCs. */
+function pythonHasSttDeps(py: string): boolean {
+  try {
+    execFileSync(
+      py,
+      ["-c", "import faster_whisper, fastapi, sounddevice, uvicorn"],
+      { encoding: "utf8", windowsHide: true, timeout: 30_000, stdio: "ignore" }
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Ensure faster-whisper stack exists (bundled runtime usually already has it). */
 async function ensureSttPythonDeps(py: string, sidecarDir: string): Promise<boolean> {
+  if (pythonHasSttDeps(py)) return true;
+
   const req = path.join(sidecarDir, "requirements.txt");
   if (!fs.existsSync(req)) return true;
   const marker = path.join(sttStateDir(), "deps-ok.json");
@@ -165,7 +185,7 @@ async function ensureSttPythonDeps(py: string, sidecarDir: string): Promise<bool
   if (fs.existsSync(marker)) {
     try {
       const prev = JSON.parse(fs.readFileSync(marker, "utf8")) as { mtimeMs?: number };
-      if (prev.mtimeMs === reqStat.mtimeMs) return true;
+      if (prev.mtimeMs === reqStat.mtimeMs && pythonHasSttDeps(py)) return true;
     } catch {
       /* reinstall */
     }
@@ -176,9 +196,9 @@ async function ensureSttPythonDeps(py: string, sidecarDir: string): Promise<bool
     setSttStatus({
       phase: "installing-deps",
       ready: false,
-      message: "Installing local speech engine (one-time)…",
+      message: "Installing local speech engine into app runtime…",
     });
-    console.info("[stt] pip installing requirements…");
+    console.info("[stt] pip installing requirements into", py);
     try {
       await new Promise<void>((resolve, reject) => {
         const proc = spawn(py, ["-m", "pip", "install", "-r", req], {
@@ -215,7 +235,7 @@ async function ensureSttPythonDeps(py: string, sidecarDir: string): Promise<bool
       setSttStatus({
         phase: "error",
         ready: false,
-        message: "Speech engine install failed",
+        message: "Speech engine install failed — rebuild with scripts/prepare-desktop-runtime.ps1",
         error: msg,
       });
       console.warn("[stt] pip install failed", ex);
@@ -322,12 +342,12 @@ async function spawnSidecar(): Promise<boolean> {
   const dir = resolveSidecarDir();
   const py = resolvePythonExe();
   if (!dir || !py) {
-    const msg = "missing sidecar dir or Python 3.10–3.12";
+    const msg = "missing bundled runtime/python or stt-sidecar";
     console.warn(`[stt] cannot autostart — ${msg}`);
     setSttStatus({
       phase: "error",
       ready: false,
-      message: "Install Python 3.10–3.12 for local Mic speech",
+      message: "Desktop runtime missing — run scripts/prepare-desktop-runtime.ps1 before packaging",
       error: msg,
     });
     return false;
@@ -353,6 +373,7 @@ async function spawnSidecar(): Promise<boolean> {
     const serverPy = path.join(dir, "server.py");
     const logFile = ensureLogPath();
     const out = fs.openSync(logFile, "a");
+    const whisperCache = resolveWhisperCacheDir();
     sidecarProc = spawn(py, [serverPy], {
       cwd: dir,
       windowsHide: true,
@@ -363,6 +384,13 @@ async function spawnSidecar(): Promise<boolean> {
         CLINICAL_OS_STT_HOST: "127.0.0.1",
         CLINICAL_OS_STT_PORT: sttPort(),
         CLINICAL_OS_STT_MODEL: process.env.CLINICAL_OS_STT_MODEL || "small",
+        ...(whisperCache
+          ? {
+              HF_HOME: whisperCache,
+              HUGGINGFACE_HUB_CACHE: path.join(whisperCache, "hub"),
+              TRANSFORMERS_CACHE: path.join(whisperCache, "transformers"),
+            }
+          : {}),
       },
     });
     sidecarProc.on("exit", (code) => {

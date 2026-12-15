@@ -139,7 +139,7 @@ Full workflow: [`docs/BRANCHING.md`](./BRANCHING.md).
 - **Helper** (`HelperMessage` + ask engine): floating Helper dock — text or voice reply (browser TTS/STT), richer intents (sync/print/OTP/queue/sign/BMDC/`case_study`/`anatomy_3d`/library/`diagnose`), suggestion chips, clickable Library hits (`/library?open=`), step lists, transactional ask writes, and escalation contacts from admin users + `org_settings`. **System diagnose** (`POST /helper/diagnose` + Ask “Diagnose my system”): live DB/migration checks, client error journal (failed GET/POST/sync), and plain-English translation of technical failures for non-tech users. **Desktop:** after API ask/diagnose, Helper polishes wording via local **Ollama/Qwen** (`clinicalOSDesktop.localLlmAsk`); if API is down and Qwen is ready, ask falls back to local LLM. Web browsers never run Ollama. Endpoints: `POST /helper/ask`, `POST /helper/diagnose`, `GET /helper/history`, `DELETE /helper/history`, `GET /helper/contacts`.
 - **Doctor UI type size**: one token `--fs-ui` (0.8125rem) for the whole prescription surface — inputs, placeholders, chips, Mic, buttons, and field labels share that size (weight/color may still differ). Print pad templates keep separate typography.
 - **Field headset dictation**: assistant desk (`voice-field.js` + `speech-repair.js`) and doctor workbench (`DictationMic` + `voiceDictation.ts`) — focus/press **Mic·EN/Mic·BN** (or **Alt+M**), speak, transcript fills the field. **Shift+click** toggles `en-US`/`bn-BD`. **Desktop Electron never uses its own Web Speech** (Google STT returns `network` there). IPC `dictateOnce` order: (1) **local faster-whisper sidecar** (`apps/desktop/stt-sidecar` v1.2, port `8765`) — continuous mic capture, soft gain normalize, min-speech before silence-end, clinical lexicon repair, energy retry without VAD, live `GET /dictate/status` + IPC `dictateStatus` (Mic shows Hearing/Transcribing), `dictateStop` early finish; PCM in-memory; requires **Python 3.10–3.12**; `scripts/start-local-stt.ps1 -Install` / smoke `scripts/smoke-local-stt.ps1`; desktop autostarts sidecar and waits for model `ready`; (2) headed **Chrome/Edge `--app` helper** when local unavailable / `fallback`; (3) Windows **System.Speech**. Env: `CLINICAL_OS_STT_URL`, `CLINICAL_OS_STT_MODEL` (default `small`), `CLINICAL_OS_STT_DISABLE=1`, `CLINICAL_OS_STT_AUTOSTART=0`, `CLINICAL_OS_STT_PYTHON`. Logs: `%APPDATA%/…/clinical-os/logs/stt-sidecar.log`. BrowserWindow uses `sandbox: false` + `contextIsolation` so preload exposes `window.clinicalOSDesktop`. Override browser binary with `CLINICAL_OS_CHROME`. Doctor mic: clinical scoring, confidence gate, EN/BN repair. **BD name pronunciation repairs** (e.g. Murshid→Morshed) plus teachable lexicon: Mic fills Name → user edits → **Save spelling** (stores mic text → corrected Name in `cos.voice.nameFixes.v1`). Allow mic under Windows Privacy for **Chrome/Edge** / **Electron** / **Clinical OS**.
-- **Phase 2 clinical assist**: workbench CDSS (`cdss.ts`) covers allergy/class, duplicates, curated DDI, pregnancy/lactation, renal/hepatic — and now **lab-aware** cues from attached `lab_observations` (`labHints.ts` quick picks + H/L/N inference + Flags suggestions). Visit-flow chips near Sign+print (auto WhatsApp / next patient). **No patient phone → WhatsApp and SMS/link forward are skipped** by default (print + share URL on pad still work); opt-in “Still open WhatsApp if patient has no phone” in Shortcuts (?). **Local AI (desktop boot):** (1) Whisper — first run `pip install -r stt-sidecar/requirements.txt` then `/warmup` downloads the Whisper weights once (status via `localAiStatus.stt`). (2) Ollama — first run downloads/installs Ollama if missing, pulls `qwen3:4b-instruct`, exposes `localLlmAsk` / `localAiStatus.llm`. Env: `CLINICAL_OS_LLM_DISABLE=1`, `CLINICAL_OS_LLM_MODEL`, `CLINICAL_OS_OLLAMA`, `CLINICAL_OS_STT_*`. **CDSS** remains rules/data. **Web** Mic = browser speech only (no Ollama/Whisper sidecar). Smoke: `scripts/smoke-local-llm.ps1`, `scripts/smoke-stt-drug-catalog.ps1`. Branch: `feat/local-ai-agent` until accepted into `main`.
+- **Phase 2 clinical assist**: workbench CDSS (`cdss.ts`) covers allergy/class, duplicates, curated DDI, pregnancy/lactation, renal/hepatic — and now **lab-aware** cues from attached `lab_observations` (`labHints.ts` quick picks + H/L/N inference + Flags suggestions). Visit-flow chips near Sign+print (auto WhatsApp / next patient). **No patient phone → WhatsApp and SMS/link forward are skipped** by default (print + share URL on pad still work); opt-in “Still open WhatsApp if patient has no phone” in Shortcuts (?). **Local AI (self-contained desktop):** Store builds must ship `apps/desktop/runtime/` (embeddable Python 3.12 + STT wheels, portable Ollama zip, optional Whisper/Qwen weights) via `extraResources`. Prepare with `powershell -File scripts/prepare-desktop-runtime.ps1` (+ `-WithModels` for `dist:win`). Boot prefers **bundled** `runtime/python` and `runtime/ollama` — no system Python/Ollama required. Whisper cache = `runtime/models/whisper`; Qwen via `OLLAMA_MODELS` = `runtime/models/ollama` (copied to userData if resources are read-only). IPC: `localAiStatus`, `localLlmAsk`. Env overrides: `CLINICAL_OS_LLM_DISABLE=1`, `CLINICAL_OS_STT_DISABLE=1`, `CLINICAL_OS_STT_PYTHON`, `CLINICAL_OS_OLLAMA`. **CDSS** stays rules/data. **Web** = browser speech only. Branch: `feat/local-ai-agent` until accepted.
 
 - **Specialty + calculators**: doctor workbench **Clinical tools** dock (`ClinicalToolsDock`) — 16 specialty exam sheets (`specialtyModules.ts`) and body/cardio/renal/neuro/obs/rheum/oncology calculators (`clinicalCalculators.ts`) that apply into complaint / O/E / diagnosis / investigations / advice. Specialty sheet uses a roomy vertical stack (`.ct-sheet` ~28px gaps between fields, diagnosis chips, investigations, and Apply). Quick investigation chips + expanded specialty visit presets. Client talk track: [`SALES_BATTLE_CARD.md`](./SALES_BATTLE_CARD.md).
 - **Dose schedule strip**: each Rx line has a DoctorKoi-style single-line dose chip strip (`DoseScheduleStrip` / `doseSchedule.ts`) — 0…6 with fractions, custom input, and nested “…” more amounts; BN digits when Prescription Language is বাংলা.
@@ -476,8 +476,8 @@ Doctor React workbench mirrors the same L-shape (clinical left / Rx right) and f
 | Phase 2 CDSS depth | Done — DDI, pregnancy/lactation, renal/hepatic, duplicates; lab-aware renal/hepatic/glycemic; Flags chips |
 | Lab / LIS attach | Done — `lab_observations`, patient labs API, LIS ingest, workbench quick picks + flag inference + CDSS feed |
 | Bangla dictation | Done — Mic·EN/BN + local Whisper sidecar (desktop) / Web Speech (browser); clinical pronunciation repair; one lifestyle Advice field |
-| Local Whisper STT (desktop) | Done — `stt-sidecar` v1.4 + first-run pip + Whisper warmup on desktop boot; formulary `drug_catalog.json`; Mic fallbacks if Python missing |
-| Local LLM assistant (Ollama Qwen3-4B) | In progress on `feat/local-ai-agent` — desktop first-run installs Ollama + pulls Qwen; Helper wording/offline ask via IPC; CDSS stays rules; web has no Ollama |
+| Local Whisper STT (desktop) | Done — bundled embeddable Python in `runtime/` + sidecar v1.4 + formulary catalog; prepare script; Mic fallbacks only if runtime missing |
+| Local LLM assistant (Ollama Qwen3-4B) | In progress on `feat/local-ai-agent` — portable Ollama + models in `runtime/`; Helper IPC; CDSS stays rules; web has no Ollama |
 
 | Visit-flow toggles | Done — After-sign chips + Shortcuts (?): WhatsApp / next patient; WA-without-phone opt-in (off by default) |
 | Doctor UI EN/BN labels | Done — `lib/i18n.tsx` + Language control (web + desktop); persists `cos.doctor.locale` |
@@ -529,9 +529,12 @@ cd apps/desktop && npm install && npm run dev
 # powershell -File scripts/start-local-stt.ps1 -Install
 # powershell -File scripts/smoke-local-stt.ps1
 # Install Ollama (once), then:
+# powershell -File scripts/prepare-desktop-runtime.ps1
+# powershell -File scripts/prepare-desktop-runtime.ps1 -WithModels
 # powershell -File scripts/smoke-local-llm.ps1
 # node scripts/export-stt-drug-catalog.mjs
 # powershell -File scripts/smoke-stt-drug-catalog.ps1
+# cd apps/desktop && npm run dist:win
 
 # Load test (API already running)
 k6 run loadtest/k6-smoke.js
@@ -606,6 +609,7 @@ Update the **narrative** sections (not only run the script) if you:
 <!-- AUTO:CHANGELOG:START -->
 | Date | Change |
 |---|---|
+| 2026-12-15 | Self-contained desktop runtime: bundled Python + portable Ollama |
 | 2026-12-15 | Desktop first-run Whisper+Ollama bootstrap; Helper local LLM wiring |
 | 2026-12-15 | STT formulary drug_catalog (~42k brands) for spoken drug-name catch-up |
 | 2026-12-15 | Local Ollama Qwen3-4B assistant-layer smoke on feat/local-ai-agent (CDSS stays rules) |
@@ -814,7 +818,7 @@ Full list: [`DEFERRED_FEATURES.md`](./DEFERRED_FEATURES.md).
 <!-- AUTO:SNAPSHOT:START -->
 _Generated snapshot — regenerated by `scripts/sync-developer-doc.py`._
 
-- Snapshot time (UTC): `2026-12-15T05:28:07Z`
+- Snapshot time (UTC): `2026-12-15T05:32:42Z`
 - Desktop package name/version: `clinical-os-desktop@0.1.1`
 - Electron: `^33.2.1`
 - TypeScript: `^5.7.2`

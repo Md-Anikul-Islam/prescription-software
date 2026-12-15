@@ -3,17 +3,18 @@
  * First desktop run: ensure Ollama is installed, serve is up, model is pulled.
  * Not used by the browser web app — desktop only.
  */
-import { type ChildProcess, execFileSync, spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
 import https from "node:https";
 import path from "node:path";
 import { app } from "electron";
+import { resolveBundledOllama, resolveOllamaModelsDir } from "./runtime-paths";
 
 const DEFAULT_MODEL = "qwen3:4b-instruct";
 const OLLAMA_HOST = "http://127.0.0.1:11434";
-const SETUP_URL =
-  "https://github.com/ollama/ollama/releases/download/v0.40.22/OllamaSetup.exe";
+const PORTABLE_ZIP_URL =
+  "https://github.com/ollama/ollama/releases/download/v0.40.22/ollama-windows-amd64.zip";
 
 export type LocalLlmStatus = {
   enabled: boolean;
@@ -71,26 +72,14 @@ export function getLocalLlmStatus(): LocalLlmStatus {
 function findOllamaExe(): string | null {
   const fromEnv = process.env.CLINICAL_OS_OLLAMA;
   if (fromEnv && fs.existsSync(fromEnv)) return fromEnv;
-  const guesses = [
-    path.join(process.env.LOCALAPPDATA || "", "Programs", "Ollama", "ollama.exe"),
-    path.join(process.env.ProgramFiles || "C:\\Program Files", "Ollama", "ollama.exe"),
-  ];
-  for (const g of guesses) {
-    if (g && fs.existsSync(g)) return g;
-  }
-  try {
-    const out = execFileSync("where", ["ollama"], {
-      encoding: "utf8",
-      windowsHide: true,
-      timeout: 5_000,
-    })
-      .split(/\r?\n/)
-      .map((s) => s.trim())
-      .find(Boolean);
-    if (out && fs.existsSync(out)) return out;
-  } catch {
-    /* not on PATH */
-  }
+
+  const bundled = resolveBundledOllama();
+  if (bundled) return bundled;
+
+  // App-managed portable copy under userData (downloaded once if package omitted models).
+  const portable = path.join(vendorDir(), "portable", "ollama.exe");
+  if (fs.existsSync(portable)) return portable;
+
   return null;
 }
 
@@ -208,37 +197,47 @@ async function installOllamaIfNeeded(): Promise<string | null> {
   setStatus({
     phase: "installing-ollama",
     ready: false,
-    message: "Downloading Ollama for local assistant…",
+    message: "Downloading portable Ollama into app data…",
   });
-  const setup = path.join(vendorDir(), "OllamaSetup.exe");
+  const zipPath = path.join(vendorDir(), "ollama-windows-amd64.zip");
+  const extractDir = path.join(vendorDir(), "portable");
   try {
-    if (!fs.existsSync(setup) || fs.statSync(setup).size < 50_000_000) {
-      await downloadFile(SETUP_URL, setup);
+    if (!fs.existsSync(zipPath) || fs.statSync(zipPath).size < 50_000_000) {
+      await downloadFile(PORTABLE_ZIP_URL, zipPath);
     }
+    fs.mkdirSync(extractDir, { recursive: true });
+    // Prefer PowerShell Expand-Archive (no extra deps).
     await new Promise<void>((resolve, reject) => {
-      const proc = spawn(
-        setup,
-        ["/VERYSILENT", "/NORESTART", "/SUPPRESSMSGBOXES", "/SP-"],
+      const ps = spawn(
+        "powershell.exe",
+        [
+          "-NoProfile",
+          "-Command",
+          `Expand-Archive -LiteralPath '${zipPath.replace(/'/g, "''")}' -DestinationPath '${extractDir.replace(/'/g, "''")}' -Force`,
+        ],
         { windowsHide: true, stdio: "ignore" }
       );
-      proc.on("exit", (code) => {
-        if (code === 0 || code === null) resolve();
-        else reject(new Error(`Ollama installer exit ${code}`));
-      });
-      proc.on("error", reject);
+      ps.on("exit", (code) => (code === 0 ? resolve() : reject(new Error(`expand exit ${code}`))));
+      ps.on("error", reject);
     });
-    // Give Start Menu / Programs a moment to appear.
-    for (let i = 0; i < 30; i++) {
-      await new Promise((r) => setTimeout(r, 1_000));
-      exe = findOllamaExe();
-      if (exe) return exe;
+    // Flatten one nested folder if present.
+    if (!fs.existsSync(path.join(extractDir, "ollama.exe"))) {
+      const nested = fs.readdirSync(extractDir, { withFileTypes: true }).find((d) => d.isDirectory());
+      if (nested) {
+        const nestPath = path.join(extractDir, nested.name);
+        for (const name of fs.readdirSync(nestPath)) {
+          fs.renameSync(path.join(nestPath, name), path.join(extractDir, name));
+        }
+      }
     }
+    exe = findOllamaExe();
+    if (exe) return exe;
   } catch (ex) {
     const msg = ex instanceof Error ? ex.message : String(ex);
     setStatus({
       phase: "error",
       ready: false,
-      message: "Ollama install failed",
+      message: "Portable Ollama setup failed — rebuild with scripts/prepare-desktop-runtime.ps1",
       error: msg,
     });
     return null;
@@ -246,7 +245,7 @@ async function installOllamaIfNeeded(): Promise<string | null> {
   setStatus({
     phase: "error",
     ready: false,
-    message: "Ollama installed but ollama.exe not found yet — restart Clinical OS",
+    message: "ollama.exe missing after portable extract",
   });
   return null;
 }
@@ -256,13 +255,19 @@ async function ensureServe(exe: string): Promise<boolean> {
   if (tags.length || (await httpJson("GET", `${OLLAMA_HOST}/api/tags`, undefined, 2_000)).ok) {
     return true;
   }
-  setStatus({ phase: "starting", ready: false, message: "Starting Ollama…" });
+  setStatus({ phase: "starting", ready: false, message: "Starting bundled Ollama…" });
+  const modelsDir = resolveOllamaModelsDir();
   try {
     serveProc = spawn(exe, ["serve"], {
       windowsHide: true,
       stdio: "ignore",
       detached: true,
-      env: { ...process.env },
+      env: {
+        ...process.env,
+        OLLAMA_MODELS: modelsDir,
+        OLLAMA_HOST: "127.0.0.1:11434",
+      },
+      cwd: path.dirname(exe),
     });
     serveProc.unref();
   } catch (ex) {
@@ -292,10 +297,17 @@ async function ensureModel(exe: string): Promise<boolean> {
     message: `Downloading ${want} (one-time, ~2.5 GB)…`,
   });
   try {
+    const modelsDir = resolveOllamaModelsDir();
     await new Promise<void>((resolve, reject) => {
       const proc = spawn(exe, ["pull", want], {
         windowsHide: true,
         stdio: "ignore",
+        env: {
+          ...process.env,
+          OLLAMA_MODELS: modelsDir,
+          OLLAMA_HOST: "127.0.0.1:11434",
+        },
+        cwd: path.dirname(exe),
       });
       const timer = setTimeout(() => {
         try {
