@@ -14,6 +14,7 @@ import type {
   HelperMessage,
 } from "../api/types";
 import { collectClientFindings, listErrors } from "../lib/errorJournal";
+import { dictateOnceLocal, localDictateStop, probeLocalStt } from "../lib/localStt";
 import { getOrgPublicCached } from "../lib/orgControls";
 import { getStatus } from "../sync/engine";
 import { useToast } from "../lib/toast";
@@ -354,38 +355,59 @@ export function HelperDock() {
   }
 
   function startListening() {
-    const SR =
-      (window as unknown as { SpeechRecognition?: new () => SpeechRecognition }).SpeechRecognition ||
-      (window as unknown as { webkitSpeechRecognition?: new () => SpeechRecognition })
-        .webkitSpeechRecognition;
-    if (!SR) {
-      toast("Voice input not supported in this browser", "err");
-      return;
-    }
-    const rec = new SR();
-    rec.lang = "en-US";
-    rec.interimResults = false;
-    rec.maxAlternatives = 1;
-    rec.onresult = (ev: SpeechRecognitionEvent) => {
-      const said = ev.results[0]?.[0]?.transcript || "";
-      if (said) void send(said);
-    };
-    rec.onerror = () => {
-      setListening(false);
-      toast("Microphone interrupted — try again", "err");
-    };
-    rec.onend = () => setListening(false);
-    recognitionRef.current = rec;
-    setListening(true);
-    try {
-      rec.start();
-    } catch {
-      setListening(false);
-      toast("Could not start microphone", "err");
-    }
+    void (async () => {
+      // Prefer local Whisper on same PC (Desktop sidecar or start-local-stt.ps1).
+      if (await probeLocalStt()) {
+        setListening(true);
+        try {
+          const result = await dictateOnceLocal({ lang: "en-US", seconds: 16 });
+          if (result.ok && result.transcript.trim()) {
+            void send(result.transcript.trim());
+          } else if (result.error) {
+            toast(result.error, "err");
+          }
+        } catch {
+          toast("Local Whisper interrupted — try again", "err");
+        } finally {
+          setListening(false);
+        }
+        return;
+      }
+
+      const SR =
+        (window as unknown as { SpeechRecognition?: new () => SpeechRecognition }).SpeechRecognition ||
+        (window as unknown as { webkitSpeechRecognition?: new () => SpeechRecognition })
+          .webkitSpeechRecognition;
+      if (!SR) {
+        toast("Voice input needs local Whisper or a Chromium browser", "err");
+        return;
+      }
+      const rec = new SR();
+      rec.lang = "en-US";
+      rec.interimResults = false;
+      rec.maxAlternatives = 1;
+      rec.onresult = (ev: SpeechRecognitionEvent) => {
+        const said = ev.results[0]?.[0]?.transcript || "";
+        if (said) void send(said);
+      };
+      rec.onerror = () => {
+        setListening(false);
+        toast("Microphone interrupted — try again", "err");
+      };
+      rec.onend = () => setListening(false);
+      recognitionRef.current = rec;
+      setListening(true);
+      try {
+        rec.start();
+      } catch {
+        setListening(false);
+        toast("Could not start microphone", "err");
+      }
+    })();
   }
 
   function stopListening() {
+    void localDictateStop();
     try {
       recognitionRef.current?.stop();
     } catch {

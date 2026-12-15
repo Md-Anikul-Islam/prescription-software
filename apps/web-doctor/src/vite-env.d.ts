@@ -100,5 +100,7 @@ interface ClinicalOSDesktopApi {
 interface Window {
   CLINICAL_OS_API_URL?: string;
   CLINICAL_OS_PATIENT_URL?: string;
+  /** Local faster-whisper sidecar (same PC). Default http://127.0.0.1:8765 */
+  CLINICAL_OS_STT_URL?: string;
   clinicalOSDesktop?: ClinicalOSDesktopApi;
 }

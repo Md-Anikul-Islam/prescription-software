@@ -8,6 +8,12 @@ import {
 } from "../lib/dictationLang";
 import { getOrgPublicCached } from "../lib/orgControls";
 import {
+  dictateOnceLocal,
+  localDictateStatus,
+  localDictateStop,
+  probeLocalStt,
+} from "../lib/localStt";
+import {
   formatDictationValue,
   getSpeechRecognition,
   mergeDictationChunk,
@@ -73,8 +79,10 @@ export function DictationMic({
   const langRef = useRef(lang);
   const modeRef = useRef(mode);
   const statusTimer = useRef<number | null>(null);
-  // Electron always prefers Windows SAPI; Web Speech alone is enough in Chrome.
-  const supported = hasDesktopDictate() || !!getSpeechRecognition();
+  const usingLocalHttp = useRef(false);
+  const [localSttOk, setLocalSttOk] = useState(false);
+  // Electron IPC, local Whisper sidecar (Chrome same PC), or browser Web Speech.
+  const supported = hasDesktopDictate() || localSttOk || !!getSpeechRecognition();
   const allowed = getOrgPublicCached().features.dictation;
 
   useEffect(() => {
@@ -89,6 +97,22 @@ export function DictationMic({
   useEffect(() => {
     if (preferLang) setLang(preferLang);
   }, [preferLang]);
+  useEffect(() => {
+    if (isElectronShell()) return;
+    let cancelled = false;
+    void probeLocalStt().then((ok) => {
+      if (!cancelled) setLocalSttOk(ok);
+    });
+    const id = window.setInterval(() => {
+      void probeLocalStt(true).then((ok) => {
+        if (!cancelled) setLocalSttOk(ok);
+      });
+    }, 30_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, []);
 
   function clearStatusPoll() {
     if (statusTimer.current != null) {
@@ -98,14 +122,14 @@ export function DictationMic({
     setLivePhase("");
   }
 
-  function startStatusPoll() {
+  function startStatusPoll(preferLocalHttp: boolean) {
     clearStatusPoll();
-    const poll = window.clinicalOSDesktop?.dictateStatus;
-    if (typeof poll !== "function") return;
     statusTimer.current = window.setInterval(() => {
       void (async () => {
         try {
-          const st = await poll();
+          const st = preferLocalHttp
+            ? await localDictateStatus()
+            : await window.clinicalOSDesktop?.dictateStatus?.();
           if (!st?.ok) return;
           if (st.phase === "hearing" || st.speech) setLivePhase("Hearing");
           else if (st.phase === "transcribing") setLivePhase("Transcribing");
@@ -123,6 +147,10 @@ export function DictationMic({
       void window.clinicalOSDesktop?.dictateStop?.();
     } catch {
       /* ignore */
+    }
+    if (usingLocalHttp.current) {
+      void localDictateStop();
+      usingLocalHttp.current = false;
     }
     try {
       recRef.current?.abort?.();
@@ -185,10 +213,11 @@ export function DictationMic({
   async function startDesktopNativeDictation() {
     const dictate = window.clinicalOSDesktop?.dictateOnce;
     if (!dictate) return false;
+    usingLocalHttp.current = false;
     stopRequested.current = false;
     fatalError.current = false;
     setListening(true);
-    startStatusPoll();
+    startStatusPoll(false);
     toast(
       langRef.current.toLowerCase().startsWith("bn")
         ? "Listening — speak now (local Whisper · বাংলা); pause or click Mic when done"
@@ -225,9 +254,48 @@ export function DictationMic({
     return true;
   }
 
+  /** Chrome/Edge on same PC → HTTP sidecar (Desktop or start-local-stt.ps1). */
+  async function startLocalHttpDictation() {
+    const up = await probeLocalStt(true);
+    if (!up) {
+      setLocalSttOk(false);
+      return false;
+    }
+    setLocalSttOk(true);
+    usingLocalHttp.current = true;
+    stopRequested.current = false;
+    fatalError.current = false;
+    setListening(true);
+    startStatusPoll(true);
+    toast(
+      langRef.current.toLowerCase().startsWith("bn")
+        ? "Listening — speak now (local Whisper · বাংলা); pause or click Mic when done"
+        : "Listening — speak clearly (local Whisper); pause or click Mic when done",
+      "ok"
+    );
+    try {
+      const result = await dictateOnceLocal({ lang: langRef.current, seconds: 18 });
+      if (stopRequested.current && !result?.transcript?.trim()) return true;
+      if (!result?.ok || !result.transcript?.trim()) {
+        toast(result?.error || "No speech heard — click Mic and speak again", "err");
+        return true;
+      }
+      applyFinalUtterance(result.transcript, 0.95);
+      toast("Dictation captured (local Whisper)", "ok");
+    } catch (ex) {
+      toast(ex instanceof Error ? ex.message : "Local Whisper dictation failed", "err");
+    } finally {
+      usingLocalHttp.current = false;
+      clearStatusPoll();
+      setListening(false);
+      recRef.current = null;
+    }
+    return true;
+  }
+
   async function startRecognition() {
     // Electron Chromium Web Speech almost always fails with "network" (Google STT is Chrome-only).
-    // Never fall through to Web Speech inside the desktop shell — Windows SAPI only.
+    // Never fall through to Web Speech inside the desktop shell — IPC / Whisper / SAPI only.
     if (isElectronShell()) {
       if (!hasDesktopDictate()) {
         toast(
@@ -240,9 +308,15 @@ export function DictationMic({
       return;
     }
 
+    // Browser on same PC: prefer local Whisper sidecar when Desktop/STT is running.
+    if (await startLocalHttpDictation()) return;
+
     const SR = getSpeechRecognition();
     if (!SR) {
-      toast("Voice dictation needs Chrome, Edge, or the Clinical OS desktop app", "err");
+      toast(
+        "Voice dictation needs local Whisper (Desktop or start-local-stt.ps1), Chrome/Edge, or the Clinical OS desktop app",
+        "err"
+      );
       return;
     }
 
@@ -376,12 +450,12 @@ export function DictationMic({
       aria-label={label || "Dictate into this field"}
       title={
         listening
-          ? hasDesktopDictate()
+          ? hasDesktopDictate() || localSttOk
             ? `${listeningLabel} (local Whisper)… click Mic to finish`
             : "Listening… click to stop"
-          : hasDesktopDictate()
-            ? `Desktop dictation (${lang}) — local Whisper when ready · Shift+click EN/BN`
-            : `Dictate (${lang}) — click start · Shift+click EN/BN · speak clearly, pause between phrases`
+          : hasDesktopDictate() || localSttOk
+            ? `Local Whisper dictation (${lang}) · Shift+click EN/BN`
+            : `Dictate (${lang}) — browser speech · Shift+click EN/BN · or run Desktop/STT for Whisper`
       }
       onClick={(e) => {
         e.preventDefault();

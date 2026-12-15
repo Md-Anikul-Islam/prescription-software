@@ -3,6 +3,7 @@
  * Focus a field (or click its Mic), speak, transcript is applied to that control.
  */
 
+import { dictateOnceLocal, localDictateStop, probeLocalStt } from "./local-stt.js";
 import { repairSpeechTranscript, teachNameFix } from "./speech-repair.js";
 
 export { teachNameFix, repairSpeechTranscript };
@@ -136,12 +137,18 @@ let activeRec = null;
 let activeBtn = null;
 let stopRequested = false;
 
+let usingLocalHttp = false;
+
 function stopActive() {
   stopRequested = true;
   try {
     void window.clinicalOSDesktop?.dictateStop?.();
   } catch {
     /* ignore */
+  }
+  if (usingLocalHttp) {
+    void localDictateStop();
+    usingLocalHttp = false;
   }
   try {
     activeRec?.abort?.();
@@ -177,11 +184,12 @@ async function startDesktopDictation(el, btn) {
   const dictate = window.clinicalOSDesktop?.dictateOnce;
   if (typeof dictate !== "function") return false;
 
+  usingLocalHttp = false;
   stopRequested = false;
   activeBtn = btn;
   btn.classList.add("listening");
   btn.setAttribute("aria-pressed", "true");
-  btn.title = "Listening… click to stop";
+  btn.title = "Listening (local Whisper)… click to stop";
   el.focus();
 
   try {
@@ -208,10 +216,46 @@ async function startDesktopDictation(el, btn) {
   return true;
 }
 
+async function startLocalHttpDictation(el, btn) {
+  if (!(await probeLocalStt(true))) return false;
+
+  usingLocalHttp = true;
+  stopRequested = false;
+  activeBtn = btn;
+  activeRec = { stop: () => void localDictateStop() };
+  btn.classList.add("listening");
+  btn.setAttribute("aria-pressed", "true");
+  btn.title = "Listening (local Whisper)… click to stop";
+  el.focus();
+
+  try {
+    const result = await dictateOnceLocal({ lang: loadDictationLang(), seconds: 16 });
+    if (stopRequested) return true;
+    if (!result?.ok || !String(result.transcript || "").trim()) {
+      window.alert(result?.error || "No speech heard — click Mic and speak again");
+      return true;
+    }
+    const repaired = repairSpeechTranscript(result.transcript);
+    const ok = applyTranscriptToControl(el, repaired);
+    if (!ok) {
+      window.alert(
+        el.name === "sex"
+          ? `Heard “${repaired}” — say Male, Female, or Others`
+          : `Could not apply “${repaired}” to this field`
+      );
+    }
+  } catch (ex) {
+    window.alert(ex instanceof Error ? ex.message : "Local Whisper dictation failed");
+  } finally {
+    stopActive();
+  }
+  return true;
+}
+
 export async function startDictationFor(el, btn) {
   if (!el) return;
 
-  if (activeBtn === btn && activeRec) {
+  if (activeBtn === btn && (activeRec || usingLocalHttp)) {
     stopActive();
     return;
   }
@@ -227,10 +271,13 @@ export async function startDictationFor(el, btn) {
     return;
   }
 
+  // Chrome/Edge on same PC: local Whisper when Desktop or start-local-stt.ps1 is running.
+  if (await startLocalHttpDictation(el, btn)) return;
+
   const SR = speechCtor();
   if (!SR) {
     window.alert(
-      "Voice dictation needs a microphone. Use the desktop app or a Chromium browser, and allow mic access."
+      "Voice dictation needs local Whisper (Desktop or start-local-stt.ps1), Chrome/Edge, or the Clinical OS desktop app."
     );
     return;
   }
@@ -367,16 +414,19 @@ function wrapControl(el) {
 }
 
 export function enableVoiceFields(root = document) {
-  const canDictate = !!speechCtor() || isElectronShell();
-  if (!canDictate) {
-    const tip = document.getElementById("voice-tip");
-    if (tip) tip.hidden = false;
-    return;
-  }
-  root
-    .querySelectorAll(
-      "#desk input:not([type=password]):not([type=hidden]):not([type=checkbox]), #desk textarea, #desk select"
-    )
-    .forEach((el) => wrapControl(el));
-  syncMicLabels(root);
+  void (async () => {
+    const localOk = await probeLocalStt();
+    const canDictate = !!speechCtor() || isElectronShell() || localOk;
+    if (!canDictate) {
+      const tip = document.getElementById("voice-tip");
+      if (tip) tip.hidden = false;
+      return;
+    }
+    root
+      .querySelectorAll(
+        "#desk input:not([type=password]):not([type=hidden]):not([type=checkbox]), #desk textarea, #desk select"
+      )
+      .forEach((el) => wrapControl(el));
+    syncMicLabels(root);
+  })();
 }
