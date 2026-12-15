@@ -27,10 +27,16 @@ const BUILD_KEY = "cos.admin.build";
     const prev = localStorage.getItem(BUILD_KEY);
     if (prev && prev !== APP_BUILD) {
       localStorage.setItem(BUILD_KEY, APP_BUILD);
-      const url = new URL(location.href);
-      url.searchParams.set("_v", APP_BUILD);
-      location.replace(url.toString());
-      return;
+      // file:// / Electron: location.replace aborts loadFile (ERR_ABORTED). Fresh dist is enough.
+      const isFileOrElectron =
+        location.protocol === "file:" ||
+        !!(window.clinicalOSDesktop || /Electron/i.test(navigator.userAgent || ""));
+      if (!isFileOrElectron) {
+        const url = new URL(location.href);
+        url.searchParams.set("_v", APP_BUILD);
+        location.replace(url.toString());
+        return;
+      }
     }
     localStorage.setItem(BUILD_KEY, APP_BUILD);
   } catch {
