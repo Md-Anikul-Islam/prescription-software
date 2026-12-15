@@ -187,6 +187,8 @@ async function startDesktopDictation(el, btn) {
   usingLocalHttp = false;
   stopRequested = false;
   activeBtn = btn;
+  // Placeholder so a second Mic click stops (IPC) instead of restarting.
+  activeRec = { stop: () => void window.clinicalOSDesktop?.dictateStop?.() };
   btn.classList.add("listening");
   btn.setAttribute("aria-pressed", "true");
   btn.title = "Listening (local Whisper)… click to stop";
@@ -413,20 +415,44 @@ function wrapControl(el) {
   });
 }
 
+function wrapDeskFields(root = document) {
+  root
+    .querySelectorAll(
+      "#desk input:not([type=password]):not([type=hidden]):not([type=checkbox]), #desk textarea, #desk select"
+    )
+    .forEach((el) => wrapControl(el));
+  syncMicLabels(root);
+}
+
 export function enableVoiceFields(root = document) {
   void (async () => {
-    const localOk = await probeLocalStt();
-    const canDictate = !!speechCtor() || isElectronShell() || localOk;
-    if (!canDictate) {
+    const tryEnable = async (forceProbe) => {
+      const localOk = await probeLocalStt(forceProbe);
+      const canDictate = !!speechCtor() || isElectronShell() || localOk;
+      if (!canDictate) {
+        const tip = document.getElementById("voice-tip");
+        if (tip) tip.hidden = false;
+        return false;
+      }
       const tip = document.getElementById("voice-tip");
-      if (tip) tip.hidden = false;
-      return;
+      if (tip) tip.hidden = true;
+      wrapDeskFields(root);
+      return true;
+    };
+
+    // Electron / Web Speech: wrap immediately. Local STT may warm up after Desktop boot.
+    if (!!(speechCtor() || isElectronShell())) {
+      wrapDeskFields(root);
+    } else if (!(await tryEnable(false))) {
+      let tries = 0;
+      const id = window.setInterval(() => {
+        void tryEnable(true).then((ok) => {
+          tries += 1;
+          if (ok || tries >= 20) window.clearInterval(id);
+        });
+      }, 3000);
+    } else {
+      /* local STT already up */
     }
-    root
-      .querySelectorAll(
-        "#desk input:not([type=password]):not([type=hidden]):not([type=checkbox]), #desk textarea, #desk select"
-      )
-      .forEach((el) => wrapControl(el));
-    syncMicLabels(root);
   })();
 }

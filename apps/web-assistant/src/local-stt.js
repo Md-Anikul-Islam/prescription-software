@@ -43,9 +43,9 @@ async function getJson(path, init, timeoutMs = 4000) {
     });
     if (!res.ok) {
       const detail = await res.text().catch(() => "");
-      return { ok: false, error: detail || `HTTP ${res.status}` };
+      return { ok: false, error: detail || `HTTP ${res.status}`, status: res.status };
     }
-    return { ok: true, data: await res.json() };
+    return { ok: true, data: await res.json(), status: res.status };
   } catch (ex) {
     return {
       ok: false,
@@ -95,13 +95,16 @@ export async function dictateOnceLocal(opts = {}) {
   );
 
   if (!res.ok || !res.data) {
-    invalidateLocalSttProbe();
+    const busy = res.status === 409 || /already in progress/i.test(String(res.error || ""));
+    if (!busy) invalidateLocalSttProbe();
     return {
       ok: false,
       transcript: "",
       engine: "faster-whisper",
-      error: res.error || "Local STT request failed",
-      fallback: true,
+      error: busy
+        ? "Dictation already in progress — stop the other Mic first"
+        : res.error || "Local STT request failed",
+      fallback: !busy,
     };
   }
 

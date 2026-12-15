@@ -355,10 +355,37 @@ export function HelperDock() {
   }
 
   function startListening() {
+    if (listening || busyRef.current) return;
     void (async () => {
-      // Prefer local Whisper on same PC (Desktop sidecar or start-local-stt.ps1).
-      if (await probeLocalStt()) {
+      const inElectron =
+        !!window.clinicalOSDesktop || /Electron/i.test(navigator.userAgent || "");
+      const desktopDictate = window.clinicalOSDesktop?.dictateOnce;
+
+      // Electron: IPC only — never Chromium Web Speech (network errors).
+      if (inElectron && typeof desktopDictate === "function") {
         setListening(true);
+        try {
+          const result = await desktopDictate({ lang: "en-US", seconds: 16 });
+          if (result?.ok && String(result.transcript || "").trim()) {
+            void send(String(result.transcript).trim());
+          } else if (result?.error) {
+            toast(result.error, "err");
+          }
+        } catch {
+          toast("Desktop dictation failed — try again", "err");
+        } finally {
+          setListening(false);
+        }
+        return;
+      }
+      if (inElectron) {
+        toast("Desktop dictation bridge missing — restart Clinical OS", "err");
+        return;
+      }
+
+      // Chrome same PC: local Whisper sidecar when Desktop/STT is running.
+      setListening(true);
+      if (await probeLocalStt()) {
         try {
           const result = await dictateOnceLocal({ lang: "en-US", seconds: 16 });
           if (result.ok && result.transcript.trim()) {
@@ -379,6 +406,7 @@ export function HelperDock() {
         (window as unknown as { webkitSpeechRecognition?: new () => SpeechRecognition })
           .webkitSpeechRecognition;
       if (!SR) {
+        setListening(false);
         toast("Voice input needs local Whisper or a Chromium browser", "err");
         return;
       }
@@ -396,7 +424,6 @@ export function HelperDock() {
       };
       rec.onend = () => setListening(false);
       recognitionRef.current = rec;
-      setListening(true);
       try {
         rec.start();
       } catch {
@@ -407,6 +434,11 @@ export function HelperDock() {
   }
 
   function stopListening() {
+    try {
+      void window.clinicalOSDesktop?.dictateStop?.();
+    } catch {
+      /* ignore */
+    }
     void localDictateStop();
     try {
       recognitionRef.current?.stop();

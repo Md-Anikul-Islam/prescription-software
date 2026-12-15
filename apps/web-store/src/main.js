@@ -1,9 +1,16 @@
-const API =
-  (typeof window !== "undefined" && window.CLINICAL_OS_API_URL) ||
-  import.meta.env.VITE_API_URL ||
-  (typeof location !== "undefined" && /:(5180)\b/.test(location.origin)
-    ? `${location.origin}/api`
-    : "http://127.0.0.1:3001");
+/** Read at call time — Electron injects CLINICAL_OS_API_URL after first paint. */
+function apiBase() {
+  if (typeof window !== "undefined" && window.CLINICAL_OS_API_URL) {
+    return String(window.CLINICAL_OS_API_URL).replace(/\/$/, "");
+  }
+  if (import.meta.env.VITE_API_URL) {
+    return String(import.meta.env.VITE_API_URL).replace(/\/$/, "");
+  }
+  if (typeof location !== "undefined" && /:(5180)\b/.test(location.origin)) {
+    return `${location.origin}/api`;
+  }
+  return "http://127.0.0.1:3001";
+}
 
 const FEATURE_LABELS = {
   helper: "Clinical Helper",
@@ -49,7 +56,7 @@ async function api(path, options = {}) {
     "Content-Type": "application/json",
     ...(options.headers || {}),
   };
-  const res = await fetch(`${API}${path}`, { ...options, headers });
+  const res = await fetch(`${apiBase()}${path}`, { ...options, headers });
   const body = await res.json().catch(() => ({}));
   if (!res.ok) {
     const msg =

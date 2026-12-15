@@ -80,6 +80,7 @@ export function DictationMic({
   const modeRef = useRef(mode);
   const statusTimer = useRef<number | null>(null);
   const usingLocalHttp = useRef(false);
+  const startingRef = useRef(false);
   const [localSttOk, setLocalSttOk] = useState(false);
   // Electron IPC, local Whisper sidecar (Chrome same PC), or browser Web Speech.
   const supported = hasDesktopDictate() || localSttOk || !!getSpeechRecognition();
@@ -294,6 +295,16 @@ export function DictationMic({
   }
 
   async function startRecognition() {
+    if (startingRef.current || listening) return;
+    startingRef.current = true;
+    try {
+      await startRecognitionInner();
+    } finally {
+      startingRef.current = false;
+    }
+  }
+
+  async function startRecognitionInner() {
     // Electron Chromium Web Speech almost always fails with "network" (Google STT is Chrome-only).
     // Never fall through to Web Speech inside the desktop shell — IPC / Whisper / SAPI only.
     if (isElectronShell()) {

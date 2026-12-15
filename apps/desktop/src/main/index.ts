@@ -125,5 +125,14 @@ app.on("window-all-closed", () => {
 });
 
 app.on("activate", () => {
-  if (BrowserWindow.getAllWindows().length === 0) boot();
+  // Recreate window only — avoid re-registering IPC handlers via full boot().
+  if (BrowserWindow.getAllWindows().length === 0) {
+    mainWindow = createMainWindow({
+      entry: ENTRY,
+      remoteUrl: REMOTE,
+    });
+    mainWindow.on("closed", () => {
+      mainWindow = null;
+    });
+  }
 });

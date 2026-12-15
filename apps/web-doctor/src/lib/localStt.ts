@@ -50,7 +50,7 @@ async function getJson<T>(
   path: string,
   init?: RequestInit,
   timeoutMs = 4_000
-): Promise<{ ok: boolean; data?: T; error?: string }> {
+): Promise<{ ok: boolean; data?: T; error?: string; status?: number }> {
   const ctrl = new AbortController();
   const t = window.setTimeout(() => ctrl.abort(), timeoutMs);
   try {
@@ -65,10 +65,10 @@ async function getJson<T>(
     });
     if (!res.ok) {
       const detail = await res.text().catch(() => "");
-      return { ok: false, error: detail || `HTTP ${res.status}` };
+      return { ok: false, error: detail || `HTTP ${res.status}`, status: res.status };
     }
     const data = (await res.json()) as T;
-    return { ok: true, data };
+    return { ok: true, data, status: res.status };
   } catch (ex) {
     return {
       ok: false,
@@ -133,13 +133,17 @@ export async function dictateOnceLocal(opts?: {
   );
 
   if (!res.ok || !res.data) {
-    invalidateLocalSttProbe();
+    // 409 = another Mic in progress — sidecar is up; do not poison the health cache.
+    const busy = res.status === 409 || /already in progress/i.test(String(res.error || ""));
+    if (!busy) invalidateLocalSttProbe();
     return {
       ok: false,
       transcript: "",
       engine: "faster-whisper",
-      error: res.error || "Local STT request failed",
-      fallback: true,
+      error: busy
+        ? "Dictation already in progress — stop the other Mic first"
+        : res.error || "Local STT request failed",
+      fallback: !busy,
     };
   }
 

@@ -1,9 +1,12 @@
 import { controlsCopy, getAdminLang, setAdminLang } from "./controls-i18n.js";
 
-const API =
-  (typeof window !== "undefined" && window.CLINICAL_OS_API_URL) ||
-  import.meta.env.VITE_API_URL ||
-  "http://127.0.0.1:3001";
+/** Read at call time — Electron injects CLINICAL_OS_API_URL after first paint. */
+function apiBase() {
+  if (typeof window !== "undefined" && window.CLINICAL_OS_API_URL) {
+    return String(window.CLINICAL_OS_API_URL).replace(/\/$/, "");
+  }
+  return String(import.meta.env.VITE_API_URL || "http://127.0.0.1:3001").replace(/\/$/, "");
+}
 
 /** Dec 31 client package — hide subscriptions / Super Controls chrome. */
 const CLIENT_PACKAGE =
@@ -97,9 +100,9 @@ async function refreshSyncBadge() {
     document.body.appendChild(el);
   }
   try {
-    const h = await fetch(`${API}/health`, { signal: AbortSignal.timeout(2000) });
+    const h = await fetch(`${apiBase()}/health`, { signal: AbortSignal.timeout(2000) });
     if (!h.ok) throw new Error("down");
-    const s = await fetch(`${API}/sync/status`).then((r) => r.json());
+    const s = await fetch(`${apiBase()}/sync/status`).then((r) => r.json());
     el.textContent = s.ready ? "Online · sync ready" : "Online · sync degraded";
     el.style.color = "#027a48";
   } catch {
@@ -116,7 +119,7 @@ async function api(path, options = {}) {
     ...(options.headers || {}),
   };
   if (state.token) headers.Authorization = `Bearer ${state.token}`;
-  const res = await fetch(`${API}${path}`, { ...options, headers });
+  const res = await fetch(`${apiBase()}${path}`, { ...options, headers });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ message: res.statusText }));
     const msg =
@@ -133,7 +136,7 @@ async function api(path, options = {}) {
 async function apiUpload(path, formData) {
   const headers = {};
   if (state.token) headers.Authorization = `Bearer ${state.token}`;
-  const res = await fetch(`${API}${path}`, { method: "POST", headers, body: formData });
+  const res = await fetch(`${apiBase()}${path}`, { method: "POST", headers, body: formData });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ message: res.statusText }));
     const msg =
@@ -149,7 +152,7 @@ function sponsorImageSrc(path) {
   const p = String(path || "").trim();
   if (!p) return "";
   if (/^https?:\/\//i.test(p) || p.startsWith("data:")) return p;
-  if (p.startsWith("/")) return `${API.replace(/\/$/, "")}${p}`;
+  if (p.startsWith("/")) return `${apiBase()}${p}`;
   return p;
 }
 
