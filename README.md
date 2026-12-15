@@ -6,6 +6,17 @@ Unified clinical practice platform for Bangladesh — prescribe fast, offline-fi
 
 **Repository:** [github.com/Zis-an/prescription-software](https://github.com/Zis-an/prescription-software)
 
+## New contributor (start here)
+
+Windows one-shot setup after clone:
+
+```powershell
+powershell -File scripts/bootstrap-dev.ps1 -SetupDb
+```
+
+Then follow **[`docs/CONTRIBUTOR_SETUP.md`](docs/CONTRIBUTOR_SETUP.md)** (Doctor + Assistant, logins, Git/PR rules).  
+Short rules: **[`CONTRIBUTING.md`](CONTRIBUTING.md)** — never push `main`; open a PR for owner review.
+
 ## Branches and client demos
 
 | Branch | Use |
