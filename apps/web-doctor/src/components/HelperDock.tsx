@@ -69,6 +69,37 @@ function decorateFromMeta(m: HelperMessage): Decorated {
   };
 }
 
+async function polishWithLocalLlm(
+  kind: "ask" | "diagnose",
+  userText: string,
+  apiReply: string,
+  extra?: { findings?: HelperFinding[]; checks?: HelperAskResult["checks"] }
+): Promise<string> {
+  const ask = window.clinicalOSDesktop?.localLlmAsk;
+  if (!ask) return apiReply;
+  try {
+    const st = await window.clinicalOSDesktop?.localAiStatus?.();
+    if (!st?.llm?.ready) return apiReply;
+    const r = await ask({
+      system:
+        "You are Clinical OS desktop Helper. Rewrite support answers in short plain English for a busy doctor. " +
+        "Lead with the likely cause, then 1–3 concrete next steps. Never invent drug doses or clinical diagnoses. " +
+        "If the API already listed technical checks, keep those facts — only clarify wording.",
+      user:
+        kind === "diagnose"
+          ? `Doctor ran system diagnose.\nQuestion: ${userText}\nAPI reply:\n${apiReply}\nFindings JSON:\n${JSON.stringify(
+              { findings: extra?.findings || [], checks: extra?.checks || [] }
+            ).slice(0, 3500)}`
+          : `Doctor asked Helper:\n${userText}\nAPI reply:\n${apiReply}`,
+      numPredict: 260,
+    });
+    if (r.ok && r.text.trim()) return r.text.trim();
+  } catch {
+    /* keep API text */
+  }
+  return apiReply;
+}
+
 function applyAskResult(
   result: HelperAskResult,
   setMessages: Dispatch<SetStateAction<Decorated[]>>,
@@ -202,6 +233,11 @@ export function HelperDock() {
         ...ctx,
         message: userText,
       });
+      const polished = await polishWithLocalLlm("diagnose", userText, result.reply.content, {
+        findings: result.findings,
+        checks: result.checks,
+      });
+      result.reply = { ...result.reply, content: polished };
       applyAskResult(
         result,
         setMessages,
@@ -249,7 +285,44 @@ export function HelperDock() {
     ]);
     try {
       const ctx = clientContext();
-      const result = await askHelper(message, voiceReply ? "voice" : "text", ctx);
+      let result: HelperAskResult | null = null;
+      try {
+        result = await askHelper(message, voiceReply ? "voice" : "text", ctx);
+      } catch (apiErr) {
+        // Desktop offline / API down: answer with local Qwen when ready.
+        const ask = window.clinicalOSDesktop?.localLlmAsk;
+        const st = await window.clinicalOSDesktop?.localAiStatus?.();
+        if (ask && st?.llm?.ready) {
+          const local = await ask({
+            system:
+              "You are Clinical OS Helper on desktop. Answer product how-to in short plain English. Never invent medical advice.",
+            user: message,
+            numPredict: 220,
+          });
+          if (local.ok && local.text.trim()) {
+            result = {
+              reply: {
+                id: `local-llm-${Date.now()}`,
+                role: "assistant",
+                content: local.text.trim(),
+                replyMode: voiceReply ? "voice" : "text",
+                createdAt: new Date().toISOString(),
+              },
+              speak: voiceReply,
+              contacts: [],
+              libraryHits: [],
+              steps: [],
+              suggestions: QUICK,
+              intent: "local_llm",
+            };
+          }
+        }
+        if (!result) throw apiErr;
+      }
+      if (result.reply?.content) {
+        const polished = await polishWithLocalLlm("ask", message, result.reply.content);
+        result.reply = { ...result.reply, content: polished };
+      }
       applyAskResult(
         result,
         setMessages,

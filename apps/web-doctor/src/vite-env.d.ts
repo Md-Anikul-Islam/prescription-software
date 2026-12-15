@@ -72,6 +72,29 @@ interface ClinicalOSDesktopApi {
     elapsed_ms?: number;
     partial?: string;
   }>;
+  localAiStatus?: () => Promise<{
+    stt: {
+      enabled: boolean;
+      phase: string;
+      ready: boolean;
+      message: string;
+      error?: string;
+    };
+    llm: {
+      enabled: boolean;
+      phase: string;
+      model: string;
+      ready: boolean;
+      message: string;
+      error?: string;
+    };
+  }>;
+  localLlmAsk?: (opts: {
+    system?: string;
+    user: string;
+    temperature?: number;
+    numPredict?: number;
+  }) => Promise<{ ok: boolean; text: string; error?: string; engine: string }>;
 }
 
 interface Window {

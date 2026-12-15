@@ -88,6 +88,31 @@ export interface ClinicalOSDesktopApi {
     elapsed_ms?: number;
     partial?: string;
   }>;
+  /** Whisper + Ollama/Qwen readiness (desktop bootstrap). */
+  localAiStatus?: () => Promise<{
+    stt: {
+      enabled: boolean;
+      phase: string;
+      ready: boolean;
+      message: string;
+      error?: string;
+    };
+    llm: {
+      enabled: boolean;
+      phase: string;
+      model: string;
+      ready: boolean;
+      message: string;
+      error?: string;
+    };
+  }>;
+  /** Local Qwen (Ollama) assistant wording / support explain. */
+  localLlmAsk?: (opts: {
+    system?: string;
+    user: string;
+    temperature?: number;
+    numPredict?: number;
+  }) => Promise<{ ok: boolean; text: string; error?: string; engine: string }>;
 }
 
 declare global {

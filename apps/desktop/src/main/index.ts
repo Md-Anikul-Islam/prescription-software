@@ -3,6 +3,7 @@ import { registerIpcHandlers } from "./ipc";
 import { initLocalDb } from "./local-db";
 import { buildAppMenu } from "./menu";
 import { ensureDataDirs } from "./paths";
+import { ensureLocalLlm } from "./llm-local";
 import { ensureLocalStt } from "./speech-local";
 import { initAutoUpdater } from "./updater";
 import { createMainWindow } from "./window";
@@ -81,10 +82,15 @@ async function boot(): Promise<void> {
 
   initAutoUpdater(getWindow);
 
-  // Local Whisper STT sidecar (optional) — warm in background; Mic falls back if missing.
+  // Local AI bootstrap (desktop only): Whisper STT + Ollama/Qwen assistant.
+  // First run installs deps / downloads models once into userData / Ollama store.
   void ensureLocalStt().then((ok) => {
-    if (ok) console.info("[stt] local faster-whisper sidecar ready");
-    else console.info("[stt] local sidecar not running — Mic uses Chrome/Edge or Windows SAPI");
+    if (ok) console.info("[stt] local faster-whisper ready (model downloaded if needed)");
+    else console.info("[stt] local sidecar not ready — Mic falls back to Chrome/Edge or Windows SAPI");
+  });
+  void ensureLocalLlm().then((ok) => {
+    if (ok) console.info("[llm] local Ollama/Qwen ready");
+    else console.info("[llm] local LLM not ready — Helper uses API wording only");
   });
 
   mainWindow.on("closed", () => {

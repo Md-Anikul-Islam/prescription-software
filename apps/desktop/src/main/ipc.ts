@@ -12,7 +12,9 @@ import {
   localDbSetOutbox,
 } from "./local-db";
 import { ensureDataDirs, resolveUiRoot } from "./paths";
+import { ensureLocalLlm, getLocalLlmStatus, localLlmAsk } from "./llm-local";
 import { dictateOnceDesktop, localDictateStatus, stopLocalDictate } from "./speech";
+import { getLocalSttStatus } from "./speech-local";
 import { checkForUpdates, getUpdateState } from "./updater";
 
 /** Updated by renderer sync-engine via reportSyncStatus */
@@ -143,6 +145,32 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null, entry
   });
 
   ipcMain.handle(IpcChannels.DICTATE_STATUS, async () => localDictateStatus());
+
+  ipcMain.handle(IpcChannels.LOCAL_AI_STATUS, async () => ({
+    stt: getLocalSttStatus(),
+    llm: getLocalLlmStatus(),
+  }));
+
+  ipcMain.handle(
+    IpcChannels.LOCAL_LLM_ASK,
+    async (
+      _event,
+      opts?: { system?: string; user?: string; temperature?: number; numPredict?: number }
+    ) => {
+      const user = String(opts?.user || "").trim();
+      if (!user) {
+        return { ok: false, text: "", error: "Empty prompt", engine: "ollama" };
+      }
+      // Lazy ensure so first Helper ask can finish model pull if boot still running.
+      if (!getLocalLlmStatus().ready) void ensureLocalLlm();
+      return localLlmAsk({
+        system: opts?.system ? String(opts.system) : undefined,
+        user,
+        temperature: opts?.temperature,
+        numPredict: opts?.numPredict,
+      });
+    }
+  );
 }
 
 /** Allow main-process code to update sync indicator later */
