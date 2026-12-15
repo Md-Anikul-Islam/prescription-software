@@ -208,16 +208,14 @@ export function WorkbenchPage() {
   );
 
   useEffect(() => {
-    // Keep workbench calm: collapse after a patient is on the pad.
+    // Always keep Patient collapsed after a patient is on the pad.
     if (patient) setPatientSectionOpen(false);
   }, [patient?.id]);
 
   useEffect(() => {
-    // Solo doctors with empty pad may need intake — open once per chamber.
-    if (!patient && chamberSoloIntake) setPatientSectionOpen(true);
-    else if (!patient && !chamberSoloIntake) setPatientSectionOpen(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chamberId, chamberSoloIntake]);
+    // New chamber → stay collapsed (doctor expands only when needed).
+    setPatientSectionOpen(false);
+  }, [chamberId]);
 
   const refreshQueue = useCallback(async (): Promise<QueueRow[]> => {
     if (!chamberId) {
