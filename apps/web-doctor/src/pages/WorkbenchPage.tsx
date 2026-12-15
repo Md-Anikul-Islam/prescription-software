@@ -1707,13 +1707,6 @@ export function WorkbenchPage() {
                     onChange={(e) => setLabValue(e.target.value)}
                     aria-label="Lab value"
                   />
-                  <DictationMic
-                    mode="number"
-                    value={labValue}
-                    onTranscript={setLabValue}
-                    label="Dictate lab value"
-                    preferLang={locale === "bn" ? "bn-BD" : "en-US"}
-                  />
                   <input
                     className="chip-inline-input"
                     style={{ minWidth: "3.5rem", maxWidth: "5.5rem", flexBasis: "4.5rem" }}
