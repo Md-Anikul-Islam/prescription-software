@@ -242,14 +242,6 @@ export function SoloPatientIntake({ chamberId, locale, onQueued, onModeChange }:
             <label className="field solo-field">
               <div className="field-head solo-field-head">
                 <span>{tr("soloSex")}</span>
-                <DictationMic
-                  mode="sex"
-                  sttMode="intake"
-                  value={sex}
-                  onTranscript={setSex}
-                  label="Dictate sex"
-                  preferLang={micLang}
-                />
               </div>
               <select value={sex} onChange={(e) => setSex(e.target.value)}>
                 <option value="">{tr("soloSexAny")}</option>

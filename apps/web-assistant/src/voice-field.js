@@ -39,11 +39,7 @@ function syncMicLabels(root = document) {
   root.querySelectorAll(".voice-mic").forEach((btn) => {
     if (btn.classList.contains("listening")) return;
     btn.textContent = `Mic·${tag}`;
-    const base =
-      btn.dataset.voiceSex === "1"
-        ? "Dictate sex — say Male/Female/Others (পুরুষ/মহিলা/অন্যান্য)"
-        : "Dictate with headset / mic";
-    btn.title = `${base} · Shift+click EN/বাংলা (${lang})`;
+    btn.title = `Dictate with headset / mic · Shift+click EN/বাংলা (${lang})`;
   });
 }
 
@@ -378,6 +374,11 @@ function wrapControl(el) {
   if (el.dataset.voiceReady === "1") return;
   if (el.type === "password" || el.type === "hidden" || el.type === "checkbox") return;
   if (el.id === "chamber" || el.id === "patient") return; // pickers, not free dictation
+  // Sex is dropdown-only — no Mic anywhere in the product.
+  if (el.name === "sex" || el.dataset.voiceMode === "sex") {
+    el.dataset.voiceReady = "1";
+    return;
+  }
 
   const host = el.closest("label.field") || el.parentElement;
   if (!host) {
@@ -390,20 +391,15 @@ function wrapControl(el) {
   }
 
   el.dataset.voiceReady = "1";
-  if (el.name === "sex") el.dataset.voiceMode = "sex";
   host.classList.add("voice-field");
 
   const btn = document.createElement("button");
   btn.type = "button";
   btn.className = "voice-mic";
-  if (el.name === "sex") btn.dataset.voiceSex = "1";
   const tag = dictationLangLabel(loadDictationLang());
   btn.textContent = `Mic·${tag}`;
-  btn.title =
-    el.name === "sex"
-      ? `Dictate sex — Male/Female/Others · Shift+click EN/বাংলা`
-      : `Dictate with headset / mic · Shift+click EN/বাংলা`;
-  btn.setAttribute("aria-label", el.name === "sex" ? "Dictate sex" : "Dictate into this field");
+  btn.title = `Dictate with headset / mic · Shift+click EN/বাংলা`;
+  btn.setAttribute("aria-label", "Dictate into this field");
   btn.setAttribute("aria-pressed", "false");
   btn.addEventListener("click", (e) => {
     e.preventDefault();

@@ -30,9 +30,10 @@ export type SttFieldMode = "clinical" | "name" | "intake";
 type Props = {
   mode?: DictationMode;
   /**
-   * Desktop/local Whisper routing:
-   * - clinical → Whisper + Ollama (may fix drug spellings)
-   * - name / intake → Whisper + Ollama demographics only (no medicine polish); BN → Chrome/Edge
+   * Desktop routing:
+   * - clinical → EN Whisper+Ollama (drugs OK); BN Chrome/Edge
+   * - name → EN Whisper+Ollama name polish; BN Chrome/Edge
+   * - intake → Chrome/Edge for EN and BN (doctor solo Name/Phone/Age)
    */
   sttMode?: SttFieldMode;
   /** Current controlled value (for append on text fields). */
@@ -252,9 +253,12 @@ export function DictationMic({
     setListening(true);
     startStatusPoll(false);
     const wantBn = langRef.current.toLowerCase().startsWith("bn");
+    const intake = sttModeRef.current === "intake";
     toast(
-      wantBn
-        ? "Listening (Chrome/Edge · বাংলা) — small window opens; speak Bangla clearly"
+      intake || wantBn
+        ? wantBn
+          ? "Listening (Chrome/Edge · বাংলা) — small window opens; speak clearly"
+          : "Listening (Chrome/Edge · English) — small window opens; speak clearly"
         : "Listening (Whisper + Ollama) — speak English; pause or click Mic when done",
       "ok"
     );
@@ -298,9 +302,10 @@ export function DictationMic({
     return true;
   }
 
-  /** Chrome/Edge on same PC → HTTP sidecar (Desktop or start-local-stt.ps1). EN only — BN uses browser Web Speech. */
+  /** Chrome/Edge on same PC → HTTP sidecar (Desktop or start-local-stt.ps1). Skip for BN and intake (browser Web Speech). */
   async function startLocalHttpDictation() {
     if (langRef.current.toLowerCase().startsWith("bn")) return false;
+    if (sttModeRef.current === "intake") return false;
     const up = await probeLocalStt(true);
     if (!up) {
       setLocalSttOk(false);
