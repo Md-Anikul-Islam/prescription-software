@@ -43,8 +43,8 @@ export const SECTION_TIPS: Record<SectionTipId, Tip> = {
     bn: "একবার হাতের স্বাক্ষর আপলোড করুন। স্বাক্ষরিত প্রতিটি প্যাডে ছাপা হবে।",
   },
   patient: {
-    en: "Select a patient from today’s queue first. Chart and Sign stay locked until then.",
-    bn: "আগে আজকের কিউ থেকে রোগী বেছে নিন। তার আগে চার্ট ও সাইন লক থাকে।",
+    en: "Say if this chamber has an assistant. With no assistant you can register or queue patients here. Chart and Sign need a selected queue patient.",
+    bn: "এই চেম্বারে সহকারী আছেন কিনা বলুন। না থাকলে এখান থেকে রোগী নিবন্ধন/কিউতে যোগ করুন। চার্ট ও সাইনের জন্য কিউ থেকে রোগী বেছে নিন।",
   },
   pedDose: {
     en: "For children under 12: enter mg/kg (and liquid strength if needed), then Apply to 1st line.",
@@ -99,8 +99,8 @@ export const SECTION_TIPS: Record<SectionTipId, Tip> = {
     bn: "Mic-এর পাশের ডোজ বক্স প্যাডে ছাপা হয় (যেমন 1 tab / 5 ml)। সংখ্যা চিপ = পরিমাণ; ছোট খালি ঘর = কাস্টম; … = ৭–৩০। Form অনুযায়ী প্রথম ডোজ। Route আপাতত ডোজ লেখাতেই।",
   },
   advice: {
-    en: "One advice box for the patient (rest, diet, walk…). Medicine how-to belongs on each Rx line under Instr. — not here. Mic follows Prescription Language (EN → Mic·EN, BN → Mic·BN).",
-    bn: "একটি উপদেশ বক্স (বিশ্রাম, খাদ্য, হাঁটা…)। ওষুধের নির্দেশনা প্রতি Rx লাইনের Instr.-এ — এখানে নয়। Mic প্রেসক্রিপশন ভাষা অনুসরণ করে (EN → Mic·EN, BN → Mic·BN)।",
+    en: "One advice box for the patient (rest, diet, walk…). Medicine how-to belongs on each Rx line under Instr. — not here.",
+    bn: "একটি উপদেশ বক্স (বিশ্রাম, খাদ্য, হাঁটা…)। ওষুধের নির্দেশনা প্রতি Rx লাইনের Instr.-এ — এখানে নয়।",
   },
   followUp: {
     en: "Pick a follow-up shortcut or set the date. Prints on the pad.",

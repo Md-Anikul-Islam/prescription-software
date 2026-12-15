@@ -8,7 +8,9 @@ import { DictationMic } from "../components/DictationMic";
 import { DoseScheduleStrip } from "../components/DoseScheduleStrip";
 import { PharmaSpotlight } from "../components/PharmaSpotlight";
 import { SectionTip } from "../components/SectionTip";
+import { SoloPatientIntake } from "../components/SoloPatientIntake";
 import { useAuth } from "../lib/auth";
+import { loadChamberHasAssistant } from "../lib/chamberAssistantPref";
 import { cdssBlockingAlerts, evaluateCdss } from "../lib/cdss";
 import {
   clearDoctorSignature,
@@ -162,6 +164,8 @@ export function WorkbenchPage() {
   const [labValue, setLabValue] = useState("");
   const [labUnit, setLabUnit] = useState("");
   const [labBusy, setLabBusy] = useState(false);
+  const [assistantPrefTick, setAssistantPrefTick] = useState(0);
+  const [patientSectionOpen, setPatientSectionOpen] = useState(false);
   const [visitPrefs, setVisitPrefs] = useState(() => loadVisitFlowPrefs());
   const [signature, setSignature] = useState(() => loadDoctorSignature());
   const [personalTpls, setPersonalTpls] = useState<PersonalTemplate[]>(() =>
@@ -198,6 +202,20 @@ export function WorkbenchPage() {
     return suggested.filter((s) => !have.has(s.toLowerCase()));
   }, [patient, labs]);
   const prefs = useMemo(() => loadPrefs(), [prefsTick]);
+  const chamberSoloIntake = useMemo(
+    () => loadChamberHasAssistant(chamberId) === "no",
+    [chamberId, assistantPrefTick]
+  );
+
+  useEffect(() => {
+    // Always keep Patient collapsed after a patient is on the pad.
+    if (patient) setPatientSectionOpen(false);
+  }, [patient?.id]);
+
+  useEffect(() => {
+    // New chamber → stay collapsed (doctor expands only when needed).
+    setPatientSectionOpen(false);
+  }, [chamberId]);
 
   const refreshQueue = useCallback(async (): Promise<QueueRow[]> => {
     if (!chamberId) {
@@ -1024,7 +1042,7 @@ export function WorkbenchPage() {
             <p className="muted empty-hint">{tr("noChamber")}</p>
           ) : queue.length === 0 ? (
             <p className="muted empty-hint">
-              {tr("emptyQueue")}
+              {chamberSoloIntake ? tr("emptyQueueSolo") : tr("emptyQueue")}
               {chamber ? (
                 <>
                   {" "}
@@ -1166,26 +1184,64 @@ export function WorkbenchPage() {
           </div>
         </div>
 
-        {patient ? (
-          <div className="patient-chip">
-            <SectionTip tipId="patient" locale={locale} />
-            <strong>{patient.name}</strong>
-            <span>
-              {patient.ageYears != null ? `${patient.ageYears}y` : "—"} · {patient.sex || "—"}
-              {patient.weightKg != null ? ` · ${patient.weightKg} kg` : ""}
+        <details
+          className="patient-section"
+          open={patientSectionOpen}
+          onToggle={(e) => setPatientSectionOpen((e.target as HTMLDetailsElement).open)}
+        >
+          <summary className="patient-section-summary">
+            <span className="patient-section-summary-label">
+              {tr("patient")} <SectionTip tipId="patient" locale={locale} />
             </span>
-            <span>{patient.phone || tr("noPhone")}</span>
-            {patient.allergies?.length ? (
-              <span className="error">
-                {tr("allergies")}: {patient.allergies.join(", ")}
+            {patient ? (
+              <span className="patient-section-summary-meta">
+                <strong>{patient.name}</strong>
+                <span className="muted">
+                  {patient.ageYears != null ? `${patient.ageYears}y` : "—"} · {patient.sex || "—"}
+                  {patient.weightKg != null ? ` · ${patient.weightKg} kg` : ""}
+                  {patient.phone ? ` · ${patient.phone}` : ""}
+                </span>
               </span>
             ) : (
-              <span className="muted">{tr("noAllergies")}</span>
+              <span className="muted patient-section-summary-meta">{tr("patientSectionHint")}</span>
+            )}
+          </summary>
+          <div className="patient-section-body">
+            <SoloPatientIntake
+              chamberId={chamberId}
+              locale={locale}
+              compact
+              onModeChange={() => setAssistantPrefTick((n) => n + 1)}
+              onQueued={(row) => {
+                void (async () => {
+                  await refreshQueue();
+                  await selectRow(row);
+                })();
+              }}
+            />
+            {patient ? (
+              <div className="patient-chip patient-chip-compact">
+                <strong>{patient.name}</strong>
+                <span>
+                  {patient.ageYears != null ? `${patient.ageYears}y` : "—"} · {patient.sex || "—"}
+                  {patient.weightKg != null ? ` · ${patient.weightKg} kg` : ""}
+                </span>
+                <span>{patient.phone || tr("noPhone")}</span>
+                {patient.allergies?.length ? (
+                  <span className="error">
+                    {tr("allergies")}: {patient.allergies.join(", ")}
+                  </span>
+                ) : (
+                  <span className="muted">{tr("noAllergies")}</span>
+                )}
+              </div>
+            ) : (
+              <p className="muted empty-hint" style={{ margin: "6px 0 0" }}>
+                {tr("selectPatient")}
+              </p>
             )}
           </div>
-        ) : (
-          <p className="muted empty-hint">{tr("selectPatient")}</p>
-        )}
+        </details>
 
         {patient && isPediatricAge(patient.ageYears) ? (
           <div className="ped-dose-row" style={{ marginTop: 8, marginBottom: 10 }}>
@@ -1478,7 +1534,6 @@ export function WorkbenchPage() {
           </div>
         </details>
 
-        <p className="voice-hint">{tr("voiceHint")}</p>
         <div className="rx-compose">
           <div className="rx-compose-clinical">
             <label className="field">
@@ -1486,7 +1541,13 @@ export function WorkbenchPage() {
                 <span>
                   {tr("chiefComplaint")} <SectionTip tipId="complaint" locale={locale} />
                 </span>
-                <DictationMic value={complaint} onTranscript={setComplaint} label="Dictate complaint" />
+                <DictationMic
+                  value={complaint}
+                  onTranscript={setComplaint}
+                  label="Dictate complaint"
+                  sttMode="chrome"
+                  preferLang={locale === "bn" ? "bn-BD" : "en-US"}
+                />
               </div>
               <input
                 value={complaint}
@@ -1509,6 +1570,8 @@ export function WorkbenchPage() {
                   value={clinicalHistory}
                   onTranscript={setClinicalHistory}
                   label="Dictate history"
+                  sttMode="chrome"
+                  preferLang={locale === "bn" ? "bn-BD" : "en-US"}
                 />
               </div>
               <textarea
@@ -1528,6 +1591,8 @@ export function WorkbenchPage() {
                   value={onExamination}
                   onTranscript={setOnExamination}
                   label="Dictate examination"
+                  sttMode="chrome"
+                  preferLang={locale === "bn" ? "bn-BD" : "en-US"}
                 />
               </div>
               <textarea
@@ -1543,7 +1608,13 @@ export function WorkbenchPage() {
                 <span>
                   {tr("diagnosis")} <SectionTip tipId="diagnosis" locale={locale} />
                 </span>
-                <DictationMic value={diagnosis} onTranscript={setDiagnosis} label="Dictate diagnosis" />
+                <DictationMic
+                  value={diagnosis}
+                  onTranscript={setDiagnosis}
+                  label="Dictate diagnosis"
+                  sttMode="chrome"
+                  preferLang={locale === "bn" ? "bn-BD" : "en-US"}
+                />
               </div>
               <input
                 value={diagnosis}
@@ -1562,11 +1633,6 @@ export function WorkbenchPage() {
                 <span>
                   {tr("investigation")} <SectionTip tipId="investigation" locale={locale} />
                 </span>
-                <DictationMic
-                  value={investigations}
-                  onTranscript={setInvestigations}
-                  label="Dictate investigations"
-                />
               </div>
               <div className="seg-group" role="group" aria-label="Quick investigations" style={{ marginBottom: 6 }}>
                 {["CBC", "RBS", "HbA1c", "Creatinine", "ECG", "CXR", "USG", "Urine R/E", "LFT", "Lipid"].map(
@@ -1595,7 +1661,6 @@ export function WorkbenchPage() {
                 rows={2}
                 value={investigations}
                 onChange={(e) => setInvestigations(e.target.value)}
-                onKeyDown={dictationHotkey}
                 placeholder={tr("investigationPh")}
               />
             </label>
@@ -1678,12 +1743,6 @@ export function WorkbenchPage() {
                     onChange={(e) => setLabValue(e.target.value)}
                     aria-label="Lab value"
                   />
-                  <DictationMic
-                    mode="number"
-                    value={labValue}
-                    onTranscript={setLabValue}
-                    label="Dictate lab value"
-                  />
                   <input
                     className="chip-inline-input"
                     style={{ minWidth: "3.5rem", maxWidth: "5.5rem", flexBasis: "4.5rem" }}
@@ -1716,6 +1775,8 @@ export function WorkbenchPage() {
                   value={drugQ}
                   onTranscript={setDrugQ}
                   label="Dictate medicine search"
+                  sttMode="drug"
+                  preferLang="en-US"
                 />
               </div>
               <input
@@ -2051,6 +2112,7 @@ export function WorkbenchPage() {
                 value={advice}
                 onTranscript={setAdvice}
                 label="Dictate advice"
+                sttMode="chrome"
                 preferLang={locale === "bn" ? "bn-BD" : "en-US"}
               />
             </div>

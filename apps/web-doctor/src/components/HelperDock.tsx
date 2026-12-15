@@ -14,6 +14,7 @@ import type {
   HelperMessage,
 } from "../api/types";
 import { collectClientFindings, listErrors } from "../lib/errorJournal";
+import { dictateOnceLocal, localDictateStop, probeLocalStt } from "../lib/localStt";
 import { getOrgPublicCached } from "../lib/orgControls";
 import { getStatus } from "../sync/engine";
 import { useToast } from "../lib/toast";
@@ -67,6 +68,37 @@ function decorateFromMeta(m: HelperMessage): Decorated {
     findings: Array.isArray(meta.findings) ? (meta.findings as HelperFinding[]) : undefined,
     checks: Array.isArray(meta.checks) ? (meta.checks as HelperAskResult["checks"]) : undefined,
   };
+}
+
+async function polishWithLocalLlm(
+  kind: "ask" | "diagnose",
+  userText: string,
+  apiReply: string,
+  extra?: { findings?: HelperFinding[]; checks?: HelperAskResult["checks"] }
+): Promise<string> {
+  const ask = window.clinicalOSDesktop?.localLlmAsk;
+  if (!ask) return apiReply;
+  try {
+    const st = await window.clinicalOSDesktop?.localAiStatus?.();
+    if (!st?.llm?.ready) return apiReply;
+    const r = await ask({
+      system:
+        "You are Clinical OS desktop Helper. Rewrite support answers in short plain English for a busy doctor. " +
+        "Lead with the likely cause, then 1–3 concrete next steps. Never invent drug doses or clinical diagnoses. " +
+        "If the API already listed technical checks, keep those facts — only clarify wording.",
+      user:
+        kind === "diagnose"
+          ? `Doctor ran system diagnose.\nQuestion: ${userText}\nAPI reply:\n${apiReply}\nFindings JSON:\n${JSON.stringify(
+              { findings: extra?.findings || [], checks: extra?.checks || [] }
+            ).slice(0, 3500)}`
+          : `Doctor asked Helper:\n${userText}\nAPI reply:\n${apiReply}`,
+      numPredict: 260,
+    });
+    if (r.ok && r.text.trim()) return r.text.trim();
+  } catch {
+    /* keep API text */
+  }
+  return apiReply;
 }
 
 function applyAskResult(
@@ -202,6 +234,11 @@ export function HelperDock() {
         ...ctx,
         message: userText,
       });
+      const polished = await polishWithLocalLlm("diagnose", userText, result.reply.content, {
+        findings: result.findings,
+        checks: result.checks,
+      });
+      result.reply = { ...result.reply, content: polished };
       applyAskResult(
         result,
         setMessages,
@@ -249,7 +286,44 @@ export function HelperDock() {
     ]);
     try {
       const ctx = clientContext();
-      const result = await askHelper(message, voiceReply ? "voice" : "text", ctx);
+      let result: HelperAskResult | null = null;
+      try {
+        result = await askHelper(message, voiceReply ? "voice" : "text", ctx);
+      } catch (apiErr) {
+        // Desktop offline / API down: answer with local Qwen when ready.
+        const ask = window.clinicalOSDesktop?.localLlmAsk;
+        const st = await window.clinicalOSDesktop?.localAiStatus?.();
+        if (ask && st?.llm?.ready) {
+          const local = await ask({
+            system:
+              "You are Clinical OS Helper on desktop. Answer product how-to in short plain English. Never invent medical advice.",
+            user: message,
+            numPredict: 220,
+          });
+          if (local.ok && local.text.trim()) {
+            result = {
+              reply: {
+                id: `local-llm-${Date.now()}`,
+                role: "assistant",
+                content: local.text.trim(),
+                replyMode: voiceReply ? "voice" : "text",
+                createdAt: new Date().toISOString(),
+              },
+              speak: voiceReply,
+              contacts: [],
+              libraryHits: [],
+              steps: [],
+              suggestions: QUICK,
+              intent: "local_llm",
+            };
+          }
+        }
+        if (!result) throw apiErr;
+      }
+      if (result.reply?.content) {
+        const polished = await polishWithLocalLlm("ask", message, result.reply.content);
+        result.reply = { ...result.reply, content: polished };
+      }
       applyAskResult(
         result,
         setMessages,
@@ -281,38 +355,91 @@ export function HelperDock() {
   }
 
   function startListening() {
-    const SR =
-      (window as unknown as { SpeechRecognition?: new () => SpeechRecognition }).SpeechRecognition ||
-      (window as unknown as { webkitSpeechRecognition?: new () => SpeechRecognition })
-        .webkitSpeechRecognition;
-    if (!SR) {
-      toast("Voice input not supported in this browser", "err");
-      return;
-    }
-    const rec = new SR();
-    rec.lang = "en-US";
-    rec.interimResults = false;
-    rec.maxAlternatives = 1;
-    rec.onresult = (ev: SpeechRecognitionEvent) => {
-      const said = ev.results[0]?.[0]?.transcript || "";
-      if (said) void send(said);
-    };
-    rec.onerror = () => {
-      setListening(false);
-      toast("Microphone interrupted — try again", "err");
-    };
-    rec.onend = () => setListening(false);
-    recognitionRef.current = rec;
-    setListening(true);
-    try {
-      rec.start();
-    } catch {
-      setListening(false);
-      toast("Could not start microphone", "err");
-    }
+    if (listening || busyRef.current) return;
+    void (async () => {
+      const inElectron =
+        !!window.clinicalOSDesktop || /Electron/i.test(navigator.userAgent || "");
+      const desktopDictate = window.clinicalOSDesktop?.dictateOnce;
+
+      // Electron: IPC only — never Chromium Web Speech (network errors).
+      if (inElectron && typeof desktopDictate === "function") {
+        setListening(true);
+        try {
+          const result = await desktopDictate({ lang: "en-US", seconds: 12 });
+          if (result?.ok && String(result.transcript || "").trim()) {
+            void send(String(result.transcript).trim());
+          } else if (result?.error) {
+            toast(result.error, "err");
+          }
+        } catch {
+          toast("Desktop dictation failed — try again", "err");
+        } finally {
+          setListening(false);
+        }
+        return;
+      }
+      if (inElectron) {
+        toast("Desktop dictation bridge missing — restart Clinical OS", "err");
+        return;
+      }
+
+      // Chrome same PC: local Whisper sidecar when Desktop/STT is running.
+      setListening(true);
+      if (await probeLocalStt()) {
+        try {
+          const result = await dictateOnceLocal({ lang: "en-US", seconds: 12 });
+          if (result.ok && result.transcript.trim()) {
+            void send(result.transcript.trim());
+          } else if (result.error) {
+            toast(result.error, "err");
+          }
+        } catch {
+          toast("Local Whisper interrupted — try again", "err");
+        } finally {
+          setListening(false);
+        }
+        return;
+      }
+
+      const SR =
+        (window as unknown as { SpeechRecognition?: new () => SpeechRecognition }).SpeechRecognition ||
+        (window as unknown as { webkitSpeechRecognition?: new () => SpeechRecognition })
+          .webkitSpeechRecognition;
+      if (!SR) {
+        setListening(false);
+        toast("Voice input needs local Whisper or a Chromium browser", "err");
+        return;
+      }
+      const rec = new SR();
+      rec.lang = "en-US";
+      rec.interimResults = false;
+      rec.maxAlternatives = 1;
+      rec.onresult = (ev: SpeechRecognitionEvent) => {
+        const said = ev.results[0]?.[0]?.transcript || "";
+        if (said) void send(said);
+      };
+      rec.onerror = () => {
+        setListening(false);
+        toast("Microphone interrupted — try again", "err");
+      };
+      rec.onend = () => setListening(false);
+      recognitionRef.current = rec;
+      try {
+        rec.start();
+      } catch {
+        setListening(false);
+        toast("Could not start microphone", "err");
+      }
+    })();
   }
 
   function stopListening() {
+    try {
+      void window.clinicalOSDesktop?.dictateStop?.();
+    } catch {
+      /* ignore */
+    }
+    void localDictateStop();
     try {
       recognitionRef.current?.stop();
     } catch {

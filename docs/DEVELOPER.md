@@ -4,7 +4,7 @@
 **Product:** Unified Clinical Practice Platform for Bangladesh  
 **Tagline:** One Doctor. One Patient Record. Every Chamber.  
 **Status:** Phase 1 skeleton in progress — doctor JWT shares Postgres with admin/assistant  
-**Last reviewed:** 2026-12-14  
+**Last reviewed:** 2026-12-15  
 
 > **Keep this document current.** After any meaningful change (new module, DB wiring, IPC, schema, dependency, or runtime path), update the narrative sections below **and** run `python scripts/sync-developer-doc.py`. Cursor agents are instructed to do this automatically via `.cursor/rules/update-developer-doc.mdc`.
 
@@ -136,14 +136,16 @@ Full workflow: [`docs/BRANCHING.md`](./BRANCHING.md).
 - **Super Admin micro-controls** (`org_settings` key `org.controls.v1`): Admin **Super controls** page (`GET/PUT /org/controls`, public `GET /org/public`). Compact 2-column admin UI with **EN / বাংলা** language switch (`cos.admin.lang`) and short usage-process blurbs per section. Brand CSS colors push into doctor `--brand` / `--brand-soft` / `--brand-2`. **Pharma product spotlight + search bind** (optional, independent): Admin **Pharma bind** uses catalog **facet comboboxes** (`GET /medicines/facets?field=brand|generic|company`) — brand/generic/company must be picked from DGDA catalog, not free-typed. **`pharmaBindRules[]`** holds many product pins (one doctor can be on Amodis + Seclo + more); search uses `pharmaBindsForDoctor`. Flat `pharmaBind*` fields stay synced to rule `[0]` for older clients. **Spotlight** (`sponsor*` image/title/caption) is a separate screen ad on doctor workbench/login; never printed. Legacy `sponsorCompany` migrates into `pharmaBindCompany`. `GET /org/public` accepts optional Bearer JWT and returns a filtered `sponsor` payload for that doctor. **Maintenance mode** + banner message on doctor/assistant. Feature kill-switches: Helper (+ diagnose), Library, Mic, 3D Anatomy, medicine search, Rx sign, pad print, patient share, patient registration, queue intake, sync push. **Max Rx lines** enforced on sign. **Search blocklist** returns empty doctor results when the query (or hit brand/generic) matches a term. Per-medicine **Lock** (`medicines.isActive=false`) hides that drug from every search; per-user **Lock account** (`users.isActive=false`) blocks JWT/OTP login.
 - **Clinic store & plan-gated subscriptions** (manual offline pay): Prisma `Clinic`, `SubscriptionPlan`, `Subscription`, `DesktopRelease`, `User.clinicId`. Public `apps/web-store` (:5180) — Windows download CTA (`GET /releases/latest`), plan catalog (`GET /billing/plans`), `POST /auth/register-clinic` (owner + **PENDING** sub), `POST /auth/register-staff` (invite code; requires **ACTIVE** sub). Super Admin only: Plans / Subscriptions / Releases in `web-admin` — set BDT price + feature matrix, **Mark paid / Activate**, **upload NSIS + `latest.yml`** onto the API feed (`POST /releases/publish-feed`) or register an external URL. Effective features = plan **AND** org.controls on `GET /org/public` **and** protected APIs (`loadEffectiveOrgControls`). JWT re-checks ACTIVE subscription (platform `ADMIN` without `clinicId` exempt). Live bKash/Stripe charge is out of scope this pass.
 - **Desktop auto-update feed:** Packaged Electron uses electron-updater against **`GET /updates/desktop`** (files under `apps/api/uploads/desktop-updates/`, override `DESKTOP_UPDATE_DIR`). Quiet checks after boot, hourly (`CLINICAL_OS_UPDATE_INTERVAL_MS`), and on wake; downloads in background; toast can restart or update installs on quit (no blocking dialog). Feed URL defaults to `{CLINICAL_OS_API_URL}/updates/desktop` (or `CLINICAL_OS_UPDATE_URL` / `PUBLIC_API_URL`). Publish with `scripts/publish-desktop-update.ps1` or Admin → Releases. See [`DESKTOP_UPDATE_FEED.md`](./DESKTOP_UPDATE_FEED.md).
-- **Helper** (`HelperMessage` + ask engine): floating Helper dock — text or voice reply (browser TTS/STT), richer intents (sync/print/OTP/queue/sign/BMDC/`case_study`/`anatomy_3d`/library/`diagnose`), suggestion chips, clickable Library hits (`/library?open=`), step lists, transactional ask writes, and escalation contacts from admin users + `org_settings`. **System diagnose** (`POST /helper/diagnose` + Ask “Diagnose my system”): live DB/migration checks, client error journal (failed GET/POST/sync), and plain-English translation of technical failures for non-tech users. Endpoints: `POST /helper/ask`, `POST /helper/diagnose`, `GET /helper/history`, `DELETE /helper/history`, `GET /helper/contacts`.
+- **Helper** (`HelperMessage` + ask engine): floating Helper dock — text or voice reply (browser TTS/STT), richer intents (sync/print/OTP/queue/sign/BMDC/`case_study`/`anatomy_3d`/library/`diagnose`), suggestion chips, clickable Library hits (`/library?open=`), step lists, transactional ask writes, and escalation contacts from admin users + `org_settings`. **System diagnose** (`POST /helper/diagnose` + Ask “Diagnose my system”): live DB/migration checks, client error journal (failed GET/POST/sync), and plain-English translation of technical failures for non-tech users. **Desktop:** after API ask/diagnose, Helper polishes wording via local **Ollama/Qwen** (`clinicalOSDesktop.localLlmAsk`); if API is down and Qwen is ready, ask falls back to local LLM. Web browsers never run Ollama. Endpoints: `POST /helper/ask`, `POST /helper/diagnose`, `GET /helper/history`, `DELETE /helper/history`, `GET /helper/contacts`.
 - **Doctor UI type size**: one token `--fs-ui` (0.8125rem) for the whole prescription surface — inputs, placeholders, chips, Mic, buttons, and field labels share that size (weight/color may still differ). Print pad templates keep separate typography.
-- **Field headset dictation**: assistant desk (`voice-field.js` + `speech-repair.js`) and doctor workbench (`DictationMic` + `voiceDictation.ts`) — focus/press **Mic·EN/Mic·BN** (or **Alt+M**), speak, transcript fills the field. **Shift+click** toggles `en-US`/`bn-BD`. **Desktop Electron never uses its own Web Speech** (Google STT returns `network` there). IPC `dictateOnce` order: (1) **local faster-whisper sidecar** (`apps/desktop/stt-sidecar` v1.2, port `8765`) — continuous mic capture, soft gain normalize, min-speech before silence-end, clinical lexicon repair, energy retry without VAD, live `GET /dictate/status` + IPC `dictateStatus` (Mic shows Hearing/Transcribing), `dictateStop` early finish; PCM in-memory; requires **Python 3.10–3.12**; `scripts/start-local-stt.ps1 -Install` / smoke `scripts/smoke-local-stt.ps1`; desktop autostarts sidecar and waits for model `ready`; (2) headed **Chrome/Edge `--app` helper** when local unavailable / `fallback`; (3) Windows **System.Speech**. Env: `CLINICAL_OS_STT_URL`, `CLINICAL_OS_STT_MODEL` (default `small`), `CLINICAL_OS_STT_DISABLE=1`, `CLINICAL_OS_STT_AUTOSTART=0`, `CLINICAL_OS_STT_PYTHON`. Logs: `%APPDATA%/…/clinical-os/logs/stt-sidecar.log`. BrowserWindow uses `sandbox: false` + `contextIsolation` so preload exposes `window.clinicalOSDesktop`. Override browser binary with `CLINICAL_OS_CHROME`. Doctor mic: clinical scoring, confidence gate, EN/BN repair. **BD name pronunciation repairs** (e.g. Murshid→Morshed) plus teachable lexicon: Mic fills Name → user edits → **Save spelling** (stores mic text → corrected Name in `cos.voice.nameFixes.v1`). Allow mic under Windows Privacy for **Chrome/Edge** / **Electron** / **Clinical OS**.
-- **Phase 2 clinical assist**: workbench CDSS (`cdss.ts`) covers allergy/class, duplicates, curated DDI, pregnancy/lactation, renal/hepatic — and now **lab-aware** cues from attached `lab_observations` (`labHints.ts` quick picks + H/L/N inference + Flags suggestions). Visit-flow chips near Sign+print (auto WhatsApp / next patient). **No patient phone → WhatsApp and SMS/link forward are skipped** by default (print + share URL on pad still work); opt-in “Still open WhatsApp if patient has no phone” in Shortcuts (?).
+- **Field headset dictation**: assistant desk (`voice-field.js` + `speech-repair.js` + `local-stt.js`) and doctor workbench (`DictationMic` + `voiceDictation.ts` + `localStt.ts`) — focus/press **Mic·EN/Mic·BN** (or **Alt+M**), speak, transcript fills the field. **Shift+click** toggles `en-US`/`bn-BD`. **Desktop Electron never uses its own Web Speech** (Google STT returns `network` there). IPC `dictateOnce` is **language-routed**: complaint / history / O/E / diagnosis / advice use **`sttMode=chrome`** (Chrome/Edge for **EN and BN**, ~7s max, persistent speech profile). Solo intake Name/Phone/Age also Chrome. Investigation and **Labs Quick have no Mic**. Medicine search uses **`sttMode=drug`** (Whisper + formulary hotwords/repair + Ollama brand fix for BD accents). Other **Mic·BN** → Chrome/Edge; **Mic·EN** clinical/name → Whisper + Ollama. No Chrome binary → Windows SAPI. **Mic·EN** → (1) **local faster-whisper** sidecar (`apps/desktop/stt-sidecar` v1.4.5, port `8765`) then (2) **Ollama** polish of the transcript (clinical text only; **Name mode** skips LLM). Whisper still uses beam/silence tuning, formulary repair, name mode without drug fuzzy. EN Chrome helper only if sidecar missing and `CLINICAL_OS_STT_CHROME_FALLBACK=1`; else Windows **System.Speech**. **Chrome/Edge on the same PC** (web panels): **EN** prefers local Whisper HTTP (`http://127.0.0.1:8765`); **BN** skips Whisper and uses in-browser Web Speech. Helper dock follows the same split. Env: `CLINICAL_OS_STT_URL`, `CLINICAL_OS_STT_MODEL` (default `small`), `CLINICAL_OS_STT_DISABLE=1`, `CLINICAL_OS_STT_AUTOSTART=0`, `CLINICAL_OS_STT_PYTHON`, `CLINICAL_OS_CHROME`. Logs: `%APPDATA%/…/clinical-os/logs/stt-sidecar.log`. BrowserWindow uses `sandbox: false` + `contextIsolation` so preload exposes `window.clinicalOSDesktop`. Doctor mic: clinical scoring, confidence gate, EN/BN repair. **BD name pronunciation repairs** plus teachable lexicon (**Save spelling** → `cos.voice.nameFixes.v1`). Allow mic under Windows Privacy for **Chrome/Edge** / **Electron** / **Clinical OS**.
+- **Phase 2 clinical assist**: workbench CDSS (`cdss.ts`) covers allergy/class, duplicates, curated DDI, pregnancy/lactation, renal/hepatic — and now **lab-aware** cues from attached `lab_observations` (`labHints.ts` quick picks + H/L/N inference + Flags suggestions). Visit-flow chips near Sign+print (auto WhatsApp / next patient). **No patient phone → WhatsApp and SMS/link forward are skipped** by default (print + share URL on pad still work); opt-in “Still open WhatsApp if patient has no phone” in Shortcuts (?). **Local AI (self-contained desktop):** Store builds must ship `apps/desktop/runtime/` (embeddable Python 3.12 + STT wheels, portable Ollama zip, optional Whisper/Qwen weights) via `extraResources`. Prepare with `powershell -File scripts/prepare-desktop-runtime.ps1` (+ `-WithModels` for `dist:win`). Boot prefers **bundled** `runtime/python` and `runtime/ollama` — no system Python/Ollama required. Whisper cache = `runtime/models/whisper`; Qwen via `OLLAMA_MODELS` = `runtime/models/ollama` (copied to userData if resources are read-only). IPC: `localAiStatus`, `localLlmAsk`. Env overrides: `CLINICAL_OS_LLM_DISABLE=1`, `CLINICAL_OS_STT_DISABLE=1`, `CLINICAL_OS_STT_PYTHON`, `CLINICAL_OS_OLLAMA`. **CDSS** stays rules/data. **Web (same PC):** Mic prefers local Whisper sidecar when present, else browser speech. Helper dock in Electron uses IPC dictation (never Web Speech). Panel shells resolve API via runtime `apiBase()` / inject (`CLINICAL_OS_API_URL`) so `file://` desktop loads pick up Nest after paint. Remote browsers cannot use PC-local Whisper without a later audio-upload path. Branch: `feat/local-ai-agent` until accepted.
+
 - **Specialty + calculators**: doctor workbench **Clinical tools** dock (`ClinicalToolsDock`) — 16 specialty exam sheets (`specialtyModules.ts`) and body/cardio/renal/neuro/obs/rheum/oncology calculators (`clinicalCalculators.ts`) that apply into complaint / O/E / diagnosis / investigations / advice. Specialty sheet uses a roomy vertical stack (`.ct-sheet` ~28px gaps between fields, diagnosis chips, investigations, and Apply). Quick investigation chips + expanded specialty visit presets. Client talk track: [`SALES_BATTLE_CARD.md`](./SALES_BATTLE_CARD.md).
 - **Dose schedule strip**: each Rx line has a DoctorKoi-style single-line dose chip strip (`DoseScheduleStrip` / `doseSchedule.ts`) — 0…6 with fractions, custom input, and nested “…” more amounts; BN digits when Prescription Language is বাংলা.
-- **Assistant EN/BN**: `apps/web-assistant` header Language toggle (labels + tips), Mic·EN/BN via Shift+click (web Speech + desktop `dictateOnce`), and section “i” tips (`section-tip.js`). Desktop assistant panel loads the same Vite UI.
+- **Assistant EN/BN**: `apps/web-assistant` header Language toggle (labels + tips), Mic·EN/BN via Shift+click (local Whisper HTTP when sidecar up, else web Speech + desktop `dictateOnce`), and section “i” tips (`section-tip.js`). Desktop assistant panel loads the same Vite UI.
 - **Doctor EN/BN**: `apps/web-doctor` (web + Electron) Language control translates shell/workbench chrome like the assistant desk (`LocaleProvider` + `useT`); login also has a language picker. Mic speech language remains Shift+click on each Mic·EN/BN.
+- **Solo doctor intake (no assistant)**: workbench Patient section asks per chamber “Assistant for this chamber?” (`cos.doctor.chamberHasAssistant.v1`). **No** unlocks aligned name/phone/age/sex (sex is dropdown-only — **no Mic** anywhere for sex) + Mic on name/phone/age/search via `POST /patients` + `POST /queue`. Intake Mic (`sttMode=intake`) always uses **Chrome/Edge** for EN and BN. **Yes** keeps intake on Assistant desk. Preference is local to the PC/chamber.
 - **Doctor help slice**: handwritten **signature upload** (local `cos.doctor.signature.v1` → `prescriber.signatureDataUrl` via pad `data-logo`); demo **Dr. Ayesha Rahman** auto-loads sample sign (`public/demo/ayesha-rahman-signature.svg` / `installSampleAyeshaRahmanSignature`); **personal templates** (`+ Save mine`); **pediatric mg/kg helper** (age &lt; 12); **visit timeline** (Re-Rx); **follow-ups due** list in queue panel (`listMyPrescriptions` + `followUps.ts`). Allergy **NKDA** chip shows a hover popup with the full form (No Known Drug Allergies / BN). Smoke: `node scripts/smoke-doctor-assist.mjs`.
 - Seed ships sample guidelines / 3D anatomy / case studies / journals / how-tos + support phone numbers.
 
@@ -355,6 +357,7 @@ npm run dev
 | Env var | Effect |
 |---|---|
 | `CLINICAL_OS_ENTRY` | `login` (default) \| `doctor`/`workbench` \| `patients` \| `queue` \| `assistant` (opens assistant panel + doctor shell) |
+| `CLINICAL_OS_OPEN_ALL` | `1` = open Admin, Assistant, Patient, Pharmacy, Store panels beside Doctor (dev/check) |
 
 **Desktop Windows installer:** NSIS targets **x64 only** (`ClinicalOS-Setup-*.exe`). “This app can’t run on your PC” usually means the download was incomplete/corrupt (feed once had a **27-byte stub**), the file isn’t the NSIS installer (e.g. HTML/yml saved as `.exe`), or the PC is not x64 Windows. Rebuild with `npm run dist:win` in `apps/desktop`, publish via Admin → Desktop releases (upload `.exe` + `latest.yml`). Real installers are tens of MB.
 
@@ -475,7 +478,9 @@ Doctor React workbench mirrors the same L-shape (clinical left / Rx right) and f
 | Phase 2 CDSS depth | Done — DDI, pregnancy/lactation, renal/hepatic, duplicates; lab-aware renal/hepatic/glycemic; Flags chips |
 | Lab / LIS attach | Done — `lab_observations`, patient labs API, LIS ingest, workbench quick picks + flag inference + CDSS feed |
 | Bangla dictation | Done — Mic·EN/BN + local Whisper sidecar (desktop) / Web Speech (browser); clinical pronunciation repair; one lifestyle Advice field |
-| Local Whisper STT (desktop) | Done — `stt-sidecar` v1.3 + `clinical_lexicon.py` (Fexo/Seclo/Napa mishear repair, hotwords); live level/phase; Chrome/SAPI fallback |
+| Local Whisper STT (desktop) | Done — bundled embeddable Python in `runtime/` + sidecar v1.4 + formulary catalog; prepare script; Mic fallbacks only if runtime missing |
+| Local LLM assistant (Ollama Qwen3-4B) | In progress on `feat/local-ai-agent` — portable Ollama + models in `runtime/`; Helper IPC; CDSS stays rules; web has no Ollama |
+
 | Visit-flow toggles | Done — After-sign chips + Shortcuts (?): WhatsApp / next patient; WA-without-phone opt-in (off by default) |
 | Doctor UI EN/BN labels | Done — `lib/i18n.tsx` + Language control (web + desktop); persists `cos.doctor.locale` |
 | Doctor signature on pad | Done — Upload sign in workbench header; prints via `signatureDataUrl` |
@@ -521,6 +526,17 @@ cd apps/web-store && npm install && npm run dev   # public store :5180
 
 # Desktop
 cd apps/desktop && npm install && npm run dev
+
+# Local STT / LLM smoke (desktop machine)
+# powershell -File scripts/start-local-stt.ps1 -Install
+# powershell -File scripts/smoke-local-stt.ps1
+# Install Ollama (once), then:
+# powershell -File scripts/prepare-desktop-runtime.ps1
+# powershell -File scripts/prepare-desktop-runtime.ps1 -WithModels
+# powershell -File scripts/smoke-local-llm.ps1
+# node scripts/export-stt-drug-catalog.mjs
+# powershell -File scripts/smoke-stt-drug-catalog.ps1
+# cd apps/desktop && npm run dist:win
 
 # Load test (API already running)
 k6 run loadtest/k6-smoke.js
@@ -595,6 +611,25 @@ Update the **narrative** sections (not only run the script) if you:
 <!-- AUTO:CHANGELOG:START -->
 | Date | Change |
 |---|---|
+| 2026-12-15 | Collapse Patient section on doctor workbench by default |
+| 2026-12-15 | Chrome for clinical chart EN+BN; faster helper; drug Mic accent; Labs no Mic |
+| 2026-12-15 | Remove Mic from Labs Quick |
+| 2026-12-15 | Solo intake Mic=Chrome EN+BN; remove sex Mic project-wide |
+| 2026-12-15 | Solo intake: aligned fields + Mic on all; intake STT no drug polish |
+| 2026-12-15 | Doctor solo intake: per-chamber has-assistant + create/queue from Patient section |
+| 2026-12-15 | Remove Mic from তদন্ত; clarify offline queue depends on local API |
+| 2026-12-15 | Lab value Mic follows Prescription Language (BN→Chrome/Edge) |
+| 2026-12-15 | Clinical Mic·BN follows Prescription Language; remove voice-hint banner |
+| 2026-12-15 | Mic·BN=Chrome/Edge speech; Mic·EN=Whisper+Ollama polish |
+| 2026-12-15 | STT v1.4.5 Mic·BN anti-loop (collapse/reject syllable hallucinations) |
+| 2026-12-15 | STT v1.4.1 faster Mic: beam=1, shorter silence end, timing fields |
+| 2026-12-15 | Fix desktop Mic stop/Helper IPC, panel apiBase inject race, STT 409 cache |
+| 2026-12-15 | Web Mic prefers local Whisper sidecar on same PC; fallback to browser speech |
+| 2026-12-15 | CLINICAL_OS_OPEN_ALL opens all role panels beside Doctor for implementation checks |
+| 2026-12-15 | Self-contained desktop runtime: bundled Python + portable Ollama |
+| 2026-12-15 | Desktop first-run Whisper+Ollama bootstrap; Helper local LLM wiring |
+| 2026-12-15 | STT formulary drug_catalog (~42k brands) for spoken drug-name catch-up |
+| 2026-12-15 | Local Ollama Qwen3-4B assistant-layer smoke on feat/local-ai-agent (CDSS stays rules) |
 | 2026-12-14 | BD clinical pronunciation lexicon for Fexo/Seclo and chamber brands |
 | 2026-12-14 | Fix Seclo mishear cyclo→Seclo in local STT + doctor Mic repair |
 | 2026-12-14 | Local STT v1.2: live status, clinical repair, soft gain, silence tuning |
@@ -800,14 +835,14 @@ Full list: [`DEFERRED_FEATURES.md`](./DEFERRED_FEATURES.md).
 <!-- AUTO:SNAPSHOT:START -->
 _Generated snapshot — regenerated by `scripts/sync-developer-doc.py`._
 
-- Snapshot time (UTC): `2026-12-14T13:27:19Z`
+- Snapshot time (UTC): `2026-12-15T10:25:47Z`
 - Desktop package name/version: `clinical-os-desktop@0.1.1`
 - Electron: `^33.2.1`
 - TypeScript: `^5.7.2`
 - electron-builder: `^25.1.8`
 - Node engines: `>=20`
 - DGDA drug rows (from meta.count): `49826`
-- IPC channels: "clinical-os:app-info", "clinical-os:data-path", "clinical-os:print", "clinical-os:print-root", "clinical-os:read-print-asset", "clinical-os:sync-status", "clinical-os:report-sync-status", "clinical-os:open-external", "clinical-os:local-db-get", "clinical-os:local-db-set", "clinical-os:local-db-delete", "clinical-os:local-db-get-outbox", "clinical-os:local-db-set-outbox", "clinical-os:local-db-info", "clinical-os:update-status", "clinical-os:update-check", "clinical-os:dictate-once", "clinical-os:dictate-stop", "clinical-os:dictate-status"
+- IPC channels: "clinical-os:app-info", "clinical-os:data-path", "clinical-os:print", "clinical-os:print-root", "clinical-os:read-print-asset", "clinical-os:sync-status", "clinical-os:report-sync-status", "clinical-os:open-external", "clinical-os:local-db-get", "clinical-os:local-db-set", "clinical-os:local-db-delete", "clinical-os:local-db-get-outbox", "clinical-os:local-db-set-outbox", "clinical-os:local-db-info", "clinical-os:update-status", "clinical-os:update-check", "clinical-os:dictate-once", "clinical-os:dictate-stop", "clinical-os:dictate-status", "clinical-os:local-ai-status", "clinical-os:local-llm-ask"
 - Offline dirs (created at runtime): `%APPDATA%/clinical-os-desktop/clinical-os/{db,cache,outbox}`
 - Active clinical store today: `localStorage` key `clinicalos.demo.v1`
 - Desktop package.json present: `True`

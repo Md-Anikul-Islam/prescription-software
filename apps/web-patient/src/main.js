@@ -1,10 +1,13 @@
 import { downloadPrescriptionPdf } from "./pdf.js";
 import { formatDuration, formatFrequency } from "./frequency.js";
 
-const API =
-  (typeof window !== "undefined" && window.CLINICAL_OS_API_URL) ||
-  import.meta.env.VITE_API_URL ||
-  "http://127.0.0.1:3001";
+/** Read at call time — Electron injects CLINICAL_OS_API_URL after first paint. */
+function apiBase() {
+  if (typeof window !== "undefined" && window.CLINICAL_OS_API_URL) {
+    return String(window.CLINICAL_OS_API_URL).replace(/\/$/, "");
+  }
+  return String(import.meta.env.VITE_API_URL || "http://127.0.0.1:3001").replace(/\/$/, "");
+}
 
 let currentRx = null;
 
@@ -15,7 +18,7 @@ let currentRx = null;
   document.body.appendChild(el);
   async function tick() {
     try {
-      await fetch(`${API}/health`, { signal: AbortSignal.timeout(2000) }).then((r) => {
+      await fetch(`${apiBase()}/health`, { signal: AbortSignal.timeout(2000) }).then((r) => {
         if (!r.ok) throw new Error("down");
       });
       el.textContent = "Online · server reachable";
@@ -106,7 +109,7 @@ document.getElementById("form").addEventListener("submit", async (e) => {
   box.hidden = true;
   currentRx = null;
   try {
-    const rx = await fetch(`${API}/prescriptions/share/${encodeURIComponent(token)}`).then(
+    const rx = await fetch(`${apiBase()}/prescriptions/share/${encodeURIComponent(token)}`).then(
       async (r) => {
         if (!r.ok) throw new Error((await r.json()).message || "Not found");
         return r.json();

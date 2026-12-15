@@ -6,17 +6,38 @@
 const CUSTOM_NAME_KEY = "cos.voice.nameFixes.v1";
 
 const EN_FIXES = [
-  [/\bMurshid\b/g, "Morshed"],
-  [/\bMorshid\b/g, "Morshed"],
-  [/\bMurshed\b/g, "Morshed"],
-  [/\bMorsad\b/g, "Morshed"],
-  [/\bKareem\b/g, "Karim"],
-  [/\bRehman\b/g, "Rahman"],
-  [/\bHussain\b/g, "Hossain"],
-  [/\bHussein\b/g, "Hossain"],
-  [/\bChoudhury\b/g, "Chowdhury"],
-  [/\bChaudhury\b/g, "Chowdhury"],
-  [/\bAhmad\b/g, "Ahmed"],
+  [/\bMurshid\b/gi, "Morshed"],
+  [/\bMorshid\b/gi, "Morshed"],
+  [/\bMurshed\b/gi, "Morshed"],
+  [/\bMorsad\b/gi, "Morshed"],
+  [/\bMorshad\b/gi, "Morshed"],
+  [/\bMarshad\b/gi, "Morshed"],
+  [/\bKareem\b/gi, "Karim"],
+  [/\bKarem\b/gi, "Karim"],
+  [/\bRehman\b/gi, "Rahman"],
+  [/\bRahmaan\b/gi, "Rahman"],
+  [/\bHussain\b/gi, "Hossain"],
+  [/\bHussein\b/gi, "Hossain"],
+  [/\bHossen\b/gi, "Hossain"],
+  [/\bHosen\b/gi, "Hossain"],
+  [/\bHosain\b/gi, "Hossain"],
+  [/\bChoudhury\b/gi, "Chowdhury"],
+  [/\bChaudhury\b/gi, "Chowdhury"],
+  [/\bChaudhuri\b/gi, "Chowdhury"],
+  [/\bChowdury\b/gi, "Chowdhury"],
+  [/\bAhmad\b/gi, "Ahmed"],
+  [/\bAhmod\b/gi, "Ahmed"],
+  [/\bIslaam\b/gi, "Islam"],
+  [/\bEslam\b/gi, "Islam"],
+  [/\bAktar\b/gi, "Akter"],
+  [/\bAkhtar\b/gi, "Akter"],
+  [/\bBegom\b/gi, "Begum"],
+  [/\bSultanaa\b/gi, "Sultana"],
+  [/\bFatema\b/gi, "Fatima"],
+  [/\bFathima\b/gi, "Fatima"],
+  [/\bMohammad\b/gi, "Mohammad"],
+  [/\bMuhammed\b/gi, "Muhammad"],
+  [/\bMd\.?\b/gi, "Md"],
 ];
 
 export function loadCustomNameFixes() {
@@ -50,7 +71,19 @@ export function teachNameFix(heard, wanted) {
   localStorage.setItem(CUSTOM_NAME_KEY, JSON.stringify(next.slice(0, 200)));
 }
 
-export function repairSpeechTranscript(transcript) {
+function titleCaseName(s) {
+  return String(s || "")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => {
+      if (/^md\.?$/i.test(w)) return "Md";
+      return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
+    })
+    .join(" ");
+}
+
+export function repairSpeechTranscript(transcript, opts = {}) {
   let t = String(transcript || "").trim();
   if (!t) return t;
   t = t.replace(/\b(\w+)(?:\s+\1\b)+/gi, "$1");
@@ -60,5 +93,15 @@ export function repairSpeechTranscript(transcript) {
     const re = new RegExp(`\\b${heard.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "gi");
     t = t.replace(re, wanted);
   }
+  if (opts.asName) t = titleCaseName(t);
   return t.trim();
+}
+
+/** Infer Whisper/sidecar mode from the focused control. */
+export function dictateModeForControl(el) {
+  if (!el) return "auto";
+  const n = String(el.name || el.id || "").toLowerCase();
+  if (n === "name" || n.endsWith(".name") || el.dataset.voiceMode === "name") return "name";
+  if (n === "sex" || el.dataset.voiceMode === "sex") return "auto";
+  return "clinical";
 }

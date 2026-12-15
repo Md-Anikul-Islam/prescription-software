@@ -230,10 +230,134 @@ kbd {
   cursor: not-allowed;
 }
 
-.voice-hint {
-  margin: 0 0 10px;
-  font-size: 0.8rem;
-  color: var(--muted);
+.patient-section {
+  margin-bottom: 8px;
+  border: 1px solid color-mix(in srgb, var(--border, #c5d0cb) 70%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--surface, #fff) 94%, var(--brand-soft, #e8f2ee));
+}
+
+.patient-section-summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  list-style: none;
+  cursor: pointer;
+  padding: 6px 10px;
+  min-height: 2rem;
+  user-select: none;
+}
+
+.patient-section-summary::-webkit-details-marker {
+  display: none;
+}
+
+.patient-section-summary::before {
+  content: "▸";
+  flex-shrink: 0;
+  color: var(--muted, #6a7a74);
+  font-size: 0.75rem;
+  line-height: 1;
+}
+
+.patient-section[open] > .patient-section-summary::before {
+  content: "▾";
+}
+
+.patient-section-summary-label {
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  font-size: 0.72rem;
+  color: var(--muted, #5a6b64);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.patient-section-summary-meta {
+  flex: 1;
+  min-width: 0;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 10px;
+  font-size: 0.8125rem;
+}
+
+.patient-section-summary-meta strong {
+  font-weight: 650;
+}
+
+.patient-section-body {
+  padding: 0 10px 8px;
+  border-top: 1px solid color-mix(in srgb, var(--border, #c5d0cb) 55%, transparent);
+}
+
+.patient-chip-compact {
+  margin-top: 6px;
+}
+
+.solo-intake {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--border, #c5d0cb) 80%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--surface, #fff) 92%, var(--brand-soft, #e8f2ee));
+}
+
+.solo-intake-compact {
+  margin-top: 8px;
+  padding: 6px 8px;
+}
+
+.solo-intake-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px 10px;
+  align-items: end;
+}
+
+.solo-intake-forms .field {
+  margin: 0;
+}
+
+.solo-field {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.solo-field-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 1.75rem;
+  margin-bottom: 4px;
+}
+
+.solo-field-head > span {
+  line-height: 1.2;
+}
+
+.solo-field input,
+.solo-field select {
+  width: 100%;
+  min-height: 2.15rem;
+}
+
+@media (max-width: 1100px) {
+  .solo-intake-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .solo-intake-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* Dose row: Mic sits beside the input (never stacked — that broke rx-line alignment). */
@@ -3071,7 +3195,6 @@ kbd {
   .header-doctor,
   .geo-chamber-chip,
   .voice-mic,
-  .voice-hint,
   .field,
   .field span,
   .field-head > span,
@@ -3107,7 +3230,6 @@ kbd {
   .chip-inline-input,
   .header-select,
   .voice-mic,
-  .voice-hint,
   .field,
   .field span,
   .muted,

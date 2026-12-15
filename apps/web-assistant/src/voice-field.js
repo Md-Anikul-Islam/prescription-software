@@ -3,9 +3,14 @@
  * Focus a field (or click its Mic), speak, transcript is applied to that control.
  */
 
-import { repairSpeechTranscript, teachNameFix } from "./speech-repair.js";
+import { dictateOnceLocal, localDictateStop, probeLocalStt } from "./local-stt.js";
+import {
+  dictateModeForControl,
+  repairSpeechTranscript,
+  teachNameFix,
+} from "./speech-repair.js";
 
-export { teachNameFix, repairSpeechTranscript };
+export { teachNameFix, repairSpeechTranscript, dictateModeForControl };
 
 const DICT_LANG_KEY = "cos.assistant.dictationLang";
 
@@ -34,11 +39,7 @@ function syncMicLabels(root = document) {
   root.querySelectorAll(".voice-mic").forEach((btn) => {
     if (btn.classList.contains("listening")) return;
     btn.textContent = `Mic·${tag}`;
-    const base =
-      btn.dataset.voiceSex === "1"
-        ? "Dictate sex — say Male/Female/Others (পুরুষ/মহিলা/অন্যান্য)"
-        : "Dictate with headset / mic";
-    btn.title = `${base} · Shift+click EN/বাংলা (${lang})`;
+    btn.title = `Dictate with headset / mic · Shift+click EN/বাংলা (${lang})`;
   });
 }
 
@@ -77,7 +78,8 @@ function extractNumber(transcript) {
 
 export function applyTranscriptToControl(el, transcript) {
   const engineRaw = String(transcript || "").trim();
-  const raw = repairSpeechTranscript(engineRaw);
+  const asName = dictateModeForControl(el) === "name";
+  const raw = repairSpeechTranscript(engineRaw, { asName });
   if (!el || !raw) return false;
   // Remember what the mic produced (pre-repair) so “Save spelling” can teach from one Name field.
   if (el.tagName !== "SELECT" && el.type !== "number") {
@@ -136,12 +138,18 @@ let activeRec = null;
 let activeBtn = null;
 let stopRequested = false;
 
+let usingLocalHttp = false;
+
 function stopActive() {
   stopRequested = true;
   try {
     void window.clinicalOSDesktop?.dictateStop?.();
   } catch {
     /* ignore */
+  }
+  if (usingLocalHttp) {
+    void localDictateStop();
+    usingLocalHttp = false;
   }
   try {
     activeRec?.abort?.();
@@ -177,21 +185,30 @@ async function startDesktopDictation(el, btn) {
   const dictate = window.clinicalOSDesktop?.dictateOnce;
   if (typeof dictate !== "function") return false;
 
+  usingLocalHttp = false;
   stopRequested = false;
   activeBtn = btn;
+  // Placeholder so a second Mic click stops (IPC) instead of restarting.
+  activeRec = { stop: () => void window.clinicalOSDesktop?.dictateStop?.() };
   btn.classList.add("listening");
   btn.setAttribute("aria-pressed", "true");
-  btn.title = "Listening… click to stop";
+  const wantBn = String(loadDictationLang() || "").toLowerCase().startsWith("bn");
+  btn.title = wantBn
+    ? "Listening (Chrome/Edge · বাংলা)… click to stop"
+    : "Listening (Whisper + Ollama)… click to stop";
   el.focus();
 
   try {
-    const result = await dictate({ lang: loadDictationLang(), seconds: 16 });
+    const mode = dictateModeForControl(el);
+    const result = await dictate({ lang: loadDictationLang(), seconds: 12, mode });
     if (stopRequested) return true;
     if (!result?.ok || !String(result.transcript || "").trim()) {
       window.alert(result?.error || "No speech heard — click Mic and speak again");
       return true;
     }
-    const repaired = repairSpeechTranscript(result.transcript);
+    const repaired = repairSpeechTranscript(result.transcript, {
+      asName: mode === "name",
+    });
     const ok = applyTranscriptToControl(el, repaired);
     if (!ok) {
       window.alert(
@@ -208,10 +225,55 @@ async function startDesktopDictation(el, btn) {
   return true;
 }
 
+async function startLocalHttpDictation(el, btn) {
+  // Bangla: use Chrome/Edge Web Speech only — skip local Whisper.
+  if (String(loadDictationLang() || "").toLowerCase().startsWith("bn")) return false;
+  if (!(await probeLocalStt(true))) return false;
+
+  usingLocalHttp = true;
+  stopRequested = false;
+  activeBtn = btn;
+  activeRec = { stop: () => void localDictateStop() };
+  btn.classList.add("listening");
+  btn.setAttribute("aria-pressed", "true");
+  btn.title = "Listening (Whisper)… click to stop";
+  el.focus();
+
+  try {
+    const mode = dictateModeForControl(el);
+    const result = await dictateOnceLocal({
+      lang: loadDictationLang(),
+      seconds: 12,
+      mode,
+    });
+    if (stopRequested) return true;
+    if (!result?.ok || !String(result.transcript || "").trim()) {
+      window.alert(result?.error || "No speech heard — click Mic and speak again");
+      return true;
+    }
+    const repaired = repairSpeechTranscript(result.transcript, {
+      asName: mode === "name",
+    });
+    const ok = applyTranscriptToControl(el, repaired);
+    if (!ok) {
+      window.alert(
+        el.name === "sex"
+          ? `Heard “${repaired}” — say Male, Female, or Others`
+          : `Could not apply “${repaired}” to this field`
+      );
+    }
+  } catch (ex) {
+    window.alert(ex instanceof Error ? ex.message : "Local Whisper dictation failed");
+  } finally {
+    stopActive();
+  }
+  return true;
+}
+
 export async function startDictationFor(el, btn) {
   if (!el) return;
 
-  if (activeBtn === btn && activeRec) {
+  if (activeBtn === btn && (activeRec || usingLocalHttp)) {
     stopActive();
     return;
   }
@@ -227,10 +289,13 @@ export async function startDictationFor(el, btn) {
     return;
   }
 
+  // Chrome/Edge on same PC: local Whisper when Desktop or start-local-stt.ps1 is running.
+  if (await startLocalHttpDictation(el, btn)) return;
+
   const SR = speechCtor();
   if (!SR) {
     window.alert(
-      "Voice dictation needs a microphone. Use the desktop app or a Chromium browser, and allow mic access."
+      "Voice dictation needs local Whisper (Desktop or start-local-stt.ps1), Chrome/Edge, or the Clinical OS desktop app."
     );
     return;
   }
@@ -309,6 +374,11 @@ function wrapControl(el) {
   if (el.dataset.voiceReady === "1") return;
   if (el.type === "password" || el.type === "hidden" || el.type === "checkbox") return;
   if (el.id === "chamber" || el.id === "patient") return; // pickers, not free dictation
+  // Sex is dropdown-only — no Mic anywhere in the product.
+  if (el.name === "sex" || el.dataset.voiceMode === "sex") {
+    el.dataset.voiceReady = "1";
+    return;
+  }
 
   const host = el.closest("label.field") || el.parentElement;
   if (!host) {
@@ -321,20 +391,15 @@ function wrapControl(el) {
   }
 
   el.dataset.voiceReady = "1";
-  if (el.name === "sex") el.dataset.voiceMode = "sex";
   host.classList.add("voice-field");
 
   const btn = document.createElement("button");
   btn.type = "button";
   btn.className = "voice-mic";
-  if (el.name === "sex") btn.dataset.voiceSex = "1";
   const tag = dictationLangLabel(loadDictationLang());
   btn.textContent = `Mic·${tag}`;
-  btn.title =
-    el.name === "sex"
-      ? `Dictate sex — Male/Female/Others · Shift+click EN/বাংলা`
-      : `Dictate with headset / mic · Shift+click EN/বাংলা`;
-  btn.setAttribute("aria-label", el.name === "sex" ? "Dictate sex" : "Dictate into this field");
+  btn.title = `Dictate with headset / mic · Shift+click EN/বাংলা`;
+  btn.setAttribute("aria-label", "Dictate into this field");
   btn.setAttribute("aria-pressed", "false");
   btn.addEventListener("click", (e) => {
     e.preventDefault();
@@ -366,17 +431,44 @@ function wrapControl(el) {
   });
 }
 
-export function enableVoiceFields(root = document) {
-  const canDictate = !!speechCtor() || isElectronShell();
-  if (!canDictate) {
-    const tip = document.getElementById("voice-tip");
-    if (tip) tip.hidden = false;
-    return;
-  }
+function wrapDeskFields(root = document) {
   root
     .querySelectorAll(
       "#desk input:not([type=password]):not([type=hidden]):not([type=checkbox]), #desk textarea, #desk select"
     )
     .forEach((el) => wrapControl(el));
   syncMicLabels(root);
+}
+
+export function enableVoiceFields(root = document) {
+  void (async () => {
+    const tryEnable = async (forceProbe) => {
+      const localOk = await probeLocalStt(forceProbe);
+      const canDictate = !!speechCtor() || isElectronShell() || localOk;
+      if (!canDictate) {
+        const tip = document.getElementById("voice-tip");
+        if (tip) tip.hidden = false;
+        return false;
+      }
+      const tip = document.getElementById("voice-tip");
+      if (tip) tip.hidden = true;
+      wrapDeskFields(root);
+      return true;
+    };
+
+    // Electron / Web Speech: wrap immediately. Local STT may warm up after Desktop boot.
+    if (!!(speechCtor() || isElectronShell())) {
+      wrapDeskFields(root);
+    } else if (!(await tryEnable(false))) {
+      let tries = 0;
+      const id = window.setInterval(() => {
+        void tryEnable(true).then((ok) => {
+          tries += 1;
+          if (ok || tries >= 20) window.clearInterval(id);
+        });
+      }, 3000);
+    } else {
+      /* local STT already up */
+    }
+  })();
 }

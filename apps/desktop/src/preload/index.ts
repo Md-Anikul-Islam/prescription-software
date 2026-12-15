@@ -24,6 +24,8 @@ const api: ClinicalOSDesktopApi = {
   dictateOnce: (opts) => ipcRenderer.invoke(IpcChannels.DICTATE_ONCE, opts),
   dictateStop: () => ipcRenderer.invoke(IpcChannels.DICTATE_STOP),
   dictateStatus: () => ipcRenderer.invoke(IpcChannels.DICTATE_STATUS),
+  localAiStatus: () => ipcRenderer.invoke(IpcChannels.LOCAL_AI_STATUS),
+  localLlmAsk: (opts) => ipcRenderer.invoke(IpcChannels.LOCAL_LLM_ASK, opts),
 };
 
 contextBridge.exposeInMainWorld("clinicalOSDesktop", api);
