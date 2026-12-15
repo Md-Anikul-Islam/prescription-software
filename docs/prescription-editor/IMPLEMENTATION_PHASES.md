@@ -1,0 +1,169 @@
+# Prescription editor: implementation phases
+
+**Branch:** `feat/prescription-editor` (work branches off it as `feat/prescription-editor-<task-id>`, merged back by PR)
+**Spec:** [`FEATURE_PLAN.md`](./FEATURE_PLAN.md) (section numbers below, e.g. §5.6, point there)
+**Primary design:** [`PRIMARY_DESIGN_v4.pdf`](./PRIMARY_DESIGN_v4.pdf)
+**Commits:** Conventional Commits with scopes `api`, `web-doctor`, `web-admin`, `web-assistant`, `db` (see [`../BRANCHING.md`](../BRANCHING.md)).
+
+---
+
+## 1. Capacity and the honest picture
+
+| | |
+|---|---|
+| Working days left | Dec 17–31, excluding Fri/Sat and the Dec 25 holiday: **11 days** |
+| People | 3 (Dev A, Dev B, Dev C) |
+| Capacity | **about 33 dev-days** |
+| Full plan (all tasks below) | **about 55 dev-days** |
+
+The full feature does not fit by Dec 31. The tasks are therefore split into two tiers:
+
+- **Tier 1, by Dec 31 (about 35.5 dev-days):** the new editor for all nine sections with List and Groups, seeded presets, offline catalogue and search, save + preview + print through the current pad layout, and the follow-up appointment record.
+- **Tier 2, January (about 19 dev-days plus anything cut from Tier 1, target Jan 15):** admin screens for presets and scores, chamber print profiles, dose rules and alternatives depth, assistant follow-up list, migration of old data.
+
+Tier 1 has **no buffer**. If it slips, cut in this order: T1 tasks marked **(cut 1)**, then **(cut 2)**. Until the admin screens land in Tier 2, platform presets are managed with CSV files plus the import script (task C-01).
+
+### Roles
+
+| Dev | Owns |
+|---|---|
+| **Dev A** | API, database, seed pipeline, later admin |
+| **Dev B** | Editor UI (pad, panel, List/Groups, non-medicine sections) |
+| **Dev C** | Offline layer (IndexedDB, search worker), Rx editor, print |
+
+---
+
+## 2. Calendar (Tier 1)
+
+| Days | Dev A | Dev B | Dev C |
+|---|---|---|---|
+| Thu 17 | F-02, F-03 | F-01, E-01 | O-01, O-02 |
+| Sun 20 – Mon 21 | C-01, C-02 | E-02, E-03 | O-02, O-03 |
+| Tue 22 – Wed 23 | C-03, C-04 | E-03, E-04 | O-03, O-04, O-05 |
+| Thu 24 | C-05 | E-05, E-06 | E-11 |
+| Sun 27 – Mon 28 | C-05, A-01 | E-07, E-08 | E-11, E-12 |
+| Tue 29 | integration, bug fixes | E-09, E-10 | P-01, P-02 |
+| Wed 30 | H-01 (shared) | H-01 | P-02, H-01 |
+| Thu 31 | Delivery: H-02 acceptance run, fixes only | | |
+
+Dependencies that block others: **F-02 (content types) and F-03 (migration) on day 1**, and **C-02 (catalogue endpoints) by Dec 21**, so the offline layer can switch from fixtures to the real API.
+
+---
+
+## 3. Tier 1 tasks (Dec 17–31)
+
+### Phase 0: Foundations
+
+| ID | Task | Owner | Est. | Depends | Done when |
+|---|---|---|---|---|---|
+| F-01 | Freeze v4 as the primary design. Write the **section registry** spec (key, title, shortcut, catalogue, sub-types, fields per section) as a TS file in `apps/web-doctor/src/editor/sections.ts`. | B | 0.5 | — | Registry covers all 9 sections in §4–§5. Reviewed by A and C. |
+| F-02 | `RxContentV2` types (§11.2) and `toLegacy(content)` that fills `chiefComplaint`, `diagnosis`, `advice`, `adviceBn`, `followUpDate`, `MedicationLine[]`. Same file copied to the API and web (no shared package yet). | A | 1 | — | Unit tests for `toLegacy` with every section filled and empty. |
+| F-03 | Prisma migration: `ClinicalTerm`, `PresetGroup`, `DoctorMedicineDefault`, `DoctorUsage`, `Appointment`; `Prescription.content`, `schemaVersion`, `printedAt`; `User.extraSpecialties`, `User.editorPrefs` (§11.1). `GenericDoseRule`, `SpecialtyScore` and `PrintProfile` tables go in now too, but are only used in Tier 2. | A | 1 | — | `prisma migrate dev` runs on a fresh DB and on a copy of the demo DB. Seed still runs. |
+| F-04 | Get answers to the decisions in FEATURE_PLAN §13 (especially #4 specialties, #5 clinical reviewer, #7 client scope). | Lead | 0.5 | — | Answers written into §13. |
+
+### Phase 1: Catalogue backend and seed
+
+| ID | Task | Owner | Est. | Depends | Done when |
+|---|---|---|---|---|---|
+| C-01 | **Seed pipeline.** CSV formats for terms and groups. Script `scripts/import-presets.ts` (upsert by natural key, `--dry-run`). Convert `rxTemplates.ts` (`RX_TEMPLATES`, `ADVICE_PAIRS`, `FOLLOWUP_CHIPS`), `specialtyModules.ts` and a starter list per section into CSV for General + the specialties chosen in F-04. | A (+ clinical reviewer) | 1.5 | F-03 | Every section has at least 30 terms and 3 groups for General. Importing twice changes nothing. |
+| C-02 | **Catalogue endpoints:** `GET /catalog/manifest`, `/catalog/medicines`, `/catalog/terms`, `/catalog/groups`, `/catalog/usage` with `since` + `cursor` paging, gzip, tombstones, filtered by the doctor's specialties + own items (§8.3, §12). | A | 2 | F-03 | Full medicine pull for 50k rows finishes in under 10 s on a local DB. A second pull with `since` returns only changes. |
+| C-03 | **Doctor-owned data:** `POST/PATCH/DELETE /doctors/me/terms`, `/doctors/me/groups`; `PUT /doctors/me/medicine-defaults`; `GET/PUT /doctors/me/editor-prefs`. All idempotent on client op id (for the outbox). | A | 1 | F-03 | Endpoints covered by e2e tests with the DOCTOR role, and rejected for other roles. |
+| C-04 | **Usage:** `POST /usage/batch` (idempotent), score update with half-life decay (§7.2), weights read from `OrgSetting ranking.v1`. **(cut 2: keep only use count + last used)** | A | 0.5 | F-03 | A replayed batch doesn't double count. Score decays as expected in a unit test. |
+| C-05 | **Save v2:** `POST/PATCH /prescriptions` accepts `RxContentV2`, writes `content`, legacy fields via `toLegacy`, `MedicationLine`s, `LabObservation` for numeric reports, `printedAt` on save+print. Existing clients that send v1 bodies keep working. | A | 2 | F-02, F-03 | A v2 prescription shows correctly in the pharmacy verify and patient share screens. A v1 save still works. |
+| A-01 | **Follow-up appointment:** upsert `Appointment` on save when follow-up is set, move it on date change, cancel when removed; `GET /appointments?chamberId&date`. **(cut 1)** | A | 1 | C-05 | Saving the same Rx three times leaves one appointment. Removing the follow-up cancels it. |
+
+### Phase 2: Offline layer (IndexedDB)
+
+| ID | Task | Owner | Est. | Depends | Done when |
+|---|---|---|---|---|---|
+| O-01 | Add **Dexie** to `apps/web-doctor`. DB `clinicalos` with the stores in §8.2, versioned schema, `navigator.storage.persist()`. Fallback flag when IndexedDB is unavailable. | C | 0.5 | — | DB opens in Chrome, Edge and the Electron desktop shell. Private mode falls back without errors. |
+| O-02 | **Catalogue sync service:** first load with a progress bar, delta refresh (login, every 6 h, back online), tombstones, a meta store. Fixtures until C-02 lands. | C | 1.5 | O-01, C-02 | First load of 50k medicines + presets on a throttled "Fast 3G" profile completes and resumes after a disconnect. |
+| O-03 | **Search worker:** prefix token index over medicines and terms, match tiers + ranking (§7.3), Bangla tokens, under 30 ms per keystroke for 50k medicines. Server search fallback before the pack is ready. | C | 1.5 | O-01 | A benchmark script shows p95 under 30 ms on a mid-range laptop. Results match the §7.3 order in unit tests. |
+| O-04 | **Outbox op types** in `sync/engine.ts`: `usage.bump`, `term.upsert`, `group.upsert/delete`, `default.upsert`, `editorPrefs.put`, `rx.save.v2`. Local apply first, then push. | C | 0.5 | C-03, C-04 | Offline: create a group, use items, save an Rx. Back online: everything appears on the server once. |
+| O-05 | **Draft autosave** to the `drafts` store (500 ms debounce), restore on reopen, clear on save. **(cut 1)** | C | 0.5 | O-01 | Reloading the page mid-prescription restores every section. |
+
+### Phase 3: Editor UI
+
+| ID | Task | Owner | Est. | Depends | Done when |
+|---|---|---|---|---|---|
+| E-01 | **Pad view** from the registry: two columns default, one-column option, Layout drawer (show/hide, left/right, up/down, reset), saved via editor prefs. Lines print-like; click opens the editor at that item (§3.1). | B | 1 | F-01 | Matches the primary design PDF at 1366 and 1920 px wide. Layout survives reload. |
+| E-02 | **Editor panel shell:** side placement over the other column, List/Groups tabs with counts, tab memory, footer (count, Copy from last visit, Save list as group, Done), keyboard (Alt+1…9, Alt+L, Alt+G, Esc), focus management, ARIA tabs (§3.2). | B | 1.5 | E-01 | Usable with the keyboard alone. Axe check shows no serious issues. |
+| E-03 | **Generic List tab** (§3.3): combobox, suggestions from the search worker, no-guess Enter, "Add as new" → doctor term, item rows with Note / move / remove, duplicate check. | B | 2 | E-02, O-03 | Works for any section that has only label + note. Free text shows up as a suggestion after reload. |
+| E-04 | **Groups tab** (§3.4): search, owner filter, preview with ticks, Add selected / Replace, delete own, **Save list as group**, usage bump on apply. | B | 1.5 | E-02, O-04 | Creating a group offline syncs later. Applying a group adds only the ticked items. |
+| E-05 | **Chief complaint, Diagnosis, Treatment plan** fields: duration + unit, side, status, ICD code (§5.1, §5.2, §5.5). | B | 0.5 | E-03 | Pad and print text match §5. |
+| E-06 | **History** with sub-type chips and per-sub-type fields (§5.3). **(cut 2: Medical, Drug, Family, Other first; Surgical, Personal, Investigation as label + note)** | B | 1 | E-03 | Each sub-type saves and prints under its own label. |
+| E-07 | **On examination:** vitals grid (configurable list, BMI, flags, prefill from `QueueItem.vitalsJson`), findings with value chips, finding groups (§5.4). | B | 1 | E-03 | Assistant vitals appear without retyping. A normal-exam group fills all findings. |
+| E-08 | **Investigation:** advised/report, date, result, unit, range, H/L/N flag letters, last result, **Move to history** (§5.8). | B | 1 | E-03, E-06 | Moving keeps date/result and shows under History → Investigation. |
+| E-09 | **Advice:** bilingual terms, BN/EN/Banglish search, mic button reusing `DictationMic` (§5.7). | B | 0.5 | E-03 | Dictated Bangla adds a matching advice item or free text. |
+| E-10 | **Follow-up:** pre-text multi-select, day chips, date picker, computed date, Bangla pad line (§5.9). | B | 0.5 | E-02 | The pad line matches §5.9 for chips and picked dates. |
+| E-11 | **Rx search:** grouped by generic, rows show brand/form/strength/company, usual brand first, allergy marker, frequent chips, no-guess Enter (§5.6). | C | 1.5 | E-02, O-03 | Typing "omep" shows Omeprazole brands grouped. Enter with several matches adds nothing. |
+| E-12 | **Rx line editor:** medicine type switch (same generic in the new form), dose slots with unit, when, duration, note, default resolution order, Save as my brand/generic dose, Check dose marker, allergy (blocks) and same-generic (amber) alerts, medicine groups with Advice/Follow-up extras (§5.6). | C | 2 | E-11, C-03 | Each default source is shown correctly. An allergy blocks save until removed or overridden. |
+
+### Phase 4: Save, preview, print (Tier 1 part)
+
+| ID | Task | Owner | Est. | Depends | Done when |
+|---|---|---|---|---|---|
+| P-01 | **Renderer v2:** `padPrint.buildPayload` reads `RxContentV2` and the current `PadLayoutV1` (Bangla/English sig, generic print toggle, sections in pad order). The preview and print use this single function. | C | 1.5 | F-02 | Printed A5 and A4 pads match the preview pixel for pixel (checked visually on 3 sample prescriptions). |
+| P-02 | **Save and print flow:** header actions (§9.1), validation (allergy, unconfirmed doses), full-screen preview, Save as draft, Save whole Rx as template. | C | 1 | P-01, C-05, E-12 | Save and print from an empty pad to paper in under 60 s for a template patient. |
+
+### Phase 5: Hardening (Dec 30–31)
+
+| ID | Task | Owner | Est. | Depends | Done when |
+|---|---|---|---|---|---|
+| H-01 | **Integration + test pass:** unit tests (`toLegacy`, ranking, usage replay), an offline script (pull the network mid-visit, save, reconnect), a 1366×768 check, bug fixes. | All | 1 each | All T1 | No open blocker bugs. Offline script passes. |
+| H-02 | **Clinic-day acceptance:** run the acceptance checklist in [`../PHASE1_ONE_MONTH_DELIVERY_PLAN.md`](../PHASE1_ONE_MONTH_DELIVERY_PLAN.md) plus: every section adds from List and Groups, offline search, save + preview + print, the follow-up appointment exists. | Lead | 0.5 | H-01 | Signed off for the Dec 31 delivery. |
+
+**Tier 1 total:** F 3 + C 8 + O 4.5 + E 14 + P 2.5 + H 3.5 = **35.5 dev-days.** That is about 2.5 over capacity, so the **(cut 1)** items (A-01, O-05) are the first to move to Tier 2 if Dec 24 looks late.
+
+---
+
+## 4. Tier 2 tasks (January, target Jan 15)
+
+### Platform admin (`apps/web-admin`)
+
+| ID | Task | Owner | Est. | Done when |
+|---|---|---|---|---|
+| M-01 | Admin API: CRUD `/admin/terms`, `/admin/groups`, `/admin/dose-rules`; CSV import/export; audit log; catalogue version bump on change. | A | 2 | A change appears on a doctor's machine at the next delta sync. |
+| M-02 | **Presets → Terms** screen: per-section table, filters (specialty, sub-type, active), editor form (EN/BN, synonyms, code, value options, unit/range, sided, specialties, score). | A | 1.5 | An admin can build a specialty pack without CSV. |
+| M-03 | **Presets → Groups** screen: per section + whole-Rx templates, pick items/medicines, order, extras, specialties. | A | 1.5 | A medicine group with extras created by the admin works in the doctor's Groups tab. |
+| M-04 | **Dose rules** screen and `GenericDoseRule` data for the top 300 generics. | A + reviewer | 1 | Dose hints show for the 300 most-prescribed generics. |
+| M-05 | **Scores:** `SpecialtyScore` editing, per-doctor view (top items per section) with pin / boost / lower / reset (`DoctorUsage.adminAdjust`, `pinned`). | A | 2 | An admin boost for a doctor changes that doctor's suggestion order after sync. |
+| M-06 | **Settings:** follow-up day list, vitals field list, ranking weights (`OrgSetting`). | A | 0.5 | Changes reach doctors without a release. |
+
+### Rx depth
+
+| ID | Task | Owner | Est. | Done when |
+|---|---|---|---|---|
+| R-01 | Dose suggestion panel: adult/child (mg/kg → ml by brand concentration and weight), kidney (creatinine), pregnancy; Use standard dose (§5.6). | C | 1.5 | A child dose for a syrup is computed from weight. |
+| R-02 | Alternatives: same generic + form + strength, A–Z or price, Switch keeps dose, Set as usual. | C | 1 | Switching a brand keeps the dose and the "usual" mark moves. |
+| R-03 | Doctor favourites/hide from suggestions (§7.4). | B | 0.5 | A starred item stays on top. A hidden item only appears when searched. |
+
+### Print profiles
+
+| ID | Task | Owner | Est. | Done when |
+|---|---|---|---|---|
+| P-03 | `PrintProfile` API + `PrintProfileV2` type; migrate `User.padLayout` into one default profile per doctor-chamber. | A | 1 | Every existing doctor prints exactly as before after migration. |
+| P-04 | Profile editor (replaces `PageSettingPage`): paper/margins, letterhead mode with mm offsets, header/footer slots, patient strip fields, body sections and columns, Rx options, live preview (§9.3). | C | 2.5 | A doctor with pre-printed pads can align the print within 1 mm. |
+| P-05 | Chamber switch picks that chamber's default profile. Preview allows choosing another profile. | C | 0.5 | Two chambers print two different headers. |
+
+### Follow-up and data migration
+
+| ID | Task | Owner | Est. | Done when |
+|---|---|---|---|---|
+| A-02 | Assistant panel: today's follow-up appointments, and a marker when searching a patient who has one. | B | 1 | Assistants see the day's follow-ups and can queue them in one click. |
+| A-03 | Doctor "Follow-ups due" reads `Appointment` (replaces the `lib/followUps.ts` computation). | B | 0.5 | Same list as before, now including appointments created offline. |
+| D-01 | Migrate `DoctorMedicinePref` favourites/recents/lastUsed into `DoctorUsage` and `DoctorMedicineDefault`; personal templates from localStorage into doctor groups on first login. | A | 1 | No doctor loses favourites or templates. |
+| D-02 | Pilot telemetry: viewport size, time per Rx, rate of accepted vs edited defaults, alert overrides. | C | 1 | A weekly report can be pulled from the server. |
+
+**Tier 2 total:** M 8.5 + R 3 + P 4 + A 1.5 + D 2 = **19 dev-days**, plus whatever Tier 1 work moved here.
+
+---
+
+## 5. Definition of done (every task)
+
+- Code on a `feat/prescription-editor-<task-id>` branch, PR into `feat/prescription-editor`, reviewed by one other dev.
+- `npm run build` passes for every touched app (CI checks build only, so run the new unit tests locally).
+- New API routes have `@Roles` and are listed in FEATURE_PLAN §12.
+- UI: keyboard reachable, visible focus, 24 px minimum targets, text contrast AA.
+- Bangla text checked in the browser and in print.
+- The "Done when" check above is demonstrated in the PR description (a screenshot or short clip for UI).
