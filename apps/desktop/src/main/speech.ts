@@ -36,20 +36,21 @@ export async function dictateOnceDesktop(opts?: {
     };
   }
 
-  // Local engine available but soft-failed in a way that should fall through
-  // (model missing / mic open failed). Do not fall through on plain "no speech".
-  if (local.attempted && !local.fallback) {
+  // Whisper sidecar answered (even with no-speech / decode error) — never open the
+  // slow Chrome helper; that masked Whisper failures for the whole clinic Mic path.
+  if (local.attempted) {
     return {
       ok: false,
       transcript: "",
-      error: local.error,
+      error: local.error || "No speech heard",
       engine: local.engine,
     };
   }
 
-  // Chrome --app helper is slow to appear — only when Whisper sidecar is missing
-  // or mic/model hard-failed (fallback:true). Transcription errors stay on Whisper.
-  if (!local.attempted || local.fallback) {
+  // Sidecar missing / disabled only — optional Chrome helper (off unless explicitly enabled).
+  const allowChrome =
+    String(process.env.CLINICAL_OS_STT_CHROME_FALLBACK || "").trim() === "1";
+  if (allowChrome) {
     const chrome = await dictateOnceChrome(opts);
     if (chrome.attempted) {
       return {
@@ -59,13 +60,7 @@ export async function dictateOnceDesktop(opts?: {
         engine: chrome.engine,
       };
     }
-    return dictateOnceWindows(opts);
   }
 
-  return {
-    ok: false,
-    transcript: "",
-    error: local.error || "Dictation failed",
-    engine: local.engine,
-  };
+  return dictateOnceWindows(opts);
 }
