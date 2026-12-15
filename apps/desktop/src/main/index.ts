@@ -81,8 +81,16 @@ async function boot(): Promise<void> {
     remoteUrl: REMOTE,
   });
 
-  // Dev/check: CLINICAL_OS_OPEN_ALL=1 opens every role panel beside Doctor.
-  if (String(process.env.CLINICAL_OS_OPEN_ALL || "").trim() === "1") {
+  // Selective panels: CLINICAL_OS_OPEN_PANELS=assistant,pharmacy (comma/space list).
+  // Or CLINICAL_OS_OPEN_ALL=1 opens every role panel beside Doctor.
+  const panelList = String(process.env.CLINICAL_OS_OPEN_PANELS || "").trim();
+  if (panelList) {
+    const allowed = new Set<PanelKind>(["admin", "assistant", "patient", "pharmacy", "store"]);
+    for (const raw of panelList.split(/[,+\s]+/)) {
+      const kind = raw.trim().toLowerCase() as PanelKind;
+      if (allowed.has(kind)) void openPanelWindow(kind);
+    }
+  } else if (String(process.env.CLINICAL_OS_OPEN_ALL || "").trim() === "1") {
     const all: PanelKind[] = ["admin", "assistant", "patient", "pharmacy", "store"];
     for (const kind of all) void openPanelWindow(kind);
   }
