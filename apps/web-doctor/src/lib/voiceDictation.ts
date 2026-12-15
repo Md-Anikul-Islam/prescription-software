@@ -310,7 +310,11 @@ const NUMBER_WORDS: Record<string, string> = {
 };
 
 export function extractSpokenNumber(transcript: string): string | null {
-  const raw = String(transcript).replace(/,/g, "").trim();
+  // Chrome bn-BD may return Bangla digits — normalize before parse.
+  const raw = String(transcript)
+    .replace(/[০-৯]/g, (ch) => String("০১২৩৪৫৬৭৮৯".indexOf(ch)))
+    .replace(/,/g, "")
+    .trim();
   const m = raw.match(/\d+(?:\.\d+)?/);
   if (m) return m[0];
   const lower = raw.toLowerCase();

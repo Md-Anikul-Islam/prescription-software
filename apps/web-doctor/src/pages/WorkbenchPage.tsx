@@ -1695,6 +1695,7 @@ export function WorkbenchPage() {
                     value={labValue}
                     onTranscript={setLabValue}
                     label="Dictate lab value"
+                    preferLang={locale === "bn" ? "bn-BD" : "en-US"}
                   />
                   <input
                     className="chip-inline-input"
