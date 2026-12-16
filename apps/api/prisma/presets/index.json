@@ -1,0 +1,684 @@
+{
+  "format": "clinicalos.presets/1",
+  "sections": {
+    "cc": "Chief complaint",
+    "hx": "History",
+    "oe": "On examination",
+    "inv": "Investigation",
+    "dx": "Diagnosis",
+    "plan": "Treatment plan",
+    "physio": "Physiotherapy",
+    "adv": "Advice",
+    "fu": "Follow-up remarks",
+    "rxnote": "Medicine remarks",
+    "sheet": "Specialty sheet lists"
+  },
+  "specialties": [
+    {
+      "file": "cardiology.json",
+      "specialty": "cardiology",
+      "terms": {
+        "cc": 336,
+        "hx": 8,
+        "oe": 49,
+        "inv": 461,
+        "dx": 351,
+        "plan": 2,
+        "physio": 10,
+        "adv": 54,
+        "fu": 5,
+        "rxnote": 9
+      },
+      "groups": 0
+    },
+    {
+      "file": "colorectal-surgery.json",
+      "specialty": "colorectal surgery",
+      "terms": {
+        "cc": 133,
+        "hx": 7,
+        "oe": 16,
+        "inv": 376,
+        "dx": 70,
+        "physio": 10,
+        "adv": 44,
+        "fu": 5,
+        "rxnote": 11
+      },
+      "groups": 0
+    },
+    {
+      "file": "dentistry.json",
+      "specialty": "dentistry",
+      "terms": {
+        "cc": 266,
+        "hx": 7,
+        "oe": 118,
+        "inv": 426,
+        "dx": 291,
+        "plan": 14,
+        "physio": 10,
+        "adv": 43,
+        "fu": 3,
+        "rxnote": 9,
+        "sheet": 46
+      },
+      "groups": 0
+    },
+    {
+      "file": "dermatology.json",
+      "specialty": "dermatology",
+      "terms": {
+        "cc": 157,
+        "hx": 7,
+        "oe": 16,
+        "inv": 376,
+        "dx": 98,
+        "physio": 10,
+        "adv": 74,
+        "fu": 3,
+        "rxnote": 40
+      },
+      "groups": 0
+    },
+    {
+      "file": "diabetology.json",
+      "specialty": "diabetology",
+      "terms": {
+        "cc": 133,
+        "hx": 7,
+        "oe": 16,
+        "inv": 376,
+        "dx": 70,
+        "physio": 10,
+        "adv": 43,
+        "fu": 3,
+        "rxnote": 9
+      },
+      "groups": 0
+    },
+    {
+      "file": "e-n-t.json",
+      "specialty": "e.n.t",
+      "terms": {
+        "cc": 162,
+        "hx": 7,
+        "oe": 50,
+        "inv": 392,
+        "dx": 84,
+        "plan": 6,
+        "physio": 10,
+        "adv": 52,
+        "fu": 3,
+        "rxnote": 14
+      },
+      "groups": 16
+    },
+    {
+      "file": "endocrinology.json",
+      "specialty": "endocrinology",
+      "terms": {
+        "cc": 133,
+        "hx": 7,
+        "oe": 16,
+        "inv": 376,
+        "dx": 70,
+        "physio": 10,
+        "adv": 43,
+        "fu": 3,
+        "rxnote": 9
+      },
+      "groups": 0
+    },
+    {
+      "file": "eye.json",
+      "specialty": "eye",
+      "terms": {
+        "cc": 133,
+        "hx": 7,
+        "oe": 16,
+        "inv": 376,
+        "dx": 70,
+        "physio": 10,
+        "adv": 43,
+        "fu": 3,
+        "rxnote": 9
+      },
+      "groups": 0
+    },
+    {
+      "file": "gastroenterology.json",
+      "specialty": "gastroenterology",
+      "terms": {
+        "cc": 319,
+        "hx": 7,
+        "oe": 39,
+        "inv": 454,
+        "dx": 118,
+        "physio": 10,
+        "adv": 85,
+        "fu": 3,
+        "rxnote": 31
+      },
+      "groups": 0
+    },
+    {
+      "file": "general-physician.json",
+      "specialty": "general physician",
+      "terms": {
+        "cc": 133,
+        "hx": 7,
+        "oe": 16,
+        "inv": 376,
+        "dx": 70,
+        "physio": 10,
+        "adv": 43,
+        "fu": 3,
+        "rxnote": 9
+      },
+      "groups": 0
+    },
+    {
+      "file": "general-surgery.json",
+      "specialty": "general surgery",
+      "terms": {
+        "cc": 133,
+        "hx": 7,
+        "oe": 16,
+        "inv": 376,
+        "dx": 70,
+        "physio": 10,
+        "adv": 43,
+        "fu": 3,
+        "rxnote": 9
+      },
+      "groups": 0
+    },
+    {
+      "file": "gynecology.json",
+      "specialty": "gynecology",
+      "terms": {
+        "cc": 293,
+        "hx": 8,
+        "oe": 35,
+        "inv": 424,
+        "dx": 253,
+        "physio": 10,
+        "adv": 49,
+        "fu": 3,
+        "rxnote": 9,
+        "sheet": 7
+      },
+      "groups": 0
+    },
+    {
+      "file": "gynecologysurgery.json",
+      "specialty": "gynecologysurgery",
+      "terms": {
+        "cc": 150,
+        "hx": 8,
+        "oe": 16,
+        "inv": 376,
+        "dx": 95,
+        "physio": 10,
+        "adv": 49,
+        "fu": 3,
+        "rxnote": 9
+      },
+      "groups": 0
+    },
+    {
+      "file": "hematology.json",
+      "specialty": "hematology",
+      "terms": {
+        "cc": 165,
+        "hx": 7,
+        "oe": 47,
+        "inv": 376,
+        "dx": 144,
+        "plan": 2,
+        "physio": 10,
+        "adv": 43,
+        "fu": 3,
+        "rxnote": 9
+      },
+      "groups": 0
+    },
+    {
+      "file": "hepatobiliary-surgery.json",
+      "specialty": "hepatobiliary surgery",
+      "terms": {
+        "cc": 133,
+        "hx": 7,
+        "oe": 16,
+        "inv": 376,
+        "dx": 70,
+        "physio": 10,
+        "adv": 43,
+        "fu": 3,
+        "rxnote": 9
+      },
+      "groups": 0
+    },
+    {
+      "file": "hepatology.json",
+      "specialty": "hepatology",
+      "terms": {
+        "cc": 133,
+        "hx": 7,
+        "oe": 16,
+        "inv": 376,
+        "dx": 70,
+        "physio": 10,
+        "adv": 43,
+        "fu": 3,
+        "rxnote": 9
+      },
+      "groups": 0
+    },
+    {
+      "file": "internal-medicine.json",
+      "specialty": "internal medicine",
+      "terms": {
+        "cc": 133,
+        "hx": 7,
+        "oe": 16,
+        "inv": 376,
+        "dx": 70,
+        "physio": 10,
+        "adv": 43,
+        "fu": 3,
+        "rxnote": 9
+      },
+      "groups": 0
+    },
+    {
+      "file": "laparoscopic-surgery.json",
+      "specialty": "laparoscopic surgery",
+      "terms": {
+        "cc": 133,
+        "hx": 7,
+        "oe": 16,
+        "inv": 376,
+        "dx": 70,
+        "physio": 10,
+        "adv": 43,
+        "fu": 3,
+        "rxnote": 9
+      },
+      "groups": 0
+    },
+    {
+      "file": "medicine.json",
+      "specialty": "medicine",
+      "terms": {
+        "cc": 137,
+        "hx": 7,
+        "oe": 24,
+        "inv": 376,
+        "dx": 76,
+        "physio": 10,
+        "adv": 44,
+        "fu": 5,
+        "rxnote": 9
+      },
+      "groups": 0
+    },
+    {
+      "file": "nephrology.json",
+      "specialty": "nephrology",
+      "terms": {
+        "cc": 345,
+        "hx": 7,
+        "oe": 48,
+        "inv": 480,
+        "dx": 358,
+        "physio": 10,
+        "adv": 62,
+        "fu": 4,
+        "rxnote": 9
+      },
+      "groups": 0
+    },
+    {
+      "file": "neurology.json",
+      "specialty": "neurology",
+      "terms": {
+        "cc": 133,
+        "hx": 7,
+        "oe": 16,
+        "inv": 376,
+        "dx": 70,
+        "physio": 10,
+        "adv": 43,
+        "fu": 3,
+        "rxnote": 9
+      },
+      "groups": 0
+    },
+    {
+      "file": "neuromedicine.json",
+      "specialty": "neuromedicine",
+      "terms": {
+        "cc": 133,
+        "hx": 7,
+        "oe": 16,
+        "inv": 376,
+        "dx": 70,
+        "physio": 10,
+        "adv": 43,
+        "fu": 3,
+        "rxnote": 9
+      },
+      "groups": 0
+    },
+    {
+      "file": "neurosurgery.json",
+      "specialty": "neurosurgery",
+      "terms": {
+        "cc": 208,
+        "hx": 7,
+        "oe": 31,
+        "inv": 390,
+        "dx": 111,
+        "physio": 10,
+        "adv": 66,
+        "fu": 3,
+        "rxnote": 9
+      },
+      "groups": 0
+    },
+    {
+      "file": "nutritionist.json",
+      "specialty": "nutritionist",
+      "terms": {
+        "cc": 133,
+        "hx": 7,
+        "oe": 16,
+        "inv": 376,
+        "dx": 70,
+        "physio": 10,
+        "adv": 43,
+        "fu": 3,
+        "rxnote": 9
+      },
+      "groups": 0
+    },
+    {
+      "file": "oncology.json",
+      "specialty": "oncology",
+      "terms": {
+        "cc": 217,
+        "hx": 7,
+        "oe": 51,
+        "inv": 390,
+        "dx": 159,
+        "plan": 11,
+        "physio": 10,
+        "adv": 58,
+        "fu": 7,
+        "rxnote": 9,
+        "sheet": 136
+      },
+      "groups": 0
+    },
+    {
+      "file": "ophthalmology.json",
+      "specialty": "ophthalmology",
+      "terms": {
+        "cc": 147,
+        "hx": 7,
+        "oe": 21,
+        "inv": 376,
+        "dx": 116,
+        "physio": 10,
+        "adv": 49,
+        "fu": 3,
+        "rxnote": 13
+      },
+      "groups": 0
+    },
+    {
+      "file": "orthopedics.json",
+      "specialty": "orthopedics",
+      "terms": {
+        "cc": 257,
+        "hx": 7,
+        "oe": 195,
+        "inv": 419,
+        "dx": 261,
+        "physio": 10,
+        "adv": 65,
+        "fu": 3,
+        "rxnote": 9
+      },
+      "groups": 0
+    },
+    {
+      "file": "other.json",
+      "specialty": "other",
+      "terms": {
+        "cc": 133,
+        "hx": 7,
+        "oe": 16,
+        "inv": 376,
+        "dx": 70,
+        "physio": 10,
+        "adv": 43,
+        "fu": 3,
+        "rxnote": 9
+      },
+      "groups": 0
+    },
+    {
+      "file": "pediatrics.json",
+      "specialty": "pediatrics",
+      "terms": {
+        "cc": 155,
+        "hx": 7,
+        "oe": 42,
+        "inv": 390,
+        "dx": 99,
+        "physio": 10,
+        "adv": 57,
+        "fu": 3,
+        "rxnote": 20
+      },
+      "groups": 0
+    },
+    {
+      "file": "pediatrics-surgery.json",
+      "specialty": "pediatrics surgery",
+      "terms": {
+        "cc": 151,
+        "hx": 7,
+        "oe": 36,
+        "inv": 388,
+        "dx": 96,
+        "physio": 10,
+        "adv": 57,
+        "fu": 3,
+        "rxnote": 20
+      },
+      "groups": 0
+    },
+    {
+      "file": "physical-medicine.json",
+      "specialty": "physical medicine",
+      "terms": {
+        "cc": 133,
+        "hx": 7,
+        "oe": 16,
+        "inv": 376,
+        "dx": 70,
+        "physio": 10,
+        "adv": 43,
+        "fu": 3,
+        "rxnote": 9
+      },
+      "groups": 0
+    },
+    {
+      "file": "plastic-surgery.json",
+      "specialty": "plastic surgery",
+      "terms": {
+        "cc": 133,
+        "hx": 7,
+        "oe": 16,
+        "inv": 376,
+        "dx": 70,
+        "physio": 10,
+        "adv": 43,
+        "fu": 3,
+        "rxnote": 9
+      },
+      "groups": 0
+    },
+    {
+      "file": "psychiatrist.json",
+      "specialty": "psychiatrist",
+      "terms": {
+        "cc": 133,
+        "hx": 7,
+        "oe": 16,
+        "inv": 376,
+        "dx": 70,
+        "physio": 10,
+        "adv": 43,
+        "fu": 3,
+        "rxnote": 9
+      },
+      "groups": 0
+    },
+    {
+      "file": "pulmonologist.json",
+      "specialty": "pulmonologist",
+      "terms": {
+        "cc": 133,
+        "hx": 7,
+        "oe": 16,
+        "inv": 376,
+        "dx": 70,
+        "physio": 10,
+        "adv": 43,
+        "fu": 3,
+        "rxnote": 9
+      },
+      "groups": 0
+    },
+    {
+      "file": "respiratory-medicine.json",
+      "specialty": "respiratory medicine",
+      "terms": {
+        "cc": 133,
+        "hx": 7,
+        "oe": 16,
+        "inv": 376,
+        "dx": 70,
+        "physio": 10,
+        "adv": 43,
+        "fu": 3,
+        "rxnote": 9
+      },
+      "groups": 0
+    },
+    {
+      "file": "rheumatology.json",
+      "specialty": "rheumatology",
+      "terms": {
+        "cc": 133,
+        "hx": 7,
+        "oe": 16,
+        "inv": 376,
+        "dx": 70,
+        "physio": 10,
+        "adv": 43,
+        "fu": 3,
+        "rxnote": 9,
+        "sheet": 96
+      },
+      "groups": 0
+    },
+    {
+      "file": "surgery.json",
+      "specialty": "surgery",
+      "terms": {
+        "cc": 133,
+        "hx": 7,
+        "oe": 16,
+        "inv": 376,
+        "dx": 70,
+        "physio": 10,
+        "adv": 43,
+        "fu": 3,
+        "rxnote": 9
+      },
+      "groups": 0
+    },
+    {
+      "file": "trauma-and-burn-surgery.json",
+      "specialty": "trauma and burn surgery",
+      "terms": {
+        "cc": 133,
+        "hx": 7,
+        "oe": 16,
+        "inv": 376,
+        "dx": 70,
+        "physio": 10,
+        "adv": 43,
+        "fu": 3,
+        "rxnote": 9
+      },
+      "groups": 0
+    },
+    {
+      "file": "ultrasonologist.json",
+      "specialty": "ultrasonologist",
+      "terms": {
+        "cc": 133,
+        "hx": 7,
+        "oe": 16,
+        "inv": 376,
+        "dx": 70,
+        "physio": 10,
+        "adv": 43,
+        "fu": 3,
+        "rxnote": 9
+      },
+      "groups": 0
+    },
+    {
+      "file": "urology.json",
+      "specialty": "urology",
+      "terms": {
+        "cc": 133,
+        "hx": 7,
+        "oe": 16,
+        "inv": 376,
+        "dx": 70,
+        "physio": 10,
+        "adv": 43,
+        "fu": 3,
+        "rxnote": 9
+      },
+      "groups": 0
+    },
+    {
+      "file": "vascular-surgery.json",
+      "specialty": "vascular surgery",
+      "terms": {
+        "cc": 139,
+        "hx": 9,
+        "oe": 19,
+        "inv": 387,
+        "dx": 79,
+        "plan": 3,
+        "physio": 13,
+        "adv": 52,
+        "fu": 7,
+        "rxnote": 12
+      },
+      "groups": 0
+    }
+  ]
+}

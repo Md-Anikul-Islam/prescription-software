@@ -132,7 +132,7 @@ function importCardHtml(ctx) {
       <div class="preset-import-grid">
         <form id="preset-one" class="stack">
           <strong>One file</strong>
-          <p class="muted small">A JSON list of names, e.g. <code>[{"name":"Fever","score":40}]</code> or <code>["Fever","Cough"]</code>. Advice sets (<code>{"name":…,"advices":[…]}</code>) are detected.</p>
+          <p class="muted small">A JSON list of names, e.g. <code>[{"name":"Fever","score":40}]</code> or <code>["Fever","Cough"]</code>. Advice sets (<code>{"name":…,"advices":[…]}</code>) are detected. A cleaned pack file (<code>prisma/presets/cardiology.json</code>) carries its own specialty and sections.</p>
           <label class="field"><span class="field-label">File</span><input name="file" type="file" accept=".json,application/json" required /></label>
           <label class="field"><span class="field-label">Specialty</span>
             <input name="specialty" list="preset-specialties" placeholder="e.g. cardiology (leave empty for all doctors)" />
@@ -147,7 +147,7 @@ function importCardHtml(ctx) {
         </form>
         <div class="stack">
           <strong>A whole folder</strong>
-          <p class="muted small">Pick the folder that contains <code>preset/</code> (e.g. <code>preset_data/s3_prod</code>). Specialty and section are read from paths like <code>preset/cardiology/chief_complaints/…json</code>. The <code>medicines</code> folder is skipped.</p>
+          <p class="muted small">Pick the folder that contains <code>preset/</code> (e.g. <code>preset_data/s3_prod</code>). Specialty and section are read from paths like <code>preset/cardiology/chief_complaints/…json</code>. The <code>medicines</code> folder is skipped. A <code>presets/</code> folder of cleaned pack files works too.</p>
           <label class="field"><span class="field-label">Folder</span><input id="preset-folder" type="file" webkitdirectory directory multiple /></label>
           <p id="preset-folder-info" class="muted small"></p>
         </div>
@@ -165,11 +165,16 @@ function importCardHtml(ctx) {
     </details>`;
 }
 
-/** True for a JSON file the server will read as a preset (inside preset/, not medicines). */
+/**
+ * True for a JSON file the server will read as a preset: inside preset/ (raw
+ * lists, not medicines), or a cleaned pack in presets/ (index.json skipped).
+ */
 export function isPresetPath(path) {
   const parts = String(path).split("/").filter(Boolean);
-  if (!/\.json$/i.test(parts[parts.length - 1] || "")) return false;
+  const file = (parts[parts.length - 1] || "").toLowerCase();
+  if (!/\.json$/.test(file)) return false;
   const lower = parts.map((p) => p.toLowerCase());
+  if (lower.includes("presets")) return file !== "index.json";
   if (lower.some((p) => p === "medicines" || p === "medicine")) return false;
   return lower.includes("preset") || lower.some((p) => p in SECTION_FOLDERS);
 }
@@ -188,7 +193,7 @@ async function collectFiles(el) {
   const folder = el.querySelector("#preset-folder").files;
   if (folder && folder.length) {
     const picked = [...folder].filter((f) => isPresetPath(f.webkitRelativePath || f.name));
-    if (!picked.length) throw new Error("No preset JSON files found in that folder (looking for preset/<specialty>/<section>/…json).");
+    if (!picked.length) throw new Error("No preset JSON files found in that folder (looking for preset/<specialty>/<section>/…json or presets/<specialty>.json).");
     const batches = [];
     let cur = [];
     let size = 0;
