@@ -1410,3 +1410,28 @@ body:has(.rxe-actionbar) .helper-fab {
 body:has(.rxe-actionbar) .toast-host {
   bottom: 76px;
 }
+
+/* Catalogue status in the hint strip. */
+.rxe-catalog {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.rxe-catalog.is-ready {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+
+.rxe-catalog.is-warn {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+
+.rxe-quick .rxe-chips {
+  max-height: 168px;
+  overflow: auto;
+}

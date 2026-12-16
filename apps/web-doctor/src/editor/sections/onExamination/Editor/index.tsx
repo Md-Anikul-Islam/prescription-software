@@ -1,4 +1,5 @@
 import { observer } from "mobx-react-lite";
+import type { TermSection } from "../../../../catalog/search";
 import { AddBox } from "../../shared/AddBox";
 import { Chips } from "../../shared/Chips";
 import { ItemRows } from "../../shared/ItemRows";
@@ -8,6 +9,9 @@ import { formatOnExamination } from "../format";
 import { newFinding } from "../model";
 import { OE_COMMON, OE_VALUES } from "../suggestions";
 import { VitalsGrid } from "./VitalsGrid";
+
+/** Catalogue sections suggested here (presets from the platform admin). */
+const CATALOG = { sections: ["oe"] as TermSection[] };
 
 /** On examination: vitals grid, then findings with a value (Anaemia: mild). */
 export const OnExaminationEditor = observer(function OnExaminationEditor(props: SectionEditorProps) {
@@ -19,6 +23,7 @@ export const OnExaminationEditor = observer(function OnExaminationEditor(props: 
       <VitalsGrid {...props} />
       <AddBox
         recentKey="oe"
+        catalog={CATALOG}
         common={OE_COMMON}
         chipsLabel="Findings"
         autoFocus={false}

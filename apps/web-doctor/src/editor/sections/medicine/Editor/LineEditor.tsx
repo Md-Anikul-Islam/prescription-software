@@ -1,4 +1,5 @@
 import { observer } from "mobx-react-lite";
+import { useCatalog } from "../../../../catalog/catalog";
 import type { RxLine } from "../../../content";
 import { Chips } from "../../shared/Chips";
 import { NoteInput } from "../../shared/NoteInput";
@@ -20,6 +21,8 @@ const UNITS = [
  * for this medicine, so next time it comes filled in.
  */
 export const LineEditor = observer(function LineEditor({ doc, ui }: SectionEditorProps) {
+  const { index } = useCatalog();
+  const remarks = index?.top(["rxnote"], 12) ?? [];
   const i = ui.active?.itemIndex;
   const line = i != null && i >= 0 ? doc.content.rx[i] : undefined;
   if (!line || i == null) {
@@ -84,6 +87,9 @@ export const LineEditor = observer(function LineEditor({ doc, ui }: SectionEdito
         />
       </div>
       <NoteInput label="Instruction" placeholder="e.g. দুধের সাথে খাবেন" value={line.note} onSave={(note) => set({ note: note || undefined })} />
+      {remarks.length > 0 && (
+        <Chips options={remarks.map((r) => ({ value: r.label, label: r.label }))} value={line.note} onPick={(note) => set({ note })} lang="bn" />
+      )}
       <p className="rxe-sig-preview" lang="bn">
         Prints as: {rxSigBn(line) || "—"}
       </p>

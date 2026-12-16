@@ -1,5 +1,6 @@
 import { observer } from "mobx-react-lite";
 import { useState } from "react";
+import type { TermSection } from "../../../../catalog/search";
 import { AddBox } from "../../shared/AddBox";
 import { FieldInputs } from "../../shared/FieldInputs";
 import { ItemRows } from "../../shared/ItemRows";
@@ -10,6 +11,9 @@ import { HX_SUBTYPES } from "../meta";
 import { historyCounts, newHistoryItem } from "../model";
 import { HX_COMMON } from "../suggestions";
 import { SubTypeChips } from "./SubTypeChips";
+
+/** Catalogue sections suggested here (presets from the platform admin). */
+const CATALOG = { sections: ["hx"] as TermSection[] };
 
 /** History: pick the type (medical, drug, family…), type or pick an entry, fill its fields. */
 export const HistoryEditor = observer(function HistoryEditor(props: SectionEditorProps) {
@@ -33,6 +37,7 @@ export const HistoryEditor = observer(function HistoryEditor(props: SectionEdito
       <AddBox
         key={subType}
         recentKey={`hx.${subType}`}
+        catalog={CATALOG}
         common={HX_COMMON[subType] ?? []}
         placeholder={`Type ${sub?.label.toLowerCase() ?? ""} history and press Enter`}
         onAdd={(s) => ui.open("hx", "list", doc.addItem("hx", newHistoryItem(subType, s.label)))}

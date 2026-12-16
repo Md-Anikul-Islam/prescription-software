@@ -1,4 +1,5 @@
 import { observer } from "mobx-react-lite";
+import type { TermSection } from "../../../../catalog/search";
 import { AddBox } from "../../shared/AddBox";
 import { Chips } from "../../shared/Chips";
 import { ItemRows } from "../../shared/ItemRows";
@@ -7,6 +8,9 @@ import type { SectionEditorProps } from "../../types";
 import { formatDiagnosis } from "../format";
 import { newDiagnosis } from "../model";
 import { DX_COMMON } from "../suggestions";
+
+/** Catalogue sections suggested here (presets from the platform admin). */
+const CATALOG = { sections: ["dx"] as TermSection[] };
 
 const STATUS = [
   { value: "confirmed", label: "Confirmed" },
@@ -22,6 +26,7 @@ export const DiagnosisEditor = observer(function DiagnosisEditor(props: SectionE
     <div className="rxe-panel-stack">
       <AddBox
         recentKey="dx"
+        catalog={CATALOG}
         common={DX_COMMON}
         placeholder="Type a diagnosis or ICD-10 code and press Enter"
         onAdd={(s) => ui.open("dx", "list", doc.addItem("dx", newDiagnosis(s.label, s.hint)))}

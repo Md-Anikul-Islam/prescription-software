@@ -1,5 +1,6 @@
 import { observer } from "mobx-react-lite";
 import { useEffect } from "react";
+import { useCatalog } from "../catalog/catalog";
 import { useAuth } from "../lib/auth";
 import { LayoutDrawer } from "./components/LayoutDrawer";
 import { Pad } from "./components/Pad";
@@ -47,6 +48,7 @@ const EditorScreen = observer(function EditorScreen() {
           Click <strong>+</strong> on a section, or press Alt 1 to 9. Type and press Enter to add. Esc closes.
         </span>
         <span className="rxe-context-right">
+          <CatalogBadge />
           <span className="rxe-muted">F2 patient · Ctrl P preview · Ctrl Enter save & print</span>
           <button
             type="button"
@@ -118,4 +120,27 @@ function useEditorKeys() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [ui, visit, saveAndPrint]);
+}
+
+/** Whether presets and medicines are on this computer (searchable offline). */
+function CatalogBadge() {
+  const { status } = useCatalog();
+  const n = (x: number) => x.toLocaleString("en-US");
+  if (status.busy) return <span className="rxe-catalog">{status.message}</span>;
+  if (status.state === "ready") {
+    return (
+      <span className="rxe-catalog is-ready" title={status.message}>
+        {n(status.terms)} presets · {n(status.medicines)} medicines on this computer
+      </span>
+    );
+  }
+  if (status.state === "loading") return <span className="rxe-catalog">{status.message}</span>;
+  if (status.state === "error" || status.state === "unavailable") {
+    return (
+      <span className="rxe-catalog is-warn" title={status.message}>
+        Using server search
+      </span>
+    );
+  }
+  return null;
 }

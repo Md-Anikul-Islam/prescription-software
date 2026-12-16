@@ -113,6 +113,26 @@ Dependencies that block others: **F-02 (content types) and F-03 (migration) on d
   - Templates of the whole content, kept per doctor in localStorage.
 - **Still open:** Groups tab (E-04), term catalogue and search worker, drafts (C-05 PATCH), allergy checks, dictation in Advice.
 
+**Status 2026-12-16 (branch `feat/prescription-editor-c02`): presets and local catalogue.** This is a first pass of F-03 (terms and groups only), C-01, C-02, M-01, M-02 and O-01 to O-03:
+
+- **Data:** the `clinical_terms` and `preset_groups` tables were added in migration `20261216200000_clinical_presets`.
+  - Each term has a score from 0 to 100 and can be hidden.
+  - The merge key is section + specialty + normalised label.
+- **Import:** `POST /admin/presets/import` merges JSON preset files.
+  - It works from folder paths (`preset/<specialty>/<section folder>/…json`, `advice_groups.json`, and sheet lists) or from one file with a specialty and section chosen.
+  - It adds new names. It keeps existing scores unless "overwrite" is set, and it never deletes.
+  - It has a dry run, and every import is audited.
+- **Admin:** the web-admin "Clinical presets" page has:
+  - section counts;
+  - upload of one file or a whole folder, with a preview;
+  - a term table with filters, inline score/name editing, hide/show, bulk score, and add term;
+  - an Advice sets tab.
+- **Doctor:** `GET /catalog/manifest`, `/catalog/terms` and `/catalog/medicines` send full gzipped packs with an ETag.
+  - The doctor app stores them in IndexedDB (`clinicalos-catalog`, plain IndexedDB with no Dexie) when the doctor logs in, refreshes them every 6 h and when the browser comes back online, and searches them in memory.
+  - Every section shows the 25 top chips while empty and up to 50 matches while typing. The doctor's own specialty comes first, then general lists, then other specialties, each ordered by score.
+  - Medicine search runs locally, ranked by boost and then order.
+- **Not done yet:** delta sync and tombstones (the full pack is downloaded again whenever anything changes), per-doctor usage scores (C-04), doctor-owned terms (C-03), and pharma binds in local medicine search.
+
 ### Phase 4: Save, preview, print (Tier 1 part)
 
 | ID | Task | Owner | Est. | Depends | Done when |

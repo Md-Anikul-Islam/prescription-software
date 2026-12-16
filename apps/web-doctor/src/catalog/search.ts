@@ -1,0 +1,251 @@
+/**
+ * In-memory search over the catalogue packs (FEATURE_PLAN §7.3, §8.4).
+ *
+ * Built once from IndexedDB after login. Terms are deduplicated per section
+ * by label: the same "Fever" in ten specialties is one suggestion, carrying
+ * the best rank for this doctor. Order:
+ *   1. match tier while typing: exact > starts with > a word starts with > contains
+ *   2. specialty: the doctor's own > general practice lists > the rest
+ *   3. platform score (admin-editable), highest first
+ *   4. shorter, then alphabetical
+ * A linear scan over precomputed lower-case strings: ~16k investigation terms
+ * or ~44k medicines answer a keystroke in a few milliseconds.
+ */
+
+export type TermSection = "cc" | "hx" | "oe" | "inv" | "dx" | "plan" | "physio" | "adv" | "fu" | "rxnote" | "sheet";
+
+export type CatalogTerm = {
+  id: string;
+  section: TermSection;
+  /** Specialty of the best-ranked copy. */
+  specialty: string;
+  label: string;
+  labelBn?: string;
+  code?: string;
+  subType?: string;
+  score: number;
+  meta?: Record<string, unknown>;
+  /** 2 = doctor's specialty, 1 = general lists or all specialties, 0 = other. */
+  tier: number;
+  /** Lower-case label, for match tiers. */
+  key: string;
+  /** Lower-case label + Bangla + code, for word matching. */
+  hay: string;
+};
+
+export type CatalogGroup = {
+  id: string;
+  section: TermSection;
+  specialty: string;
+  name: string;
+  items: { label: string; labelBn?: string }[];
+  score: number;
+  tier: number;
+};
+
+export type CatalogMedicine = {
+  id: string;
+  brand: string;
+  generic: string;
+  strength: string;
+  form: string;
+  company: string;
+  boost: number;
+  rank: number;
+  priceBdt: number | null;
+  b: string;
+  g: string;
+};
+
+type TermsBody = { version: string; columns: string[]; terms: unknown[][]; groups: Omit<CatalogGroup, "tier">[] };
+type MedsBody = { version: string; columns: string[]; medicines: unknown[][] };
+
+/** Lists every doctor sees as their own field's neighbours. */
+const GENERAL = new Set(["", "generalphysician", "general", "medicine", "internalmedicine", "other"]);
+const letters = (s: string) => s.toLowerCase().replace(/[^a-z]/g, "");
+
+/** 2 own, 1 general, 0 other. */
+export function specialtyTier(doctorSpecialty: string, termSpecialty: string): number {
+  const d = letters(doctorSpecialty);
+  const t = letters(termSpecialty);
+  if (d && t && (d === t || (GENERAL.has(d) && GENERAL.has(t)))) return 2;
+  return GENERAL.has(t) ? 1 : 0;
+}
+
+const byRank = (a: { tier: number; score: number; key?: string; label?: string }, b: typeof a) =>
+  b.tier - a.tier || b.score - a.score || (a.key ?? a.label ?? "").length - (b.key ?? b.label ?? "").length || (a.key ?? "").localeCompare(b.key ?? "");
+
+export class CatalogIndex {
+  readonly termsVersion: string;
+  readonly medicinesVersion: string;
+  /** Per section, best copy of each label, sorted by rank (no query). */
+  private bySection = new Map<TermSection, CatalogTerm[]>();
+  private groups: CatalogGroup[] = [];
+  private meds: CatalogMedicine[] = [];
+  readonly termCount: number;
+
+  constructor(terms: TermsBody | null, meds: MedsBody | null, doctorSpecialty: string) {
+    this.termsVersion = terms?.version ?? "";
+    this.medicinesVersion = meds?.version ?? "";
+    let n = 0;
+    if (terms) {
+      const col = (name: string) => terms.columns.indexOf(name);
+      const [cId, cSec, cSpec, cLabel, cBn, cCode, cSub, cScore, cMeta] = ["id", "section", "specialty", "label", "labelBn", "code", "subType", "score", "meta"].map(col);
+      const best = new Map<string, CatalogTerm>();
+      for (const r of terms.terms) {
+        const label = String(r[cLabel] ?? "");
+        if (!label) continue;
+        const section = r[cSec] as TermSection;
+        const specialty = String(r[cSpec] ?? "");
+        const key = label.toLowerCase();
+        const t: CatalogTerm = {
+          id: String(r[cId]),
+          section,
+          specialty,
+          label,
+          ...(r[cBn] ? { labelBn: String(r[cBn]) } : {}),
+          ...(r[cCode] ? { code: String(r[cCode]) } : {}),
+          ...(r[cSub] ? { subType: String(r[cSub]) } : {}),
+          ...(r[cMeta] && typeof r[cMeta] === "object" ? { meta: r[cMeta] as Record<string, unknown> } : {}),
+          score: Number(r[cScore]) || 0,
+          tier: specialtyTier(doctorSpecialty, specialty),
+          key,
+          hay: `${key} ${String(r[cBn] ?? "").toLowerCase()} ${String(r[cCode] ?? "").toLowerCase()}`,
+        };
+        // Sheet lists stay separate per list.
+        const k = `${section}|${t.subType ?? ""}|${key}`;
+        const prev = best.get(k);
+        if (!prev || byRank(t, prev) < 0) best.set(k, t);
+      }
+      for (const t of best.values()) {
+        const list = this.bySection.get(t.section) ?? this.bySection.set(t.section, []).get(t.section)!;
+        list.push(t);
+        n++;
+      }
+      for (const list of this.bySection.values()) list.sort(byRank);
+      this.groups = (terms.groups ?? [])
+        .map((g) => ({ ...g, tier: specialtyTier(doctorSpecialty, g.specialty) }))
+        .sort((a, b) => b.tier - a.tier || b.score - a.score || a.name.localeCompare(b.name));
+    }
+    this.termCount = n;
+    if (meds) {
+      const c = (name: string) => meds.columns.indexOf(name);
+      const [cId, cBrand, cGen, cStr, cForm, cCo, cBoost, cRank, cPrice] = ["id", "brand", "generic", "strength", "form", "company", "boostScore", "searchRank", "priceBdt"].map(c);
+      this.meds = meds.medicines.map((r) => {
+        const brand = String(r[cBrand] ?? "");
+        const generic = String(r[cGen] ?? "");
+        return {
+          id: String(r[cId]),
+          brand,
+          generic,
+          strength: String(r[cStr] ?? ""),
+          form: String(r[cForm] ?? ""),
+          company: String(r[cCo] ?? ""),
+          boost: Number(r[cBoost]) || 0,
+          rank: Number(r[cRank]) || 1000,
+          priceBdt: r[cPrice] == null ? null : Number(r[cPrice]),
+          b: brand.toLowerCase(),
+          g: generic.toLowerCase(),
+        };
+      });
+    }
+  }
+
+  get hasTerms(): boolean {
+    return this.termCount > 0;
+  }
+
+  get hasMedicines(): boolean {
+    return this.meds.length > 0;
+  }
+
+  get medicineCount(): number {
+    return this.meds.length;
+  }
+
+  sectionCount(section: TermSection): number {
+    return this.bySection.get(section)?.length ?? 0;
+  }
+
+  private pool(sections: TermSection[], subType?: string): CatalogTerm[][] {
+    return sections.map((s) => {
+      const list = this.bySection.get(s) ?? [];
+      return subType ? list.filter((t) => t.subType === subType) : list;
+    });
+  }
+
+  /** Best-ranked terms with no query (the section's quick picks). */
+  top(sections: TermSection[], limit = 25, subType?: string): CatalogTerm[] {
+    const lists = this.pool(sections, subType);
+    if (lists.length === 1) return lists[0].slice(0, limit);
+    return lists.flatMap((l) => l.slice(0, limit)).sort(byRank).slice(0, limit);
+  }
+
+  /** Terms matching every typed word, best first. */
+  search(sections: TermSection[], query: string, limit = 50, subType?: string): CatalogTerm[] {
+    const q = query.trim().toLowerCase();
+    if (!q) return this.top(sections, limit, subType);
+    const words = q.split(/\s+/);
+    const hits: { t: CatalogTerm; m: number }[] = [];
+    for (const list of this.pool(sections, subType)) {
+      for (const t of list) {
+        if (!words.every((w) => t.hay.includes(w))) continue;
+        const m = t.key === q ? 0 : t.key.startsWith(q) ? 1 : t.key.split(/[\s/(,-]+/).some((w) => w.startsWith(words[0])) ? 2 : 3;
+        hits.push({ t, m });
+      }
+    }
+    hits.sort((a, b) => a.m - b.m || byRank(a.t, b.t));
+    return hits.slice(0, limit).map((h) => h.t);
+  }
+
+  groupsFor(section: TermSection, limit = 20): CatalogGroup[] {
+    return this.groups.filter((g) => g.section === section).slice(0, limit);
+  }
+
+  /** Medicines matching the query: brand exact, brand starts, generic starts, word starts, contains; then platform boost and rank. */
+  searchMedicines(query: string, limit = 50, blocklist: string[] = []): CatalogMedicine[] {
+    const q = query.trim().toLowerCase();
+    if (!q || blocklist.some((b) => b && q.includes(b.toLowerCase()))) return [];
+    const hits: { m: CatalogMedicine; t: number }[] = [];
+    for (const m of this.meds) {
+      let t: number;
+      if (m.b === q) t = 0;
+      else if (m.b.startsWith(q)) t = 1;
+      else if (m.g.startsWith(q)) t = 2;
+      else if (m.b.includes(q)) t = m.b.split(/[\s-]+/).some((w) => w.startsWith(q)) ? 3 : 5;
+      else if (m.g.includes(q)) t = 4;
+      else continue;
+      hits.push({ m, t });
+    }
+    hits.sort((a, b) => a.t - b.t || b.m.boost - a.m.boost || a.m.rank - b.m.rank || formOrder(a.m.form) - formOrder(b.m.form) || a.m.b.localeCompare(b.m.b));
+    const seen = new Set<string>();
+    const out: CatalogMedicine[] = [];
+    for (const h of hits) {
+      const k = `${h.m.b}|${h.m.form.toLowerCase()}|${h.m.strength.toLowerCase()}`;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      out.push(h.m);
+      if (out.length >= limit) break;
+    }
+    return out;
+  }
+
+  /** Platform-boosted medicines (admin score), for an empty search box. */
+  topMedicines(limit = 25): CatalogMedicine[] {
+    return this.meds
+      .filter((m) => m.boost > 0 || m.rank < 1000)
+      .sort((a, b) => b.boost - a.boost || a.rank - b.rank)
+      .slice(0, limit);
+  }
+
+  medicineById(id: string): CatalogMedicine | undefined {
+    return this.meds.find((m) => m.id === id);
+  }
+}
+
+const FORMS = ["tab", "cap", "syr", "susp", "drop", "inj", "cream", "oint", "inhal", "supp"];
+function formOrder(form: string): number {
+  const f = form.toLowerCase();
+  const i = FORMS.findIndex((x) => f.startsWith(x) || f.includes(x));
+  return i < 0 ? FORMS.length : i;
+}

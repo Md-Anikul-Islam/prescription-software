@@ -1,5 +1,6 @@
 import { observer } from "mobx-react-lite";
 import type { InvItem } from "../../../content";
+import type { TermSection } from "../../../../catalog/search";
 import { AddBox } from "../../shared/AddBox";
 import { Chips } from "../../shared/Chips";
 import { ItemRows } from "../../shared/ItemRows";
@@ -9,6 +10,9 @@ import type { SectionEditorProps } from "../../types";
 import { formatInvestigation } from "../format";
 import { newInvestigation } from "../model";
 import { INV_COMMON } from "../suggestions";
+
+/** Catalogue sections suggested here (presets from the platform admin). */
+const CATALOG = { sections: ["inv"] as TermSection[] };
 
 const MODES = [
   { value: "advised", label: "Advise this test" },
@@ -31,6 +35,7 @@ export const InvestigationEditor = observer(function InvestigationEditor(props: 
     <div className="rxe-panel-stack">
       <AddBox
         recentKey="inv"
+        catalog={CATALOG}
         common={INV_COMMON}
         placeholder="Type a test, e.g. CBC, and press Enter"
         onAdd={(s) => ui.open("inv", "list", doc.addItem("inv", newInvestigation(s.label)))}

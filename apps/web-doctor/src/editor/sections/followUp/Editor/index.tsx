@@ -3,7 +3,12 @@ import { ItemRows } from "../../shared/ItemRows";
 import { daysBetween, todayIso } from "../../shared/padFormat";
 import type { SectionEditorProps } from "../../types";
 import { formatFollowUp } from "../format";
+import type { TermSection } from "../../../../catalog/search";
+import { AddBox } from "../../shared/AddBox";
 import { FU_TEXTS } from "../suggestions";
+
+const CATALOG = { sections: ["fu"] as TermSection[] };
+const FU_COMMON = FU_TEXTS.map((label) => ({ label }));
 import { DayChips } from "./DayChips";
 
 /** Follow-up: day chips or a date, and phrases such as “রিপোর্ট সহ আসবেন”. */
@@ -30,23 +35,24 @@ export const FollowUpEditor = observer(function FollowUpEditor(props: SectionEdi
       </label>
       <div className="rxe-field">
         <span>Add a line</span>
-        <div className="rxe-chips">
-          {FU_TEXTS.map((t) => {
-            const on = texts.includes(t);
-            return (
-              <button
-                key={t}
-                type="button"
-                lang="bn"
-                className={`rxe-chip${on ? " is-on" : ""}`}
-                aria-pressed={on}
-                onClick={() => doc.setFollowUp({ texts: on ? texts.filter((x) => x !== t) : [...texts, t] })}
-              >
-                {t}
+        <AddBox
+          recentKey="fu"
+          catalog={CATALOG}
+          common={FU_COMMON}
+          autoFocus={false}
+          chipsLabel="Common"
+          placeholder="Type a follow-up line, e.g. রিপোর্ট সহ আসবেন"
+          onAdd={(s) => !texts.includes(s.label) && doc.setFollowUp({ texts: [...texts, s.label] })}
+        />
+        {texts.length > 0 && (
+          <div className="rxe-chips">
+            {texts.map((t) => (
+              <button key={t} type="button" lang="bn" className="rxe-chip is-on" title="Remove" onClick={() => doc.setFollowUp({ texts: texts.filter((x) => x !== t) })}>
+                {t} ×
               </button>
-            );
-          })}
-        </div>
+            ))}
+          </div>
+        )}
       </div>
       <ItemRows format={formatFollowUp} {...props} empty="No follow-up yet." />
       {fu && (

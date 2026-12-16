@@ -505,3 +505,55 @@ model HelperMessage {
   @@index([userId, createdAt])
   @@map("helper_messages")
 }
+
+/// Platform preset for a non-medicine section (FEATURE_PLAN §11.1, ClinicalTerm).
+/// One row per section + specialty + label, so each specialty keeps its own score.
+model ClinicalTerm {
+  id         String   @id @default(uuid())
+  /// cc | hx | oe | inv | dx | plan | physio | adv | fu | rxnote | sheet
+  section    String
+  /// Preset specialty folder name ("cardiology", "e.n.t"); "" = every specialty.
+  specialty  String   @default("")
+  label      String
+  /// Lower-case, single-spaced label: the merge key.
+  labelKey   String   @map("label_key")
+  labelBn    String?  @map("label_bn")
+  /// ICD-10 for diagnosis, TNM code for oncology sheets.
+  code       String?
+  /// Sheet list ("gynecology.uterus"); history sub-type later.
+  subType    String?  @map("sub_type")
+  meta       Json?
+  /// Platform score, 0–100. Higher shows first in suggestions.
+  score      Int      @default(0)
+  externalId String?  @map("external_id")
+  /// File the term was first imported from.
+  source     String?
+  isActive   Boolean  @default(true) @map("is_active")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  @@unique([section, specialty, labelKey])
+  @@index([section, specialty])
+  @@index([updatedAt])
+  @@map("clinical_terms")
+}
+
+/// A preset list applied as one (e.g. "Advices (OSA)"). Items are [{ label, labelBn? }].
+model PresetGroup {
+  id        String   @id @default(uuid())
+  section   String
+  specialty String   @default("")
+  name      String
+  nameKey   String   @map("name_key")
+  items     Json
+  score     Int      @default(0)
+  externalId String? @map("external_id")
+  source    String?
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([section, specialty, nameKey])
+  @@index([updatedAt])
+  @@map("preset_groups")
+}

@@ -1,5 +1,6 @@
 import { NavLink, Outlet } from "react-router-dom";
 import { useEffect, useState } from "react";
+import { startCatalog } from "../catalog/catalog";
 import { useAuth } from "../lib/auth";
 import {
   clearGeoChamberManualPause,
@@ -40,6 +41,12 @@ export function AppShell() {
       toast(`Chamber · ${chamber.name} (${km})`, "ok");
     },
   });
+
+  // Presets and medicines into IndexedDB for instant, offline search in the editor.
+  const doctorSpecialty = session?.doctor?.specialty;
+  useEffect(() => {
+    if (session) void startCatalog(doctorSpecialty);
+  }, [Boolean(session), doctorSpecialty]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const stop = startSync(8000);
