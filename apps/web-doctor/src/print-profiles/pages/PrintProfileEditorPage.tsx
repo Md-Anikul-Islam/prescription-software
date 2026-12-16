@@ -3,7 +3,8 @@ import { Link, useParams } from "react-router-dom";
 import { useAuth } from "../../lib/auth";
 import { useToast } from "../../lib/toast";
 import { getProfile, setDefaultProfile, updateProfile } from "../api";
-import { BandTab, BodyTab, PageTab, PatientTab } from "../components/tabs";
+import { BandTab, PageTab, PatientTab } from "../components/tabs";
+import { BodyTab } from "../components/BodyTab";
 import type { Update } from "../components/fields";
 import { SheetPreview } from "../components/SheetPreview";
 import { pageSizeMm } from "../defaults";
@@ -33,6 +34,8 @@ export function PrintProfileEditorPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [tab, setTab] = useState<TabKey>("page");
+  /** Body section open in the drawer (also outlined in the preview). */
+  const [editingId, setEditingId] = useState<string | null>(null);
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
   useEffect(() => {
@@ -193,7 +196,7 @@ export function PrintProfileEditorPage() {
             )}
             {tab === "header" && <BandTab cfg={cfg} update={update} which="header" />}
             {tab === "patient" && <PatientTab cfg={cfg} update={update} />}
-            {tab === "body" && <BodyTab cfg={cfg} update={update} />}
+            {tab === "body" && <BodyTab cfg={cfg} update={update} editingId={editingId} onEdit={setEditingId} />}
             {tab === "footer" && <BandTab cfg={cfg} update={update} which="footer" />}
           </div>
         </section>
@@ -202,10 +205,18 @@ export function PrintProfileEditorPage() {
           <div className="pp-preview-head">
             <strong>Live preview</strong>
             <span className="pp-muted">
-              {cfg.page.paper === "custom" ? "Custom" : cfg.page.paper} · {w} × {h} mm · sample patient
+              {cfg.page.paper === "custom" ? "Custom" : cfg.page.paper} · {w} × {h} mm · sample patient · click a section to edit it
             </span>
           </div>
-          <SheetPreview cfg={cfg} data={sample} />
+          <SheetPreview
+            cfg={cfg}
+            data={sample}
+            highlightId={tab === "body" ? editingId : null}
+            onSectionClick={(sid) => {
+              setTab("body");
+              setEditingId(sid);
+            }}
+          />
         </aside>
       </div>
     </div>

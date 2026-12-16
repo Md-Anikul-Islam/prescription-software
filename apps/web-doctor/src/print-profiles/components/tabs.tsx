@@ -1,9 +1,11 @@
-import { builtinSection, BUILTIN_LABELS, FONT_FAMILIES, newId, PAPER_MM } from "../defaults";
-import type { BandConfig, BodySection, BuiltinSection, PaperSize, PrintProfileConfig } from "../types";
-import { ColumnsControl, Field, NumberInput, Segmented, SidesInput, Toggle, type Update } from "./fields";
+import { FONT_FAMILIES, PAPER_MM, pageSizeMm } from "../defaults";
+import type { BandConfig, FontUnit, PaperSize, PrintProfileConfig } from "../types";
+import { UNIT_LABEL } from "../units";
+import { contentWidthMm } from "../layout";
+import { ColumnsControl, Field, LenInput, NumberInput, Segmented, SidesInput, TextStyleControls, Toggle, UnitSelect, type Update } from "./fields";
 import { RichTextEditor } from "./RichTextEditor";
 
-type TabProps = { cfg: PrintProfileConfig; update: Update };
+export type TabProps = { cfg: PrintProfileConfig; update: Update };
 
 // ---------------------------------------------------------------------------
 // 1. Page
@@ -11,6 +13,7 @@ type TabProps = { cfg: PrintProfileConfig; update: Update };
 
 export function PageTab({ cfg, update, name, onName }: TabProps & { name: string; onName: (n: string) => void }) {
   const p = cfg.page;
+  const [w, h] = pageSizeMm(p);
   return (
     <div className="pp-tab">
       <Field label="Profile name" hint="For example: Dhanmondi, A5 pre-printed pad">
@@ -67,10 +70,13 @@ export function PageTab({ cfg, update, name, onName }: TabProps & { name: string
         </div>
       )}
 
-      <SidesInput legend="Margin (paper edge to print area)" value={p.margin} onChange={(s) => update((c) => void (c.page.margin = s))} />
-      <SidesInput legend="Padding (inside the print area)" value={p.padding} onChange={(s) => update((c) => void (c.page.padding = s))} />
+      <SidesInput legend="Margin (paper edge to print area)" wMm={w} hMm={h} value={p.margin} onChange={(s) => update((c) => void (c.page.margin = s))} />
+      <SidesInput legend="Padding (inside the print area)" wMm={w} hMm={h} value={p.padding} onChange={(s) => update((c) => void (c.page.padding = s))} />
 
       <div className="pp-row">
+        <Field label="Accent colour">
+          {(id) => <input id={id} type="color" className="pp-color" value={p.accent} onChange={(e) => update((c) => void (c.page.accent = e.target.value))} />}
+        </Field>
         <Field label="Body font">
           {(id) => (
             <select id={id} className="pp-input" value={p.fontFamily} onChange={(e) => update((c) => void (c.page.fontFamily = e.target.value))}>
@@ -83,7 +89,16 @@ export function PageTab({ cfg, update, name, onName }: TabProps & { name: string
           )}
         </Field>
         <Field label="Body text size">
-          {(id) => <NumberInput id={id} value={p.fontSizePt} min={6} max={20} step={0.5} unit="pt" onChange={(n) => update((c) => void (c.page.fontSizePt = n))} />}
+          {(id) => (
+            <span className="pp-num">
+              <NumberInput id={id} value={p.fontSize} min={5} max={40} step={0.5} onChange={(n) => update((c) => void (c.page.fontSize = n))} />
+              <UnitSelect<FontUnit> value={p.fontUnit} units={["pt", "px"]} label="Body text size unit" onChange={(u) => update((c) => {
+                // Keep the same size on paper: 1pt = 4/3 px.
+                c.page.fontSize = Math.round((u === "px" ? c.page.fontSize * (4 / 3) : c.page.fontSize * 0.75) * 2) / 2;
+                c.page.fontUnit = u;
+              })} />
+            </span>
+          )}
         </Field>
       </div>
     </div>
@@ -98,6 +113,7 @@ export function BandTab({ cfg, update, which }: TabProps & { which: "header" | "
   const b = cfg[which];
   const set = (next: BandConfig) => update((c) => void (c[which] = next));
   const title = which === "header" ? "header" : "footer";
+  const [, pageH] = pageSizeMm(cfg.page);
   return (
     <div className="pp-tab">
       <Toggle label={`Print a ${title}`} checked={b.enabled} onChange={(v) => set({ ...b, enabled: v })} />
@@ -106,10 +122,10 @@ export function BandTab({ cfg, update, which }: TabProps & { which: "header" | "
       )}
       {b.enabled && (
         <>
-          <ColumnsControl band={b} onChange={set} />
+          <ColumnsControl band={b} onChange={set} refMm={contentWidthMm(cfg)} />
           <div className="pp-row">
             <Field label="Minimum height" hint="Useful to match a pre-printed letterhead">
-              {(id) => <NumberInput id={id} value={b.minHeightMm} max={150} step={0.5} unit="mm" onChange={(n) => set({ ...b, minHeightMm: n })} />}
+              {(id) => <LenInput id={id} value={b.minHeight} refMm={pageH} maxMm={150} label="Minimum height" onChange={(l) => set({ ...b, minHeight: l ?? { v: 0, u: "mm" } })} />}
             </Field>
             <Toggle label="Divider line" checked={b.divider} onChange={(v) => set({ ...b, divider: v })} />
             {b.divider && (
@@ -126,8 +142,7 @@ export function BandTab({ cfg, update, which }: TabProps & { which: "header" | "
                   Column {i + 1}
                   <span className="pp-muted">
                     {" "}
-                    · {b.widths[i] || (b.widthUnit === "mm" ? "auto" : 0)}
-                    {b.widths[i] ? (b.widthUnit === "pct" ? "%" : " mm") : ""}
+                    · {b.widths[i] ? `${b.widths[i]} ${UNIT_LABEL[b.widthUnit]}` : b.widthUnit === "pct" ? "0%" : "rest of the row"}
                   </span>
                 </h3>
                 <RichTextEditor
@@ -191,6 +206,16 @@ export function PatientTab({ cfg, update }: TabProps) {
             )}
             <Toggle label="Line under the patient section" checked={pt.divider} onChange={(v) => update((c) => void (c.patient.divider = v))} />
           </div>
+          <div className="pp-style-pair">
+            <div>
+              <h3 className="pp-subhead">Label style</h3>
+              <TextStyleControls name="patient labels" value={pt.label} onChange={(t) => update((c) => void (c.patient.label = t))} />
+            </div>
+            <div>
+              <h3 className="pp-subhead">Value style</h3>
+              <TextStyleControls name="patient values" value={pt.value} onChange={(t) => update((c) => void (c.patient.value = t))} />
+            </div>
+          </div>
           <p className="pp-hint">Tick what to print, rename labels (Bangla is fine), and set the order. An empty value prints as a line to write on.</p>
           <ul className="pp-list-edit">
             {pt.fields.map((f, i) => (
@@ -218,168 +243,7 @@ export function PatientTab({ cfg, update }: TabProps) {
   );
 }
 
-// ---------------------------------------------------------------------------
-// 4. Body
-// ---------------------------------------------------------------------------
-
-export function BodyTab({ cfg, update }: TabProps) {
-  const b = cfg.body;
-  const move = (i: number, dir: -1 | 1) =>
-    update((c) => {
-      const s = c.body.sections;
-      const j = i + dir;
-      if (j < 0 || j >= s.length) return;
-      [s[i], s[j]] = [s[j], s[i]];
-    });
-  const missingBuiltins = (Object.keys(BUILTIN_LABELS) as BuiltinSection[]).filter(
-    (k) => !b.sections.some((s) => s.kind === "builtin" && s.builtin === k),
-  );
-  const addCustom = (kind: "text" | "space") =>
-    update((c) =>
-      c.body.sections.push(
-        kind === "text"
-          ? { id: newId("txt"), kind, title: "Notes", show: true, column: 1, html: "" }
-          : { id: newId("spc"), kind, title: "Notes", show: true, column: 1, heightMm: 20 },
-      ),
-    );
-
-  return (
-    <div className="pp-tab">
-      <div className="pp-row">
-        <Segmented
-          legend="Columns"
-          value={b.columns}
-          options={[
-            { value: 1, label: "One" },
-            { value: 2, label: "Two" },
-          ]}
-          onChange={(v) => update((c) => void (c.body.columns = v))}
-        />
-        <Toggle label="Section titles" checked={b.showTitles} onChange={(v) => update((c) => void (c.body.showTitles = v))} />
-        {b.columns === 2 && <Toggle label="Line between columns" checked={b.divider} onChange={(v) => update((c) => void (c.body.divider = v))} />}
-      </div>
-
-      {b.columns === 2 && (
-        <div className="pp-split">
-          <label htmlFor="pp-split">Column widths</label>
-          <div className="pp-split-row">
-            <span>Left {b.leftPct}%</span>
-            <input
-              id="pp-split"
-              type="range"
-              min={20}
-              max={80}
-              step={1}
-              value={b.leftPct}
-              aria-valuetext={`Left ${b.leftPct} percent, right ${100 - b.leftPct} percent`}
-              onChange={(e) => update((c) => void (c.body.leftPct = Number(e.target.value)))}
-            />
-            <span>Right {100 - b.leftPct}%</span>
-          </div>
-        </div>
-      )}
-
-      <p className="pp-hint">Rename any section, choose its column and order, or hide it. Sections with no data are left out when printing.</p>
-      <ul className="pp-list-edit">
-        {b.sections.map((s, i) => (
-          <li key={s.id} className={`pp-section-row${s.show ? "" : " is-off"}`}>
-            <input
-              type="checkbox"
-              aria-label={`Show ${s.title}`}
-              checked={s.show}
-              onChange={(e) => update((c) => void (c.body.sections[i].show = e.target.checked))}
-            />
-            <input
-              className="pp-input"
-              aria-label="Section title"
-              value={s.title}
-              onChange={(e) => update((c) => void (c.body.sections[i].title = e.target.value))}
-            />
-            <span className="pp-muted pp-key">{sectionKindLabel(s)}</span>
-            {b.columns === 2 && (
-              <select
-                className="pp-input pp-col-select"
-                aria-label={`Column for ${s.title}`}
-                value={s.column}
-                onChange={(e) => update((c) => void (c.body.sections[i].column = Number(e.target.value) as 0 | 1))}
-              >
-                <option value={0}>Left</option>
-                <option value={1}>Right</option>
-              </select>
-            )}
-            <OrderButtons index={i} count={b.sections.length} name={s.title} onMove={move} />
-            {s.kind !== "builtin" && (
-              <button
-                type="button"
-                className="pp-icon-btn"
-                aria-label={`Delete ${s.title}`}
-                onClick={() => update((c) => void c.body.sections.splice(i, 1))}
-              >
-                ×
-              </button>
-            )}
-            {s.kind === "text" && (
-              <div className="pp-section-extra">
-                <RichTextEditor
-                  label={`${s.title} text`}
-                  value={s.html}
-                  minHeight={70}
-                  onChange={(html) => update((c) => {
-                    const t = c.body.sections[i];
-                    if (t.kind === "text") t.html = html;
-                  })}
-                />
-              </div>
-            )}
-            {s.kind === "space" && (
-              <div className="pp-section-extra">
-                <label className="pp-inline">
-                  Height
-                  <NumberInput
-                    value={s.heightMm}
-                    max={200}
-                    unit="mm"
-                    label={`${s.title} height`}
-                    onChange={(n) => update((c) => {
-                      const t = c.body.sections[i];
-                      if (t.kind === "space") t.heightMm = n;
-                    })}
-                  />
-                </label>
-              </div>
-            )}
-          </li>
-        ))}
-      </ul>
-
-      <div className="pp-row">
-        <button type="button" className="pp-btn" onClick={() => addCustom("text")}>
-          + Text section
-        </button>
-        <button type="button" className="pp-btn" onClick={() => addCustom("space")}>
-          + Blank space to write
-        </button>
-        {missingBuiltins.map((k) => (
-          <button
-            key={k}
-            type="button"
-            className="pp-btn"
-            onClick={() => update((c) => void c.body.sections.push(builtinSection(k, 1)))}
-          >
-            + {BUILTIN_LABELS[k]}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function sectionKindLabel(s: BodySection): string {
-  if (s.kind === "builtin") return `from prescription: ${BUILTIN_LABELS[s.builtin]}`;
-  return s.kind === "text" ? "your text" : "blank space";
-}
-
-function OrderButtons({
+export function OrderButtons({
   index,
   count,
   name,

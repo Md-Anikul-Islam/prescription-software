@@ -2,13 +2,22 @@ import type {
   BandConfig,
   BodySection,
   BuiltinSection,
+  Len,
+  LenUnit,
+  ListMarker,
+  PaperSize,
+  PartStyle,
   PatientField,
   PatientFieldKey,
   PrintProfileConfig,
+  SectionStyle,
   Sides,
+  SigPart,
+  TextStyle,
 } from "./types";
+import { len } from "./units";
 
-export const PAPER_MM: Record<Exclude<import("./types").PaperSize, "custom">, [number, number]> = {
+export const PAPER_MM: Record<Exclude<PaperSize, "custom">, [number, number]> = {
   A4: [210, 297],
   A5: [148, 210],
   Letter: [215.9, 279.4],
@@ -68,7 +77,96 @@ export const FIELD_TOKENS: { key: string; label: string; kind: "text" | "image" 
   { key: "rx.verifyCode", label: "Verify code", kind: "text" },
 ];
 
-const ZERO: Sides = { top: 0, right: 0, bottom: 0, left: 0 };
+export const MARKERS: { value: ListMarker; label: string }[] = [
+  { value: "bullet", label: "•" },
+  { value: "dash", label: "–" },
+  { value: "arrow", label: "➤" },
+  { value: "number", label: "1." },
+  { value: "none", label: "None" },
+];
+
+export const SIG_LABELS: Record<SigPart, string> = { dose: "Schedule", duration: "Duration", remarks: "Remarks" };
+
+// ---------------------------------------------------------------------------
+// Section parts: the pieces of a section that each get their own style.
+// ---------------------------------------------------------------------------
+
+export type PartDef = { key: string; label: string; hint?: string; example?: string };
+
+const LIST_NOTE_LABELS: Partial<Record<BuiltinSection, [string, string, string, string]>> = {
+  chiefComplaint: ["Complaint", "Chest pain", "Duration / note", "2 days"],
+  history: ["Condition", "Hypertension", "Since / note", "6 y"],
+  onExamination: ["Finding", "Pallor", "Result", "absent"],
+  investigations: ["Test", "HbA1c", "Result / note", "7.4 % (H)"],
+  diagnosis: ["Diagnosis", "Essential hypertension", "Note", "suspected"],
+  advice: ["Advice", "লবণ কম খাবেন", "Note", "daily"],
+};
+
+/** Parts of a section, in the order they print. Every section has a title. */
+export function sectionParts(s: Pick<BodySection, "kind"> & { builtin?: BuiltinSection }): PartDef[] {
+  const title: PartDef = { key: "title", label: "Title", hint: "The section heading" };
+  if (s.kind !== "builtin" || !s.builtin) return [title];
+  if (s.builtin === "rx") {
+    return [
+      { ...title, hint: "℞ symbol or your own heading" },
+      { key: "entity", label: "Medicine name", hint: "Form, brand and strength", example: "Tab. Amdocal 5 mg" },
+      { key: "generic", label: "Generic name", example: "(Amlodipine)" },
+      { key: "dose", label: "Schedule", hint: "Dose and how often", example: "1+0+1 · Once daily" },
+      { key: "duration", label: "Duration", example: "30 days" },
+      { key: "remarks", label: "Remarks", hint: "Instruction, e.g. after food", example: "খাবার পরে" },
+    ];
+  }
+  if (s.builtin === "followUp") return [title, { key: "entity", label: "Date", example: "15/01/2027" }];
+  const [entity, entityEx, note, noteEx] = LIST_NOTE_LABELS[s.builtin] ?? ["Item", "", "Note", ""];
+  return [
+    title,
+    { key: "entity", label: entity, hint: "Each line of the section", example: entityEx },
+    { key: "note", label: note, hint: "Text after the first comma or colon", example: noteEx },
+  ];
+}
+
+export function baseText(over: Partial<TextStyle> = {}): TextStyle {
+  return { font: "", size: null, sizeUnit: "pt", bold: false, italic: false, underline: false, uppercase: false, color: "", align: "left", ...over };
+}
+
+function part(over: Partial<PartStyle> = {}): PartStyle {
+  return { ...baseText(), show: true, width: null, ...over };
+}
+
+function defaultParts(kind: BodySection["kind"], builtin?: BuiltinSection): Record<string, PartStyle> {
+  const parts: Record<string, PartStyle> = {};
+  for (const d of sectionParts({ kind, builtin })) parts[d.key] = part();
+  parts.title = part({ bold: true });
+  if (builtin === "rx") {
+    parts.title = part({ bold: true, font: "Georgia, serif", size: 18 });
+    parts.entity = part({ bold: true });
+    parts.remarks = part({ italic: true });
+  }
+  if (builtin === "followUp") parts.entity = part({ bold: true });
+  return parts;
+}
+
+export function defaultSectionStyle(kind: BodySection["kind"], builtin?: BuiltinSection): SectionStyle {
+  return {
+    parts: defaultParts(kind, builtin),
+    marker: builtin === "rx" ? "number" : builtin === "followUp" ? "none" : "bullet",
+    itemLayout: "stacked",
+    itemSeparator: "; ",
+    itemGap: len(builtin === "rx" ? 2.2 : 0.3),
+    notePlacement: "same",
+    noteSeparator: builtin === "onExamination" ? ": " : ", ",
+    genericPlacement: "same",
+    sigLayout: "flow",
+    sigOrder: ["dose", "duration", "remarks"],
+    sigSeparator: " · ",
+    remarksSameLine: false,
+    emptyLines: 0,
+    titleRule: false,
+    spaceAfter: len(3),
+  };
+}
+
+const ZERO: Sides = { top: 0, right: 0, bottom: 0, left: 0, u: "mm" };
 
 function band(cells: string[], columns: 1 | 2 | 3, widths: number[]): BandConfig {
   return {
@@ -77,7 +175,7 @@ function band(cells: string[], columns: 1 | 2 | 3, widths: number[]): BandConfig
     widthUnit: "pct",
     widths,
     cells: [...cells, "", "", ""].slice(0, 3),
-    minHeightMm: 0,
+    minHeight: len(0),
     divider: true,
     dividerColor: "#0b5f4b",
   };
@@ -90,23 +188,39 @@ export function newId(prefix: string): string {
 }
 
 export function builtinSection(builtin: BuiltinSection, column: 0 | 1): BodySection {
-  return { id: `b-${builtin}`, kind: "builtin", builtin, title: BUILTIN_LABELS[builtin], show: true, column };
+  return {
+    id: `b-${builtin}`,
+    kind: "builtin",
+    builtin,
+    title: BUILTIN_LABELS[builtin],
+    show: true,
+    column,
+    style: defaultSectionStyle("builtin", builtin),
+  };
 }
 
-/** A starting profile: A5, two-column header, two-column body like the primary design. */
+export function customSection(kind: "text" | "space", column: 0 | 1): BodySection {
+  const base = { title: "Notes", show: true, column, style: defaultSectionStyle(kind) };
+  return kind === "text"
+    ? { ...base, id: newId("txt"), kind, html: "" }
+    : { ...base, id: newId("spc"), kind, height: len(20), ruled: false };
+}
+
+/** The standard profile: A5, two-column header, two-column body like the primary design. */
 export function defaultConfig(): PrintProfileConfig {
   return {
-    version: 2,
+    version: 3,
     page: {
       mode: "blank",
       paper: "A5",
       widthMm: 148,
       heightMm: 210,
       orientation: "portrait",
-      margin: { top: 8, right: 8, bottom: 8, left: 8 },
+      margin: { top: 8, right: 8, bottom: 8, left: 8, u: "mm" },
       padding: { ...ZERO, top: 2, bottom: 2 },
       fontFamily: FONT_FAMILIES[0].value,
-      fontSizePt: 10,
+      fontSize: 10,
+      fontUnit: "pt",
       accent: "#0b5f4b",
     },
     header: band(
@@ -125,11 +239,15 @@ export function defaultConfig(): PrintProfileConfig {
         (key): PatientField => ({ key, label: PATIENT_FIELD_LABELS[key], show: DEFAULT_PATIENT_SHOWN.includes(key) }),
       ),
       divider: true,
+      label: baseText({ color: "#333333" }),
+      value: baseText({ bold: true }),
     },
     body: {
       columns: 2,
-      leftPct: 38,
+      split: len(38, "pct"),
+      gap: len(4),
       divider: true,
+      dividerColor: "#333333",
       showTitles: true,
       sections: [
         builtinSection("chiefComplaint", 0),
@@ -153,51 +271,192 @@ export function defaultConfig(): PrintProfileConfig {
   };
 }
 
+/** Starting points offered when a profile is created. */
+export const STARTERS: { key: string; label: string; hint: string; build: () => PrintProfileConfig }[] = [
+  { key: "standard", label: "Standard A5", hint: "Two-column header and body, like the classic pad", build: defaultConfig },
+  {
+    key: "a4",
+    label: "Standard A4",
+    hint: "Same layout on A4, a little more room",
+    build: () => {
+      const c = defaultConfig();
+      c.page.paper = "A4";
+      c.page.margin = { top: 12, right: 12, bottom: 12, left: 12, u: "mm" };
+      c.page.fontSize = 11;
+      return c;
+    },
+  },
+  {
+    key: "pad",
+    label: "Pre-printed pad",
+    hint: "Your letterhead is already on the paper: header and footer space is kept blank",
+    build: () => {
+      const c = defaultConfig();
+      c.page.mode = "pad";
+      c.header.minHeight = len(32);
+      c.footer.minHeight = len(18);
+      return c;
+    },
+  },
+  {
+    key: "single",
+    label: "One column",
+    hint: "Everything in one column, ℞ first",
+    build: () => {
+      const c = defaultConfig();
+      c.body.columns = 1;
+      const order: BuiltinSection[] = ["rx", "diagnosis", "chiefComplaint", "onExamination", "investigations", "advice", "followUp", "history"];
+      c.body.sections = order.map((b) => builtinSection(b, 0));
+      return c;
+    },
+  },
+];
+
 // ---------------------------------------------------------------------------
-// Normalise stored configs (older or partial JSON) against the defaults.
+// Normalise stored configs (older versions or partial JSON) against the defaults.
 // ---------------------------------------------------------------------------
+
+type Loose = Record<string, unknown>;
+const obj = (v: unknown): Loose => (v && typeof v === "object" && !Array.isArray(v) ? (v as Loose) : {});
 
 const num = (v: unknown, d: number, min = -Infinity, max = Infinity) => {
   const n = Number(v);
-  return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : d;
+  return v !== null && v !== "" && Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : d;
 };
+const str = (v: unknown, d: string) => (typeof v === "string" ? v : d);
+const bool = (v: unknown, d: boolean) => (typeof v === "boolean" ? v : d);
+const oneOf = <T extends string | number>(v: unknown, all: readonly T[], d: T): T => (all.includes(v as T) ? (v as T) : d);
+const UNITS = ["mm", "px", "pct"] as const;
 
-function sides(v: unknown, d: Sides): Sides {
-  const s = (v ?? {}) as Partial<Sides>;
+/** A length: v2 stored plain numbers in mm, v3 stores `{ v, u }`. */
+function normLen(v: unknown, d: Len, maxMm = 500): Len {
+  if (typeof v === "number") return { v: num(v, d.v, 0, maxMm), u: "mm" };
+  const o = obj(v);
+  const u = oneOf<LenUnit>(o.u, UNITS, d.u);
+  const max = u === "pct" ? 100 : u === "px" ? maxMm * 4 : maxMm;
+  return { v: num(o.v, d.v, 0, max), u };
+}
+
+function normSides(v: unknown, d: Sides): Sides {
+  const s = obj(v);
+  const u = oneOf<LenUnit>(s.u, UNITS, "mm");
+  const max = u === "px" ? 400 : 100;
   return {
-    top: num(s.top, d.top, 0, 100),
-    right: num(s.right, d.right, 0, 100),
-    bottom: num(s.bottom, d.bottom, 0, 100),
-    left: num(s.left, d.left, 0, 100),
+    top: num(s.top, d.top, 0, max),
+    right: num(s.right, d.right, 0, max),
+    bottom: num(s.bottom, d.bottom, 0, max),
+    left: num(s.left, d.left, 0, max),
+    u,
   };
 }
 
+const COLOR = /^#[0-9a-f]{3,8}$/i;
+
+function normText(v: unknown, d: TextStyle): TextStyle {
+  const t = obj(v);
+  return {
+    font: str(t.font, d.font),
+    size: t.size === null ? null : t.size === undefined ? d.size : num(t.size, d.size ?? 10, 4, 96),
+    sizeUnit: oneOf(t.sizeUnit, ["pt", "px"] as const, d.sizeUnit),
+    bold: bool(t.bold, d.bold),
+    italic: bool(t.italic, d.italic),
+    underline: bool(t.underline, d.underline),
+    uppercase: bool(t.uppercase, d.uppercase),
+    color: typeof t.color === "string" && (t.color === "" || COLOR.test(t.color)) ? t.color : d.color,
+    align: oneOf(t.align, ["left", "center", "right"] as const, d.align),
+  };
+}
+
+function normPart(v: unknown, d: PartStyle): PartStyle {
+  const p = obj(v);
+  return { ...normText(p, d), show: bool(p.show, d.show), width: p.width ? normLen(p.width, len(0)) : null };
+}
+
+function normStyle(v: unknown, d: SectionStyle): SectionStyle {
+  const s = obj(v);
+  const parts: Record<string, PartStyle> = {};
+  const stored = obj(s.parts);
+  for (const k of Object.keys(d.parts)) parts[k] = normPart(stored[k], d.parts[k]);
+  const order = Array.isArray(s.sigOrder) ? (s.sigOrder as unknown[]).filter((x): x is SigPart => x === "dose" || x === "duration" || x === "remarks") : [];
+  const sigOrder = order.length === 3 && new Set(order).size === 3 ? order : d.sigOrder;
+  return {
+    parts,
+    marker: oneOf(s.marker, ["bullet", "dash", "arrow", "number", "none"] as const, d.marker),
+    itemLayout: oneOf(s.itemLayout, ["stacked", "inline"] as const, d.itemLayout),
+    itemSeparator: str(s.itemSeparator, d.itemSeparator).slice(0, 12),
+    itemGap: normLen(s.itemGap, d.itemGap, 30),
+    notePlacement: oneOf(s.notePlacement, ["same", "below"] as const, d.notePlacement),
+    noteSeparator: str(s.noteSeparator, d.noteSeparator).slice(0, 12),
+    genericPlacement: oneOf(s.genericPlacement, ["same", "below"] as const, d.genericPlacement),
+    sigLayout: oneOf(s.sigLayout, ["flow", "columns"] as const, d.sigLayout),
+    sigOrder,
+    sigSeparator: str(s.sigSeparator, d.sigSeparator).slice(0, 12),
+    remarksSameLine: bool(s.remarksSameLine, d.remarksSameLine),
+    emptyLines: num(s.emptyLines, d.emptyLines, 0, 20),
+    titleRule: bool(s.titleRule, d.titleRule),
+    spaceAfter: normLen(s.spaceAfter, d.spaceAfter, 50),
+  };
+}
+
+const BUILTINS = Object.keys(BUILTIN_LABELS) as BuiltinSection[];
+
+function normSection(v: unknown): BodySection | null {
+  const s = obj(v);
+  if (typeof s.id !== "string" || !s.id) return null;
+  const base = {
+    id: s.id,
+    title: str(s.title, ""),
+    show: bool(s.show, true),
+    column: (s.column === 1 ? 1 : 0) as 0 | 1,
+  };
+  if (s.kind === "builtin") {
+    const builtin = oneOf<BuiltinSection>(s.builtin, BUILTINS, "advice");
+    if (!BUILTINS.includes(s.builtin as BuiltinSection)) return null;
+    return { ...base, kind: "builtin", builtin, style: normStyle(s.style, defaultSectionStyle("builtin", builtin)) };
+  }
+  if (s.kind === "text") return { ...base, kind: "text", html: str(s.html, ""), style: normStyle(s.style, defaultSectionStyle("text")) };
+  if (s.kind === "space") {
+    return {
+      ...base,
+      kind: "space",
+      // v2 stored heightMm.
+      height: normLen(s.height ?? s.heightMm, len(20), 300),
+      ruled: bool(s.ruled, false),
+      style: normStyle(s.style, defaultSectionStyle("space")),
+    };
+  }
+  return null;
+}
+
 function normBand(v: unknown, d: BandConfig): BandConfig {
-  const b = (v ?? {}) as Partial<BandConfig>;
-  const columns = ([1, 2, 3] as const).includes(b.columns as 1) ? (b.columns as 1 | 2 | 3) : d.columns;
-  const widths = Array.isArray(b.widths) ? b.widths.map((w, i) => num(w, d.widths[i] ?? 0, 0, 1000)) : d.widths;
+  const b = obj(v);
+  const widthUnit = oneOf<LenUnit>(b.widthUnit, UNITS, "pct");
+  const widths = Array.isArray(b.widths) ? b.widths.map((w, i) => num(w, d.widths[i] ?? 0, 0, 2000)) : d.widths;
   const cells = Array.isArray(b.cells) ? b.cells.map(String) : d.cells;
   return {
-    enabled: b.enabled ?? d.enabled,
-    columns,
-    widthUnit: b.widthUnit === "mm" ? "mm" : "pct",
+    enabled: bool(b.enabled, d.enabled),
+    columns: oneOf(b.columns, [1, 2, 3] as const, d.columns),
+    widthUnit,
     widths: [...widths, 0, 0, 0].slice(0, 3),
     cells: [...cells, "", "", ""].slice(0, 3),
-    minHeightMm: num(b.minHeightMm, d.minHeightMm, 0, 150),
-    divider: b.divider ?? d.divider,
-    dividerColor: typeof b.dividerColor === "string" ? b.dividerColor : d.dividerColor,
+    // v2 stored minHeightMm.
+    minHeight: normLen(b.minHeight ?? b.minHeightMm, d.minHeight, 150),
+    divider: bool(b.divider, d.divider),
+    dividerColor: typeof b.dividerColor === "string" && COLOR.test(b.dividerColor) ? b.dividerColor : d.dividerColor,
   };
 }
 
 export function normalizeConfig(raw: unknown): PrintProfileConfig {
   const d = defaultConfig();
-  const r = (raw ?? {}) as Partial<PrintProfileConfig>;
-  const p = (r.page ?? {}) as Partial<PrintProfileConfig["page"]>;
-  const pt = (r.patient ?? {}) as Partial<PrintProfileConfig["patient"]>;
-  const bd = (r.body ?? {}) as Partial<PrintProfileConfig["body"]>;
+  const r = obj(raw);
+  const p = obj(r.page);
+  const pt = obj(r.patient);
+  const bd = obj(r.body);
 
   // Patient fields: keep stored order and labels, add fields that didn't exist yet.
-  const storedFields = Array.isArray(pt.fields) ? pt.fields.filter((f) => f && f.key in PATIENT_FIELD_LABELS) : [];
+  const storedFields = (Array.isArray(pt.fields) ? pt.fields : [])
+    .map(obj)
+    .filter((f) => typeof f.key === "string" && f.key in PATIENT_FIELD_LABELS) as unknown as PatientField[];
   const seen = new Set(storedFields.map((f) => f.key));
   const fields = [
     ...storedFields.map((f) => ({ key: f.key, label: String(f.label || PATIENT_FIELD_LABELS[f.key]), show: !!f.show })),
@@ -205,40 +464,51 @@ export function normalizeConfig(raw: unknown): PrintProfileConfig {
   ];
 
   // Body sections: keep stored ones, add missing builtins (hidden).
-  const storedSections = Array.isArray(bd.sections) ? (bd.sections as BodySection[]).filter((s) => s && s.id) : d.body.sections;
-  const builtinsSeen = new Set(storedSections.filter((s) => s.kind === "builtin").map((s) => (s as { builtin: string }).builtin));
+  const storedSections = Array.isArray(bd.sections)
+    ? (bd.sections as unknown[]).map(normSection).filter((s): s is BodySection => !!s)
+    : d.body.sections;
+  const builtinsSeen = new Set(storedSections.flatMap((s) => (s.kind === "builtin" ? [s.builtin] : [])));
   const sections = [
     ...storedSections,
     ...d.body.sections.filter((s) => s.kind === "builtin" && !builtinsSeen.has(s.builtin)).map((s) => ({ ...s, show: false })),
   ];
 
+  // v2 stored the split as leftPct.
+  const split = bd.split ? normLen(bd.split, d.body.split, 400) : len(num(bd.leftPct, 38, 20, 80), "pct");
+
   return {
-    version: 2,
+    version: 3,
     page: {
       mode: p.mode === "pad" ? "pad" : "blank",
-      paper: (["A4", "A5", "Letter", "custom"] as const).includes(p.paper as "A4") ? (p.paper as "A4") : d.page.paper,
+      paper: oneOf(p.paper, ["A4", "A5", "Letter", "custom"] as const, d.page.paper),
       widthMm: num(p.widthMm, d.page.widthMm, 50, 500),
       heightMm: num(p.heightMm, d.page.heightMm, 50, 800),
       orientation: p.orientation === "landscape" ? "landscape" : "portrait",
-      margin: sides(p.margin, d.page.margin),
-      padding: sides(p.padding, d.page.padding),
-      fontFamily: typeof p.fontFamily === "string" && p.fontFamily ? p.fontFamily : d.page.fontFamily,
-      fontSizePt: num(p.fontSizePt, d.page.fontSizePt, 6, 20),
-      accent: typeof p.accent === "string" ? p.accent : d.page.accent,
+      margin: normSides(p.margin, d.page.margin),
+      padding: normSides(p.padding, d.page.padding),
+      fontFamily: str(p.fontFamily, "") || d.page.fontFamily,
+      // v2 stored fontSizePt.
+      fontSize: num(p.fontSize ?? p.fontSizePt, d.page.fontSize, 5, 40),
+      fontUnit: oneOf(p.fontUnit, ["pt", "px"] as const, "pt"),
+      accent: typeof p.accent === "string" && COLOR.test(p.accent) ? p.accent : d.page.accent,
     },
     header: normBand(r.header, d.header),
     patient: {
-      enabled: pt.enabled ?? true,
+      enabled: bool(pt.enabled, true),
       layout: pt.layout === "grid" ? "grid" : "inline",
-      gridColumns: ([2, 3, 4] as const).includes(pt.gridColumns as 2) ? (pt.gridColumns as 2) : 3,
+      gridColumns: oneOf(pt.gridColumns, [2, 3, 4] as const, 3),
       fields,
-      divider: pt.divider ?? true,
+      divider: bool(pt.divider, true),
+      label: normText(pt.label, d.patient.label),
+      value: normText(pt.value, d.patient.value),
     },
     body: {
       columns: bd.columns === 1 ? 1 : 2,
-      leftPct: num(bd.leftPct, d.body.leftPct, 20, 80),
-      divider: bd.divider ?? true,
-      showTitles: bd.showTitles ?? true,
+      split,
+      gap: normLen(bd.gap, d.body.gap, 40),
+      divider: bool(bd.divider, true),
+      dividerColor: typeof bd.dividerColor === "string" && COLOR.test(bd.dividerColor) ? bd.dividerColor : d.body.dividerColor,
+      showTitles: bool(bd.showTitles, true),
       sections,
     },
     footer: normBand(r.footer, d.footer),
