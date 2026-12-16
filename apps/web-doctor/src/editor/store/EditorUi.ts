@@ -1,0 +1,115 @@
+import { makeAutoObservable, toJS } from "mobx";
+import {
+  defaultScreenLayout,
+  getSection,
+  type PadColumn,
+  type ScreenLayout,
+  type SectionKey,
+} from "../sections";
+import type { EditorPrefs, EditorTab } from "./editorPrefs";
+
+export type ActiveSection = {
+  section: SectionKey;
+  tab: EditorTab;
+  /** Item to highlight in the editor; -1 is the O/E vitals line. */
+  itemIndex?: number;
+};
+
+/** Editor UI state: open section, tab memory, screen layout (§3.1, §3.2). */
+export class EditorUi {
+  layout: ScreenLayout;
+  lastTab: EditorPrefs["lastTab"];
+  active: ActiveSection | null = null;
+  layoutOpen = false;
+
+  constructor(prefs: EditorPrefs) {
+    this.layout = prefs.layout;
+    this.lastTab = prefs.lastTab;
+    makeAutoObservable(this, {}, { autoBind: true });
+  }
+
+  // --- open / close ---------------------------------------------------------
+
+  /** Opens a section; without a tab, it reopens the tab last used there. */
+  open(section: SectionKey, tab?: EditorTab, itemIndex?: number) {
+    const t = tab ?? this.lastTab[section] ?? "list";
+    this.lastTab[section] = t;
+    this.active = { section, tab: t, itemIndex };
+    this.layoutOpen = false;
+  }
+
+  close() {
+    this.active = null;
+  }
+
+  isActive(section: SectionKey): boolean {
+    return this.active?.section === section;
+  }
+
+  isHighlighted(section: SectionKey, index: number): boolean {
+    return this.active?.section === section && this.active.itemIndex === index;
+  }
+
+  // --- layout drawer ----------------------------------------------------------
+
+  setLayoutOpen(open: boolean) {
+    this.layoutOpen = open;
+    if (open) this.active = null;
+  }
+
+  setColumns(columns: 1 | 2) {
+    this.layout.columns = columns;
+  }
+
+  isHidden(key: SectionKey): boolean {
+    return this.layout.hidden.includes(key);
+  }
+
+  setHidden(key: SectionKey, hidden: boolean) {
+    if (hidden && !getSection(key).hideable) return;
+    const rest = this.layout.hidden.filter((k) => k !== key);
+    this.layout.hidden = hidden ? [...rest, key] : rest;
+  }
+
+  columnOf(key: SectionKey): PadColumn {
+    return this.layout.left.includes(key) ? "left" : "right";
+  }
+
+  /** Moves a section up (-1) or down (+1) within its column. */
+  move(key: SectionKey, dir: -1 | 1) {
+    const list = this.layout[this.columnOf(key)];
+    const i = list.indexOf(key);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= list.length) return;
+    [list[i], list[j]] = [list[j], list[i]];
+  }
+
+  /** Moves a section to the end of the other column. */
+  moveToColumn(key: SectionKey, column: PadColumn) {
+    if (this.columnOf(key) === column) return;
+    const from = column === "left" ? "right" : "left";
+    this.layout[from] = this.layout[from].filter((k) => k !== key);
+    this.layout[column].push(key);
+  }
+
+  resetLayout() {
+    this.layout = defaultScreenLayout();
+  }
+
+  /** Visible sections per rendered column. One-column mode shows left then right. */
+  get columns(): SectionKey[][] {
+    const visible = (list: SectionKey[]) => list.filter((k) => !this.layout.hidden.includes(k));
+    const left = visible(this.layout.left);
+    const right = visible(this.layout.right);
+    return this.layout.columns === 1 ? [[...left, ...right]] : [left, right];
+  }
+
+  /**
+   * Plain snapshot for persistence. `toJS` runs inside the getter so the
+   * computed tracks every field it copies; `toJS` on a plain wrapper object
+   * would not look inside it, and a reaction on it would never fire.
+   */
+  get prefs(): EditorPrefs {
+    return { version: 1, layout: toJS(this.layout), lastTab: toJS(this.lastTab) };
+  }
+}
