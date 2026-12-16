@@ -16,6 +16,7 @@ import { OrgModule } from "./org/org.module";
 import { NotifyModule } from "./notify/notify.module";
 import { PatientsModule } from "./patients/patients.module";
 import { PrescriptionsModule } from "./prescriptions/prescriptions.module";
+import { PrintProfilesModule } from "./print-profiles/print-profiles.module";
 import { PrismaModule } from "./prisma/prisma.module";
 import { QueueModule } from "./queue/queue.module";
 import { LabsModule } from "./labs/labs.module";
@@ -30,6 +31,7 @@ import { UsersModule } from "./users/users.module";
     AuthModule,
     UsersModule,
     DoctorsModule,
+    PrintProfilesModule,
     MedicinesModule,
     ChambersModule,
     PatientsModule,

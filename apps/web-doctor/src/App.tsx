@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { AppShell } from "./components/AppShell";
 import { AuthProvider, useAuth } from "./lib/auth";
@@ -12,6 +12,12 @@ import { PageSettingPage } from "./pages/PageSettingPage";
 import { PatientsPage } from "./pages/PatientsPage";
 import { QueuePage } from "./pages/QueuePage";
 import { WorkbenchPage } from "./pages/WorkbenchPage";
+import { PrintProfilesPage } from "./print-profiles/pages/PrintProfilesPage";
+
+// The profile editor carries TipTap; load it only when opened.
+const PrintProfileEditorPage = lazy(() =>
+  import("./print-profiles/pages/PrintProfileEditorPage").then((m) => ({ default: m.PrintProfileEditorPage })),
+);
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const { session, loading } = useAuth();
@@ -50,6 +56,15 @@ export default function App() {
               <Route path="/queue" element={<QueuePage />} />
               <Route path="/library" element={<LibraryPage />} />
               <Route path="/page-setting" element={<PageSettingPage />} />
+              <Route path="/print-profiles" element={<PrintProfilesPage />} />
+              <Route
+                path="/print-profiles/:id"
+                element={
+                  <Suspense fallback={<p className="muted">Loading…</p>}>
+                    <PrintProfileEditorPage />
+                  </Suspense>
+                }
+              />
             </Route>
             <Route path="*" element={<Navigate to="/workbench" replace />} />
           </Routes>

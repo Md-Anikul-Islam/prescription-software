@@ -66,6 +66,7 @@ model User {
   libraryItemsCreated    LibraryItem[]       @relation("LibraryAuthor")
   helperMessages         HelperMessage[]
   medicinePrefs          DoctorMedicinePref[]
+  printProfiles          PrintProfile[]
   subscriptionsActivated Subscription[]      @relation("SubscriptionActivator")
 
   @@index([role])
@@ -181,8 +182,30 @@ model Chamber {
   users         UserChamber[]
   prescriptions Prescription[]
   queueItems    QueueItem[]
+  printProfiles PrintProfile[]
 
   @@map("chambers")
+}
+
+/// Print profile for a chamber (FEATURE_PLAN §9.3): page, header, patient strip,
+/// body and footer. `doctorId` null = chamber default (admin, later).
+model PrintProfile {
+  id        String   @id @default(uuid())
+  chamberId String   @map("chamber_id")
+  doctorId  String?  @map("doctor_id")
+  name      String
+  isDefault Boolean  @default(false) @map("is_default")
+  /// PrintProfileConfig (version 2), see apps/web-doctor/src/print-profiles/types.ts
+  config    Json
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  chamber Chamber @relation(fields: [chamberId], references: [id], onDelete: Cascade)
+  doctor  User?   @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+
+  @@index([chamberId])
+  @@index([doctorId])
+  @@map("print_profiles")
 }
 
 model UserChamber {

@@ -146,6 +146,11 @@ Dependencies that block others: **F-02 (content types) and F-03 (migration) on d
 | P-04 | Profile editor (replaces `PageSettingPage`): paper/margins, letterhead mode with mm offsets, header/footer slots, patient strip fields, body sections and columns, Rx options, live preview (§9.3). | C | 2.5 | A doctor with pre-printed pads can align the print within 1 mm. |
 | P-05 | Chamber switch picks that chamber's default profile. Preview allows choosing another profile. | C | 0.5 | Two chambers print two different headers. |
 
+**Moved forward on 2026-12-16** at the lead's request, built on `feat/prescription-editor-p04` as its own module (`apps/web-doctor/src/print-profiles/`, routes `/print-profiles` and `/print-profiles/:id`), with no dependency on the editor:
+
+- **Done:** `PrintProfile` table and API (`GET/POST /print-profiles`, `GET/PATCH/DELETE /print-profiles/:id`, `POST /print-profiles/:id/default`; DOCTOR and SUPER_ADMIN; 3 MB cap). Five-tab editor with live preview: **Page** (blank page or pre-printed pad, size, orientation, margin, padding, font, profile name), **Header** and **Footer** (1–3 columns, widths in % or mm, a TipTap rich text editor per column with font, size, bold/italic/underline/strike, colour, highlight, alignment, lists, images and insertable fields), **Patient** (choose, rename and order fields, one line or grid), **Body** (one or two columns, a slider for the split, rename/move/hide sections, custom text sections and blank writing space). The workbench's Print uses the chamber's default profile (cached for offline) and falls back to the classic pad when there is none. P-05's chamber switch works because the profile is resolved from the chamber being printed.
+- **Not done yet:** migrating `User.padLayout` into a profile (P-03), a QR code field, admin-owned chamber defaults (`doctorId` null), and retiring the old `PageSettingPage`. Pre-printed alignment within 1 mm still needs a check on real paper.
+
 ### Follow-up and data migration
 
 | ID | Task | Owner | Est. | Done when |

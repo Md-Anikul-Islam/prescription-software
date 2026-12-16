@@ -128,6 +128,9 @@ export function AppShell() {
           <NavLink to="/page-setting" className={({ isActive }) => (isActive ? "active" : "")}>
             {tr("navPageSetting")}
           </NavLink>
+          <NavLink to="/print-profiles" className={({ isActive }) => (isActive ? "active" : "")}>
+            {tr("navPrintProfiles")}
+          </NavLink>
         </nav>
         <div className="header-spacer" />
         <div className="header-meta">
