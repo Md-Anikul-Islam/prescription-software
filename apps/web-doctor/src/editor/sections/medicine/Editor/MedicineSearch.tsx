@@ -1,14 +1,15 @@
 import { observer } from "mobx-react-lite";
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { searchMedicines } from "../../../../api/client";
 import { useCatalog } from "../../../../catalog/catalog";
+import { listUsage, loadUsage, onUsageChange, recordUsage, usageKey } from "../../../../catalog/medicineDb";
 import { getOrgPublicCached } from "../../../../lib/orgControls";
 import { MATCH_LIMIT, QUICK_LIMIT } from "../../shared/AddBox";
 import type { SectionEditorProps } from "../../types";
 import { formLabel } from "../format";
 import { normalizeForm, rankMedicineHits, rxLineFromPick } from "../model";
-import { loadRecentMeds, rememberMed, type RecentMed } from "../recentMeds";
 
+type RecentMed = { id?: string; brand: string; generic: string; strength: string; form: string };
 type Hit = RecentMed & { id: string; company?: string; priceBdt?: number | null };
 type Option = { hit?: Hit; typed?: string };
 
@@ -17,8 +18,14 @@ type Option = { hit?: Hit; typed?: string };
  * medicine list stored on this computer (instant, works offline), ranked by
  * match, then the platform boost and order; the server answers until that
  * list has loaded. A name not in the list can be added as typed. With an
- * empty box, the doctor's recent medicines and boosted ones are chips.
+ * empty box: the doctor's most used medicines, then the platform's boosted
+ * ones (25 in all), then common generics that fill the search box.
  */
+
+let usageVersion = 0;
+onUsageChange(() => usageVersion++);
+const subscribeUsage = (l: () => void) => onUsageChange(l);
+const getUsageVersion = () => usageVersion;
 export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: SectionEditorProps) {
   const { index } = useCatalog();
   const local = !!index?.hasMedicines;
@@ -27,7 +34,8 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [cursor, setCursor] = useState(0);
-  const [tick, setTick] = useState(0);
+  const usageTick = useSyncExternalStore(subscribeUsage, getUsageVersion);
+  useEffect(() => void loadUsage(), []);
   const input = useRef<HTMLInputElement>(null);
   const listId = useId();
   const q = query.trim();
@@ -60,16 +68,20 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
   }, [q, local]);
 
   const quick = useMemo(() => {
-    const recent = loadRecentMeds();
-    const boosted = local ? index!.topMedicines(QUICK_LIMIT) : [];
+    const used = listUsage().map((u) => ({ ...u, used: u.count }));
+    const boosted = local ? index!.topMedicines(QUICK_LIMIT).map((m) => ({ ...m, used: 0 })) : [];
     const seen = new Set<string>();
-    return [...recent, ...boosted].filter((m) => {
-      const k = `${m.brand}|${m.strength}|${m.form}`.toLowerCase();
-      if (seen.has(k)) return false;
-      seen.add(k);
-      return true;
-    }).slice(0, QUICK_LIMIT);
-  }, [local, index, tick]); // eslint-disable-line react-hooks/exhaustive-deps
+    return [...used, ...boosted]
+      .filter((m) => {
+        const k = usageKey(m);
+        if (seen.has(k)) return false;
+        seen.add(k);
+        return true;
+      })
+      .slice(0, QUICK_LIMIT);
+  }, [local, index, usageTick]);
+
+  const generics = useMemo(() => (local ? index!.commonGenerics(QUICK_LIMIT) : []), [local, index]);
 
   const hits = local ? localHits : serverHits;
   const options: Option[] = q.length >= 2 ? [...hits.map((hit) => ({ hit })), { typed: q }] : [];
@@ -81,11 +93,10 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
       ? rxLineFromPick({ id: h.id, brand: h.brand, generic: h.generic, form: h.form, strength: h.strength })
       : rxLineFromPick({ brand: (o as Option).typed ?? "", generic: "", form: "", strength: "" });
     if (!line.brand.trim()) return;
-    if (h) rememberMed({ id: h.id, brand: h.brand, generic: h.generic, strength: h.strength, form: h.form });
+    if (h) recordUsage({ id: h.id, brand: h.brand, generic: h.generic, strength: h.strength, form: h.form });
     ui.open("rx", "list", doc.addItem("rx", line));
     setQuery("");
     setCursor(0);
-    setTick((n) => n + 1);
     input.current?.focus();
   };
 
@@ -168,11 +179,39 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
       {q.length > 0 && q.length < 2 && <p className="rxe-muted">Type at least 2 letters.</p>}
       {!q && quick.length > 0 && (
         <div className="rxe-quick">
-          <span className="rxe-quick-label">Your recent medicines</span>
+          <span className="rxe-quick-label">{quick.some((m) => m.used) ? "Your most used, then suggested" : "Suggested"}</span>
           <div className="rxe-chips">
             {quick.map((m) => (
-              <button key={`${m.brand}|${m.strength}|${m.form}`} type="button" className="rxe-chip" title={m.generic} onClick={() => add({ hit: m })}>
+              <button
+                key={usageKey(m)}
+                type="button"
+                className="rxe-chip"
+                title={[m.generic, m.used ? `prescribed ${m.used}×` : ""].filter(Boolean).join(" · ")}
+                onClick={() => add({ hit: m })}
+              >
                 + {name(m)} {m.strength}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {!q && generics.length > 0 && (
+        <div className="rxe-quick">
+          <span className="rxe-quick-label">Common generics (click to see brands)</span>
+          <div className="rxe-chips">
+            {generics.map((g) => (
+              <button
+                key={g.generic}
+                type="button"
+                className="rxe-chip is-generic"
+                title={`${g.brands} brands`}
+                onClick={() => {
+                  setQuery(g.generic);
+                  setCursor(0);
+                  input.current?.focus();
+                }}
+              >
+                {g.generic}
               </button>
             ))}
           </div>

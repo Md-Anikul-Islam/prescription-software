@@ -1,6 +1,6 @@
 /**
- * IndexedDB for the doctor's catalogue pack (FEATURE_PLAN §8.2): presets,
- * preset groups and medicines, kept between visits so search works offline
+ * IndexedDB for the doctor's preset pack (FEATURE_PLAN §8.2): presets and
+ * preset groups (medicines have their own DB, see medicineDb.ts), kept between visits so search works offline
  * and starts instantly. Each pack is replaced whole when its version changes.
  *
  * Plain IndexedDB with a small promise wrapper (no Dexie yet): three data
@@ -92,6 +92,14 @@ export async function writePack(name: PackName, version: string, body: unknown, 
   const tx = db.transaction(["packs", "meta"], "readwrite");
   tx.objectStore("packs").put({ name, version, body } satisfies StoredPack);
   tx.objectStore("meta").put({ name, version, count, savedAt: new Date().toISOString() } satisfies PackMeta);
+  await done(tx);
+}
+
+export async function deletePack(name: PackName): Promise<void> {
+  const db = await open();
+  const tx = db.transaction(["packs", "meta"], "readwrite");
+  tx.objectStore("packs").delete(name);
+  tx.objectStore("meta").delete(name);
   await done(tx);
 }
 

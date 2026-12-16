@@ -10,7 +10,12 @@
  *   4. shorter, then alphabetical
  * A linear scan over precomputed lower-case strings: ~16k investigation terms
  * or ~44k medicines answer a keystroke in a few milliseconds.
+ *
+ * Medicines rank by match, then their score: the platform boost (admin) plus
+ * this doctor's own use (each time prescribed adds 10, up to 100).
  */
+
+import { usageCount, usageKey, type MedicineRow } from "./medicineDb";
 
 export type TermSection = "cc" | "hx" | "oe" | "inv" | "dx" | "plan" | "physio" | "adv" | "fu" | "rxnote" | "sheet";
 
@@ -58,7 +63,6 @@ export type CatalogMedicine = {
 };
 
 type TermsBody = { version: string; columns: string[]; terms: unknown[][]; groups: Omit<CatalogGroup, "tier">[] };
-type MedsBody = { version: string; columns: string[]; medicines: unknown[][] };
 
 /** Lists every doctor sees as their own field's neighbours. */
 const GENERAL = new Set(["", "generalphysician", "general", "medicine", "internalmedicine", "other"]);
@@ -77,16 +81,14 @@ const byRank = (a: { tier: number; score: number; key?: string; label?: string }
 
 export class CatalogIndex {
   readonly termsVersion: string;
-  readonly medicinesVersion: string;
   /** Per section, best copy of each label, sorted by rank (no query). */
   private bySection = new Map<TermSection, CatalogTerm[]>();
   private groups: CatalogGroup[] = [];
   private meds: CatalogMedicine[] = [];
   readonly termCount: number;
 
-  constructor(terms: TermsBody | null, meds: MedsBody | null, doctorSpecialty: string) {
+  constructor(terms: TermsBody | null, meds: MedicineRow[] | null, doctorSpecialty: string) {
     this.termsVersion = terms?.version ?? "";
-    this.medicinesVersion = meds?.version ?? "";
     let n = 0;
     if (terms) {
       const col = (name: string) => terms.columns.indexOf(name);
@@ -129,25 +131,19 @@ export class CatalogIndex {
     }
     this.termCount = n;
     if (meds) {
-      const c = (name: string) => meds.columns.indexOf(name);
-      const [cId, cBrand, cGen, cStr, cForm, cCo, cBoost, cRank, cPrice] = ["id", "brand", "generic", "strength", "form", "company", "boostScore", "searchRank", "priceBdt"].map(c);
-      this.meds = meds.medicines.map((r) => {
-        const brand = String(r[cBrand] ?? "");
-        const generic = String(r[cGen] ?? "");
-        return {
-          id: String(r[cId]),
-          brand,
-          generic,
-          strength: String(r[cStr] ?? ""),
-          form: String(r[cForm] ?? ""),
-          company: String(r[cCo] ?? ""),
-          boost: Number(r[cBoost]) || 0,
-          rank: Number(r[cRank]) || 1000,
-          priceBdt: r[cPrice] == null ? null : Number(r[cPrice]),
-          b: brand.toLowerCase(),
-          g: generic.toLowerCase(),
-        };
-      });
+      this.meds = meds.map((r) => ({
+        id: r.id,
+        brand: r.brand,
+        generic: r.generic,
+        strength: r.strength,
+        form: r.form,
+        company: r.company,
+        boost: r.boostScore,
+        rank: r.searchRank,
+        priceBdt: r.priceBdt,
+        b: r.b,
+        g: r.g,
+      }));
     }
   }
 
@@ -217,7 +213,7 @@ export class CatalogIndex {
       else continue;
       hits.push({ m, t });
     }
-    hits.sort((a, b) => a.t - b.t || b.m.boost - a.m.boost || a.m.rank - b.m.rank || formOrder(a.m.form) - formOrder(b.m.form) || a.m.b.localeCompare(b.m.b));
+    hits.sort((a, b) => a.t - b.t || medScore(b.m) - medScore(a.m) || a.m.rank - b.m.rank || formOrder(a.m.form) - formOrder(b.m.form) || a.m.b.localeCompare(b.m.b));
     const seen = new Set<string>();
     const out: CatalogMedicine[] = [];
     for (const h of hits) {
@@ -233,14 +229,37 @@ export class CatalogIndex {
   /** Platform-boosted medicines (admin score), for an empty search box. */
   topMedicines(limit = 25): CatalogMedicine[] {
     return this.meds
-      .filter((m) => m.boost > 0 || m.rank < 1000)
-      .sort((a, b) => b.boost - a.boost || a.rank - b.rank)
+      .filter((m) => medScore(m) > 0 || m.rank < 1000)
+      .sort((a, b) => medScore(b) - medScore(a) || a.rank - b.rank || formOrder(a.form) - formOrder(b.form))
       .slice(0, limit);
+  }
+
+  private generics: { generic: string; brands: number }[] | null = null;
+
+  /** Generics with the most brands on the market: a fair "commonly prescribed" guess when there is no score yet. */
+  commonGenerics(limit = 25): { generic: string; brands: number }[] {
+    if (!this.generics) {
+      const brands = new Map<string, { generic: string; set: Set<string> }>();
+      for (const m of this.meds) {
+        if (!m.g) continue;
+        const e = brands.get(m.g) ?? brands.set(m.g, { generic: m.generic, set: new Set() }).get(m.g)!;
+        e.set.add(m.b);
+      }
+      this.generics = [...brands.values()]
+        .map((e) => ({ generic: e.generic, brands: e.set.size }))
+        .sort((a, b) => b.brands - a.brands || a.generic.localeCompare(b.generic));
+    }
+    return this.generics.slice(0, limit);
   }
 
   medicineById(id: string): CatalogMedicine | undefined {
     return this.meds.find((m) => m.id === id);
   }
+}
+
+/** Platform boost plus this doctor's use (10 per prescription, up to 100). */
+export function medScore(m: CatalogMedicine): number {
+  return m.boost + 10 * Math.min(10, usageCount(usageKey(m)));
 }
 
 const FORMS = ["tab", "cap", "syr", "susp", "drop", "inj", "cream", "oint", "inhal", "supp"];

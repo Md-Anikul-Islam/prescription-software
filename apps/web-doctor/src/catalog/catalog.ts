@@ -8,7 +8,8 @@
 
 import { useSyncExternalStore } from "react";
 import { request } from "../api/client";
-import { idbAvailable, readMeta, readPack, writePack, type PackName } from "./db";
+import { deletePack, idbAvailable, readMeta, readPack, writePack, type PackName } from "./db";
+import { loadUsage, readMedicines, readMedicineVersion, replaceMedicines, rowsFromPack, type MedicineRow } from "./medicineDb";
 import { CatalogIndex } from "./search";
 
 export type CatalogState = "idle" | "loading" | "ready" | "error" | "unavailable";
@@ -30,7 +31,9 @@ type Body = { version: string } & Record<string, unknown>;
 const REFRESH_MS = 6 * 60 * 60 * 1000;
 
 let index: CatalogIndex | null = null;
-let bodies: Partial<Record<PackName, Body>> = {};
+let terms: Body | null = null;
+let meds: MedicineRow[] | null = null;
+let medsVersion: string | null = null;
 let specialty = "";
 let status: CatalogStatus = { state: "idle", message: "", terms: 0, medicines: 0, updatedAt: null, busy: false };
 let running: Promise<void> | null = null;
@@ -43,25 +46,26 @@ function emit(patch: Partial<CatalogStatus>) {
 }
 
 function rebuild() {
-  index = new CatalogIndex(
-    (bodies.terms as ConstructorParameters<typeof CatalogIndex>[0]) ?? null,
-    (bodies.medicines as ConstructorParameters<typeof CatalogIndex>[1]) ?? null,
-    specialty,
-  );
+  index = new CatalogIndex((terms as ConstructorParameters<typeof CatalogIndex>[0]) ?? null, meds, specialty);
   emit({ terms: index.termCount, medicines: index.medicineCount });
 }
 
-const countOf = (name: PackName, body: Body) => {
-  const rows = name === "terms" ? body.terms : body.medicines;
-  return Array.isArray(rows) ? rows.length : 0;
-};
-
+/** Presets from the catalogue DB, medicines from the medicine DB. */
 async function loadStored() {
-  for (const name of ["terms", "medicines"] as const) {
-    const p = await readPack(name).catch(() => undefined);
-    if (p?.body) bodies[name] = p.body as Body;
+  const [p, rows, version] = await Promise.all([
+    readPack("terms").catch(() => undefined),
+    readMedicines().catch(() => [] as MedicineRow[]),
+    readMedicineVersion().catch(() => null),
+    loadUsage(),
+  ]);
+  if (p?.body) terms = p.body as Body;
+  if (rows.length) {
+    meds = rows;
+    medsVersion = version;
   }
-  if (bodies.terms || bodies.medicines) {
+  // Medicines used to be one record in the catalogue DB; free that space.
+  void deletePack("medicines").catch(() => undefined);
+  if (terms || meds) {
     rebuild();
     const meta = await readMeta("terms").catch(() => undefined);
     emit({ state: "ready", message: "Presets ready", updatedAt: meta?.savedAt ?? null });
@@ -70,19 +74,26 @@ async function loadStored() {
 
 async function refresh() {
   const manifest = await request<Manifest>("/catalog/manifest");
+  const termsMeta = await readMeta("terms").catch(() => undefined);
   const stale: PackName[] = [];
-  for (const name of ["terms", "medicines"] as const) {
-    const meta = await readMeta(name).catch(() => undefined);
-    if (!meta || meta.version !== manifest[name] || !bodies[name]) stale.push(name);
-  }
+  if (!terms || termsMeta?.version !== manifest.terms) stale.push("terms");
+  if (!meds || medsVersion !== manifest.medicines) stale.push("medicines");
   if (!stale.length) return;
   for (const name of stale) {
     emit({ state: index ? "ready" : "loading", busy: true, message: name === "terms" ? "Downloading presets…" : "Downloading medicine list…" });
     const body = await request<Body>(`/catalog/${name}`);
-    bodies[name] = body;
-    await writePack(name, body.version, body, countOf(name, body)).catch(() => {
-      // Storage full or private mode: keep it in memory for this session.
-    });
+    if (name === "terms") {
+      terms = body;
+      await writePack("terms", body.version, body, Array.isArray(body.terms) ? body.terms.length : 0).catch(() => {
+        // Storage full or private mode: keep it in memory for this session.
+      });
+    } else {
+      meds = rowsFromPack(body as unknown as Parameters<typeof rowsFromPack>[0]);
+      medsVersion = body.version;
+      rebuild(); // search works while the rows are written
+      emit({ busy: true, message: "Saving medicine list on this computer…" });
+      await replaceMedicines(body.version, meds).catch(() => undefined);
+    }
     rebuild();
   }
   emit({ state: "ready", busy: false, message: "Presets updated", updatedAt: new Date().toISOString() });
@@ -93,7 +104,7 @@ export function startCatalog(doctorSpecialty: string | undefined | null): Promis
   const spec = String(doctorSpecialty ?? "");
   if (spec !== specialty) {
     specialty = spec;
-    if (bodies.terms || bodies.medicines) rebuild();
+    if (terms || meds) rebuild();
   }
   if (running) return running;
   if (!idbAvailable()) {

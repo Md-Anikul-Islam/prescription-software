@@ -130,7 +130,7 @@ Dependencies that block others: **F-02 (content types) and F-03 (migration) on d
 - **Doctor:** `GET /catalog/manifest`, `/catalog/terms` and `/catalog/medicines` send full gzipped packs with an ETag.
   - The doctor app stores them in IndexedDB (`clinicalos-catalog`, plain IndexedDB with no Dexie) when the doctor logs in, refreshes them every 6 h and when the browser comes back online, and searches them in memory.
   - Every section shows the 25 top chips while empty and up to 50 matches while typing. The doctor's own specialty comes first, then general lists, then other specialties, each ordered by score.
-  - Medicine search runs locally, ranked by boost and then order.
+  - Medicines have their own IndexedDB database, `clinicalos-medicines`, with one row per medicine (indexed by brand and generic), a `usage` store and a `meta` store. A medicine's score is the admin boost plus 10 for each time this doctor prescribed it (capped at 100). Search ranks by match, then score. An empty box shows the doctor's most-used and boosted medicines (25), then 25 common generics.
 - **Not done yet:** delta sync and tombstones (the full pack is downloaded again whenever anything changes), per-doctor usage scores (C-04), doctor-owned terms (C-03), and pharma binds in local medicine search.
 
 ### Phase 4: Save, preview, print (Tier 1 part)

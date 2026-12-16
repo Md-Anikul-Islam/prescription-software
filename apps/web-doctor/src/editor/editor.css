@@ -1435,3 +1435,10 @@ body:has(.rxe-actionbar) .toast-host {
   max-height: 168px;
   overflow: auto;
 }
+
+.rxe-chip.is-generic {
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
