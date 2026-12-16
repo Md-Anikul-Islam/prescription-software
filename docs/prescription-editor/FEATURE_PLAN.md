@@ -503,6 +503,9 @@ All new controllers use the existing `@Roles` RBAC and write to `AuditLog` for a
 | POST | `/sync/push` ops `doctorGroup.upsert`, `doctorGroup.delete`, `doctorGroup.used` | DOCTOR | Offline-first group writes: client-made id, last edit wins, a use counted once per op |
 | POST | `/prescriptions/sign`, `/sync/push` op `prescription.sign` | DOCTOR | `content` checked and cleaned (`parseContentV2`); legacy fields filled by `toLegacy` when not sent |
 | POST | `/admin/presets/import` | ADMIN, SUPER_ADMIN | Also takes cleaned pack files (`prisma/presets/*.json`) |
+| GET | `/doctors/me/items?since=<rev>` | DOCTOR | The doctor's terms, usual doses, medicine use and editor prefs changed after `since` (pages of 5,000, `hasMore`) |
+| POST | `/sync/push` ops `doctorItem.put`, `doctorItem.delete`, `doctorItem.used` | DOCTOR | Offline-first item writes: last edit wins, counts only rise, a use counted once per op |
+| GET | `/appointments?chamberId&date` or `&from&to` | DOCTOR, ASSISTANT, ADMIN, SUPER_ADMIN | Booked follow-ups; set from the prescription's follow-up date when it is signed |
 
 Revisions come from one sequence per kind (`catalog_rev_seq`, `doctor_data_rev_seq`) through triggers that take a transaction advisory lock, so they become visible in commit order and a delta never skips a row. Catalogue rows are never hard-deleted: hiding is the tombstone.
 

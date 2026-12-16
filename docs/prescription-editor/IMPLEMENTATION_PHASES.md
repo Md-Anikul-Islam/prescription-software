@@ -147,11 +147,36 @@ Dependencies that block others: **F-02 (content types) and F-03 (migration) on d
   - My templates uses the same cards, with Add to prescription or Replace prescription (this visit's vitals and report values stay).
   - The last group or template applied can be undone from the bottom bar while nothing else has changed.
   - Templates kept in localStorage are moved into groups once.
+- **Doctor's own data (rest of C-03, C-04).** One model, `DoctorItem` (migration `20261217120000_doctor_items`), keyed by doctor, `kind` and `key`:
+  - `term`: terms the doctor typed, per section.
+  - `dose`: usual doses, by brand (`b:`) and by generic (`g:`).
+  - `med`: medicines used.
+  - `prefs`: editor prefs.
+
+  Each item carries `useCount` and `lastUsedAt`. The app ranks by use with a 60-day half-life. Writes go through the sync outbox (`doctorItem.put`, `.delete`, `.used`; a use is counted once per op), and `GET /doctors/me/items?since` pulls them. What was kept in localStorage moves over once.
+- **Safety checks.** The Rx panel shows the clinic's CDSS alerts (`lib/cdss.ts`): allergy, duplicate ingredient, interactions, pregnancy and lactation, kidney and liver.
+  - A red alert blocks saving until the medicine is removed, or given with a reason. The reason is kept on the line (`allergyOverride`) in the saved prescription.
+  - Amber alerts are asked about once at save. The bottom bar shows the number of red alerts.
+- **Drafts (O-05).** What is written is kept per patient in IndexedDB (store `drafts`, DB version 3), 800 ms after the last change.
+  - Opening the patient again offers Restore or Discard.
+  - Switching to another patient keeps the first one's draft.
+  - Saving, or New prescription, removes the draft.
+  - Drafts older than 14 days are dropped.
+  - Drafts stay on the computer: server drafts (C-05 PATCH) are not built.
+- **Dictation in Advice (E-09).** A mic in the Advice panel (Bangla by default; Shift+click switches language). What is heard lands in a box to correct, then each sentence becomes an advice line.
+- **Follow-up appointment (A-01).** `Appointment` (migration `20261217150000_appointments`), one per doctor, patient and visit day (Bangladesh time).
+  - Signing with a follow-up date books it; signing the same visit again moves it, and without a date cancels it.
+  - The patient's next visit marks the earlier one done.
+  - Both `/prescriptions/sign` and the offline `prescription.sign` op do this. A failure there never fails the prescription.
+  - `GET /appointments?date` or `?from&to` (at most 62 days): a doctor sees their own, an assistant sees their chamber's.
+  - The save message says "Follow-up booked for …".
+  - There is no appointments screen yet.
 - **Tests.**
-  - `apps/api`: `npm test`, 24 tests (content, toLegacy, preset packs, group rules).
-  - `apps/web-doctor`: `npm test`, 15 tests (apply/pick/replace, deltas).
+  - `apps/api`: `npm test`, 32 tests (content, toLegacy, preset packs, group rules, item rules, follow-up dates).
+  - `apps/web-doctor`: `npm test`, 21 tests (apply/pick/replace, deltas, item ranking and merge).
   - Both use `node:test`, with no new dependency. They need Node 22 locally (CI checks build only).
-- **Still open:** doctor-owned terms, medicine defaults and editor prefs on the server (rest of C-03), usage scoring (C-04), drafts and autosave (C-05 PATCH, O-05), allergy and dose checks, dictation in Advice (E-09), the follow-up appointment (A-01), and H-01/H-02.
+  - Checked on a throwaway Postgres over HTTP: item ops (replay, stale edit, tombstone) and follow-up book, move, cancel, rebook and done, including through the offline op.
+- **Still open:** server drafts (C-05 PATCH), an appointments screen, and H-01/H-02. The new screens have not been tried in a browser yet.
 
 ### Phase 4: Save, preview, print (Tier 1 part)
 
