@@ -133,6 +133,26 @@ Dependencies that block others: **F-02 (content types) and F-03 (migration) on d
   - Medicines have their own IndexedDB database, `clinicalos-medicines`, with one row per medicine (indexed by brand and generic), a `usage` store and a `meta` store. A medicine's score is the admin boost plus 10 for each time this doctor prescribed it (capped at 100). Search ranks by match, then score. An empty box shows the doctor's most-used and boosted medicines (25), then 25 common generics.
 - **Not done yet:** delta sync and tombstones (the full pack is downloaded again whenever anything changes), per-doctor usage scores (C-04), doctor-owned terms (C-03), and pharma binds in local medicine search.
 
+**Status 2026-12-17 (branch `feat/prescription-editor-groups`): foundations, groups and templates.** It covers F-02, the delta-sync part of O-02/C-02, the groups part of C-03 and O-04, E-04, and the seed part of C-01:
+
+- **Seed (C-01).** `npm run presets:format -- <raw folder>` (in `apps/api`) turns the raw preset folders (`preset_data/s3_prod/preset`, `preset_data/local/preset`) into `prisma/presets/<specialty>.json`: 41 specialties, 32,007 terms, 16 advice groups, 1.7 MB.
+  - The timestamped files in a section folder add to each other (older files hold about 6,600 labels the newest ones don't), so every version is merged and each label keeps its highest score.
+  - `prisma db seed` loads the dataset only when it changed (a hash in `org_settings` under `presets.seed`), and only inserts. Admin edits, renames and hides are never undone.
+  - More presets later: Clinical presets → Import in the platform admin, which also accepts the cleaned pack files.
+- **F-02.** `apps/api/src/prescriptions/content.ts` has `parseContentV2` (checks the shape and returns a clean copy) and `toLegacy`. Both `/prescriptions/sign` and the offline `prescription.sign` op use them.
+- **Delta sync.** `rev` on medicines, clinical terms and preset groups (migration `20261217090000_catalog_rev_doctor_groups`), and `/catalog/changes`. The doctor app applies deltas to IndexedDB and downloads a full pack only the first time or on `reset`.
+- **Groups and templates (E-04, C-03 groups).** One model, `DoctorGroup`: a section group (`section` = cc … fu) or a whole-prescription template (`section` = `all`), with `content` a partial `RxContentV2`.
+  - Saved locally first (IndexedDB `clinicalos-doctor-<id>`), pushed through the sync outbox, and pulled as a delta.
+  - Every section panel has two tabs, the section and "<section> groups" (Alt+L / Alt+G). The Groups tab has save-as-group, search, own and preset groups, a preview with ticks, Add or Replace (only that section), rename and delete.
+  - My templates uses the same cards, with Add to prescription or Replace prescription (this visit's vitals and report values stay).
+  - The last group or template applied can be undone from the bottom bar while nothing else has changed.
+  - Templates kept in localStorage are moved into groups once.
+- **Tests.**
+  - `apps/api`: `npm test`, 24 tests (content, toLegacy, preset packs, group rules).
+  - `apps/web-doctor`: `npm test`, 15 tests (apply/pick/replace, deltas).
+  - Both use `node:test`, with no new dependency. They need Node 22 locally (CI checks build only).
+- **Still open:** doctor-owned terms, medicine defaults and editor prefs on the server (rest of C-03), usage scoring (C-04), drafts and autosave (C-05 PATCH, O-05), allergy and dose checks, dictation in Advice (E-09), the follow-up appointment (A-01), and H-01/H-02.
+
 ### Phase 4: Save, preview, print (Tier 1 part)
 
 | ID | Task | Owner | Est. | Depends | Done when |

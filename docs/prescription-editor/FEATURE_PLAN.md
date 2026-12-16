@@ -492,6 +492,20 @@ type RxContentV2 = {
 
 All new controllers use the existing `@Roles` RBAC and write to `AuditLog` for admin changes and allergy overrides.
 
+**As built (2026-12-17).** The routes above are the plan. These are live:
+
+| Method | Path | Role | Purpose |
+|---|---|---|---|
+| GET | `/catalog/manifest` | DOCTOR, ADMIN, SUPER_ADMIN | `termsRev`, `medicinesRev` (and `r<rev>` version strings) |
+| GET | `/catalog/terms`, `/catalog/medicines` | DOCTOR, ADMIN, SUPER_ADMIN | Full gzipped pack with its `rev`; ETag `"r<rev>"` |
+| GET | `/catalog/changes?kind=terms\|medicines&since=<rev>` | DOCTOR, ADMIN, SUPER_ADMIN | Rows changed after `since`; hidden rows as `removed`; `reset: true` past 5,000 rows |
+| GET | `/doctors/me/groups?since=<rev>` | DOCTOR | The doctor's groups and templates changed after `since`, deleted ones as tombstones |
+| POST | `/sync/push` ops `doctorGroup.upsert`, `doctorGroup.delete`, `doctorGroup.used` | DOCTOR | Offline-first group writes: client-made id, last edit wins, a use counted once per op |
+| POST | `/prescriptions/sign`, `/sync/push` op `prescription.sign` | DOCTOR | `content` checked and cleaned (`parseContentV2`); legacy fields filled by `toLegacy` when not sent |
+| POST | `/admin/presets/import` | ADMIN, SUPER_ADMIN | Also takes cleaned pack files (`prisma/presets/*.json`) |
+
+Revisions come from one sequence per kind (`catalog_rev_seq`, `doctor_data_rev_seq`) through triggers that take a transaction advisory lock, so they become visible in commit order and a delta never skips a row. Catalogue rows are never hard-deleted: hiding is the tombstone.
+
 ---
 
 ## 13. Decisions needed
