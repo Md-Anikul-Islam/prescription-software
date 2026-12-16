@@ -1,5 +1,6 @@
 import { observer } from "mobx-react-lite";
 import { useEditor } from "../store/context";
+import { blocking, rxAlerts } from "../safety/rxSafety";
 import { useVisitActions } from "./actions";
 
 /**
@@ -8,7 +9,8 @@ import { useVisitActions } from "./actions";
  * template, Send SMS and Save & Print.
  */
 export const ActionBar = observer(function ActionBar() {
-  const { visit, doc } = useEditor();
+  const { visit, doc, ui } = useEditor();
+  const stops = blocking(rxAlerts(visit.patient, doc.content));
   const { saveAndPrint, isSavedNow } = useVisitActions();
   const savedNow = isSavedNow();
   const changed = !!visit.saved && !savedNow;
@@ -36,6 +38,11 @@ export const ActionBar = observer(function ActionBar() {
             Undo
           </button>
         </span>
+      )}
+      {stops.length > 0 && (
+        <button type="button" className="rxe-link rxe-actionbar-alert" onClick={() => ui.open("rx", "list")}>
+          {stops.length} safety alert{stops.length > 1 ? "s" : ""} in Rx
+        </button>
       )}
       <span className="rxe-actionbar-spacer" />
       <button type="button" className="rxe-btn" onClick={() => visit.open("preview")} aria-keyshortcuts="Control+P">

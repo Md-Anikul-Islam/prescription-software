@@ -1631,3 +1631,52 @@ body:has(.rxe-actionbar) .toast-host {
   color: var(--brand);
   font-size: 0.8rem;
 }
+
+/* --- Medicine safety alerts ------------------------------------------------ */
+
+.rxe-safety {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rxe-safety li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+
+.rxe-safety li.is-high {
+  background: var(--danger-bg);
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.rxe-safety li.is-medium {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+
+.rxe-safety li.is-overridden {
+  background: var(--surface-2);
+  color: var(--muted);
+}
+
+.rxe-safety-actions {
+  display: inline-flex;
+  flex-shrink: 0;
+  gap: 12px;
+}
+
+.rxe-actionbar-alert {
+  color: var(--danger);
+  font-weight: 600;
+}
+

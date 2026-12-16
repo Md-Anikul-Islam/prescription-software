@@ -11,6 +11,7 @@ import type { PrintProfileConfig } from "../../print-profiles/types";
 import { rememberDose } from "../sections/medicine/model";
 import { useEditor } from "../store/context";
 import type { SavedRx } from "../store/VisitStore";
+import { blocking, rxAlerts, warnings } from "../safety/rxSafety";
 import { printData, signPayload } from "./output";
 import { contentFromPast, startingVitals } from "./pastVisit";
 
@@ -91,6 +92,18 @@ export function useVisitActions() {
         return null;
       }
       if (isSavedNow()) return visit.saved;
+      const alerts = rxAlerts(visit.patient, doc.content);
+      const stop = blocking(alerts);
+      if (stop.length) {
+        toast(`${stop[0].message}. Remove the medicine or give a reason in Rx.`, "err");
+        ui.open("rx", "list");
+        return null;
+      }
+      const warn = warnings(alerts);
+      if (warn.length && !window.confirm(`Check before saving:\n\n${warn.map((w) => `• ${w.message}`).join("\n")}\n\nSave anyway?`)) {
+        ui.open("rx", "list");
+        return null;
+      }
       const noDose = doc.content.rx.filter((l) => !l.dose.trim()).map((l) => l.brand);
       if (noDose.length && !window.confirm(`No dose for ${noDose.join(", ")}. Save anyway?`)) {
         ui.open("rx", "list", doc.content.rx.findIndex((l) => !l.dose.trim()));
