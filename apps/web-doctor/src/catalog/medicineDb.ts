@@ -144,6 +144,17 @@ export async function replaceMedicines(version: string, rows: MedicineRow[]): Pr
   await done(tx);
 }
 
+/** Applies a delta: changed rows replace theirs, removed ids go, and the version moves on. */
+export async function applyMedicineChanges(version: string, changed: MedicineRow[], removed: string[], count: number): Promise<void> {
+  const db = await open();
+  const tx = db.transaction(["medicines", "meta"], "readwrite");
+  const store = tx.objectStore("medicines");
+  for (const id of removed) store.delete(id);
+  for (const r of changed) store.put(r);
+  tx.objectStore("meta").put({ name: "medicines", version, count, savedAt: new Date().toISOString() } satisfies Meta);
+  await done(tx);
+}
+
 // ---------------------------------------------------------------------------
 // Usage: kept in memory too, so the editor can read it without waiting.
 // ---------------------------------------------------------------------------

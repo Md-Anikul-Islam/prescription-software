@@ -4,11 +4,13 @@ import { gzipSync } from "node:zlib";
 import { PrismaService } from "../prisma/prisma.service";
 import {
   clampScore,
+  isPack,
   isSection,
   labelKey,
   mergeResults,
   normSpecialty,
   parseFile,
+  parsePack,
   SECTION_LABELS,
   SECTIONS,
   targetFromPath,
@@ -43,6 +45,8 @@ export type ImportReport = {
 type Packed = { version: string; gz: Buffer; json: string };
 
 const CHUNK = 1000;
+/** Most rows one delta answer carries; past this the client takes the full pack. */
+export const DELTA_LIMIT = 5000;
 const empty = (): SectionCounts => ({ created: 0, updated: 0, unchanged: 0 });
 
 @Injectable()
@@ -73,7 +77,12 @@ export class PresetsService {
   }
 
   parse(files: ImportFile[]): ParseResult {
-    return mergeResults(files.map((f) => parseFile(f.data, this.targetFor(f), f.path ?? `${f.specialty || "all"}/${f.section}`)));
+    return mergeResults(
+      files.map((f) =>
+        // A cleaned pack file (prisma/presets/*.json) carries its own specialty and sections.
+        isPack(f.data) ? parsePack(f.data, f.path ?? `pack:${f.data.specialty}`) : parseFile(f.data, this.targetFor(f), f.path ?? `${f.specialty || "all"}/${f.section}`),
+      ),
+    );
   }
 
   async importFiles(user: User, files: ImportFile[], opts: { overwriteScores?: boolean; dryRun?: boolean }): Promise<ImportReport> {
@@ -323,67 +332,129 @@ export class PresetsService {
   }
 
   // ---------------------------------------------------------------------------
-  // Doctor catalogue (IndexedDB pack)
+  // Doctor catalogue (IndexedDB pack + delta)
   // ---------------------------------------------------------------------------
+  //
+  // Each catalogue row has a `rev` (see the catalog_rev_seq migration), handed
+  // out in commit order. A pack is every active row plus the highest revision
+  // it covers; `changes` then sends only rows above a client's revision, hidden
+  // rows included as removals. Pack and delta each read one snapshot
+  // (REPEATABLE READ), so the revision they report matches the rows they send.
 
-  private async termsVersion(): Promise<string> {
-    const [t, g] = await Promise.all([
-      this.prisma.clinicalTerm.aggregate({ _max: { updatedAt: true }, _count: { _all: true } }),
-      this.prisma.presetGroup.aggregate({ _max: { updatedAt: true }, _count: { _all: true } }),
-    ]);
-    return `t${t._max.updatedAt?.getTime() ?? 0}.${t._count._all}-g${g._max.updatedAt?.getTime() ?? 0}.${g._count._all}`;
+  /** Highest revision of the terms pack (terms + groups) and of the medicine pack. */
+  private async revs(tx: Prisma.TransactionClient = this.prisma): Promise<{ terms: number; medicines: number }> {
+    const [r] = await tx.$queryRaw<{ terms: bigint | null; medicines: bigint | null }[]>`
+      SELECT GREATEST((SELECT max(rev) FROM clinical_terms), (SELECT max(rev) FROM preset_groups)) AS terms,
+             (SELECT max(rev) FROM medicines) AS medicines`;
+    return { terms: Number(r?.terms ?? 0), medicines: Number(r?.medicines ?? 0) };
   }
 
-  private async medicinesVersion(): Promise<string> {
-    const m = await this.prisma.medicine.aggregate({ _max: { updatedAt: true }, _count: { _all: true } });
-    return `m${m._max.updatedAt?.getTime() ?? 0}.${m._count._all}`;
+  private snapshot<T>(fn: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+    return this.prisma.$transaction(fn, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 60_000 });
   }
 
   async manifest() {
-    const [terms, medicines] = await Promise.all([this.termsVersion(), this.medicinesVersion()]);
-    return { terms, medicines };
+    const r = await this.revs();
+    // `terms` / `medicines` stay version strings for clients from before delta sync.
+    return { terms: `r${r.terms}`, medicines: `r${r.medicines}`, termsRev: r.terms, medicinesRev: r.medicines, deltaLimit: DELTA_LIMIT };
+  }
+
+  private static TERM_COLUMNS = ["id", "section", "specialty", "label", "labelBn", "code", "subType", "score", "meta"];
+  private static MED_COLUMNS = ["id", "brand", "generic", "strength", "form", "company", "boostScore", "searchRank", "priceBdt"];
+  private static termSelect = { id: true, section: true, specialty: true, label: true, labelBn: true, code: true, subType: true, score: true, meta: true, isActive: true, rev: true } as const;
+  private static groupSelect = { id: true, section: true, specialty: true, name: true, items: true, score: true, isActive: true, rev: true } as const;
+  private static medSelect = { id: true, brand: true, generic: true, strength: true, form: true, company: true, boostScore: true, searchRank: true, priceBdt: true, isActive: true, rev: true } as const;
+
+  private termRow(t: { id: string; section: string; specialty: string; label: string; labelBn: string | null; code: string | null; subType: string | null; score: number; meta: Prisma.JsonValue }) {
+    return [t.id, t.section, t.specialty, t.label, t.labelBn, t.code, t.subType, t.score, t.meta];
+  }
+
+  private groupRow(g: { id: string; section: string; specialty: string; name: string; items: Prisma.JsonValue; score: number }) {
+    return { id: g.id, section: g.section, specialty: g.specialty, name: g.name, items: g.items, score: g.score };
+  }
+
+  private medRow(m: { id: string; brand: string; generic: string; strength: string | null; form: string | null; company: string | null; boostScore: number; searchRank: number; priceBdt: number | null }) {
+    return [m.id, m.brand, m.generic, m.strength ?? "", m.form ?? "", m.company ?? "", m.boostScore, m.searchRank, m.priceBdt];
   }
 
   /** Active terms and groups as compact rows (columns listed once). */
   async termsPackFor(): Promise<Packed> {
-    const version = await this.termsVersion();
-    if (this.termsPack?.version === version) return this.termsPack;
-    const [terms, groups] = await Promise.all([
-      this.prisma.clinicalTerm.findMany({
-        where: { isActive: true },
-        select: { id: true, section: true, specialty: true, label: true, labelBn: true, code: true, subType: true, score: true, meta: true },
-      }),
-      this.prisma.presetGroup.findMany({
-        where: { isActive: true },
-        select: { id: true, section: true, specialty: true, name: true, items: true, score: true },
-      }),
-    ]);
-    const body = {
-      version,
-      columns: ["id", "section", "specialty", "label", "labelBn", "code", "subType", "score", "meta"],
-      terms: terms.map((t) => [t.id, t.section, t.specialty, t.label, t.labelBn, t.code, t.subType, t.score, t.meta]),
-      groups: groups.map((g) => ({ id: g.id, section: g.section, specialty: g.specialty, name: g.name, items: g.items, score: g.score })),
-    };
+    const { terms: rev } = await this.revs();
+    if (this.termsPack?.version === `r${rev}`) return this.termsPack;
+    const body = await this.snapshot(async (tx) => {
+      const r = await this.revs(tx);
+      const [terms, groups] = await Promise.all([
+        tx.clinicalTerm.findMany({ where: { isActive: true }, select: PresetsService.termSelect }),
+        tx.presetGroup.findMany({ where: { isActive: true }, select: PresetsService.groupSelect }),
+      ]);
+      return {
+        version: `r${r.terms}`,
+        rev: r.terms,
+        columns: PresetsService.TERM_COLUMNS,
+        terms: terms.map((t) => this.termRow(t)),
+        groups: groups.map((g) => this.groupRow(g)),
+      };
+    });
     const json = JSON.stringify(body);
-    this.termsPack = { version, json, gz: gzipSync(json) };
+    this.termsPack = { version: body.version, json, gz: gzipSync(json) };
     return this.termsPack;
   }
 
   /** Active medicines as compact rows, with the platform ranking (boost, rank). */
   async medicinesPackFor(): Promise<Packed> {
-    const version = await this.medicinesVersion();
-    if (this.medsPack?.version === version) return this.medsPack;
-    const rows = await this.prisma.medicine.findMany({
-      where: { isActive: true },
-      select: { id: true, brand: true, generic: true, strength: true, form: true, company: true, boostScore: true, searchRank: true, priceBdt: true },
+    const { medicines: rev } = await this.revs();
+    if (this.medsPack?.version === `r${rev}`) return this.medsPack;
+    const body = await this.snapshot(async (tx) => {
+      const r = await this.revs(tx);
+      const rows = await tx.medicine.findMany({ where: { isActive: true }, select: PresetsService.medSelect });
+      return { version: `r${r.medicines}`, rev: r.medicines, columns: PresetsService.MED_COLUMNS, medicines: rows.map((m) => this.medRow(m)) };
     });
-    const body = {
-      version,
-      columns: ["id", "brand", "generic", "strength", "form", "company", "boostScore", "searchRank", "priceBdt"],
-      medicines: rows.map((m) => [m.id, m.brand, m.generic, m.strength ?? "", m.form ?? "", m.company ?? "", m.boostScore, m.searchRank, m.priceBdt]),
-    };
     const json = JSON.stringify(body);
-    this.medsPack = { version, json, gz: gzipSync(json) };
+    this.medsPack = { version: body.version, json, gz: gzipSync(json) };
     return this.medsPack;
+  }
+
+  /**
+   * Rows changed after `since`. Hidden rows come back as removals. When more
+   * than DELTA_LIMIT rows changed (a big import), the answer is `reset`: the
+   * client downloads the full pack instead, which is smaller by then.
+   */
+  async changes(kind: "terms" | "medicines", since: number) {
+    if (!Number.isFinite(since) || since < 0) throw new BadRequestException("since must be a revision number (0 or more)");
+    const after = BigInt(Math.floor(since));
+    return this.snapshot(async (tx) => {
+      const r = await this.revs(tx);
+      if (kind === "medicines") {
+        const n = await tx.medicine.count({ where: { rev: { gt: after } } });
+        if (n > DELTA_LIMIT) return { kind, reset: true as const, rev: r.medicines, changed: n };
+        const rows = await tx.medicine.findMany({ where: { rev: { gt: after } }, select: PresetsService.medSelect, orderBy: { rev: "asc" } });
+        return {
+          kind,
+          reset: false as const,
+          rev: r.medicines,
+          columns: PresetsService.MED_COLUMNS,
+          medicines: rows.filter((m) => m.isActive).map((m) => this.medRow(m)),
+          removed: rows.filter((m) => !m.isActive).map((m) => m.id),
+        };
+      }
+      const [nt, ng] = await Promise.all([
+        tx.clinicalTerm.count({ where: { rev: { gt: after } } }),
+        tx.presetGroup.count({ where: { rev: { gt: after } } }),
+      ]);
+      if (nt + ng > DELTA_LIMIT) return { kind, reset: true as const, rev: r.terms, changed: nt + ng };
+      const [terms, groups] = await Promise.all([
+        tx.clinicalTerm.findMany({ where: { rev: { gt: after } }, select: PresetsService.termSelect, orderBy: { rev: "asc" } }),
+        tx.presetGroup.findMany({ where: { rev: { gt: after } }, select: PresetsService.groupSelect, orderBy: { rev: "asc" } }),
+      ]);
+      return {
+        kind,
+        reset: false as const,
+        rev: r.terms,
+        columns: PresetsService.TERM_COLUMNS,
+        terms: terms.filter((t) => t.isActive).map((t) => this.termRow(t)),
+        groups: groups.filter((g) => g.isActive).map((g) => this.groupRow(g)),
+        removed: { terms: terms.filter((t) => !t.isActive).map((t) => t.id), groups: groups.filter((g) => !g.isActive).map((g) => g.id) },
+      };
+    });
   }
 }

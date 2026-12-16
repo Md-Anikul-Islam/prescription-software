@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5177",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview --host 127.0.0.1 --port 5177"
+    "preview": "vite preview --host 127.0.0.1 --port 5177",
+    "test": "node --test 'src/**/*.test.ts'"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.9",

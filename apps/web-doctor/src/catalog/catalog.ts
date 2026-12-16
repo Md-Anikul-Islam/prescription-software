@@ -1,15 +1,19 @@
 /**
  * Catalogue sync (FEATURE_PLAN §8.3): after login the stored packs load from
- * IndexedDB at once, then the manifest is checked and only changed packs are
- * downloaded (whole, gzipped). Refreshes on login, every 6 hours and when the
- * computer comes back online. Search falls back to the server until a pack
- * is ready, and stays on the server if IndexedDB is unavailable.
+ * IndexedDB at once, then the manifest is checked. A pack that is behind asks
+ * the server for the rows changed since its revision (`/catalog/changes`) and
+ * applies them; the whole pack (gzipped) is downloaded only the first time, or
+ * when the server says too much changed (`reset`). Refreshes on login, every
+ * 6 hours and when the computer comes back online. Search falls back to the
+ * server until a pack is ready, and stays on the server if IndexedDB is
+ * unavailable.
  */
 
 import { useSyncExternalStore } from "react";
 import { request } from "../api/client";
-import { deletePack, idbAvailable, readMeta, readPack, writePack, type PackName } from "./db";
-import { loadUsage, readMedicines, readMedicineVersion, replaceMedicines, rowsFromPack, type MedicineRow } from "./medicineDb";
+import { deletePack, idbAvailable, readMeta, readPack, writePack } from "./db";
+import { applyMedicineChanges, loadUsage, readMedicines, readMedicineVersion, replaceMedicines, rowsFromPack, type MedicineRow } from "./medicineDb";
+import { applyTermsDelta, revOf, type MedicinesDelta, type TermsDelta, type TermsPackBody } from "./delta";
 import { CatalogIndex } from "./search";
 
 export type CatalogState = "idle" | "loading" | "ready" | "error" | "unavailable";
@@ -25,7 +29,7 @@ export type CatalogStatus = {
   busy: boolean;
 };
 
-type Manifest = { terms: string; medicines: string };
+type Manifest = { terms: string; medicines: string; termsRev?: number; medicinesRev?: number };
 type Body = { version: string } & Record<string, unknown>;
 
 const REFRESH_MS = 6 * 60 * 60 * 1000;
@@ -72,30 +76,63 @@ async function loadStored() {
   }
 }
 
+/** Brings the terms pack up to `target`: a delta when possible, else the whole pack. */
+async function refreshTerms(target: string, targetRev: number | undefined) {
+  const meta = await readMeta("terms").catch(() => undefined);
+  if (terms && meta?.version === target) return;
+  const from = revOf(meta?.version);
+  if (terms && from != null && targetRev != null) {
+    emit({ state: "ready", busy: true, message: "Updating presets…" });
+    const d = await request<TermsDelta>(`/catalog/changes?kind=terms&since=${from}`);
+    const next = d.reset ? null : applyTermsDelta(terms as TermsPackBody, d);
+    if (next) {
+      terms = next;
+      await writePack("terms", next.version, next, next.terms.length).catch(() => undefined);
+      rebuild();
+      return;
+    }
+  }
+  emit({ state: index ? "ready" : "loading", busy: true, message: "Downloading presets…" });
+  const body = await request<Body>("/catalog/terms");
+  terms = body;
+  await writePack("terms", body.version, body, Array.isArray(body.terms) ? body.terms.length : 0).catch(() => {
+    // Storage full or private mode: keep it in memory for this session.
+  });
+  rebuild();
+}
+
+/** Brings the medicine list up to `target`: a delta when possible, else the whole list. */
+async function refreshMedicines(target: string, targetRev: number | undefined) {
+  if (meds && medsVersion === target) return;
+  const from = revOf(medsVersion);
+  if (meds && from != null && targetRev != null) {
+    emit({ state: "ready", busy: true, message: "Updating medicine list…" });
+    const d = await request<MedicinesDelta>(`/catalog/changes?kind=medicines&since=${from}`);
+    if (!d.reset) {
+      const changed = rowsFromPack({ columns: d.columns, medicines: d.medicines });
+      const gone = new Set([...d.removed, ...changed.map((r) => r.id)]);
+      meds = [...meds.filter((r) => !gone.has(r.id)), ...changed];
+      medsVersion = `r${d.rev}`;
+      rebuild();
+      await applyMedicineChanges(medsVersion, changed, d.removed, meds.length).catch(() => undefined);
+      return;
+    }
+  }
+  emit({ state: index ? "ready" : "loading", busy: true, message: "Downloading medicine list…" });
+  const body = await request<Body>("/catalog/medicines");
+  meds = rowsFromPack(body as unknown as Parameters<typeof rowsFromPack>[0]);
+  medsVersion = body.version;
+  rebuild(); // search works while the rows are written
+  emit({ busy: true, message: "Saving medicine list on this computer…" });
+  await replaceMedicines(body.version, meds).catch(() => undefined);
+}
+
 async function refresh() {
   const manifest = await request<Manifest>("/catalog/manifest");
   const termsMeta = await readMeta("terms").catch(() => undefined);
-  const stale: PackName[] = [];
-  if (!terms || termsMeta?.version !== manifest.terms) stale.push("terms");
-  if (!meds || medsVersion !== manifest.medicines) stale.push("medicines");
-  if (!stale.length) return;
-  for (const name of stale) {
-    emit({ state: index ? "ready" : "loading", busy: true, message: name === "terms" ? "Downloading presets…" : "Downloading medicine list…" });
-    const body = await request<Body>(`/catalog/${name}`);
-    if (name === "terms") {
-      terms = body;
-      await writePack("terms", body.version, body, Array.isArray(body.terms) ? body.terms.length : 0).catch(() => {
-        // Storage full or private mode: keep it in memory for this session.
-      });
-    } else {
-      meds = rowsFromPack(body as unknown as Parameters<typeof rowsFromPack>[0]);
-      medsVersion = body.version;
-      rebuild(); // search works while the rows are written
-      emit({ busy: true, message: "Saving medicine list on this computer…" });
-      await replaceMedicines(body.version, meds).catch(() => undefined);
-    }
-    rebuild();
-  }
+  if (terms && termsMeta?.version === manifest.terms && meds && medsVersion === manifest.medicines) return;
+  await refreshTerms(manifest.terms, manifest.termsRev);
+  await refreshMedicines(manifest.medicines, manifest.medicinesRev);
   emit({ state: "ready", busy: false, message: "Presets updated", updatedAt: new Date().toISOString() });
 }
 
