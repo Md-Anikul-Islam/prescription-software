@@ -29,6 +29,8 @@ export type RenderOptions = {
   preview?: boolean;
   /** Preview only: outline this section (the one open in the editor). */
   highlightId?: string;
+  /** Preview only: leave empty sections out, as print does (the prescription editor's preview). */
+  noPlaceholders?: boolean;
 };
 
 // ---------------------------------------------------------------------------
@@ -326,7 +328,7 @@ function renderSection(s: BodySection, cfg: PrintProfileConfig, d: SheetData, op
   if (!body) {
     // No data: lines to write on, or leave the section out (the preview keeps a faint placeholder).
     if (st.emptyLines > 0) body = writingLines(st.emptyLines);
-    else if (opts.preview) body = `<p class="pp-empty">No ${esc(s.title || "data")} on this prescription: left out when printing</p>`;
+    else if (opts.preview && !opts.noPlaceholders) body = `<p class="pp-empty">No ${esc(s.title || "data")} on this prescription: left out when printing</p>`;
     else return "";
   }
   const t = st.parts.title;

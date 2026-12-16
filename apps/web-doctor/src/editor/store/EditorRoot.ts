@@ -3,6 +3,7 @@ import type { RxContentV2 } from "../content";
 import { loadPrefs, savePrefs } from "./editorPrefs";
 import { EditorUi } from "./EditorUi";
 import { RxDocument } from "./RxDocument";
+import { VisitStore } from "./VisitStore";
 
 // Every state change goes through an action (STATE_MANAGEMENT.md §4).
 configure({ enforceActions: "observed" });
@@ -20,6 +21,7 @@ export class EditorRoot {
   readonly doctorId: string;
   readonly doc: RxDocument;
   readonly ui: EditorUi;
+  readonly visit = new VisitStore();
 
   constructor(init: EditorRootInit) {
     this.doctorId = init.doctorId;

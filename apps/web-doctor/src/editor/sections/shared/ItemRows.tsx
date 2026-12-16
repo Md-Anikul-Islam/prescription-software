@@ -32,7 +32,11 @@ export const ItemRows = observer(function ItemRows({
               const canEdit = listKey && line.index >= 0;
               return (
                 <li key={line.index} className={`rxe-row${hl ? " is-highlighted" : ""}`}>
-                  <span className="rxe-row-text">
+                  <span
+                    className={`rxe-row-text${canEdit ? " is-clickable" : ""}`}
+                    onClick={canEdit ? () => ui.open(ui.active?.section ?? listKey, "list", line.index) : undefined}
+                    title={canEdit ? "Click to change" : undefined}
+                  >
                     <span>
                       {line.num != null && <span className="rxe-line-num">{line.num}</span>}
                       {line.text}

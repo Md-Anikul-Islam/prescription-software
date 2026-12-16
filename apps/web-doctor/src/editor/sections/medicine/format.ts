@@ -20,14 +20,20 @@ export function formLabel(form: string): string {
   return label ? `${label}.` : "";
 }
 
-/** Bangla sig: "১+০+১ টি, খাবার পরে, ১৪ দিন" (FEATURE_PLAN §5.6). */
-export function rxSigBn(line: RxLine): string {
+/** The three parts of the Bangla sig: dose with unit, when, how long. */
+export function rxSigPartsBn(line: RxLine): { dose: string; timing: string; duration: string } {
   const dose = line.dose ? `${toBnDigits(line.dose)} ${UNIT_BN[line.unit] ?? line.unit}`.trim() : "";
   const timing = RX_TIMING.find((o) => o.value === line.timing)?.labelBn ?? line.timing;
   const preset = RX_DURATIONS.find((o) => o.value === line.duration)?.labelBn;
   const custom = line.duration.match(/^(\d+)\s*d$/i);
   const duration = preset ?? (custom ? `${toBnDigits(custom[1])} দিন` : line.duration);
-  return [dose, timing, duration].filter(Boolean).join(", ");
+  return { dose, timing, duration };
+}
+
+/** Bangla sig: "১+০+১ টি, খাবার পরে, ১৪ দিন" (FEATURE_PLAN §5.6). */
+export function rxSigBn(line: RxLine): string {
+  const p = rxSigPartsBn(line);
+  return [p.dose, p.timing, p.duration].filter(Boolean).join(", ");
 }
 
 export function formatMedicine(c: RxContentV2): PadGroup[] {

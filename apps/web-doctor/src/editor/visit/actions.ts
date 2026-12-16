@@ -1,0 +1,177 @@
+import { useMemo } from "react";
+import * as api from "../../api/client";
+import type { Patient, QueueRow } from "../../api/types";
+import { useAuth } from "../../lib/auth";
+import { getOrgPublicCached } from "../../lib/orgControls";
+import { useToast } from "../../lib/toast";
+import { resolveDefaultProfile } from "../../print-profiles/api";
+import { defaultConfig } from "../../print-profiles/defaults";
+import { printWithProfile } from "../../print-profiles/print";
+import type { PrintProfileConfig } from "../../print-profiles/types";
+import { rememberDose } from "../sections/medicine/model";
+import { useEditor } from "../store/context";
+import type { SavedRx } from "../store/VisitStore";
+import { printData, signPayload } from "./output";
+import { contentFromPast, startingVitals } from "./pastVisit";
+
+const errText = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
+
+/** The chamber the doctor is working in. */
+export function useChamber() {
+  const { session } = useAuth();
+  const id = session?.activeChamberId || session?.chambers[0]?.id || null;
+  const chamber = session?.chambers.find((c) => c.id === id) ?? session?.chambers[0];
+  return { chamberId: id, chamber, doctor: session?.doctor };
+}
+
+/** The print profile to use: the chamber's default, else the built-in layout. */
+export async function profileConfig(chamberId: string | null): Promise<PrintProfileConfig> {
+  const p = await resolveDefaultProfile(chamberId).catch(() => null);
+  return p?.config ?? defaultConfig();
+}
+
+/**
+ * Visit actions: select a patient, save (sign), print, send SMS, start over.
+ * Each one checks what it needs and says what is missing in plain words.
+ */
+export function useVisitActions() {
+  const { doc, ui, visit } = useEditor();
+  const { chamberId, chamber, doctor } = useChamber();
+  const { toast } = useToast();
+
+  return useMemo(() => {
+    const loadPast = async (patientId: string) => {
+      visit.setPastRx([], true);
+      try {
+        const list = await api.prescriptionsForPatient(patientId);
+        if (visit.patient?.id === patientId) visit.setPastRx(list);
+      } catch {
+        if (visit.patient?.id === patientId) visit.setPastRx([]);
+      }
+    };
+
+    const selectPatient = (p: Patient, queueRow: QueueRow | null = null) => {
+      // A saved prescription belongs to its patient: the next one starts blank.
+      if (visit.saved) doc.clear();
+      visit.setPatient(p, queueRow);
+      for (const [k, v] of Object.entries(startingVitals(p, queueRow))) {
+        if (!doc.content.oe.vitals[k as keyof typeof doc.content.oe.vitals]) doc.setVital(k as never, v);
+      }
+      visit.close();
+      void loadPast(p.id);
+      if (queueRow && queueRow.status === "waiting") void api.updateQueueStatus(queueRow.id, "current").catch(() => undefined);
+    };
+
+    const newPrescription = () => {
+      doc.clear();
+      visit.setPatient(null);
+      ui.close();
+      visit.open("patient");
+    };
+
+    const repeatLast = () => {
+      const last = visit.lastVisit;
+      if (!last) return;
+      const vitals = { ...doc.content.oe.vitals };
+      doc.replace(contentFromPast(last));
+      for (const [k, v] of Object.entries(vitals)) if (v) doc.setVital(k as never, v);
+      toast("Last visit copied. Change what you need.", "ok");
+    };
+
+    const isSavedNow = () => !!visit.saved && visit.saved.snapshot === JSON.stringify(doc.toContent());
+
+    const save = async (): Promise<SavedRx | null> => {
+      if (!visit.patient) {
+        toast("Select the patient first", "err");
+        visit.open("patient");
+        return null;
+      }
+      if (doc.isEmpty) {
+        toast("The prescription is empty", "err");
+        return null;
+      }
+      if (isSavedNow()) return visit.saved;
+      const noDose = doc.content.rx.filter((l) => !l.dose.trim()).map((l) => l.brand);
+      if (noDose.length && !window.confirm(`No dose for ${noDose.join(", ")}. Save anyway?`)) {
+        ui.open("rx", "list", doc.content.rx.findIndex((l) => !l.dose.trim()));
+        return null;
+      }
+      if (!getOrgPublicCached().features.prescriptionSign) {
+        toast("Saving prescriptions is locked by the administrator", "err");
+        return null;
+      }
+      visit.setBusy("save");
+      try {
+        const content = doc.toContent();
+        const rx = await api.signPrescription(signPayload(content, visit.patient.id, chamberId));
+        const saved: SavedRx = {
+          id: rx.id,
+          verifyCode: rx.verifyCode,
+          shareToken: rx.shareToken,
+          authoredOn: rx.authoredOn,
+          snapshot: JSON.stringify(content),
+        };
+        visit.setSaved(saved);
+        content.rx.forEach(rememberDose);
+        if (visit.queueRow) void api.updateQueueStatus(visit.queueRow.id, "done").catch(() => undefined);
+        toast(`Saved. Verify code ${rx.verifyCode ?? "—"}`, "ok");
+        return saved;
+      } catch (e) {
+        toast(errText(e, "Could not save. Check the internet connection and try again."), "err");
+        return null;
+      } finally {
+        visit.setBusy(null);
+      }
+    };
+
+    const sheet = (saved: SavedRx | null) =>
+      printData({ content: doc.toContent(), patient: visit.patient, doctor, chamber, queueRow: visit.queueRow, saved });
+
+    const print = async (saved: SavedRx | null) => {
+      if (!getOrgPublicCached().features.print) {
+        toast("Printing is locked by the administrator", "err");
+        return;
+      }
+      try {
+        await printWithProfile(await profileConfig(chamberId), sheet(saved));
+      } catch (e) {
+        toast(errText(e, "Print failed"), "err");
+      }
+    };
+
+    const saveAndPrint = async () => {
+      const saved = await save();
+      if (saved) {
+        visit.close();
+        await print(saved);
+      }
+    };
+
+    const sendSms = async (phone: string) => {
+      const to = phone.trim();
+      if (!to) {
+        toast("Enter the patient's mobile number", "err");
+        return false;
+      }
+      if (!getOrgPublicCached().features.share) {
+        toast("Sending is locked by the administrator", "err");
+        return false;
+      }
+      const saved = await save();
+      if (!saved) return false;
+      visit.setBusy("sms");
+      try {
+        await api.sharePrescription(saved.id, { channel: "sms", phone: to });
+        toast(`SMS sent to ${to}`, "ok");
+        return true;
+      } catch (e) {
+        toast(errText(e, "SMS could not be sent"), "err");
+        return false;
+      } finally {
+        visit.setBusy(null);
+      }
+    };
+
+    return { selectPatient, newPrescription, repeatLast, save, print, saveAndPrint, sendSms, sheet, isSavedNow };
+  }, [doc, ui, visit, chamberId, chamber, doctor, toast]);
+}

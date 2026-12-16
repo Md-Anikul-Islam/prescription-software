@@ -1,15 +1,45 @@
 import { observer } from "mobx-react-lite";
+import { AddBox } from "../../shared/AddBox";
+import { Chips } from "../../shared/Chips";
 import { ItemRows } from "../../shared/ItemRows";
-import { Planned } from "../../shared/Planned";
+import { NoteInput } from "../../shared/NoteInput";
 import type { SectionEditorProps } from "../../types";
 import { formatDiagnosis } from "../format";
+import { newDiagnosis } from "../model";
+import { DX_COMMON } from "../suggestions";
 
-/** Diagnosis List tab: search by name or ICD-10 code, status, since, note. */
+const STATUS = [
+  { value: "confirmed", label: "Confirmed" },
+  { value: "provisional", label: "Provisional" },
+] as const;
+
+/** Diagnosis: search by name or ICD-10 code, provisional or confirmed. */
 export const DiagnosisEditor = observer(function DiagnosisEditor(props: SectionEditorProps) {
+  const { doc, ui } = props;
+  const i = ui.active?.itemIndex;
+  const item = i != null && i >= 0 ? doc.content.dx[i] : undefined;
   return (
     <div className="rxe-panel-stack">
-      <Planned task="E-05">Search diagnoses by name or ICD-10 code; provisional / confirmed; since.</Planned>
+      <AddBox
+        recentKey="dx"
+        common={DX_COMMON}
+        placeholder="Type a diagnosis or ICD-10 code and press Enter"
+        onAdd={(s) => ui.open("dx", "list", doc.addItem("dx", newDiagnosis(s.label, s.hint)))}
+      />
       <ItemRows format={formatDiagnosis} listKey="dx" {...props} />
+      {item && i != null && (
+        <div className="rxe-line-editor">
+          <div className="rxe-line-editor-head">
+            <strong>{item.label}</strong>
+            {item.code && <span className="rxe-muted">{item.code}</span>}
+          </div>
+          <div className="rxe-field">
+            <span>Status</span>
+            <Chips options={[...STATUS]} value={item.status} onPick={(v) => doc.updateItem("dx", i, { status: v ?? "confirmed" })} />
+          </div>
+          <NoteInput value={item.note} onSave={(note) => doc.updateItem("dx", i, { note: note || undefined })} />
+        </div>
+      )}
     </div>
   );
 });

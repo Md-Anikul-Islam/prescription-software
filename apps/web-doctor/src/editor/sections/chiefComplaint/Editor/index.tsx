@@ -1,15 +1,23 @@
 import { observer } from "mobx-react-lite";
+import { AddBox } from "../../shared/AddBox";
 import { ItemRows } from "../../shared/ItemRows";
-import { Planned } from "../../shared/Planned";
 import type { SectionEditorProps } from "../../types";
 import { formatChiefComplaint } from "../format";
+import { newChiefComplaint } from "../model";
+import { CC_COMMON } from "../suggestions";
 import { ItemEditor } from "./ItemEditor";
 
-/** Chief complaint List tab: search box, items, and the open item's fields. */
+/** Chief complaint: type or pick a complaint, then set how long and the side. */
 export const ChiefComplaintEditor = observer(function ChiefComplaintEditor(props: SectionEditorProps) {
+  const { doc, ui } = props;
   return (
     <div className="rxe-panel-stack">
-      <Planned task="E-03">Search complaints, Enter to add, “Add as new” for your own term.</Planned>
+      <AddBox
+        recentKey="cc"
+        common={CC_COMMON}
+        placeholder="Type a complaint, e.g. fever, and press Enter"
+        onAdd={(s) => ui.open("cc", "list", doc.addItem("cc", newChiefComplaint(s.label)))}
+      />
       <ItemRows format={formatChiefComplaint} listKey="cc" {...props} />
       <ItemEditor {...props} />
     </div>

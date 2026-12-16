@@ -330,6 +330,9 @@ model Prescription {
   advice          String?
   adviceBn        String?            @map("advice_bn")
   followUpDate    String?            @map("follow_up_date")
+  /// Structured sections, schema v2 (FEATURE_PLAN §11.2). Null on prescriptions signed by the old workbench.
+  content         Json?
+  schemaVersion   Int                @default(1) @map("schema_version")
   shareToken      String?            @unique @map("share_token")
   verifyCode      String?            @unique @map("verify_code")
   signedAt        DateTime?          @map("signed_at")

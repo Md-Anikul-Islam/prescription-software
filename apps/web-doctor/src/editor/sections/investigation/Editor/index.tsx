@@ -1,17 +1,73 @@
 import { observer } from "mobx-react-lite";
+import type { InvItem } from "../../../content";
+import { AddBox } from "../../shared/AddBox";
+import { Chips } from "../../shared/Chips";
 import { ItemRows } from "../../shared/ItemRows";
-import { Planned } from "../../shared/Planned";
+import { NoteInput } from "../../shared/NoteInput";
+import { todayIso } from "../../shared/padFormat";
 import type { SectionEditorProps } from "../../types";
 import { formatInvestigation } from "../format";
+import { newInvestigation } from "../model";
+import { INV_COMMON } from "../suggestions";
 
-/** Investigation List tab: advised tests and reports with result, unit, range and flag. */
+const MODES = [
+  { value: "advised", label: "Advise this test" },
+  { value: "report", label: "Has a report" },
+] as const;
+
+const FLAGS = [
+  { value: "H", label: "High" },
+  { value: "L", label: "Low" },
+  { value: "N", label: "Normal" },
+] as const;
+
+/** Investigation: advise tests, or write a report the patient brought (result, date, flag). */
 export const InvestigationEditor = observer(function InvestigationEditor(props: SectionEditorProps) {
+  const { doc, ui } = props;
+  const i = ui.active?.itemIndex;
+  const item = i != null && i >= 0 ? doc.content.inv[i] : undefined;
+  const set = (patch: Partial<InvItem>) => i != null && doc.updateItem("inv", i, patch);
   return (
     <div className="rxe-panel-stack">
-      <Planned task="E-08">
-        Search tests; switch an item to Report for date, result, unit, range and the H/L/N flag; Move to history.
-      </Planned>
+      <AddBox
+        recentKey="inv"
+        common={INV_COMMON}
+        placeholder="Type a test, e.g. CBC, and press Enter"
+        onAdd={(s) => ui.open("inv", "list", doc.addItem("inv", newInvestigation(s.label)))}
+      />
       <ItemRows format={formatInvestigation} listKey="inv" {...props} />
+      {item && (
+        <div className="rxe-line-editor">
+          <div className="rxe-line-editor-head">
+            <strong>{item.label}</strong>
+          </div>
+          <div className="rxe-field">
+            <span>Type</span>
+            <Chips
+              options={[...MODES]}
+              value={item.mode}
+              onPick={(v) => set(v === "report" ? { mode: "report", date: item.date ?? todayIso() } : { mode: "advised" })}
+            />
+          </div>
+          {item.mode === "report" && (
+            <>
+              <div className="rxe-field-row">
+                <NoteInput label="Result" placeholder="e.g. 8.2" value={item.value} onSave={(value) => set({ value: value || undefined })} />
+                <NoteInput label="Unit" placeholder="e.g. %" value={item.unit} onSave={(unit) => set({ unit: unit || undefined })} />
+                <label className="rxe-field">
+                  <span>Date</span>
+                  <input className="rxe-input" type="date" value={item.date ?? ""} onChange={(e) => set({ date: e.target.value || undefined })} />
+                </label>
+              </div>
+              <div className="rxe-field">
+                <span>Flag</span>
+                <Chips options={[...FLAGS]} value={item.flag} onPick={(flag) => set({ flag })} />
+              </div>
+            </>
+          )}
+          <NoteInput value={item.note} onSave={(note) => set({ note: note || undefined })} />
+        </div>
+      )}
     </div>
   );
 });

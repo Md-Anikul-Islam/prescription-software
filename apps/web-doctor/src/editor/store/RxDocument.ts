@@ -1,9 +1,12 @@
 import { makeAutoObservable, toJS } from "mobx";
-import { emptyContent, type FuContent, type RxContentV2 } from "../content";
+import { emptyContent, type FuContent, type OeFinding, type RxContentV2 } from "../content";
 import { CORE_SECTIONS, getModule, type SectionKey, type VitalKey } from "../sections";
 
 /** Sections whose items are a plain list in content (O/E edits its findings). */
 export type ListKey = Exclude<SectionKey, "fu">;
+
+/** The item type of a section list. */
+export type ItemOf<K extends ListKey> = K extends "oe" ? OeFinding : RxContentV2[K] extends (infer T)[] ? T : never;
 
 /**
  * The prescription being edited. Holds data in the `RxContentV2` shape, so
@@ -14,7 +17,7 @@ export class RxDocument {
   content: RxContentV2;
 
   constructor(initial?: RxContentV2) {
-    this.content = initial ? structuredClone(initial) : emptyContent();
+    this.content = initial ? structuredClone(toJS(initial)) : emptyContent();
     makeAutoObservable(this, {}, { autoBind: true });
   }
 
@@ -33,6 +36,25 @@ export class RxDocument {
     return key === "oe" ? this.content.oe.findings : this.content[key];
   }
 
+  /**
+   * Adds an item to a section list and returns its index. A label already in
+   * the list is not added twice; its index is returned instead.
+   */
+  addItem<K extends ListKey>(key: K, item: ItemOf<K>): number {
+    const l = this.list(key) as Array<{ label?: string; brand?: string; strength?: string }>;
+    const it = item as { label?: string; brand?: string; strength?: string };
+    const same = (a: string | undefined, b: string | undefined) => (a ?? "").trim().toLowerCase() === (b ?? "").trim().toLowerCase();
+    const dup =
+      key === "rx"
+        ? l.findIndex((x) => same(x.brand, it.brand) && same(x.strength, it.strength))
+        : key === "hx"
+          ? l.findIndex((x) => same(x.label, it.label) && (x as { subType?: string }).subType === (item as { subType?: string }).subType)
+          : l.findIndex((x) => same(x.label, it.label));
+    if (dup >= 0) return dup;
+    l.push(it);
+    return l.length - 1;
+  }
+
   removeItem(key: ListKey, index: number) {
     const l = this.list(key);
     if (index >= 0 && index < l.length) l.splice(index, 1);
@@ -46,7 +68,7 @@ export class RxDocument {
     [l[index], l[j]] = [l[j], l[index]];
   }
 
-  updateItem<K extends ListKey>(key: K, index: number, patch: Partial<RxContentV2[K] extends (infer T)[] ? T : never>) {
+  updateItem<K extends ListKey>(key: K, index: number, patch: Partial<ItemOf<K>>) {
     const item = this.list(key)[index];
     if (item && typeof item === "object") Object.assign(item, patch);
   }
@@ -87,7 +109,20 @@ export class RxDocument {
   }
 
   replace(content: RxContentV2) {
-    this.content = structuredClone(content);
+    this.content = structuredClone(toJS(content));
+  }
+
+  /** Starts a blank prescription. */
+  clear() {
+    this.content = emptyContent();
+  }
+
+  /** True when nothing has been written in any section. */
+  get isEmpty(): boolean {
+    const c = this.content;
+    const custom = Object.values(c.custom ?? {}).some((l) => l.length);
+    const specialty = Object.values(c.specialty ?? {}).some((s) => Object.keys(s).length);
+    return this.total === 0 && !custom && !specialty;
   }
 
   /** Plain snapshot for save, autosave and print. */

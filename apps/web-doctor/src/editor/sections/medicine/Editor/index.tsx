@@ -5,12 +5,12 @@ import { formatMedicine } from "../format";
 import { LineEditor } from "./LineEditor";
 import { MedicineSearch } from "./MedicineSearch";
 
-/** Rx List tab: search, the prescribed lines, and the open line's editor. */
+/** Rx: search and add a medicine, then pick dose, when and how long. */
 export const MedicineEditor = observer(function MedicineEditor(props: SectionEditorProps) {
   return (
     <div className="rxe-panel-stack">
-      <MedicineSearch />
-      <ItemRows format={formatMedicine} listKey="rx" {...props} />
+      <MedicineSearch {...props} />
+      <ItemRows format={formatMedicine} listKey="rx" {...props} empty="No medicine yet. Type a name above." />
       <LineEditor {...props} />
     </div>
   );

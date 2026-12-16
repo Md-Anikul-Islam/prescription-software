@@ -220,6 +220,7 @@ function mapPrescription(rx: Record<string, unknown>): Prescription {
     authoredOn: String(rx.signedAt || rx.createdAt || new Date().toISOString()),
     shareToken: rx.shareToken ? String(rx.shareToken) : undefined,
     verifyCode: rx.verifyCode ? String(rx.verifyCode) : undefined,
+    content: rx.content && typeof rx.content === "object" ? (rx.content as Record<string, unknown>) : undefined,
     patient: patientRaw
       ? {
           id: String(patientRaw.id || rx.patientId || ""),

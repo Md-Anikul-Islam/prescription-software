@@ -99,6 +99,20 @@ Dependencies that block others: **F-02 (content types) and F-03 (migration) on d
 | E-11 | **Rx search:** grouped by generic, rows show brand/form/strength/company, usual brand first, allergy marker, frequent chips, no-guess Enter (§5.6). | C | 1.5 | E-02, O-03 | Typing "omep" shows Omeprazole brands grouped. Enter with several matches adds nothing. |
 | E-12 | **Rx line editor:** medicine type switch (same generic in the new form), dose slots with unit, when, duration, note, default resolution order, Save as my brand/generic dose, Check dose marker, allergy (blocks) and same-generic (amber) alerts, medicine groups with Advice/Follow-up extras (§5.6). | C | 2 | E-11, C-03 | Each default source is shown correctly. An allergy blocks save until removed or overridden. |
 
+**Status 2026-12-16 (branch `feat/prescription-editor-e02`):** a first working pass of E-03, E-05 to E-12 and P-02, enough to write, save, print and send a prescription from `/rx-editor`:
+
+- **Patient:** a top bar with a patient drawer (today's serial, search, register with serial).
+- **Sections:** each one has a "+" button and an add box.
+  - Quick picks come from local common lists plus the doctor's recent terms, not the term catalogue (O-03 still owed).
+  - Medicine search uses `/medicines/search`, re-ranked on the client.
+  - The dose last used for a medicine is remembered in localStorage, not in `DoctorMedicineDefault`.
+- **Bottom bar:**
+  - Print preview with the default print profile (P-01 not needed for this path).
+  - Save & Print through `POST /prescriptions/sign`, which now also takes `content`. The `Prescription.content` and `schemaVersion` columns from F-03 are in.
+  - Send SMS through `/share`.
+  - Templates of the whole content, kept per doctor in localStorage.
+- **Still open:** Groups tab (E-04), term catalogue and search worker, drafts (C-05 PATCH), allergy checks, dictation in Advice.
+
 ### Phase 4: Save, preview, print (Tier 1 part)
 
 | ID | Task | Owner | Est. | Depends | Done when |

@@ -4,7 +4,7 @@ import { getSection, type SectionKey } from "../sections";
 import { useEditor } from "../store/context";
 
 /**
- * One pad section (FEATURE_PLAN §3.1): title, count, shortcut, Add / Groups,
+ * One pad section (FEATURE_PLAN §3.1): title, count, shortcut, the + button,
  * and items that read as they print. Clicking an item opens the editor at it.
  * Observes only its own section, so edits elsewhere don't re-render it.
  */
@@ -32,16 +32,21 @@ export const SectionCard = observer(function SectionCard({ sectionKey }: { secti
         </span>
         <button
           type="button"
-          className="rxe-link"
+          className="rxe-plus"
           aria-keyshortcuts={`Alt+${def.shortcut}`}
+          title={`Add to ${def.title} (Alt ${def.shortcut})`}
           onClick={() => ui.open(sectionKey, "list")}
         >
-          Add<span className="sr-only"> to {def.title}</span>
-        </button>
-        <button type="button" className="rxe-link" onClick={() => ui.open(sectionKey, "groups")}>
-          Groups<span className="sr-only"> for {def.title}</span>
+          <span aria-hidden="true">+</span>
+          <span className="sr-only">Add to {def.title}</span>
         </button>
       </header>
+
+      {count === 0 && (
+        <button type="button" className="rxe-empty-line" onClick={() => ui.open(sectionKey, "list")}>
+          Click + to add {def.title.toLowerCase()}
+        </button>
+      )}
 
       {groups.some((g) => g.lines.length > 0) && (
         <div className="rxe-section-body">

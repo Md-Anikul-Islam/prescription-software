@@ -1,7 +1,7 @@
 /**
  * Sample visit from the primary design (PRIMARY_DESIGN_v4.pdf, page 1).
- * Used by the /rx-editor preview until the editor is wired to a real visit
- * and C-05 saves v2 content. Not patient data.
+ * The editor now starts blank with a real patient; this stays as test data
+ * for the format and store checks. Not patient data.
  */
 
 import type { RxContentV2 } from "./content";
