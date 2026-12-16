@@ -8,6 +8,7 @@ import type { SectionEditorProps } from "../../types";
 import { formatAdvice } from "../format";
 import { newAdvice } from "../model";
 import { ADV_COMMON } from "../suggestions";
+import { DictateAdvice } from "./DictateAdvice";
 
 /** Catalogue sections suggested here (presets from the platform admin). */
 const CATALOG = { sections: ["adv"] as TermSection[] };
@@ -26,6 +27,7 @@ export const AdviceEditor = observer(function AdviceEditor(props: SectionEditorP
         placeholder="Type advice in Bangla or English and press Enter"
         onAdd={(s) => ui.open("adv", "list", doc.addItem("adv", newAdvice(s.label, s.labelBn)))}
       />
+      <DictateAdvice {...props} />
       <AdviceGroups {...props} />
       <ItemRows format={formatAdvice} listKey="adv" {...props} />
       {item && i != null && (

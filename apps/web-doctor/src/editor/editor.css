@@ -1699,3 +1699,22 @@ body:has(.rxe-actionbar) .toast-host {
   gap: 12px;
 }
 
+/* --- Advice dictation (E-09) ----------------------------------------------- */
+
+.rxe-dictate {
+  display: grid;
+  gap: 6px;
+}
+
+.rxe-dictate-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.8rem;
+}
+
+.rxe-dictate textarea {
+  width: 100%;
+  resize: vertical;
+  font: inherit;
+}
