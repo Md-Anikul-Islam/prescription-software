@@ -12,6 +12,7 @@ import { PageSettingPage } from "./pages/PageSettingPage";
 import { PatientsPage } from "./pages/PatientsPage";
 import { QueuePage } from "./pages/QueuePage";
 import { WorkbenchPage } from "./pages/WorkbenchPage";
+import { RxEditorPage } from "./editor/RxEditorPage";
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const { session, loading } = useAuth();
@@ -50,6 +51,7 @@ export default function App() {
               <Route path="/queue" element={<QueuePage />} />
               <Route path="/library" element={<LibraryPage />} />
               <Route path="/page-setting" element={<PageSettingPage />} />
+              <Route path="/rx-editor" element={<RxEditorPage />} />
             </Route>
             <Route path="*" element={<Navigate to="/workbench" replace />} />
           </Routes>

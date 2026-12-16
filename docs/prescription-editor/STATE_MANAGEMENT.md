@@ -117,6 +117,7 @@ apps/web-doctor/src/editor/
 | `observer` on each section and each **item row**, not only the page | Typing re-renders one row |
 | No business rules in components: alerts, defaults and validation are `computed` values or actions in the store | Unit-testable without React (H-01) |
 | Autosave: `reaction(() => toJS(doc.content), save, { delay: 500 })`, disposed in `EditorRoot.dispose()` | O-05, no leaks between visits |
+| Snapshots for persistence: call `toJS` **inside** the computed (`get prefs() { return { layout: toJS(this.layout) } }`), never `toJS(plainWrapper)` in the reaction. `toJS` doesn't look inside a plain object, so a reaction on one never fires (found in E-01) | Persistence keeps working |
 | Stores take plain data in and give plain data out; no Dexie or `fetch` calls inside `RxDocument` | Keeps the document pure; the sync and outbox layers do I/O |
 | Leave the existing `WorkbenchPage` state as it is. The new editor reads patient, visit and chamber from it as props | No risky refactor before Dec 31 |
 
