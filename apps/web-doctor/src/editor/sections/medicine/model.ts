@@ -1,3 +1,4 @@
+import { getItem, putItem } from "../../../doctorData/items";
 import type { DoseSource, RxContentV2, RxLine } from "../../content";
 
 export type { DoseSource, RxLine };
@@ -64,44 +65,49 @@ export function unitForForm(form: string): string {
   }
 }
 
-const LAST_DOSE_KEY = "cos.editor.rxLastDose.v1";
-type LastDose = Pick<RxLine, "dose" | "unit" | "timing" | "duration">;
+type UsualDose = Pick<RxLine, "dose" | "unit" | "timing" | "duration">;
 
-function doseKey(line: Pick<RxLine, "brand" | "strength">): string {
-  return `${line.brand} ${line.strength}`.trim().toLowerCase();
+const brandKey = (line: Pick<RxLine, "brand" | "strength">) => `b:${`${line.brand} ${line.strength}`.trim().toLowerCase()}`;
+const genericKey = (line: Pick<RxLine, "generic" | "strength" | "form">) =>
+  line.generic.trim() ? `g:${`${line.generic} ${line.strength} ${normalizeForm(line.form)}`.trim().toLowerCase()}` : "";
+
+function readDose(key: string): UsualDose | null {
+  const d = key ? getItem("dose", key)?.data : undefined;
+  if (!d || typeof d.dose !== "string" || !d.dose) return null;
+  return { dose: d.dose, unit: String(d.unit ?? ""), timing: String(d.timing ?? ""), duration: String(d.duration ?? "") };
 }
 
-/** The dose this doctor used last time for this medicine, on this computer. */
-export function lastDoseFor(line: Pick<RxLine, "brand" | "strength">): LastDose | null {
-  try {
-    const all = JSON.parse(localStorage.getItem(LAST_DOSE_KEY) || "{}") as Record<string, LastDose>;
-    return all[doseKey(line)] ?? null;
-  } catch {
-    return null;
-  }
+/**
+ * This doctor's usual dose for a medicine (FEATURE_PLAN §5.6 resolution
+ * order): the one they wrote for this brand, else for this generic in this
+ * form and strength. Synced to all their computers (doctorData/items.ts).
+ */
+export function usualDoseFor(line: Pick<RxLine, "brand" | "strength" | "generic" | "form">): { dose: UsualDose; source: "brand" | "generic" } | null {
+  const b = readDose(brandKey(line));
+  if (b) return { dose: b, source: "brand" };
+  const g = readDose(genericKey(line));
+  return g ? { dose: g, source: "generic" } : null;
 }
 
+/** Keeps a saved line's dose as this doctor's usual one, for the brand and for its generic. Unchanged doses are not sent again. */
 export function rememberDose(line: RxLine): void {
-  if (!line.dose) return;
-  try {
-    const all = JSON.parse(localStorage.getItem(LAST_DOSE_KEY) || "{}") as Record<string, LastDose>;
-    all[doseKey(line)] = { dose: line.dose, unit: line.unit, timing: line.timing, duration: line.duration };
-    const keys = Object.keys(all);
-    // Keep the store small: drop the oldest entries past 400.
-    for (const k of keys.slice(0, Math.max(0, keys.length - 400))) delete all[k];
-    localStorage.setItem(LAST_DOSE_KEY, JSON.stringify(all));
-  } catch {
-    // Without storage the doctor picks the dose each time.
+  if (!line.dose.trim()) return;
+  const d: UsualDose = { dose: line.dose, unit: line.unit, timing: line.timing, duration: line.duration };
+  for (const key of [brandKey(line), genericKey(line)]) {
+    if (!key) continue;
+    const prev = readDose(key);
+    if (prev && prev.dose === d.dose && prev.unit === d.unit && prev.timing === d.timing && prev.duration === d.duration) continue;
+    putItem("dose", key, d);
   }
 }
 
-/** A line for a picked medicine, with the doctor's last dose for it when there is one. */
+/** A line for a picked medicine, with the doctor's usual dose for it when there is one. */
 export function rxLineFromPick(med: { id?: string; brand: string; generic: string; form: string; strength: string }): RxLine {
   const form = normalizeForm(med.form);
   const line = newRxLine({ ...med, form });
   line.unit = unitForForm(form);
-  const last = lastDoseFor(line);
-  if (last) Object.assign(line, last, { doseSource: "brand" as const, confirmed: true });
+  const usual = usualDoseFor(line);
+  if (usual) Object.assign(line, usual.dose, { doseSource: usual.source, confirmed: true });
   return line;
 }
 

@@ -68,6 +68,7 @@ model User {
   medicinePrefs          DoctorMedicinePref[]
   printProfiles          PrintProfile[]
   doctorGroups           DoctorGroup[]
+  doctorItems            DoctorItem[]
   subscriptionsActivated Subscription[]      @relation("SubscriptionActivator")
 
   @@index([role])
@@ -595,3 +596,34 @@ model DoctorGroup {
   @@index([doctorId, rev])
   @@map("doctor_groups")
 }
+
+/// Small per-doctor records the editor keeps in step across computers
+/// (C-03, C-04), one row per (kind, key):
+///   term   key "<section>|<label>"          a term the doctor uses or typed as their own
+///   dose   key "b:<brand strength>" or "g:<generic strength>"   their usual dose
+///   med    key medicine id or "brand|strength|form"             how often they prescribe it
+///   prefs  key "editor"                     editor layout and tab memory
+/// `useCount` + `lastUsedAt` rank suggestions (the client applies a half-life).
+/// Written through the sync outbox, last edit wins; deleting sets `deletedAt`.
+model DoctorItem {
+  id              String    @id @default(uuid())
+  doctorId        String    @map("doctor_id")
+  kind            String
+  key             String
+  data            Json
+  useCount        Int       @default(0) @map("use_count")
+  lastUsedAt      DateTime? @map("last_used_at")
+  clientUpdatedAt DateTime  @map("client_updated_at")
+  deletedAt       DateTime? @map("deleted_at")
+  /// Doctor data revision (see DoctorGroup.rev).
+  rev             BigInt    @default(dbgenerated("nextval('doctor_data_rev_seq'::regclass)"))
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  doctor User @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+
+  @@unique([doctorId, kind, key])
+  @@index([doctorId, rev])
+  @@map("doctor_items")
+}
+

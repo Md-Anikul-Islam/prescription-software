@@ -6,7 +6,7 @@ import { NoteInput } from "../../shared/NoteInput";
 import type { SectionEditorProps } from "../../types";
 import { RX_DOSE_SLOTS, RX_DURATIONS, RX_FORMS, RX_TIMING } from "../meta";
 import { formLabel, rxSigBn } from "../format";
-import { rememberDose, unitForForm } from "../model";
+import { unitForForm } from "../model";
 
 const UNITS = [
   { value: "tablet", label: "Tablet" },
@@ -28,11 +28,8 @@ export const LineEditor = observer(function LineEditor({ doc, ui }: SectionEdito
   if (!line || i == null) {
     return doc.content.rx.length ? <p className="rxe-muted">Click a medicine to change its dose, timing and duration.</p> : null;
   }
-  const set = (patch: Partial<RxLine>) => {
-    doc.updateItem("rx", i, patch);
-    const now = doc.content.rx[i];
-    if (now && (patch.dose || patch.timing || patch.duration || patch.unit)) rememberDose(now);
-  };
+  // The dose is remembered as this doctor's usual one when the prescription is saved.
+  const set = (patch: Partial<RxLine>) => doc.updateItem("rx", i, patch);
   const presetDose = RX_DOSE_SLOTS.includes(line.dose);
   const presetDuration = RX_DURATIONS.some((d) => d.value === line.duration);
   return (

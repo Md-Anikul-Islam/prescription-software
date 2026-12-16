@@ -8,6 +8,7 @@ import { ChambersModule } from "./chambers/chambers.module";
 import { MaintenanceInterceptor } from "./common/maintenance.interceptor";
 import { DoctorsModule } from "./doctors/doctors.module";
 import { DoctorGroupsModule } from "./doctor-groups/doctor-groups.module";
+import { DoctorItemsModule } from "./doctor-items/doctor-items.module";
 import { HealthController } from "./health/health.controller";
 import { HelperModule } from "./helper/helper.module";
 import { LibraryModule } from "./library/library.module";
@@ -34,6 +35,7 @@ import { UsersModule } from "./users/users.module";
     UsersModule,
     DoctorsModule,
     DoctorGroupsModule,
+    DoctorItemsModule,
     PrintProfilesModule,
     PresetsModule,
     MedicinesModule,

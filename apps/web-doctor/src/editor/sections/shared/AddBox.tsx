@@ -1,6 +1,7 @@
 import { useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useCatalog } from "../../../catalog/catalog";
 import type { CatalogTerm, TermSection } from "../../../catalog/search";
+import { useItemsVersion } from "../../../doctorData/items";
 import { loadRecent, matchSuggestions, mergeSuggestions, rememberRecent, type Suggestion } from "./recentTerms";
 
 /** How many quick-pick chips show with an empty box, and how many matches while typing. */
@@ -43,14 +44,14 @@ export function AddBox({
 }) {
   const [query, setQuery] = useState("");
   const [cursor, setCursor] = useState(0);
-  const [recentTick, setRecentTick] = useState(0);
+  const itemsVersion = useItemsVersion();
   const input = useRef<HTMLInputElement>(null);
   const listId = useId();
 
   const { index } = useCatalog();
   const sections = catalog?.sections.join(",") ?? "";
   const useCat = !!(catalog && index?.hasTerms && catalog.sections.some((x) => index.sectionCount(x) > 0));
-  const recent = useMemo(() => loadRecent(recentKey), [recentKey, recentTick]); // eslint-disable-line react-hooks/exhaustive-deps
+  const recent = useMemo(() => loadRecent(recentKey), [recentKey, itemsVersion]); // eslint-disable-line react-hooks/exhaustive-deps
   const q = query.trim();
 
   // Empty box: recents, then the section's top presets (or the built-in list).
@@ -77,7 +78,6 @@ export function AddBox({
     if (!label) return;
     onAdd({ ...s, label });
     rememberRecent(recentKey, { ...s, label });
-    setRecentTick((n) => n + 1);
     setQuery("");
     setCursor(0);
     input.current?.focus();

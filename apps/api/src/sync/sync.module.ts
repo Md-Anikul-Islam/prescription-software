@@ -25,6 +25,7 @@ import { loadEffectiveOrgControls } from "../org/org.module";
 import { PrismaService } from "../prisma/prisma.service";
 import { parseContentV2, toLegacy } from "../prescriptions/content";
 import { DoctorGroupsModule, DoctorGroupsService } from "../doctor-groups/doctor-groups.module";
+import { DoctorItemsModule, DoctorItemsService } from "../doctor-items/doctor-items.module";
 
 class SyncOpDto {
   @IsString() id!: string;
@@ -80,6 +81,7 @@ class SyncController {
   constructor(
     private readonly prisma: PrismaService,
     private readonly doctorGroups: DoctorGroupsService,
+    private readonly doctorItems: DoctorItemsService,
   ) {}
 
   @Get("status")
@@ -699,6 +701,28 @@ class SyncController {
           },
         };
       }
+      case "doctorItem.put":
+      case "doctorItem.delete":
+      case "doctorItem.used": {
+        if (user.role !== Role.DOCTOR) throw new Error("Only doctors have saved terms and doses");
+        const r =
+          op.type === "doctorItem.put"
+            ? await this.doctorItems.put(actorId, p)
+            : op.type === "doctorItem.delete"
+              ? await this.doctorItems.remove(actorId, p)
+              : await this.doctorItems.used(actorId, op.id, p);
+        if (!r.conflict) return {};
+        return {
+          conflict: {
+            opId: op.id,
+            type: op.type,
+            entityType: "DoctorItem",
+            entityId: `${String(p.kind || "")}:${String(p.key || "")}`.slice(0, 300),
+            reason: r.conflict.reason,
+            resolution: "idempotent_ack",
+          },
+        };
+      }
       case "ping":
         return {};
       default:
@@ -708,7 +732,7 @@ class SyncController {
 }
 
 @Module({
-  imports: [AuthModule, DoctorGroupsModule],
+  imports: [AuthModule, DoctorGroupsModule, DoctorItemsModule],
   controllers: [SyncController],
 })
 export class SyncModule {}

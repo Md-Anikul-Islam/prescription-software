@@ -1,10 +1,13 @@
 /**
- * Terms the doctor used lately, per section, on this computer. They come first
- * in the section's quick picks, so a doctor's usual words are one click away.
+ * The doctor's own terms per section: every term they add (picked or typed
+ * as new) is kept with a use count, synced to all their computers
+ * (doctorData/items.ts, kind "term"). They come first in the section's quick
+ * picks and search, ranked by use with a half-life, so a doctor's usual
+ * words are one click away and their own words are searchable everywhere.
  */
 
-const PREFIX = "cos.editor.recent.";
-const MAX = 24;
+import { listItems, useItem } from "../../../doctorData/items";
+import { labelKey } from "../../../doctorData/itemRules";
 
 export type Suggestion = {
   label: string;
@@ -14,25 +17,19 @@ export type Suggestion = {
   hint?: string;
 };
 
+/** This doctor's terms for a section ("cc", "hx.medical"…), best first. */
 export function loadRecent(key: string): Suggestion[] {
-  try {
-    const raw = localStorage.getItem(PREFIX + key);
-    const list = raw ? (JSON.parse(raw) as Suggestion[]) : [];
-    return Array.isArray(list) ? list.filter((s) => s && typeof s.label === "string" && s.label.trim()) : [];
-  } catch {
-    return [];
-  }
+  return listItems("term", `${key}|`).map((it) => {
+    const d = it.data as Suggestion;
+    return { label: String(d.label ?? ""), ...(d.labelBn ? { labelBn: d.labelBn } : {}), ...(d.hint ? { hint: d.hint } : {}) };
+  }).filter((s) => s.label.trim());
 }
 
+/** Counts one more use of a term in a section; a new label becomes the doctor's own term. */
 export function rememberRecent(key: string, s: Suggestion): void {
   const label = s.label.trim();
   if (!label) return;
-  const rest = loadRecent(key).filter((r) => r.label.toLowerCase() !== label.toLowerCase());
-  try {
-    localStorage.setItem(PREFIX + key, JSON.stringify([{ ...s, label }, ...rest].slice(0, MAX)));
-  } catch {
-    // Storage full or blocked: quick picks still work without recents.
-  }
+  useItem("term", `${key}|${labelKey(label)}`, { label, ...(s.labelBn ? { labelBn: s.labelBn } : {}), ...(s.hint ? { hint: s.hint } : {}) });
 }
 
 /** Recents first, then the section's common list, without repeats. */

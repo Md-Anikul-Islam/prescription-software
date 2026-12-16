@@ -15,6 +15,7 @@ import { useSyncExternalStore } from "react";
 import { request } from "../api/client";
 import type { RxContentV2 } from "../editor/content";
 import { enqueue } from "../sync/engine";
+import { idbOk, openDoctorDb, reqDone, txDone } from "../doctorData/db";
 import { contentForGroup, type GroupContent, type GroupSection } from "./apply";
 
 export type DoctorGroup = {
@@ -51,73 +52,28 @@ function emit() {
 }
 
 // ---------------------------------------------------------------------------
-// IndexedDB (one database per doctor, so a shared computer keeps them apart)
+// IndexedDB (doctorData/db.ts: one database per doctor)
 // ---------------------------------------------------------------------------
-
-let opening: Promise<IDBDatabase> | null = null;
-let openedFor = "";
-
-function idbOk(): boolean {
-  try {
-    return typeof indexedDB !== "undefined" && indexedDB !== null;
-  } catch {
-    return false;
-  }
-}
-
-function open(): Promise<IDBDatabase> {
-  if (opening && openedFor === doctorId) return opening;
-  openedFor = doctorId;
-  opening = new Promise((resolve, reject) => {
-    const req = indexedDB.open(`clinicalos-doctor-${doctorId}`, 1);
-    req.onupgradeneeded = () => {
-      const db = req.result;
-      if (!db.objectStoreNames.contains("groups")) db.createObjectStore("groups", { keyPath: "id" });
-      if (!db.objectStoreNames.contains("meta")) db.createObjectStore("meta", { keyPath: "name" });
-    };
-    req.onsuccess = () => {
-      const db = req.result;
-      db.onversionchange = () => {
-        db.close();
-        opening = null;
-      };
-      resolve(db);
-    };
-    req.onerror = () => {
-      opening = null;
-      reject(req.error ?? new Error("IndexedDB open failed"));
-    };
-  });
-  return opening;
-}
 
 async function idbWrite(put: Stored[], meta?: { rev: number }) {
   if (!idbOk()) return;
-  const db = await open();
+  const db = await openDoctorDb(doctorId);
   const tx = db.transaction(["groups", "meta"], "readwrite");
   for (const g of put) {
     if (g.deleted) tx.objectStore("groups").delete(g.id);
     else tx.objectStore("groups").put(g);
   }
   if (meta) tx.objectStore("meta").put({ name: "groups", rev: meta.rev });
-  await new Promise<void>((resolve, reject) => {
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-    tx.onabort = () => reject(tx.error);
-  });
+  await txDone(tx);
 }
 
 async function idbLoad(): Promise<{ list: Stored[]; rev: number }> {
   if (!idbOk()) return { list: [], rev: 0 };
-  const db = await open();
+  const db = await openDoctorDb(doctorId);
   const tx = db.transaction(["groups", "meta"], "readonly");
-  const get = <T>(req: IDBRequest) => new Promise<T>((resolve, reject) => {
-    req.onsuccess = () => resolve(req.result as T);
-    req.onerror = () => reject(req.error);
-  });
   const [list, meta] = await Promise.all([
-    get<Stored[]>(tx.objectStore("groups").getAll()),
-    get<{ rev: number } | undefined>(tx.objectStore("meta").get("groups")),
+    reqDone<Stored[]>(tx.objectStore("groups").getAll()),
+    reqDone<{ rev: number } | undefined>(tx.objectStore("meta").get("groups")),
   ]);
   return { list, rev: meta?.rev ?? 0 };
 }

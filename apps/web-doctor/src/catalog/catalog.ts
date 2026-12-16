@@ -12,7 +12,7 @@
 import { useSyncExternalStore } from "react";
 import { request } from "../api/client";
 import { deletePack, idbAvailable, readMeta, readPack, writePack } from "./db";
-import { applyMedicineChanges, loadUsage, readMedicines, readMedicineVersion, replaceMedicines, rowsFromPack, type MedicineRow } from "./medicineDb";
+import { applyMedicineChanges, readMedicines, readMedicineVersion, replaceMedicines, rowsFromPack, type MedicineRow } from "./medicineDb";
 import { applyTermsDelta, revOf, type MedicinesDelta, type TermsDelta, type TermsPackBody } from "./delta";
 import { CatalogIndex } from "./search";
 
@@ -60,7 +60,6 @@ async function loadStored() {
     readPack("terms").catch(() => undefined),
     readMedicines().catch(() => [] as MedicineRow[]),
     readMedicineVersion().catch(() => null),
-    loadUsage(),
   ]);
   if (p?.body) terms = p.body as Body;
   if (rows.length) {
