@@ -36,11 +36,15 @@ export async function putDraft(doctorId: string, patient: Patient, content: RxCo
   try {
     const db = await openDoctorDb(doctorId);
     const tx = db.transaction("drafts", "readwrite");
-    const draft: Draft = { id: patient.id, patient, content, savedAt: new Date().toISOString() };
+    // Plain copies: the editor's patient and content are MobX observables
+    // (Proxies), which IndexedDB cannot clone (DataCloneError).
+    const plain = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
+    const draft: Draft = { id: patient.id, patient: plain(patient), content: plain(content), savedAt: new Date().toISOString() };
     tx.objectStore("drafts").put(draft);
     await txDone(tx);
-  } catch {
+  } catch (e) {
     // A draft is a safety net: failing to keep one must not stop the doctor.
+    console.warn("Could not keep the draft", e);
   }
 }
 

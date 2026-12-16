@@ -154,6 +154,7 @@ export const TemplateBar = observer(function TemplateBar() {
                       className="rxe-link"
                       onClick={(e) => {
                         e.stopPropagation();
+                        setQ("");
                         close();
                         visit.openBuilder({ section: "all", id: r.t.id, name: r.t.name, content: r.t.content });
                       }}
