@@ -1,4 +1,5 @@
 import { controlsCopy, getAdminLang, setAdminLang } from "./controls-i18n.js";
+import { renderPresets } from "./presets.js";
 
 /** Read at call time — Electron injects CLINICAL_OS_API_URL after first paint. */
 function apiBase() {
@@ -505,6 +506,8 @@ document.querySelectorAll("aside .nav").forEach((btn) => {
     if (view === "users") await renderUsers();
     if (view === "chambers") await renderChambers();
     if (view === "medicines") await renderMedicines();
+    if (view === "presets")
+      await renderPresets({ api, escHtml, asPage, pagerHtml, isSuper: state.user?.role === "SUPER_ADMIN" });
     if (view === "otp") await renderOtpLogs();
     if (view === "library") await renderLibrary();
     if (view === "sync") await renderSyncConflicts();

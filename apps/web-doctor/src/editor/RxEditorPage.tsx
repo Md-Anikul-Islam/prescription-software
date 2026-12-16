@@ -1,57 +1,55 @@
 import { observer } from "mobx-react-lite";
 import { useEffect } from "react";
+import { useCatalog } from "../catalog/catalog";
 import { useAuth } from "../lib/auth";
 import { LayoutDrawer } from "./components/LayoutDrawer";
 import { Pad } from "./components/Pad";
-import { SAMPLE_CONTENT, SAMPLE_PATIENT, type EditorPatient } from "./fixtures";
+import { SectionPanel } from "./components/SectionPanel";
 import { getSection, sectionByShortcut } from "./sections";
 import { EditorProvider, useEditor } from "./store/context";
+import { ActionBar } from "./visit/ActionBar";
+import { useVisitActions } from "./visit/actions";
+import { VisitDialogs } from "./visit/Dialogs";
+import { PatientBar } from "./visit/PatientBar";
 import "./editor.css";
 
 /**
- * Prescription editor preview (E-01). Shows the new pad with sample data
- * from the primary design; wiring to a real visit comes with C-05 / P-02.
+ * Prescription editor: patient at the top, the pad with its sections, and
+ * the save / print / SMS bar at the bottom. Starts blank; the patient is
+ * picked from the drawer (today's serial, search, or a new registration).
  */
 export function RxEditorPage() {
   const { session } = useAuth();
   const doctorId = session?.doctor?.id || "anon";
   return (
-    <EditorProvider key={doctorId} init={{ doctorId, content: SAMPLE_CONTENT }}>
-      <EditorScreen patient={SAMPLE_PATIENT} />
+    <EditorProvider key={doctorId} init={{ doctorId }}>
+      <EditorScreen />
     </EditorProvider>
   );
 }
 
-const EditorScreen = observer(function EditorScreen({ patient }: { patient: EditorPatient }) {
-  const { ui } = useEditor();
+const EditorScreen = observer(function EditorScreen() {
+  const { ui, visit } = useEditor();
   useEditorKeys();
 
-  const facts = [
-    patient.ageYears != null ? `${patient.ageYears} y` : "",
-    patient.sex,
-    patient.weightKg != null ? `${patient.weightKg} kg` : "",
-  ].filter(Boolean);
+  useEffect(() => {
+    // Ask for the patient first, as a paper pad starts with the name.
+    if (!visit.patient) visit.open("patient");
+  }, [visit]);
 
   return (
     <div className="rxe">
       <header className="rxe-top">
-        <div className="rxe-patient">
-          <h1 className="rxe-patient-name">{patient.name}</h1>
-          <span className="rxe-patient-facts">{facts.join(", ")}</span>
-          {patient.allergies.length > 0 && (
-            <span className="rxe-allergy">Allergic to {patient.allergies.join(", ")}</span>
-          )}
-        </div>
-        <div className="rxe-actions">
-          {patient.serial && (
-            <span className="rxe-muted">
-              Serial {patient.serial.n} of {patient.serial.of}
-            </span>
-          )}
-          <button type="button" className="rxe-btn" disabled title="Comes with the visit flow">
-            Next patient
-          </button>
-          <span className="rxe-divider" aria-hidden="true" />
+        <PatientBar />
+      </header>
+
+      <div className="rxe-context">
+        <span className="rxe-muted">
+          Click <strong>+</strong> on a section, or press Alt 1 to 9. Type and press Enter to add. Esc closes.
+        </span>
+        <span className="rxe-context-right">
+          <CatalogBadge />
+          <span className="rxe-muted">F2 patient · Ctrl P preview · Ctrl Enter save & print</span>
           <button
             type="button"
             className={`rxe-btn${ui.layoutOpen ? " is-on" : ""}`}
@@ -60,33 +58,17 @@ const EditorScreen = observer(function EditorScreen({ patient }: { patient: Edit
           >
             Layout
           </button>
-          <button type="button" className="rxe-btn" disabled title="Comes with P-01">
-            Print preview
-          </button>
-          <button type="button" className="rxe-btn is-primary" disabled title="Comes with P-02">
-            Save and print
-          </button>
-        </div>
-      </header>
-
-      <div className="rxe-context">
-        <span>
-          {patient.summary}
-          {patient.lastVisit && ` Last visit ${patient.lastVisit}`}
-        </span>
-        <button type="button" className="rxe-link" disabled title="Comes with E-04">
-          Repeat last visit
-        </button>
-        <span className="rxe-context-right">
-          <span className="rxe-preview-tag">Preview, sample data</span>
-          <span className="rxe-muted">Alt 1 to 9 opens a section. Esc closes.</span>
         </span>
       </div>
 
       <div className="rxe-stage">
         <Pad />
+        <SectionPanel />
         <LayoutDrawer />
       </div>
+
+      <ActionBar />
+      <VisitDialogs />
 
       <p className="sr-only" aria-live="polite">
         {ui.active ? `${getSection(ui.active.section).title} open` : ""}
@@ -95,11 +77,32 @@ const EditorScreen = observer(function EditorScreen({ patient }: { patient: Edit
   );
 });
 
-/** Alt+1…9 opens a section, Esc closes it (FEATURE_PLAN §3.1, §3.2). */
+/**
+ * Keys: Alt+1…9 opens a section, Esc closes it (FEATURE_PLAN §3.1, §3.2);
+ * F2 patient, Ctrl+P print preview, Ctrl+Enter save and print.
+ */
 function useEditorKeys() {
-  const { ui } = useEditor();
+  const { ui, visit } = useEditor();
+  const { saveAndPrint } = useVisitActions();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && e.key.toLowerCase() === "p") {
+        e.preventDefault();
+        visit.open("preview");
+        return;
+      }
+      if (mod && e.key === "Enter") {
+        e.preventDefault();
+        if (!visit.busy) void saveAndPrint();
+        return;
+      }
+      if (visit.dialog) return;
+      if (e.key === "F2") {
+        e.preventDefault();
+        visit.open("patient");
+        return;
+      }
       if (e.altKey && !e.ctrlKey && !e.metaKey) {
         // e.code works on macOS too, where Alt+digit types a symbol.
         const m = e.code.match(/^(?:Digit|Numpad)([1-9])$/);
@@ -116,5 +119,28 @@ function useEditorKeys() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [ui]);
+  }, [ui, visit, saveAndPrint]);
+}
+
+/** Whether presets and medicines are on this computer (searchable offline). */
+function CatalogBadge() {
+  const { status } = useCatalog();
+  const n = (x: number) => x.toLocaleString("en-US");
+  if (status.busy) return <span className="rxe-catalog">{status.message}</span>;
+  if (status.state === "ready") {
+    return (
+      <span className="rxe-catalog is-ready" title={status.message}>
+        {n(status.terms)} presets · {n(status.medicines)} medicines on this computer
+      </span>
+    );
+  }
+  if (status.state === "loading") return <span className="rxe-catalog">{status.message}</span>;
+  if (status.state === "error" || status.state === "unavailable") {
+    return (
+      <span className="rxe-catalog is-warn" title={status.message}>
+        Using server search
+      </span>
+    );
+  }
+  return null;
 }

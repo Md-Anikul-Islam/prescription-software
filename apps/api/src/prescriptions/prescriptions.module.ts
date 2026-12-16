@@ -12,9 +12,9 @@ import {
   ServiceUnavailableException,
   UseGuards,
 } from "@nestjs/common";
-import { IsArray, IsIn, IsOptional, IsString, IsUUID, ValidateNested } from "class-validator";
+import { IsArray, IsIn, IsObject, IsOptional, IsString, IsUUID, ValidateNested } from "class-validator";
 import { Type } from "class-transformer";
-import { PrescriptionStatus, Role, User } from "@prisma/client";
+import { Prisma, PrescriptionStatus, Role, User } from "@prisma/client";
 import { randomBytes } from "node:crypto";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { Roles } from "../auth/roles.decorator";
@@ -45,6 +45,8 @@ class SignPrescriptionDto {
   @IsOptional() @IsString() advice?: string;
   @IsOptional() @IsString() adviceBn?: string;
   @IsOptional() @IsString() followUpDate?: string;
+  /** Structured content (schemaVersion 2) from the new editor; the text fields above still carry the legacy copy. */
+  @IsOptional() @IsObject() content?: Record<string, unknown>;
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => MedLineDto)
@@ -126,6 +128,9 @@ class PrescriptionsController {
         advice: dto.advice,
         adviceBn: dto.adviceBn,
         followUpDate: dto.followUpDate,
+        ...(dto.content
+          ? { content: dto.content as Prisma.InputJsonObject, schemaVersion: Number(dto.content.schemaVersion) || 2 }
+          : {}),
         status: PrescriptionStatus.SIGNED,
         signedAt: new Date(),
         shareToken,

@@ -1,0 +1,33 @@
+import type { Suggestion } from "../shared/recentTerms";
+
+/** Common chamber diagnoses with ICD-10 codes. Search matches the code too. */
+export const DX_COMMON: Suggestion[] = [
+  ["Essential hypertension", "I10"],
+  ["Type 2 diabetes mellitus", "E11"],
+  ["Acute pharyngitis", "J02.9"],
+  ["Upper respiratory tract infection", "J06.9"],
+  ["Viral fever", "B34.9"],
+  ["Dengue fever", "A90"],
+  ["Enteric fever", "A01.0"],
+  ["Acute gastroenteritis", "A09"],
+  ["Gastritis / dyspepsia", "K29.7"],
+  ["GERD", "K21.9"],
+  ["Peptic ulcer disease", "K27.9"],
+  ["Irritable bowel syndrome", "K58.9"],
+  ["Urinary tract infection", "N39.0"],
+  ["Bronchial asthma", "J45.9"],
+  ["COPD", "J44.9"],
+  ["Pneumonia", "J18.9"],
+  ["Ischaemic heart disease", "I25.9"],
+  ["Dyslipidaemia", "E78.5"],
+  ["Hypothyroidism", "E03.9"],
+  ["Iron deficiency anaemia", "D50.9"],
+  ["Osteoarthritis knee", "M17.9"],
+  ["Low back pain", "M54.5"],
+  ["Migraine", "G43.9"],
+  ["Tension-type headache", "G44.2"],
+  ["Allergic rhinitis", "J30.4"],
+  ["Scabies", "B86"],
+  ["Fungal skin infection", "B35.9"],
+  ["Anxiety disorder", "F41.9"],
+].map(([label, hint]) => ({ label, hint }));

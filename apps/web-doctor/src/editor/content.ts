@@ -78,6 +78,12 @@ export type AdvItem = { termId?: string; label: string; labelBn?: string; note?:
 
 export type FuContent = { date?: string; days?: number; texts: string[] };
 
+/** An item in one of the doctor's custom sections (sections/customSections). */
+export type CustomItem = { label: string; note?: string };
+
+/** A specialty sheet: field id → value (sections/specialties). */
+export type SpecialtySheet = Record<string, string>;
+
 export type RxContentV2 = {
   schemaVersion: 2;
   cc: CcItem[];
@@ -91,6 +97,10 @@ export type RxContentV2 = {
   fu: FuContent | null;
   /** Group ids applied on this prescription, for usage and analytics. */
   groupsApplied: string[];
+  /** Custom section items by section id. Optional until F-02 settles the schema. */
+  custom?: Record<string, CustomItem[]>;
+  /** Specialty sheets by specialty id. Optional until F-02 settles the schema. */
+  specialty?: Record<string, SpecialtySheet>;
 };
 
 export function emptyContent(): RxContentV2 {

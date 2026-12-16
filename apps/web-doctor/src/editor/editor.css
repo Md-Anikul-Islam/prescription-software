@@ -521,3 +521,924 @@
     flex-wrap: wrap;
   }
 }
+
+/* --- Editor panel (E-02 shell) --------------------------------------------- */
+
+.rxe-panel {
+  position: absolute;
+  top: 0;
+  bottom: 24px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  width: calc((100% - 36px) / 2);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 10px 30px rgba(15, 28, 24, 0.18);
+  animation: rxe-panel-in 0.14s ease-out;
+}
+
+.rxe-panel.is-over-right {
+  right: 18px;
+}
+
+.rxe-panel.is-over-left {
+  left: 18px;
+}
+
+.rxe-pad.cols-1 ~ .rxe-panel {
+  width: min(460px, calc(100% - 36px));
+}
+
+@keyframes rxe-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rxe-panel {
+    animation: none;
+  }
+}
+
+.rxe-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px 0 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.rxe-panel-head h2 {
+  margin: 0 0 10px;
+  font-family: var(--rxe-serif);
+  font-size: 1.05rem;
+  outline: none;
+  white-space: nowrap;
+}
+
+.rxe-panel-head h2 .rxe-muted {
+  font-family: inherit;
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.rxe-panel-tabs {
+  display: flex;
+  gap: 2px;
+  margin-left: auto;
+  align-self: flex-end;
+}
+
+.rxe-panel-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.rxe-panel-tabs button.is-on {
+  color: var(--ink);
+  border-bottom-color: var(--brand);
+}
+
+.rxe-panel-head > .rxe-icon-btn {
+  margin-bottom: 8px;
+}
+
+.rxe-panel-body {
+  flex: 1;
+  overflow: auto;
+  padding: 14px 16px;
+}
+
+.rxe-panel-foot {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--line);
+}
+
+.rxe-panel-foot .rxe-btn {
+  margin-left: auto;
+}
+
+.rxe-panel-stack {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+}
+
+.rxe-panel-empty {
+  margin: 0;
+}
+
+.rxe-planned {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  padding: 8px 10px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius);
+  color: var(--muted);
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
+.rxe-planned-task {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-weight: 700;
+  font-size: 0.7rem;
+}
+
+.rxe-rows ul,
+ul.rxe-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.rxe-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 4px 6px 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.rxe-row.is-highlighted {
+  background: #f2f8f5;
+  box-shadow: inset 3px 0 0 var(--brand);
+}
+
+.rxe-row-text {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+}
+
+.rxe-row-text small {
+  color: var(--muted);
+}
+
+.rxe-row-text small.is-sig {
+  color: var(--ink-2);
+}
+
+.rxe-row-text .rxe-line-num {
+  display: inline;
+  margin-right: 6px;
+}
+
+.rxe-row-actions {
+  display: inline-flex;
+  flex: none;
+}
+
+.rxe-icon-btn {
+  min-width: 28px;
+  min-height: 28px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  cursor: pointer;
+}
+
+.rxe-icon-btn:hover {
+  border-color: var(--line);
+  background: var(--surface-2);
+}
+
+.rxe-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.rxe-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.rxe-chip.is-on {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: #fff;
+}
+
+.rxe-chip-count {
+  font-size: 0.7rem;
+  font-weight: 700;
+  opacity: 0.8;
+}
+
+.rxe-field {
+  display: grid;
+  gap: 6px;
+}
+
+.rxe-field > span:first-child,
+.rxe-vitals legend {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.rxe-input,
+.rxe-search input,
+.rxe-vital-input input {
+  min-height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+
+.rxe-search {
+  display: grid;
+  gap: 8px;
+}
+
+.rxe-search input {
+  width: 100%;
+}
+
+.rxe-vitals {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 8px 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.rxe-vitals legend {
+  margin-bottom: 6px;
+}
+
+.rxe-vitals label {
+  display: grid;
+  gap: 3px;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.rxe-vitals label em {
+  font-style: normal;
+  font-weight: 700;
+  color: var(--danger);
+}
+
+.rxe-vital-input {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.rxe-vital-input input {
+  width: 100%;
+  min-width: 0;
+}
+
+.rxe-vitals label.is-high input,
+.rxe-vitals label.is-low input {
+  border-color: var(--danger);
+}
+
+.rxe-vital-input input[readonly] {
+  background: var(--surface-2);
+}
+
+.rxe-line-editor {
+  display: grid;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fbfcfc;
+}
+
+.rxe-line-editor-head {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+
+.rxe-sig-preview {
+  margin: 0;
+  font-weight: 600;
+}
+
+/* The panel title takes focus on open for screen readers; no ring for that. */
+.rxe .rxe-panel-head h2:focus-visible {
+  outline: none;
+}
+
+/* --- Patient bar (top) ----------------------------------------------------- */
+
+.rxe-top {
+  min-height: 72px;
+}
+
+.rxe-patientbar {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.rxe-patientbar.is-empty {
+  padding: 4px 0;
+}
+
+.rxe-patientbar-empty-text {
+  display: grid;
+  gap: 2px;
+  margin-right: auto;
+}
+
+.rxe-patientbar-empty-text strong {
+  font-family: var(--rxe-serif);
+  font-size: 1.1rem;
+}
+
+.rxe-patientbar-main {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  margin-right: auto;
+}
+
+.rxe-patientbar-line {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.rxe-patientbar-line.is-small {
+  font-size: 0.8rem;
+}
+
+.rxe-patientbar-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.rxe-serial-tag {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.rxe-avatar {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-weight: 700;
+}
+
+.rxe-avatar.is-lg {
+  width: 44px;
+  height: 44px;
+  font-size: 1.15rem;
+}
+
+.rxe-btn-lg {
+  min-height: 40px;
+  padding: 0 18px;
+  font-size: 0.9rem;
+}
+
+/* --- Section + button and empty line ---------------------------------------- */
+
+.rxe-plus {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--brand);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--brand);
+  font: inherit;
+  font-size: 1.2rem;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.rxe-plus:hover,
+.rxe-section.is-active .rxe-plus {
+  background: var(--brand);
+  color: #fff;
+}
+
+.rxe-empty-line {
+  display: block;
+  margin-top: 4px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.rxe-empty-line:hover {
+  color: var(--brand);
+}
+
+.rxe-stage {
+  min-height: 620px;
+}
+
+.rxe-panel-head h2 {
+  margin-right: auto;
+}
+
+/* --- Add box and suggestions ------------------------------------------------ */
+
+.rxe-addbox {
+  position: relative;
+  display: grid;
+  gap: 8px;
+}
+
+.rxe-addbox-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 6px 0 10px;
+  border: 1.5px solid var(--brand);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.rxe-addbox-field:focus-within {
+  box-shadow: 0 0 0 3px var(--brand-soft);
+}
+
+.rxe-addbox-plus {
+  color: var(--brand);
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+
+.rxe-addbox-field input {
+  flex: 1;
+  min-width: 0;
+  min-height: 42px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.95rem;
+  outline: none;
+}
+
+.rxe .rxe-addbox-field input:focus-visible {
+  outline: none;
+}
+
+.rxe-addbox-go {
+  min-height: 30px;
+}
+
+.rxe-addbox-status {
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.rxe-suggest {
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 6px 18px rgba(15, 28, 24, 0.1);
+  max-height: 320px;
+  overflow: auto;
+}
+
+.rxe-suggest li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.rxe-suggest.is-meds li {
+  display: grid;
+  gap: 1px;
+}
+
+.rxe-suggest li.is-on {
+  background: var(--brand-soft);
+}
+
+.rxe-suggest-hint {
+  margin-left: auto;
+}
+
+.rxe-quick {
+  display: grid;
+  gap: 6px;
+}
+
+.rxe-quick-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.rxe-quick .rxe-chip {
+  border-style: dashed;
+}
+
+.rxe-row-text.is-clickable {
+  cursor: pointer;
+}
+
+.rxe-row-text.is-clickable:hover {
+  color: var(--brand);
+}
+
+.rxe-field-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 10px;
+}
+
+.rxe-input-lg {
+  min-height: 42px;
+  font-size: 0.95rem;
+}
+
+.rxe-error {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  background: var(--danger-bg);
+  color: var(--danger);
+  font-size: 0.82rem;
+}
+
+.rxe-warn {
+  margin: 0;
+  color: var(--warn);
+  font-size: 0.82rem;
+}
+
+/* --- Sticky action bar (bottom) -------------------------------------------- */
+
+.rxe-actionbar {
+  position: sticky;
+  bottom: 0;
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 18px;
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+  box-shadow: 0 -6px 18px rgba(15, 28, 24, 0.08);
+}
+
+.rxe-actionbar-spacer {
+  flex: 1;
+}
+
+.rxe-actionbar-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8rem;
+  color: var(--ink-2);
+}
+
+.rxe-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--line-strong);
+}
+
+.rxe-actionbar-status.is-ok {
+  color: var(--ok);
+  font-weight: 600;
+}
+
+.rxe-actionbar-status.is-ok .rxe-dot {
+  background: var(--ok);
+}
+
+.rxe-actionbar-status.is-warn {
+  color: var(--warn);
+  font-weight: 600;
+}
+
+.rxe-actionbar-status.is-warn .rxe-dot {
+  background: var(--warn);
+}
+
+/* --- Modals and the patient drawer ----------------------------------------- */
+
+.rxe-modal-root {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+}
+
+.rxe-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(15, 28, 24, 0.38);
+}
+
+.rxe-modal {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(520px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  background: var(--surface);
+  border-radius: 10px;
+  box-shadow: 0 20px 50px rgba(15, 28, 24, 0.3);
+}
+
+.rxe-modal.is-wide {
+  width: min(860px, calc(100vw - 32px));
+}
+
+.rxe-modal-head,
+.rxe-side-drawer-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.rxe-modal-head h2,
+.rxe-side-drawer-head h2 {
+  margin: 0 auto 0 0;
+  font-family: var(--rxe-serif);
+  font-size: 1.1rem;
+}
+
+.rxe-side-drawer-head h2 {
+  margin: 0;
+}
+
+.rxe-side-drawer-head .rxe-panel-tabs {
+  margin: 0 auto 0 8px;
+  align-self: center;
+}
+
+.rxe-modal-body,
+.rxe-side-drawer-body {
+  flex: 1;
+  overflow: auto;
+  padding: 16px;
+}
+
+.rxe-modal-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--line);
+}
+
+.rxe-modal-foot .rxe-muted {
+  margin-right: auto;
+  font-size: 0.8rem;
+}
+
+.rxe-side-drawer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  width: min(480px, 100vw);
+  background: var(--surface);
+  box-shadow: -10px 0 40px rgba(15, 28, 24, 0.25);
+  animation: rxe-drawer-in 0.16s ease-out;
+}
+
+@keyframes rxe-drawer-in {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rxe-side-drawer {
+    animation: none;
+  }
+}
+
+.rxe-side-drawer-head .rxe-panel-tabs button {
+  padding: 8px 12px;
+}
+
+.rxe-list-title {
+  margin: 4px 0 6px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--ink-2);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.rxe-patient-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 4px;
+}
+
+.rxe-patient-list li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.rxe-patient-list li > button:first-child {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.rxe-patient-list li > button:first-child:hover {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+}
+
+.rxe-patient-row-main {
+  flex: 1;
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.rxe-serial {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: var(--brand);
+  color: #fff;
+  font-weight: 700;
+}
+
+.rxe-status {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--warn);
+}
+
+.rxe-status.is-current {
+  color: var(--ok);
+}
+
+.rxe-empty-box {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  padding: 14px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius);
+}
+
+.rxe-empty-box p {
+  margin: 0;
+}
+
+.rxe-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.85rem;
+}
+
+.rxe-form .rxe-btn-lg {
+  justify-self: stretch;
+}
+
+.rxe-preview-sheet {
+  background: var(--rxe-pad-bg);
+  border-radius: var(--radius);
+  padding: 12px;
+}
+
+/* The global Support button and toasts sit above the action bar on this page. */
+body:has(.rxe-actionbar) .helper-fab {
+  bottom: 76px;
+}
+
+body:has(.rxe-actionbar) .toast-host {
+  bottom: 76px;
+}
+
+/* Catalogue status in the hint strip. */
+.rxe-catalog {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.rxe-catalog.is-ready {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+
+.rxe-catalog.is-warn {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+
+.rxe-quick .rxe-chips {
+  max-height: 168px;
+  overflow: auto;
+}
+
+.rxe-chip.is-generic {
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

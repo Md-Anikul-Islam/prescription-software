@@ -193,6 +193,8 @@ export interface Prescription {
   authoredOn: string;
   shareToken?: string;
   verifyCode?: string;
+  /** Structured content (schemaVersion 2) when signed from the new editor. */
+  content?: Record<string, unknown>;
   patient?: { id: string; name: string; phone?: string };
   medications: Array<{
     drugId: string;

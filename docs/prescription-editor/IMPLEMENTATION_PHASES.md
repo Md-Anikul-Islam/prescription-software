@@ -99,6 +99,40 @@ Dependencies that block others: **F-02 (content types) and F-03 (migration) on d
 | E-11 | **Rx search:** grouped by generic, rows show brand/form/strength/company, usual brand first, allergy marker, frequent chips, no-guess Enter (§5.6). | C | 1.5 | E-02, O-03 | Typing "omep" shows Omeprazole brands grouped. Enter with several matches adds nothing. |
 | E-12 | **Rx line editor:** medicine type switch (same generic in the new form), dose slots with unit, when, duration, note, default resolution order, Save as my brand/generic dose, Check dose marker, allergy (blocks) and same-generic (amber) alerts, medicine groups with Advice/Follow-up extras (§5.6). | C | 2 | E-11, C-03 | Each default source is shown correctly. An allergy blocks save until removed or overridden. |
 
+**Status 2026-12-16 (branch `feat/prescription-editor-e02`):** a first working pass of E-03, E-05 to E-12 and P-02, enough to write, save, print and send a prescription from `/rx-editor`:
+
+- **Patient:** a top bar with a patient drawer (today's serial, search, register with serial).
+- **Sections:** each one has a "+" button and an add box.
+  - Quick picks come from local common lists plus the doctor's recent terms, not the term catalogue (O-03 still owed).
+  - Medicine search uses `/medicines/search`, re-ranked on the client.
+  - The dose last used for a medicine is remembered in localStorage, not in `DoctorMedicineDefault`.
+- **Bottom bar:**
+  - Print preview with the default print profile (P-01 not needed for this path).
+  - Save & Print through `POST /prescriptions/sign`, which now also takes `content`. The `Prescription.content` and `schemaVersion` columns from F-03 are in.
+  - Send SMS through `/share`.
+  - Templates of the whole content, kept per doctor in localStorage.
+- **Still open:** Groups tab (E-04), term catalogue and search worker, drafts (C-05 PATCH), allergy checks, dictation in Advice.
+
+**Status 2026-12-16 (branch `feat/prescription-editor-c02`): presets and local catalogue.** This is a first pass of F-03 (terms and groups only), C-01, C-02, M-01, M-02 and O-01 to O-03:
+
+- **Data:** the `clinical_terms` and `preset_groups` tables were added in migration `20261216200000_clinical_presets`.
+  - Each term has a score from 0 to 100 and can be hidden.
+  - The merge key is section + specialty + normalised label.
+- **Import:** `POST /admin/presets/import` merges JSON preset files.
+  - It works from folder paths (`preset/<specialty>/<section folder>/…json`, `advice_groups.json`, and sheet lists) or from one file with a specialty and section chosen.
+  - It adds new names. It keeps existing scores unless "overwrite" is set, and it never deletes.
+  - It has a dry run, and every import is audited.
+- **Admin:** the web-admin "Clinical presets" page has:
+  - section counts;
+  - upload of one file or a whole folder, with a preview;
+  - a term table with filters, inline score/name editing, hide/show, bulk score, and add term;
+  - an Advice sets tab.
+- **Doctor:** `GET /catalog/manifest`, `/catalog/terms` and `/catalog/medicines` send full gzipped packs with an ETag.
+  - The doctor app stores them in IndexedDB (`clinicalos-catalog`, plain IndexedDB with no Dexie) when the doctor logs in, refreshes them every 6 h and when the browser comes back online, and searches them in memory.
+  - Every section shows the 25 top chips while empty and up to 50 matches while typing. The doctor's own specialty comes first, then general lists, then other specialties, each ordered by score.
+  - Medicines have their own IndexedDB database, `clinicalos-medicines`, with one row per medicine (indexed by brand and generic), a `usage` store and a `meta` store. A medicine's score is the admin boost plus 10 for each time this doctor prescribed it (capped at 100). Search ranks by match, then score. An empty box shows the doctor's most-used and boosted medicines (25), then 25 common generics.
+- **Not done yet:** delta sync and tombstones (the full pack is downloaded again whenever anything changes), per-doctor usage scores (C-04), doctor-owned terms (C-03), and pharma binds in local medicine search.
+
 ### Phase 4: Save, preview, print (Tier 1 part)
 
 | ID | Task | Owner | Est. | Depends | Done when |

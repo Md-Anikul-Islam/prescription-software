@@ -14,16 +14,22 @@ export function SheetPreview({
   highlightId,
   onSectionClick,
   maxScale = 1,
+  asPrinted = false,
 }: {
   cfg: PrintProfileConfig;
   data: SheetData;
   highlightId?: string | null;
   onSectionClick?: (id: string) => void;
   maxScale?: number;
+  /** Leave empty sections out instead of showing placeholders. */
+  asPrinted?: boolean;
 }) {
   const wrap = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
-  const sheet = useMemo(() => renderSheet(cfg, data, { preview: true, highlightId: highlightId ?? undefined }), [cfg, data, highlightId]);
+  const sheet = useMemo(
+    () => renderSheet(cfg, data, { preview: true, highlightId: highlightId ?? undefined, noPlaceholders: asPrinted }),
+    [cfg, data, highlightId, asPrinted],
+  );
 
   useLayoutEffect(() => {
     const el = wrap.current;
