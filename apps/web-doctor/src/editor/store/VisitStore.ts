@@ -1,5 +1,6 @@
 import { makeAutoObservable } from "mobx";
 import type { Patient, Prescription, QueueRow } from "../../api/types";
+import type { Draft } from "../../doctorData/drafts";
 
 export type SavedRx = {
   id: string;
@@ -25,6 +26,10 @@ export class VisitStore {
   saved: SavedRx | null = null;
   dialog: VisitDialog = null;
   busy: "save" | "sms" | null = null;
+  /** An unsaved prescription found for this patient, offered for restore. */
+  draftOffer: Draft | null = null;
+  /** True from picking a patient until their draft has been looked up: autosave waits. */
+  draftChecking = false;
 
   constructor() {
     makeAutoObservable(this, {}, { autoBind: true });
@@ -35,6 +40,13 @@ export class VisitStore {
     this.queueRow = queueRow;
     this.pastRx = [];
     this.saved = null;
+    this.draftOffer = null;
+    this.draftChecking = !!patient;
+  }
+
+  offerDraft(draft: Draft | null) {
+    this.draftOffer = draft;
+    this.draftChecking = false;
   }
 
   updatePatient(patient: Patient) {

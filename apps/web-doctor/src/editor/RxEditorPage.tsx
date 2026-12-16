@@ -8,6 +8,7 @@ import { SectionPanel } from "./components/SectionPanel";
 import { getSection, sectionByShortcut } from "./sections";
 import { EditorProvider, useEditor } from "./store/context";
 import { ActionBar } from "./visit/ActionBar";
+import { DraftBanner } from "./visit/DraftBanner";
 import { useVisitActions } from "./visit/actions";
 import { VisitDialogs } from "./visit/Dialogs";
 import { PatientBar } from "./visit/PatientBar";
@@ -42,6 +43,7 @@ const EditorScreen = observer(function EditorScreen() {
       <header className="rxe-top">
         <PatientBar />
       </header>
+      <DraftBanner />
 
       <div className="rxe-context">
         <span className="rxe-muted">

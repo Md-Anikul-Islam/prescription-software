@@ -1680,3 +1680,22 @@ body:has(.rxe-actionbar) .toast-host {
   font-weight: 600;
 }
 
+/* --- Unsaved draft offer (O-05) -------------------------------------------- */
+
+.rxe-draft {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 16px;
+  background: var(--warn-bg);
+  color: var(--warn);
+  font-size: 0.85rem;
+}
+
+.rxe-draft-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+

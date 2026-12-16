@@ -5,9 +5,10 @@
  *   groups  groups and templates (groups/store.ts), key: id
  *   items   terms, usual doses, medicine use, editor prefs (doctorData/items.ts), key: id = kind + key
  *   meta    pull revisions, key: name
+ *   drafts  unsaved prescriptions (doctorData/drafts.ts), key: patient id
  */
 
-const VERSION = 2;
+const VERSION = 3;
 
 let opening: Promise<IDBDatabase> | null = null;
 let openedFor = "";
@@ -30,6 +31,7 @@ export function openDoctorDb(doctorId: string): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains("groups")) db.createObjectStore("groups", { keyPath: "id" });
       if (!db.objectStoreNames.contains("items")) db.createObjectStore("items", { keyPath: "id" });
       if (!db.objectStoreNames.contains("meta")) db.createObjectStore("meta", { keyPath: "name" });
+      if (!db.objectStoreNames.contains("drafts")) db.createObjectStore("drafts", { keyPath: "id" });
     };
     req.onsuccess = () => {
       const db = req.result;

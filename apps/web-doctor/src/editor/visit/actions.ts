@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import * as api from "../../api/client";
 import type { Patient, QueueRow } from "../../api/types";
+import { deleteDraft, getDraft, putDraft } from "../../doctorData/drafts";
 import { useAuth } from "../../lib/auth";
 import { getOrgPublicCached } from "../../lib/orgControls";
 import { useToast } from "../../lib/toast";
@@ -36,7 +37,7 @@ export async function profileConfig(chamberId: string | null): Promise<PrintProf
  * Each one checks what it needs and says what is missing in plain words.
  */
 export function useVisitActions() {
-  const { doc, ui, visit } = useEditor();
+  const { doc, ui, visit, doctorId } = useEditor();
   const { chamberId, chamber, doctor } = useChamber();
   const { toast } = useToast();
 
@@ -52,9 +53,20 @@ export function useVisitActions() {
     };
 
     const selectPatient = (p: Patient, queueRow: QueueRow | null = null) => {
+      const prev = visit.patient;
       // A saved prescription belongs to its patient: the next one starts blank.
       if (visit.saved) doc.clear();
+      else if (prev && prev.id !== p.id && doc.hasWriting) {
+        // Another patient's unsaved prescription is kept as their draft, not carried over.
+        void putDraft(doctorId, prev, doc.toContent());
+        doc.clear();
+        toast(`${prev.name}'s unsaved prescription is kept. Open ${prev.name} again to continue it.`, "ok");
+      }
       visit.setPatient(p, queueRow);
+      void getDraft(doctorId, p.id).then((d) => {
+        if (visit.patient?.id !== p.id) return;
+        visit.offerDraft(d && JSON.stringify(d.content) !== JSON.stringify(doc.toContent()) ? d : null);
+      });
       for (const [k, v] of Object.entries(startingVitals(p, queueRow))) {
         if (!doc.content.oe.vitals[k as keyof typeof doc.content.oe.vitals]) doc.setVital(k as never, v);
       }
@@ -64,6 +76,7 @@ export function useVisitActions() {
     };
 
     const newPrescription = () => {
+      if (visit.patient) void deleteDraft(doctorId, visit.patient.id);
       doc.clear();
       visit.setPatient(null);
       ui.close();
@@ -125,6 +138,7 @@ export function useVisitActions() {
           snapshot: JSON.stringify(content),
         };
         visit.setSaved(saved);
+        void deleteDraft(doctorId, visit.patient.id);
         content.rx.forEach(rememberDose);
         if (visit.queueRow) void api.updateQueueStatus(visit.queueRow.id, "done").catch(() => undefined);
         toast(`Saved. Verify code ${rx.verifyCode ?? "—"}`, "ok");
@@ -185,6 +199,22 @@ export function useVisitActions() {
       }
     };
 
-    return { selectPatient, newPrescription, repeatLast, save, print, saveAndPrint, sendSms, sheet, isSavedNow };
-  }, [doc, ui, visit, chamberId, chamber, doctor, toast]);
+    /** Puts back the unsaved prescription found for this patient. */
+    const restoreDraft = () => {
+      const d = visit.draftOffer;
+      if (!d) return;
+      doc.replace(d.content);
+      visit.offerDraft(null);
+      toast("Unsaved prescription restored", "ok");
+    };
+
+    const discardDraft = () => {
+      const d = visit.draftOffer;
+      if (!d) return;
+      void deleteDraft(doctorId, d.id);
+      visit.offerDraft(null);
+    };
+
+    return { selectPatient, newPrescription, repeatLast, save, print, saveAndPrint, sendSms, sheet, isSavedNow, restoreDraft, discardDraft };
+  }, [doc, ui, visit, doctorId, chamberId, chamber, doctor, toast]);
 }

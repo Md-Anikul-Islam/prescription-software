@@ -158,6 +158,18 @@ export class RxDocument {
     return this.total === 0 && !custom && !specialty;
   }
 
+  /**
+   * True when the doctor has written something beyond the vitals the visit
+   * starts with: what is worth keeping as a draft.
+   */
+  get hasWriting(): boolean {
+    if (this.isEmpty) return false;
+    const c = this.content;
+    const vitalsOnly = this.total === 1 && c.oe.findings.length === 0 && Object.values(c.oe.vitals).some(Boolean);
+    if (!vitalsOnly) return true;
+    return Object.values(c.custom ?? {}).some((l) => l.length) || Object.values(c.specialty ?? {}).some((s) => Object.keys(s).length);
+  }
+
   /** Plain snapshot for save, autosave and print. */
   toContent(): RxContentV2 {
     return toJS(this.content);
