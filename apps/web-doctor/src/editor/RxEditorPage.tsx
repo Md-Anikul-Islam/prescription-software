@@ -3,13 +3,14 @@ import { useEffect } from "react";
 import { useAuth } from "../lib/auth";
 import { LayoutDrawer } from "./components/LayoutDrawer";
 import { Pad } from "./components/Pad";
+import { SectionPanel } from "./components/SectionPanel";
 import { SAMPLE_CONTENT, SAMPLE_PATIENT, type EditorPatient } from "./fixtures";
 import { getSection, sectionByShortcut } from "./sections";
 import { EditorProvider, useEditor } from "./store/context";
 import "./editor.css";
 
 /**
- * Prescription editor preview (E-01). Shows the new pad with sample data
+ * Prescription editor preview (E-01, E-02 panel shell). Shows the new pad with sample data
  * from the primary design; wiring to a real visit comes with C-05 / P-02.
  */
 export function RxEditorPage() {
@@ -85,6 +86,7 @@ const EditorScreen = observer(function EditorScreen({ patient }: { patient: Edit
 
       <div className="rxe-stage">
         <Pad />
+        <SectionPanel />
         <LayoutDrawer />
       </div>
 
