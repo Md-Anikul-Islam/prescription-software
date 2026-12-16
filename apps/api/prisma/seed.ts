@@ -2,8 +2,20 @@ import { Prisma, PrismaClient, Role, PrescriptionStatus } from "@prisma/client";
 import * as bcrypt from "bcryptjs";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { seedPresets } from "../src/presets/preset-seed";
 
 const prisma = new PrismaClient();
+
+/** The preset dataset folder (scripts/format-presets.ts writes it). */
+function presetsDir(): string {
+  const candidates = [
+    process.env.PRESETS_DIR?.trim(),
+    path.resolve(__dirname, "../../prisma/presets"), // dist/prisma/seed.js
+    path.resolve(__dirname, "presets"), // ts-node prisma/seed.ts
+    path.resolve(process.cwd(), "prisma/presets"),
+  ].filter(Boolean) as string[];
+  return candidates.find((p) => fs.existsSync(p)) ?? candidates[candidates.length - 1];
+}
 
 /**
  * Seed subset from DGDA pack (MEDICINE_SEED_LIMIT).
@@ -831,6 +843,15 @@ async function main() {
     where: { brand: { equals: "Seclo", mode: "insensitive" } },
     data: { boostScore: 600, searchRank: 3 },
   });
+
+  // Clinical presets (terms + groups) for every specialty: only when the dataset changed.
+  const presets = await seedPresets(prisma, presetsDir(), { force: process.env.PRESETS_SEED_FORCE === "1" });
+  // eslint-disable-next-line no-console
+  console.log(
+    "reason" in presets
+      ? `Presets: skipped (${presets.reason})`
+      : `Presets: ${presets.terms} new terms, ${presets.groups} new groups from ${presets.files} files (dataset ${presets.hash})`,
+  );
 
   async function ensureSignedRx(opts: {
     verifyCode: string;
@@ -1862,6 +1883,8 @@ Numbers are also in Helper → Contacts.`,
       prescriptions: await prisma.prescription.count(),
       medicines: await prisma.medicine.count(),
       libraryItems: await prisma.libraryItem.count(),
+      clinicalTerms: await prisma.clinicalTerm.count(),
+      presetGroups: await prisma.presetGroup.count(),
     },
     demoShare: "/prescriptions/share/demo-share-karim",
     demoVerify: "/prescriptions/verify/DEMO01",

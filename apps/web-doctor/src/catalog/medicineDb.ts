@@ -10,6 +10,8 @@
  * stores and loads. Plain IndexedDB, no library.
  */
 
+import { getItem, listItems, subscribeItems, useItem, type DoctorItem } from "../doctorData/items";
+
 const DB_NAME = "clinicalos-medicines";
 const DB_VERSION = 1;
 
@@ -144,75 +146,71 @@ export async function replaceMedicines(version: string, rows: MedicineRow[]): Pr
   await done(tx);
 }
 
-// ---------------------------------------------------------------------------
-// Usage: kept in memory too, so the editor can read it without waiting.
-// ---------------------------------------------------------------------------
+/** Applies a delta: changed rows replace theirs, removed ids go, and the version moves on. */
+export async function applyMedicineChanges(version: string, changed: MedicineRow[], removed: string[], count: number): Promise<void> {
+  const db = await open();
+  const tx = db.transaction(["medicines", "meta"], "readwrite");
+  const store = tx.objectStore("medicines");
+  for (const id of removed) store.delete(id);
+  for (const r of changed) store.put(r);
+  tx.objectStore("meta").put({ name: "medicines", version, count, savedAt: new Date().toISOString() } satisfies Meta);
+  await done(tx);
+}
 
-let usage = new Map<string, MedicineUsage>();
-let usageLoaded: Promise<void> | null = null;
-const usageListeners = new Set<() => void>();
+// ---------------------------------------------------------------------------
+// Usage: how often this doctor prescribes each medicine. Kept with the
+// doctor's synced items (doctorData/items.ts, kind "med"), so it follows them
+// to every computer. The `usage` store above is only read once, to move the
+// counts built up before that.
+// ---------------------------------------------------------------------------
 
 export const usageKey = (m: { id?: string; brand: string; strength: string; form: string }) =>
   m.id || `${m.brand}|${m.strength}|${m.form}`.toLowerCase();
 
-/** Loads usage once; carries over the older localStorage recent list. */
-export function loadUsage(): Promise<void> {
-  if (usageLoaded) return usageLoaded;
-  usageLoaded = (async () => {
-    try {
-      const rows = await all<MedicineUsage>("usage");
-      usage = new Map(rows.map((u) => [u.key, u]));
-      const OLD = "cos.editor.recentMeds.v1";
-      const old = localStorage.getItem(OLD);
-      if (old) {
-        const list = JSON.parse(old) as Omit<MedicineUsage, "key" | "count" | "lastUsed">[];
-        const now = Date.now();
-        const tx = (await open()).transaction("usage", "readwrite");
-        (Array.isArray(list) ? list : []).forEach((m, i) => {
-          if (!m?.brand) return;
-          const key = usageKey(m);
-          if (usage.has(key)) return;
-          const u: MedicineUsage = { ...m, key, count: 1, lastUsed: now - i };
-          usage.set(key, u);
-          tx.objectStore("usage").put(u);
-        });
-        await done(tx);
-        localStorage.removeItem(OLD);
-      }
-    } catch {
-      // No IndexedDB: usage stays in memory for this visit.
-    }
-    usageListeners.forEach((l) => l());
-  })();
-  return usageLoaded;
+/** Usage kept in this computer's medicine database (before it was synced). */
+export async function readLegacyUsage(): Promise<MedicineUsage[]> {
+  const rows = await all<MedicineUsage>("usage");
+  const OLD = "cos.editor.recentMeds.v1";
+  try {
+    const list = JSON.parse(localStorage.getItem(OLD) || "[]") as Omit<MedicineUsage, "key" | "count" | "lastUsed">[];
+    const now = Date.now();
+    (Array.isArray(list) ? list : []).forEach((m, i) => {
+      if (m?.brand && !rows.some((r) => r.key === usageKey(m))) rows.push({ ...m, key: usageKey(m), count: 1, lastUsed: now - i });
+    });
+  } catch {
+    /* ignore a broken old list */
+  }
+  return rows;
 }
 
-/** Most used first, then most recent. */
+function toUsage(it: DoctorItem): MedicineUsage {
+  const d = it.data as Partial<MedicineUsage>;
+  return {
+    key: it.key,
+    id: d.id,
+    brand: String(d.brand ?? ""),
+    generic: String(d.generic ?? ""),
+    strength: String(d.strength ?? ""),
+    form: String(d.form ?? ""),
+    count: it.useCount,
+    lastUsed: it.lastUsedAt ? Date.parse(it.lastUsedAt) : 0,
+  };
+}
+
+/** Most used first (recent use counts more), then most recent. */
 export function listUsage(): MedicineUsage[] {
-  return [...usage.values()].sort((a, b) => b.count - a.count || b.lastUsed - a.lastUsed);
+  return listItems("med").map(toUsage);
 }
 
 export function usageCount(key: string): number {
-  return usage.get(key)?.count ?? 0;
+  return getItem("med", key)?.useCount ?? 0;
 }
 
 /** Counts one more use of a medicine (when it is added to a prescription). */
 export function recordUsage(m: { id?: string; brand: string; generic: string; strength: string; form: string }): void {
-  const key = usageKey(m);
-  const prev = usage.get(key);
-  const u: MedicineUsage = { key, id: m.id, brand: m.brand, generic: m.generic, strength: m.strength, form: m.form, count: (prev?.count ?? 0) + 1, lastUsed: Date.now() };
-  usage.set(key, u);
-  usageListeners.forEach((l) => l());
-  void open()
-    .then((db) => {
-      const tx = db.transaction("usage", "readwrite");
-      tx.objectStore("usage").put(u);
-      return done(tx);
-    })
-    .catch(() => undefined);
+  useItem("med", usageKey(m), { id: m.id, brand: m.brand, generic: m.generic, strength: m.strength, form: m.form });
 }
 
 export function onUsageChange(l: () => void): () => void {
-  usageListeners.add(l);
-  return () => usageListeners.delete(l);
+  return subscribeItems(l);
 }

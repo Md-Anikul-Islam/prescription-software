@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import * as api from "../../api/client";
 import type { Patient, QueueRow } from "../../api/types";
+import { deleteDraft, getDraft, putDraft } from "../../doctorData/drafts";
 import { useAuth } from "../../lib/auth";
 import { getOrgPublicCached } from "../../lib/orgControls";
 import { useToast } from "../../lib/toast";
@@ -11,6 +12,7 @@ import type { PrintProfileConfig } from "../../print-profiles/types";
 import { rememberDose } from "../sections/medicine/model";
 import { useEditor } from "../store/context";
 import type { SavedRx } from "../store/VisitStore";
+import { blocking, rxAlerts, warnings } from "../safety/rxSafety";
 import { printData, signPayload } from "./output";
 import { contentFromPast, startingVitals } from "./pastVisit";
 
@@ -35,7 +37,7 @@ export async function profileConfig(chamberId: string | null): Promise<PrintProf
  * Each one checks what it needs and says what is missing in plain words.
  */
 export function useVisitActions() {
-  const { doc, ui, visit } = useEditor();
+  const { doc, ui, visit, doctorId } = useEditor();
   const { chamberId, chamber, doctor } = useChamber();
   const { toast } = useToast();
 
@@ -51,9 +53,20 @@ export function useVisitActions() {
     };
 
     const selectPatient = (p: Patient, queueRow: QueueRow | null = null) => {
+      const prev = visit.patient;
       // A saved prescription belongs to its patient: the next one starts blank.
       if (visit.saved) doc.clear();
+      else if (prev && prev.id !== p.id && doc.hasWriting) {
+        // Another patient's unsaved prescription is kept as their draft, not carried over.
+        void putDraft(doctorId, prev, doc.toContent());
+        doc.clear();
+        toast(`${prev.name}'s unsaved prescription is kept. Open ${prev.name} again to continue it.`, "ok");
+      }
       visit.setPatient(p, queueRow);
+      void getDraft(doctorId, p.id).then((d) => {
+        if (visit.patient?.id !== p.id) return;
+        visit.offerDraft(d && JSON.stringify(d.content) !== JSON.stringify(doc.toContent()) ? d : null);
+      });
       for (const [k, v] of Object.entries(startingVitals(p, queueRow))) {
         if (!doc.content.oe.vitals[k as keyof typeof doc.content.oe.vitals]) doc.setVital(k as never, v);
       }
@@ -63,6 +76,7 @@ export function useVisitActions() {
     };
 
     const newPrescription = () => {
+      if (visit.patient) void deleteDraft(doctorId, visit.patient.id);
       doc.clear();
       visit.setPatient(null);
       ui.close();
@@ -91,6 +105,18 @@ export function useVisitActions() {
         return null;
       }
       if (isSavedNow()) return visit.saved;
+      const alerts = rxAlerts(visit.patient, doc.content);
+      const stop = blocking(alerts);
+      if (stop.length) {
+        toast(`${stop[0].message}. Remove the medicine or give a reason in Rx.`, "err");
+        ui.open("rx", "list");
+        return null;
+      }
+      const warn = warnings(alerts);
+      if (warn.length && !window.confirm(`Check before saving:\n\n${warn.map((w) => `• ${w.message}`).join("\n")}\n\nSave anyway?`)) {
+        ui.open("rx", "list");
+        return null;
+      }
       const noDose = doc.content.rx.filter((l) => !l.dose.trim()).map((l) => l.brand);
       if (noDose.length && !window.confirm(`No dose for ${noDose.join(", ")}. Save anyway?`)) {
         ui.open("rx", "list", doc.content.rx.findIndex((l) => !l.dose.trim()));
@@ -112,9 +138,17 @@ export function useVisitActions() {
           snapshot: JSON.stringify(content),
         };
         visit.setSaved(saved);
+        void deleteDraft(doctorId, visit.patient.id);
         content.rx.forEach(rememberDose);
         if (visit.queueRow) void api.updateQueueStatus(visit.queueRow.id, "done").catch(() => undefined);
-        toast(`Saved. Verify code ${rx.verifyCode ?? "—"}`, "ok");
+        const fu = rx.followUp;
+        const fuText =
+          fu?.status === "booked" && fu.date
+            ? ` Follow-up booked for ${new Date(`${fu.date}T00:00:00`).toLocaleDateString([], { day: "numeric", month: "short" })}.`
+            : fu?.status === "cancelled"
+              ? " Follow-up cancelled."
+              : "";
+        toast(`Saved. Verify code ${rx.verifyCode ?? "—"}.${fuText}`, "ok");
         return saved;
       } catch (e) {
         toast(errText(e, "Could not save. Check the internet connection and try again."), "err");
@@ -172,6 +206,22 @@ export function useVisitActions() {
       }
     };
 
-    return { selectPatient, newPrescription, repeatLast, save, print, saveAndPrint, sendSms, sheet, isSavedNow };
-  }, [doc, ui, visit, chamberId, chamber, doctor, toast]);
+    /** Puts back the unsaved prescription found for this patient. */
+    const restoreDraft = () => {
+      const d = visit.draftOffer;
+      if (!d) return;
+      doc.replace(d.content);
+      visit.offerDraft(null);
+      toast("Unsaved prescription restored", "ok");
+    };
+
+    const discardDraft = () => {
+      const d = visit.draftOffer;
+      if (!d) return;
+      void deleteDraft(doctorId, d.id);
+      visit.offerDraft(null);
+    };
+
+    return { selectPatient, newPrescription, repeatLast, save, print, saveAndPrint, sendSms, sheet, isSavedNow, restoreDraft, discardDraft };
+  }, [doc, ui, visit, doctorId, chamberId, chamber, doctor, toast]);
 }

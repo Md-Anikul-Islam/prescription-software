@@ -1,6 +1,8 @@
 import { NavLink, Outlet } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { startCatalog } from "../catalog/catalog";
+import { startGroups } from "../groups/store";
+import { startItems } from "../doctorData/items";
 import { useAuth } from "../lib/auth";
 import {
   clearGeoChamberManualPause,
@@ -47,6 +49,15 @@ export function AppShell() {
   useEffect(() => {
     if (session) void startCatalog(doctorSpecialty);
   }, [Boolean(session), doctorSpecialty]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The doctor's own groups and templates, offline first.
+  const doctorId = session?.doctor?.id;
+  useEffect(() => {
+    if (doctorId) {
+      void startGroups(doctorId);
+      void startItems(doctorId);
+    }
+  }, [doctorId]);
 
   useEffect(() => {
     const stop = startSync(8000);

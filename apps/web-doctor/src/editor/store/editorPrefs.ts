@@ -2,10 +2,12 @@
  * Per-doctor editor preferences: screen layout and last tab per section
  * (FEATURE_PLAN §3.1, §3.2).
  *
- * Stored in localStorage for now. When C-03 lands, `GET/PUT
- * /doctors/me/editor-prefs` becomes the source of truth and this cache is
- * pushed through the sync outbox (O-04).
+ * Synced to the doctor's other computers as a doctor item (kind "prefs",
+ * key "editor"; doctorData/items.ts). localStorage keeps a copy, read first
+ * when the synced one has not loaded yet.
  */
+
+import { getItem, putItem } from "../../doctorData/items";
 
 import { isSectionKey, normalizeScreenLayout, type ScreenLayout, type SectionKey } from "../sections";
 
@@ -29,6 +31,8 @@ export function normalizePrefs(raw: unknown): EditorPrefs {
 }
 
 export function loadPrefs(doctorId: string): EditorPrefs {
+  const synced = getItem("prefs", "editor")?.data;
+  if (synced) return normalizePrefs(synced);
   try {
     return normalizePrefs(JSON.parse(localStorage.getItem(KEY_PREFIX + doctorId) || "null"));
   } catch {
@@ -40,6 +44,7 @@ export function savePrefs(doctorId: string, prefs: EditorPrefs) {
   try {
     localStorage.setItem(KEY_PREFIX + doctorId, JSON.stringify(prefs));
   } catch {
-    /* storage full or blocked: the layout just won't survive reload */
+    /* storage full or blocked: the synced copy still keeps it */
   }
+  putItem("prefs", "editor", prefs as unknown as Record<string, unknown>);
 }

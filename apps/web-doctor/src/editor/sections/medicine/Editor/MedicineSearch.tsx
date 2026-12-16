@@ -2,7 +2,7 @@ import { observer } from "mobx-react-lite";
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { searchMedicines } from "../../../../api/client";
 import { useCatalog } from "../../../../catalog/catalog";
-import { listUsage, loadUsage, onUsageChange, recordUsage, usageKey } from "../../../../catalog/medicineDb";
+import { listUsage, onUsageChange, recordUsage, usageKey } from "../../../../catalog/medicineDb";
 import { getOrgPublicCached } from "../../../../lib/orgControls";
 import { MATCH_LIMIT, QUICK_LIMIT } from "../../shared/AddBox";
 import type { SectionEditorProps } from "../../types";
@@ -35,7 +35,6 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
   const [error, setError] = useState("");
   const [cursor, setCursor] = useState(0);
   const usageTick = useSyncExternalStore(subscribeUsage, getUsageVersion);
-  useEffect(() => void loadUsage(), []);
   const input = useRef<HTMLInputElement>(null);
   const listId = useId();
   const q = query.trim();

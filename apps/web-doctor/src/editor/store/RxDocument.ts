@@ -1,4 +1,5 @@
 import { makeAutoObservable, toJS } from "mobx";
+import { applyGroup, removeGroup, type GroupContent, type GroupSection } from "../../groups/apply";
 import { emptyContent, type FuContent, type OeFinding, type RxContentV2 } from "../content";
 import { CORE_SECTIONS, getModule, type SectionKey, type VitalKey } from "../sections";
 
@@ -13,8 +14,12 @@ export type ItemOf<K extends ListKey> = K extends "oe" ? OeFinding : RxContentV2
  * saving needs no mapping (STATE_MANAGEMENT.md §4). Section editors call the
  * actions below; search-and-add actions arrive with E-03 onward.
  */
+/** The last group or template applied, so it can be undone while nothing else changed. */
+export type LastApply = { name: string; added: number; before: RxContentV2; after: string };
+
 export class RxDocument {
   content: RxContentV2;
+  lastApply: LastApply | null = null;
 
   constructor(initial?: RxContentV2) {
     this.content = initial ? structuredClone(toJS(initial)) : emptyContent();
@@ -110,11 +115,52 @@ export class RxDocument {
 
   replace(content: RxContentV2) {
     this.content = structuredClone(toJS(content));
+    this.lastApply = null;
   }
 
   /** Starts a blank prescription. */
   clear() {
     this.content = emptyContent();
+    this.lastApply = null;
+  }
+
+  // --- groups and templates ---------------------------------------------------
+
+  /**
+   * Applies a group or template (see groups/apply.ts): adds what is not there
+   * yet, or first empties `replace`. Returns how many items it added.
+   */
+  applyGroup(name: string, add: GroupContent, opts: { replace?: GroupSection; groupId?: string } = {}): number {
+    const before = toJS(this.content);
+    const r = applyGroup(before, add, opts);
+    if (r.added === 0 && !opts.replace) return 0;
+    this.content = r.content;
+    this.lastApply = { name, added: r.added, before: structuredClone(before), after: JSON.stringify(r.content) };
+    return r.added;
+  }
+
+  /**
+   * Takes a group's or template's items back out (Remove on a group, × on an
+   * applied template). Undo puts them back while nothing else changed.
+   */
+  removeGroup(name: string, add: GroupContent, groupId?: string): number {
+    const before = toJS(this.content);
+    const r = removeGroup(before, add, groupId);
+    if (r.removed === 0 && !(groupId && before.groupsApplied.includes(groupId))) return 0;
+    this.content = r.content;
+    this.lastApply = { name, added: -r.removed, before: structuredClone(before), after: JSON.stringify(r.content) };
+    return r.removed;
+  }
+
+  /** True while the last apply can still be undone: nothing was changed after it. */
+  get canUndoApply(): boolean {
+    return !!this.lastApply && this.lastApply.after === JSON.stringify(this.content);
+  }
+
+  undoApply() {
+    if (!this.canUndoApply || !this.lastApply) return;
+    this.content = this.lastApply.before;
+    this.lastApply = null;
   }
 
   /** True when nothing has been written in any section. */
@@ -123,6 +169,18 @@ export class RxDocument {
     const custom = Object.values(c.custom ?? {}).some((l) => l.length);
     const specialty = Object.values(c.specialty ?? {}).some((s) => Object.keys(s).length);
     return this.total === 0 && !custom && !specialty;
+  }
+
+  /**
+   * True when the doctor has written something beyond the vitals the visit
+   * starts with: what is worth keeping as a draft.
+   */
+  get hasWriting(): boolean {
+    if (this.isEmpty) return false;
+    const c = this.content;
+    const vitalsOnly = this.total === 1 && c.oe.findings.length === 0 && Object.values(c.oe.vitals).some(Boolean);
+    if (!vitalsOnly) return true;
+    return Object.values(c.custom ?? {}).some((l) => l.length) || Object.values(c.specialty ?? {}).some((s) => Object.keys(s).length);
   }
 
   /** Plain snapshot for save, autosave and print. */

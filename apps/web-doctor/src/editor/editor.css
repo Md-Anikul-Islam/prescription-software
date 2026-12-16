@@ -1442,3 +1442,488 @@ body:has(.rxe-actionbar) .toast-host {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* --- Groups and templates (Groups tab, My templates) ---------------------- */
+
+.rxe-tab-count {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+}
+
+.rxe-panel-tabs button.is-on .rxe-tab-count {
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+
+.rxe-gsave {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+.rxe-gsave-row {
+  display: flex;
+  gap: 8px;
+}
+
+.rxe-gsave-row .rxe-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.rxe-groups-filter {
+  display: grid;
+  gap: 8px;
+}
+
+.rxe-gcards {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rxe-gcard {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.rxe-gcard.is-open {
+  border-color: var(--brand);
+  box-shadow: inset 3px 0 0 var(--brand);
+}
+
+.rxe-gcard-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px 4px;
+}
+
+.rxe-gcard-head > .rxe-input {
+  flex: 1;
+  margin-left: 6px;
+}
+
+.rxe-gcard-title {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+  min-height: 40px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.rxe-gcard-title:hover {
+  background: var(--surface-2);
+}
+
+.rxe-gcard-title small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rxe-gcard-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+
+.rxe-gcard-owner {
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+  font-size: 0.68rem;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.rxe-gcard-owner.is-mine {
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+
+.rxe-gcard-owner.is-preset {
+  background: var(--surface-2);
+  color: var(--muted);
+}
+
+.rxe-gcard-body {
+  display: grid;
+  gap: 8px;
+  padding: 0 12px 12px;
+}
+
+.rxe-gcard-tools {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 0.78rem;
+}
+
+.rxe-gcard-items {
+  display: grid;
+  gap: 2px;
+  max-height: 320px;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.rxe-gcard-items label {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-height: 28px;
+  padding: 4px 6px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.rxe-gcard-items label:hover {
+  background: var(--surface-2);
+}
+
+.rxe-gcard-items input {
+  margin-top: 2px;
+  accent-color: var(--brand);
+}
+
+.rxe-gcard-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.rxe-link.is-danger {
+  color: var(--danger);
+}
+
+.rxe-undo {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  border-radius: var(--radius);
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-size: 0.8rem;
+}
+
+/* --- Medicine safety alerts ------------------------------------------------ */
+
+.rxe-safety {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rxe-safety li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+
+.rxe-safety li.is-high {
+  background: var(--danger-bg);
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.rxe-safety li.is-medium {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+
+.rxe-safety li.is-overridden {
+  background: var(--surface-2);
+  color: var(--muted);
+}
+
+.rxe-safety-actions {
+  display: inline-flex;
+  flex-shrink: 0;
+  gap: 12px;
+}
+
+.rxe-actionbar-alert {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+/* --- Unsaved draft offer (O-05) -------------------------------------------- */
+
+.rxe-draft {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 16px;
+  background: var(--warn-bg);
+  color: var(--warn);
+  font-size: 0.85rem;
+}
+
+.rxe-draft-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* --- Advice dictation (E-09) ----------------------------------------------- */
+
+.rxe-dictate {
+  display: grid;
+  gap: 6px;
+}
+
+.rxe-dictate-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.8rem;
+}
+
+.rxe-dictate textarea {
+  width: 100%;
+  resize: vertical;
+  font: inherit;
+}
+
+/* --- Template bar (top of the editor) ---------------------------------------- */
+
+.rxe-tplbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+
+.rxe-tplbar-search {
+  position: relative;
+  flex: 0 1 460px;
+  min-width: 260px;
+}
+
+.rxe-tplbar-search .rxe-input {
+  width: 100%;
+}
+
+.rxe-tplbar-list {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 40;
+  width: max(100%, 520px);
+  max-height: 60vh;
+  overflow: auto;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow, 0 10px 30px rgba(15, 28, 24, 0.18));
+}
+
+.rxe-tplbar-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.rxe-tplbar-row.is-active {
+  background: var(--brand-soft);
+}
+
+.rxe-tplbar-row.is-action {
+  color: var(--brand);
+  font-weight: 600;
+}
+
+.rxe-tplbar-main {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.rxe-tplbar-main small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rxe-tplbar-acts {
+  display: inline-flex;
+  gap: 10px;
+  font-size: 0.8rem;
+}
+
+.rxe-tplbar-applied {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rxe-tplbar-applied .rxe-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.rxe-chip-x {
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 2px;
+}
+
+.rxe-tplbar-spacer {
+  flex: 1;
+}
+
+/* --- Groups tab: create and status ------------------------------------------- */
+
+.rxe-groups-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.rxe-groups-top .rxe-input {
+  flex: 1 1 200px;
+}
+
+.rxe-groups-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.rxe-gcard-state {
+  color: var(--warn);
+  font-weight: 600;
+}
+
+.rxe-gcard-state.is-all {
+  color: var(--ok);
+}
+
+.rxe-gcard.is-in {
+  border-color: var(--ok);
+}
+
+/* --- Group and template builder ------------------------------------------------ */
+
+.rxe-modal.is-full {
+  width: min(1180px, calc(100vw - 32px));
+  height: calc(100vh - 48px);
+}
+
+.rxe-builder {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  height: 100%;
+}
+
+.rxe-builder-name {
+  max-width: 520px;
+}
+
+.rxe-builder-main {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+}
+
+.rxe-builder-main.has-nav {
+  grid-template-columns: 200px 1fr;
+  gap: 16px;
+}
+
+.rxe-builder-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow: auto;
+}
+
+.rxe-builder-tab {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.rxe-builder-tab:hover {
+  background: var(--surface-2);
+}
+
+.rxe-builder-tab.is-on {
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-weight: 600;
+}
+
+.rxe-builder-editor {
+  min-width: 0;
+  overflow: auto;
+  padding: 2px;
+}
+
+.rxe-builder-note {
+  margin: 0;
+  font-size: 0.8rem;
+}

@@ -121,7 +121,7 @@ export function targetFromPath(path: string): FileTarget {
   return { kind: "terms", specialty, section: "sheet", subType: `${specialty}.${list}` };
 }
 
-const RESERVED = new Set(["id", "_id", "name", "label", "score", "Score", "specialty", "type", "code", "labelBn", "advices"]);
+const RESERVED = new Set(["id", "_id", "name", "label", "score", "Score", "specialty", "type", "code", "labelBn", "advices", "items"]);
 
 function itemName(raw: unknown): string {
   if (typeof raw === "string") return raw;
@@ -191,6 +191,106 @@ export function parseFile(data: unknown, target: FileTarget, source?: string): P
     if (!prev || term.score > prev.score) byKey.set(term.labelKey, term);
   }
   out.terms = [...byKey.values()];
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Preset pack: the cleaned, one-file-per-specialty format
+// ---------------------------------------------------------------------------
+
+/**
+ * The repo's preset dataset (`prisma/presets/*.json`), written by
+ * `scripts/format-presets.ts` from the raw preset folders. The seed loads it
+ * on a new database, and the admin import accepts the same file.
+ *
+ *   { "format": "clinicalos.presets/1", "specialty": "cardiology",
+ *     "terms": { "cc": [{ "label": "Chest pain", "score": 3 }, …], … },
+ *     "groups": [{ "section": "adv", "name": "…", "score": 10, "items": [{ "label": "…" }] }] }
+ *
+ * Bangla labels need no `labelBn`: it is derived on import, as for raw files.
+ */
+export const PACK_FORMAT = "clinicalos.presets/1";
+
+export type PackTerm = { label: string; score: number; labelBn?: string; code?: string; subType?: string; meta?: Record<string, unknown> };
+export type PackGroup = { section: PresetSection; name: string; score: number; items: { label: string; labelBn?: string }[] };
+export type PresetPack = {
+  format: typeof PACK_FORMAT;
+  specialty: string;
+  terms: Partial<Record<PresetSection, PackTerm[]>>;
+  groups: PackGroup[];
+};
+
+export function isPack(data: unknown): data is PresetPack {
+  return !!data && typeof data === "object" && (data as { format?: unknown }).format === PACK_FORMAT;
+}
+
+const byScoreThenLabel = (a: { score: number; label?: string; name?: string }, b: typeof a) =>
+  b.score - a.score || String(a.label ?? a.name).localeCompare(String(b.label ?? b.name));
+
+/** One pack per specialty from parsed (and merged) results, sorted for stable diffs. */
+export function toPacks(r: ParseResult): PresetPack[] {
+  const packs = new Map<string, PresetPack>();
+  const pack = (specialty: string) =>
+    packs.get(specialty) ?? packs.set(specialty, { format: PACK_FORMAT, specialty, terms: {}, groups: [] }).get(specialty)!;
+  for (const t of r.terms) {
+    const p = pack(t.specialty);
+    const term: PackTerm = {
+      label: t.label,
+      score: t.score,
+      ...(t.labelBn && t.labelBn !== t.label ? { labelBn: t.labelBn } : {}),
+      ...(t.code ? { code: t.code } : {}),
+      ...(t.subType ? { subType: t.subType } : {}),
+      ...(t.meta ? { meta: t.meta } : {}),
+    };
+    (p.terms[t.section] ??= []).push(term);
+  }
+  for (const g of r.groups) {
+    pack(g.specialty).groups.push({
+      section: g.section,
+      name: g.name,
+      score: g.score,
+      items: g.items.map((i) => (i.labelBn && i.labelBn !== i.label ? i : { label: i.label })),
+    });
+  }
+  const out = [...packs.values()].sort((a, b) => a.specialty.localeCompare(b.specialty));
+  for (const p of out) {
+    const terms: PresetPack["terms"] = {};
+    for (const s of SECTIONS) {
+      const list = p.terms[s];
+      if (list?.length) terms[s] = list.sort((a, b) => (a.subType ?? "").localeCompare(b.subType ?? "") || byScoreThenLabel(a, b));
+    }
+    p.terms = terms;
+    p.groups.sort((a, b) => a.section.localeCompare(b.section) || byScoreThenLabel(a, b));
+  }
+  return out;
+}
+
+/** Terms and groups in a pack file. Unknown sections are reported, not guessed. */
+export function parsePack(data: PresetPack, source?: string): ParseResult {
+  const out: ParseResult = { terms: [], groups: [], skipped: [] };
+  const specialty = normSpecialty(data.specialty);
+  for (const [section, list] of Object.entries(data.terms ?? {})) {
+    if (!isSection(section)) {
+      out.skipped.push({ source: source ?? "", reason: `unknown section "${section}"` });
+      continue;
+    }
+    const target: FileTarget = { kind: "terms", specialty, section };
+    // Each item keeps its own sub-type (sheet lists), so parse them one sub-type at a time.
+    const bySub = new Map<string, PackTerm[]>();
+    for (const t of Array.isArray(list) ? list : []) (bySub.get(t.subType ?? "") ?? bySub.set(t.subType ?? "", []).get(t.subType ?? "")!).push(t);
+    for (const [sub, items] of bySub) {
+      const rows = items.map(({ label, score, labelBn, code, meta }) => ({ ...(meta ?? {}), name: label, score, ...(labelBn ? { labelBn } : {}), ...(code ? { code } : {}) }));
+      out.terms.push(...parseFile(rows, sub ? { ...target, subType: sub } : target, source).terms);
+    }
+  }
+  for (const g of Array.isArray(data.groups) ? data.groups : []) {
+    if (!isSection(g.section)) {
+      out.skipped.push({ source: source ?? "", reason: `unknown group section "${g.section}"` });
+      continue;
+    }
+    const parsed = parseFile([{ name: g.name, score: g.score, items: g.items }], { kind: "groups", specialty, section: g.section }, source);
+    out.groups.push(...parsed.groups.map((x) => ({ ...x, items: g.items.filter((i) => i?.label?.trim()).map((i) => ({ label: i.label.trim(), ...(i.labelBn ? { labelBn: i.labelBn } : BANGLA.test(i.label) ? { labelBn: i.label.trim() } : {}) })) })));
+  }
   return out;
 }
 

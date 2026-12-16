@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Module, Param, Patch, Post, Query, Req, Res, UseGuards } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Get, Module, Param, Patch, Post, Query, Req, Res, UseGuards } from "@nestjs/common";
 import { Role, type User } from "@prisma/client";
 import { Type } from "class-transformer";
 import { Allow, ArrayMaxSize, IsArray, IsBoolean, IsInt, IsNotEmpty, IsOptional, IsString, Max, MaxLength, Min, ValidateNested } from "class-validator";
@@ -129,7 +129,7 @@ function sendPack(req: Request, res: Response, pack: { version: string; gz: Buff
   }
 }
 
-/** Doctor catalogue for the IndexedDB pack (FEATURE_PLAN §8.3). Full packs, refetched when the version changes. */
+/** Doctor catalogue for IndexedDB (FEATURE_PLAN §8.3): a full pack once, then only the rows changed since its revision. */
 @Controller("catalog")
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(Role.DOCTOR, Role.SUPER_ADMIN, Role.ADMIN)
@@ -149,6 +149,13 @@ class CatalogController {
   @Get("medicines")
   async medicines(@Req() req: Request, @Res() res: Response) {
     sendPack(req, res, await this.presets.medicinesPackFor());
+  }
+
+  /** Rows changed since a revision: `?kind=terms|medicines&since=<rev>`. */
+  @Get("changes")
+  changes(@Query("kind") kind: string, @Query("since") since: string) {
+    if (kind !== "terms" && kind !== "medicines") throw new BadRequestException('kind must be "terms" or "medicines"');
+    return this.presets.changes(kind, Number(since));
   }
 }
 

@@ -133,6 +133,51 @@ Dependencies that block others: **F-02 (content types) and F-03 (migration) on d
   - Medicines have their own IndexedDB database, `clinicalos-medicines`, with one row per medicine (indexed by brand and generic), a `usage` store and a `meta` store. A medicine's score is the admin boost plus 10 for each time this doctor prescribed it (capped at 100). Search ranks by match, then score. An empty box shows the doctor's most-used and boosted medicines (25), then 25 common generics.
 - **Not done yet:** delta sync and tombstones (the full pack is downloaded again whenever anything changes), per-doctor usage scores (C-04), doctor-owned terms (C-03), and pharma binds in local medicine search.
 
+**Status 2026-12-17 (branch `feat/prescription-editor-groups`): foundations, groups and templates.** It covers F-02, the delta-sync part of O-02/C-02, the groups part of C-03 and O-04, E-04, and the seed part of C-01:
+
+- **Seed (C-01).** `npm run presets:format -- <raw folder>` (in `apps/api`) turns the raw preset folders (`preset_data/s3_prod/preset`, `preset_data/local/preset`) into `prisma/presets/<specialty>.json`: 41 specialties, 32,007 terms, 16 advice groups, 1.7 MB.
+  - The timestamped files in a section folder add to each other (older files hold about 6,600 labels the newest ones don't), so every version is merged and each label keeps its highest score.
+  - `prisma db seed` loads the dataset only when it changed (a hash in `org_settings` under `presets.seed`), and only inserts. Admin edits, renames and hides are never undone.
+  - More presets later: Clinical presets → Import in the platform admin, which also accepts the cleaned pack files.
+- **F-02.** `apps/api/src/prescriptions/content.ts` has `parseContentV2` (checks the shape and returns a clean copy) and `toLegacy`. Both `/prescriptions/sign` and the offline `prescription.sign` op use them.
+- **Delta sync.** `rev` on medicines, clinical terms and preset groups (migration `20261217090000_catalog_rev_doctor_groups`), and `/catalog/changes`. The doctor app applies deltas to IndexedDB and downloads a full pack only the first time or on `reset`.
+- **Groups and templates (E-04, C-03 groups).** One model, `DoctorGroup`: a section group (`section` = cc … fu) or a whole-prescription template (`section` = `all`), with `content` a partial `RxContentV2`.
+  - Saved locally first (IndexedDB `clinicalos-doctor-<id>`), pushed through the sync outbox, and pulled as a delta.
+  - Every section panel has two tabs, the section and "<section> groups" (Alt+L / Alt+G). The Groups tab has save-as-group, search, own and preset groups, a preview with ticks, Add or Replace (only that section), rename and delete.
+  - My templates uses the same cards, with Add to prescription or Replace prescription (this visit's vitals and report values stay).
+  - The last group or template applied can be undone from the bottom bar while nothing else has changed.
+  - Templates kept in localStorage are moved into groups once.
+- **Doctor's own data (rest of C-03, C-04).** One model, `DoctorItem` (migration `20261217120000_doctor_items`), keyed by doctor, `kind` and `key`:
+  - `term`: terms the doctor typed, per section.
+  - `dose`: usual doses, by brand (`b:`) and by generic (`g:`).
+  - `med`: medicines used.
+  - `prefs`: editor prefs.
+
+  Each item carries `useCount` and `lastUsedAt`. The app ranks by use with a 60-day half-life. Writes go through the sync outbox (`doctorItem.put`, `.delete`, `.used`; a use is counted once per op), and `GET /doctors/me/items?since` pulls them. What was kept in localStorage moves over once.
+- **Safety checks.** The Rx panel shows the clinic's CDSS alerts (`lib/cdss.ts`): allergy, duplicate ingredient, interactions, pregnancy and lactation, kidney and liver.
+  - A red alert blocks saving until the medicine is removed, or given with a reason. The reason is kept on the line (`allergyOverride`) in the saved prescription.
+  - Amber alerts are asked about once at save. The bottom bar shows the number of red alerts.
+- **Drafts (O-05).** What is written is kept per patient in IndexedDB (store `drafts`, DB version 3), 800 ms after the last change.
+  - Opening the patient again offers Restore or Discard.
+  - Switching to another patient keeps the first one's draft.
+  - Saving, or New prescription, removes the draft.
+  - Drafts older than 14 days are dropped.
+  - Drafts stay on the computer: server drafts (C-05 PATCH) are not built.
+- **Dictation in Advice (E-09).** A mic in the Advice panel (Bangla by default; Shift+click switches language). What is heard lands in a box to correct, then each sentence becomes an advice line.
+- **Follow-up appointment (A-01).** `Appointment` (migration `20261217150000_appointments`), one per doctor, patient and visit day (Bangladesh time).
+  - Signing with a follow-up date books it; signing the same visit again moves it, and without a date cancels it.
+  - The patient's next visit marks the earlier one done.
+  - Both `/prescriptions/sign` and the offline `prescription.sign` op do this. A failure there never fails the prescription.
+  - `GET /appointments?date` or `?from&to` (at most 62 days): a doctor sees their own, an assistant sees their chamber's.
+  - The save message says "Follow-up booked for …".
+  - There is no appointments screen yet.
+- **Tests.**
+  - `apps/api`: `npm test`, 32 tests (content, toLegacy, preset packs, group rules, item rules, follow-up dates).
+  - `apps/web-doctor`: `npm test`, 21 tests (apply/pick/replace, deltas, item ranking and merge).
+  - Both use `node:test`, with no new dependency. They need Node 22 locally (CI checks build only).
+  - Checked on a throwaway Postgres over HTTP: item ops (replay, stale edit, tombstone) and follow-up book, move, cancel, rebook and done, including through the offline op.
+- **Still open:** server drafts (C-05 PATCH), an appointments screen, and H-01/H-02. The new screens have not been tried in a browser yet.
+
 ### Phase 4: Save, preview, print (Tier 1 part)
 
 | ID | Task | Owner | Est. | Depends | Done when |

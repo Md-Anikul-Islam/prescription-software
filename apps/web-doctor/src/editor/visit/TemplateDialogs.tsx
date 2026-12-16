@@ -1,124 +1,82 @@
 import { observer } from "mobx-react-lite";
-import { useMemo, useState } from "react";
-import { useAuth } from "../../lib/auth";
+import { useState } from "react";
+import { groupStatus, summary, type GroupContent } from "../../groups/apply";
+import { deleteGroup, markGroupUsed, renameGroup, useDoctorGroups } from "../../groups/store";
 import { useToast } from "../../lib/toast";
+import { GroupCard, type GroupView } from "../components/groups/GroupCard";
 import { useEditor } from "../store/context";
 import { Modal } from "./Modal";
-import { deleteTemplate, loadTemplates, saveTemplate, templateContent, templateSummary, type EditorTemplate } from "./templates";
 
-function useDoctorId() {
-  const { session } = useAuth();
-  return session?.doctor?.id || "anon";
-}
+/**
+ * Whole-prescription templates: a group whose section is "all" (see
+ * groups/apply.ts). Kept with the doctor's groups, so they work offline and
+ * follow the doctor to their other computers.
+ */
 
-/** Name the current prescription and keep it as a template. */
-export const SaveTemplateDialog = observer(function SaveTemplateDialog() {
-  const { visit, doc } = useEditor();
-  const doctorId = useDoctorId();
-  const { toast } = useToast();
-  const suggested = doc.content.dx[0]?.label ?? "";
-  const [name, setName] = useState(suggested);
-  const existing = useMemo(() => loadTemplates(doctorId), [doctorId]);
-  const replaces = existing.some((t) => t.name.toLowerCase() === name.trim().toLowerCase());
-  const summary = templateSummary(templateContent(doc.toContent()));
-
-  const save = () => {
-    if (!name.trim()) return;
-    saveTemplate(doctorId, name, doc.toContent());
-    toast(`Template “${name.trim()}” saved`, "ok");
-    visit.close();
-  };
-
-  return (
-    <Modal
-      title="Save as template"
-      onClose={visit.close}
-      footer={
-        <>
-          <button type="button" className="rxe-btn" onClick={visit.close}>
-            Cancel
-          </button>
-          <button type="button" className="rxe-btn is-primary" disabled={!name.trim() || doc.isEmpty} onClick={save}>
-            {replaces ? "Replace template" : "Save template"}
-          </button>
-        </>
-      }
-    >
-      <div className="rxe-panel-stack">
-        {doc.isEmpty ? (
-          <p className="rxe-error">Write the prescription first, then save it as a template.</p>
-        ) : (
-          <>
-            <label className="rxe-field">
-              <span>Template name</span>
-              <input
-                className="rxe-input rxe-input-lg"
-                autoFocus
-                value={name}
-                placeholder="e.g. Viral fever adult"
-                onChange={(e) => setName(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && save()}
-              />
-            </label>
-            <p className="rxe-muted">Keeps: {summary || "the sections written"}. Vitals, reports and dates are left out.</p>
-            {replaces && <p className="rxe-warn">A template with this name exists and will be replaced.</p>}
-          </>
-        )}
-      </div>
-    </Modal>
-  );
-});
-
-/** Pick a saved template to fill the prescription. */
+/** Pick a template: add it to what is written, or replace the prescription with it. */
 export const TemplatesDialog = observer(function TemplatesDialog() {
   const { visit, doc } = useEditor();
-  const doctorId = useDoctorId();
   const { toast } = useToast();
-  const [list, setList] = useState<EditorTemplate[]>(() => loadTemplates(doctorId));
+  const { list, ready } = useDoctorGroups();
   const [q, setQ] = useState("");
-  const shown = list.filter((t) => `${t.name} ${templateSummary(t.content)}`.toLowerCase().includes(q.trim().toLowerCase()));
+  const [openId, setOpenId] = useState<string | null>(null);
+  const templates: GroupView[] = list
+    .filter((g) => g.section === "all")
+    .map((g) => ({ id: g.id, name: g.name, owner: "mine" as const, content: g.content, useCount: g.useCount }));
+  const needle = q.trim().toLowerCase();
+  const shown = templates.filter((t) => `${t.name} ${summary(t.content)}`.toLowerCase().includes(needle));
 
-  const apply = (t: EditorTemplate) => {
-    if (!doc.isEmpty && !window.confirm(`Replace what is written now with “${t.name}”?`)) return;
-    const vitals = { ...doc.content.oe.vitals };
-    doc.replace(templateContent(t.content));
-    for (const [k, v] of Object.entries(vitals)) if (v) doc.setVital(k as never, v);
-    toast(`“${t.name}” applied`, "ok");
+  const apply = (t: GroupView, content: GroupContent, replace: boolean) => {
+    if (replace && !doc.isEmpty && !window.confirm(`Replace what is written now with “${t.name}”? Vitals and report values stay.`)) return;
+    const n = doc.applyGroup(t.name, content, { replace: replace ? "all" : undefined, groupId: t.id });
+    markGroupUsed(t.id);
+    toast(n ? `“${t.name}” applied: ${n} item${n === 1 ? "" : "s"}. Undo is in the bottom bar.` : `Everything in “${t.name}” is already written`, n ? "ok" : "info");
     visit.close();
   };
 
   return (
     <Modal title="My templates" onClose={visit.close} wide>
       <div className="rxe-panel-stack">
-        {list.length === 0 ? (
+        <div className="rxe-groups-top">
+          {templates.length > 0 && (
+            <input className="rxe-input" type="search" autoFocus value={q} placeholder="Search templates" onChange={(e) => setQ(e.target.value)} />
+          )}
+          <button type="button" className="rxe-btn is-primary" onClick={() => visit.openBuilder({ section: "all", name: q.trim() || undefined })}>
+            + New template
+          </button>
+        </div>
+        {templates.length === 0 ? (
           <div className="rxe-empty-box">
-            <p>No templates yet.</p>
-            <p className="rxe-muted">Write a prescription you use often, then press “Save as template” at the bottom.</p>
+            <p>{ready ? "No templates yet." : "Loading templates…"}</p>
+            <p className="rxe-muted">
+              A template is a whole prescription you often write: complaints, diagnosis, medicines, advice and follow-up. Build one with “New
+              template”, or write a prescription and press “Save as template” at the bottom.
+            </p>
           </div>
         ) : (
           <>
-            <input className="rxe-input" type="search" autoFocus value={q} placeholder="Search templates" onChange={(e) => setQ(e.target.value)} />
-            <ul className="rxe-patient-list">
+            <ul className="rxe-gcards">
               {shown.map((t) => (
-                <li key={t.id}>
-                  <button type="button" onClick={() => apply(t)}>
-                    <span className="rxe-patient-row-main">
-                      <strong>{t.name}</strong>
-                      <small className="rxe-muted">{templateSummary(t.content)}</small>
-                    </span>
-                    <span className="rxe-link">Use</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="rxe-icon-btn"
-                    aria-label={`Delete ${t.name}`}
-                    onClick={() => window.confirm(`Delete template “${t.name}”?`) && setList(deleteTemplate(doctorId, t.id))}
-                  >
-                    ×
-                  </button>
-                </li>
+                <GroupCard
+                  key={t.id}
+                  group={t}
+                  open={openId === t.id}
+                  onToggle={() => setOpenId(openId === t.id ? null : t.id)}
+                  addLabel="Add to prescription"
+                  replaceLabel="Replace prescription"
+                  status={groupStatus(doc.content, t.content)}
+                  onApply={(content, replace) => apply(t, content, replace)}
+                  onRemove={() => {
+                    const n = doc.removeGroup(t.name, t.content, t.id);
+                    toast(`“${t.name}” removed${n ? `: ${n} item${n === 1 ? "" : "s"}` : ""}. Undo is in the bottom bar.`, "ok");
+                  }}
+                  onEdit={() => visit.openBuilder({ section: "all", id: t.id, name: t.name, content: t.content })}
+                  onRename={(name) => renameGroup(t.id, name)}
+                  onDelete={() => window.confirm(`Delete template “${t.name}”?`) && deleteGroup(t.id)}
+                />
               ))}
             </ul>
+            {!shown.length && <p className="rxe-muted">No template matches “{q.trim()}”.</p>}
           </>
         )}
       </div>
