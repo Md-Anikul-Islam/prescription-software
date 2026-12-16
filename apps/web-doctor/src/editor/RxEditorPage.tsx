@@ -9,6 +9,7 @@ import { getSection, sectionByShortcut } from "./sections";
 import { EditorProvider, useEditor } from "./store/context";
 import { ActionBar } from "./visit/ActionBar";
 import { DraftBanner } from "./visit/DraftBanner";
+import { TemplateBar } from "./visit/TemplateBar";
 import { useVisitActions } from "./visit/actions";
 import { VisitDialogs } from "./visit/Dialogs";
 import { PatientBar } from "./visit/PatientBar";
@@ -40,6 +41,7 @@ const EditorScreen = observer(function EditorScreen() {
 
   return (
     <div className="rxe">
+      <TemplateBar />
       <header className="rxe-top">
         <PatientBar />
       </header>
@@ -47,7 +49,7 @@ const EditorScreen = observer(function EditorScreen() {
 
       <div className="rxe-context">
         <span className="rxe-muted">
-          Click <strong>+</strong> on a section, or press Alt 1 to 9. Type and press Enter to add. Alt G for groups. Esc closes.
+          Click <strong>+</strong> on a section, or press Alt 1 to 9. Type and press Enter to add. Alt G for groups, Alt T for templates. Esc closes.
         </span>
         <span className="rxe-context-right">
           <CatalogBadge />
@@ -88,6 +90,8 @@ function useEditorKeys() {
   const { saveAndPrint } = useVisitActions();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // The builder runs its own section editors; the prescription's keys wait.
+      if (visit.dialog === "builder") return;
       const mod = e.ctrlKey || e.metaKey;
       if (mod && e.key.toLowerCase() === "p") {
         e.preventDefault();

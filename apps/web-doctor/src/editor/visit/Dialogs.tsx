@@ -3,7 +3,8 @@ import { useEditor } from "../store/context";
 import { PatientDrawer } from "./PatientDrawer";
 import { PrintPreviewDialog } from "./PrintPreviewDialog";
 import { SmsDialog } from "./SmsDialog";
-import { SaveTemplateDialog, TemplatesDialog } from "./TemplateDialogs";
+import { GroupBuilder } from "../components/groups/GroupBuilder";
+import { TemplatesDialog } from "./TemplateDialogs";
 
 /** Renders the open visit dialog, if any. */
 export const VisitDialogs = observer(function VisitDialogs() {
@@ -16,8 +17,8 @@ export const VisitDialogs = observer(function VisitDialogs() {
       return <PrintPreviewDialog />;
     case "sms":
       return <SmsDialog />;
-    case "saveTemplate":
-      return <SaveTemplateDialog />;
+    case "builder":
+      return visit.builder ? <GroupBuilder key={visit.builder.id ?? "new"} init={visit.builder} /> : null;
     case "templates":
       return <TemplatesDialog />;
     default:

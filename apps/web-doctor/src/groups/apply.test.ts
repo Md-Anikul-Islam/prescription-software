@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { RxContentV2, RxLine } from "../editor/content.ts";
-import { applyGroup, contentForGroup, contentFromLabels, groupItems, pickContent, summary } from "./apply.ts";
+import { applyGroup, contentForGroup, contentFromLabels, groupItems, groupStatus, pickContent, removeGroup, summary } from "./apply.ts";
 
 const empty = (): RxContentV2 => ({
   schemaVersion: 2,
@@ -132,5 +132,41 @@ describe("platform groups", () => {
 
   it("summarises a group in one line", () => {
     assert.equal(summary({ dx: [{ label: "Viral fever", status: "confirmed" }], rx: [napa], adv: [{ label: "Rest" }] }), "Dx: Viral fever · 1 medicine · 1 advice");
+  });
+});
+
+describe("groupStatus", () => {
+  const group = { cc: [{ label: "Fever" }, { label: "Cough" }], rx: [napa], fu: { days: 7, texts: ["Come fasting"] } };
+
+  it("counts what is already written", () => {
+    assert.deepEqual(groupStatus(empty(), group), { written: 0, total: 5 });
+    const base = { ...empty(), cc: [{ label: "fever " }], rx: [{ ...napa, dose: "1+0+1" }] };
+    assert.deepEqual(groupStatus(base, group), { written: 2, total: 5 });
+  });
+
+  it("is complete right after applying", () => {
+    const { content } = applyGroup(empty(), group);
+    assert.deepEqual(groupStatus(content, group), { written: 5, total: 5 });
+  });
+});
+
+describe("removeGroup", () => {
+  it("takes out the group's items and keeps the rest", () => {
+    const start = { ...empty(), cc: [{ label: "Headache" }], oe: { vitals: { pulse: "80" }, findings: [] } };
+    const group = { cc: [{ label: "Fever" }], rx: [napa], fu: { days: 7, texts: ["Come fasting"] } };
+    const applied = applyGroup(start, group, { groupId: "g1" }).content;
+    const { content, removed } = removeGroup(applied, group, "g1");
+    assert.equal(removed, 4);
+    assert.deepEqual(content.cc, [{ label: "Headache" }]);
+    assert.deepEqual(content.rx, []);
+    assert.equal(content.fu, null);
+    assert.deepEqual(content.oe.vitals, { pulse: "80" }, "vitals stay");
+    assert.deepEqual(content.groupsApplied, []);
+  });
+
+  it("keeps a follow-up date the doctor set", () => {
+    const base = { ...empty(), fu: { date: "2027-01-05", texts: ["Come fasting", "Bring reports"] } };
+    const { content } = removeGroup(base, { fu: { texts: ["Come fasting"] } });
+    assert.deepEqual(content.fu, { date: "2027-01-05", texts: ["Bring reports"] });
   });
 });

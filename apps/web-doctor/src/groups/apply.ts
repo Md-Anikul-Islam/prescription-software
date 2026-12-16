@@ -296,3 +296,81 @@ export function summary(content: GroupContent): string {
   const text = bits.filter(Boolean).join(" · ");
   return text || `${countItems(content)} items`;
 }
+
+// ---------------------------------------------------------------------------
+// How much of a group is written, and taking it back out
+// ---------------------------------------------------------------------------
+
+export type GroupStatus = { written: number; total: number };
+
+/**
+ * How many of the group's items the prescription already has, so a group can
+ * show "3 of 5 written" and offer Remove when all are in. Vitals and specialty
+ * sheets are values, not items, and are not counted.
+ */
+export function groupStatus(base: RxContentV2, add: GroupContent): GroupStatus {
+  let written = 0;
+  let total = 0;
+  for (const key of LIST_KEYS) {
+    const items = key === "oe" ? add.oe?.findings : (add[key] as unknown[] | undefined);
+    const target = (key === "oe" ? base.oe.findings : base[key]) as unknown[];
+    for (const it of items ?? []) {
+      total++;
+      if (isDup(key, target, it)) written++;
+    }
+  }
+  for (const t of add.fu?.texts ?? []) {
+    total++;
+    if (base.fu?.texts.some((x) => same(x, t))) written++;
+  }
+  if (add.fu?.days) {
+    total++;
+    if (base.fu?.days === add.fu.days) written++;
+  }
+  for (const [id, items] of Object.entries(add.custom ?? {})) {
+    for (const it of items) {
+      total++;
+      if ((base.custom?.[id] ?? []).some((x) => same(x.label, it.label))) written++;
+    }
+  }
+  return { written, total };
+}
+
+/**
+ * The prescription without the group's items: what "Remove" on a group or an
+ * applied template does. Items are matched as when applying (label, or brand
+ * and strength), so an item the doctor edited after adding stays only if its
+ * label changed. This visit's vitals are never removed.
+ */
+export function removeGroup(base: RxContentV2, add: GroupContent, groupId?: string): { content: RxContentV2; removed: number } {
+  const c = clone(base);
+  let removed = 0;
+  for (const key of LIST_KEYS) {
+    const items = (key === "oe" ? add.oe?.findings : (add[key] as unknown[] | undefined)) ?? [];
+    if (!items.length) continue;
+    const list = (key === "oe" ? c.oe.findings : c[key]) as unknown[];
+    const kept = list.filter((it) => !isDup(key, items, it));
+    removed += list.length - kept.length;
+    if (key === "oe") c.oe.findings = kept as OeFinding[];
+    else (c[key] as unknown[]) = kept;
+  }
+  if (add.fu && c.fu) {
+    const texts = c.fu.texts.filter((t) => !add.fu!.texts.some((x) => same(x, t)));
+    removed += c.fu.texts.length - texts.length;
+    const fu: FuContent = { ...c.fu, texts };
+    if (add.fu.days && fu.days === add.fu.days) {
+      delete fu.days;
+      removed++;
+    }
+    c.fu = fu.date || fu.days || fu.texts.length ? fu : null;
+  }
+  for (const [id, items] of Object.entries(add.custom ?? {})) {
+    const list = c.custom?.[id];
+    if (!list) continue;
+    const kept = list.filter((x) => !items.some((it) => same(x.label, it.label)));
+    removed += list.length - kept.length;
+    c.custom![id] = kept;
+  }
+  if (groupId) c.groupsApplied = c.groupsApplied.filter((g) => g !== groupId);
+  return { content: c, removed };
+}

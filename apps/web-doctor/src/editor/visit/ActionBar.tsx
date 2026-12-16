@@ -1,12 +1,13 @@
 import { observer } from "mobx-react-lite";
+import { contentForGroup } from "../../groups/apply";
 import { useEditor } from "../store/context";
 import { blocking, rxAlerts } from "../safety/rxSafety";
 import { useVisitActions } from "./actions";
 
 /**
- * Sticky bar at the bottom: save state on the left, then Templates (and
- * Undo right after a group or template is applied), Print preview, Save as
- * template, Send SMS and Save & Print.
+ * Sticky bar at the bottom: save state on the left, Undo right after a group
+ * or template is applied or removed, then Print preview, Save as template,
+ * Send SMS and Save & Print. Templates are picked in the bar at the top.
  */
 export const ActionBar = observer(function ActionBar() {
   const { visit, doc, ui } = useEditor();
@@ -28,12 +29,9 @@ export const ActionBar = observer(function ActionBar() {
         <span className="rxe-dot" aria-hidden="true" />
         {status}
       </span>
-      <button type="button" className="rxe-btn" onClick={() => visit.open("templates")}>
-        My templates
-      </button>
       {doc.canUndoApply && doc.lastApply && (
         <span className="rxe-undo" role="status">
-          Applied “{doc.lastApply.name}”
+          {doc.lastApply.added < 0 ? "Removed" : "Applied"} “{doc.lastApply.name}”
           <button type="button" className="rxe-link" onClick={doc.undoApply}>
             Undo
           </button>
@@ -48,7 +46,13 @@ export const ActionBar = observer(function ActionBar() {
       <button type="button" className="rxe-btn" onClick={() => visit.open("preview")} aria-keyshortcuts="Control+P">
         Print preview
       </button>
-      <button type="button" className="rxe-btn" onClick={() => visit.open("saveTemplate")}>
+      <button
+        type="button"
+        className="rxe-btn"
+        disabled={!doc.hasWriting}
+        title={doc.hasWriting ? "Name this prescription and keep it as a template" : "Write the prescription first"}
+        onClick={() => visit.openBuilder({ section: "all", name: doc.content.dx[0]?.label, content: contentForGroup(doc.content, "all") })}
+      >
         Save as template
       </button>
       <button type="button" className="rxe-btn" onClick={() => visit.open("sms")}>

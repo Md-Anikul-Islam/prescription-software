@@ -1,6 +1,16 @@
 import { makeAutoObservable } from "mobx";
 import type { Patient, Prescription, QueueRow } from "../../api/types";
 import type { Draft } from "../../doctorData/drafts";
+import type { GroupContent, GroupSection } from "../../groups/apply";
+
+/** What the group and template builder opens with. */
+export type BuilderInit = {
+  section: GroupSection;
+  /** Set when editing one of the doctor's own groups. */
+  id?: string;
+  name?: string;
+  content?: GroupContent;
+};
 
 export type SavedRx = {
   id: string;
@@ -11,7 +21,7 @@ export type SavedRx = {
   snapshot: string;
 };
 
-export type VisitDialog = "patient" | "patientNew" | "preview" | "sms" | "saveTemplate" | "templates" | null;
+export type VisitDialog = "patient" | "patientNew" | "preview" | "sms" | "templates" | "builder" | null;
 
 /**
  * The visit around the prescription: who the patient is, their past
@@ -30,6 +40,8 @@ export class VisitStore {
   draftOffer: Draft | null = null;
   /** True from picking a patient until their draft has been looked up: autosave waits. */
   draftChecking = false;
+  /** The group or template being built or edited (dialog "builder"). */
+  builder: BuilderInit | null = null;
 
   constructor() {
     makeAutoObservable(this, {}, { autoBind: true });
@@ -66,8 +78,15 @@ export class VisitStore {
     this.dialog = dialog;
   }
 
+  /** Opens the builder for a new group or template, or to edit one. */
+  openBuilder(init: BuilderInit) {
+    this.builder = init;
+    this.dialog = "builder";
+  }
+
   close() {
     this.dialog = null;
+    this.builder = null;
   }
 
   setBusy(busy: VisitStore["busy"]) {

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { groupItems, pickContent, summary, type GroupContent } from "../../../groups/apply";
+import { groupItems, pickContent, summary, type GroupContent, type GroupStatus } from "../../../groups/apply";
 
 /** A group or template as the cards show it: the doctor's own, or a platform preset. */
 export type GroupView = {
@@ -16,6 +16,7 @@ export type GroupView = {
  * One group: name, what it holds and how often it was used. Opening it shows
  * every item with a tick, so the doctor can leave some out, then
  * "Add" (keeps what is written) or "Replace" (empties the section first).
+ * When everything in it is written already, the quick button removes it.
  */
 export function GroupCard({
   group,
@@ -26,6 +27,9 @@ export function GroupCard({
   onApply,
   onRename,
   onDelete,
+  onEdit,
+  onRemove,
+  status,
 }: {
   group: GroupView;
   open: boolean;
@@ -36,6 +40,12 @@ export function GroupCard({
   onApply: (content: GroupContent, replace: boolean) => void;
   onRename?: (name: string) => void;
   onDelete?: () => void;
+  /** Opens the builder: the doctor's own group, or a copy of a preset. */
+  onEdit?: () => void;
+  /** Takes the group's items back out of the prescription. */
+  onRemove?: () => void;
+  /** How much of it the prescription already has. */
+  status?: GroupStatus;
 }) {
   const items = useMemo(() => groupItems(group.content), [group.content]);
   const [picked, setPicked] = useState<Set<string>>(() => new Set(items.map((i) => i.ref)));
@@ -43,6 +53,8 @@ export function GroupCard({
   const many = new Set(items.map((i) => i.key)).size > 1;
   const all = picked.size === items.length;
   const bodyId = `rxe-gcard-${group.id}`;
+  const allIn = !!status && status.total > 0 && status.written === status.total;
+  const someIn = !!status && status.written > 0 && !allIn;
 
   const toggle = (ref: string) =>
     setPicked((prev) => {
@@ -60,7 +72,7 @@ export function GroupCard({
   };
 
   return (
-    <li className={`rxe-gcard${open ? " is-open" : ""}`}>
+    <li className={`rxe-gcard${open ? " is-open" : ""}${allIn ? " is-in" : ""}`}>
       <div className="rxe-gcard-head">
         {renaming != null ? (
           <input
@@ -90,13 +102,23 @@ export function GroupCard({
               {group.useCount ? ` · used ${group.useCount}×` : ""}
               {group.specialty ? ` · ${group.specialty}` : ""}
             </small>
+            {(allIn || someIn) && (
+              <small className={`rxe-gcard-state${allIn ? " is-all" : ""}`}>
+                {allIn ? "✓ All written" : `${status!.written} of ${status!.total} written`}
+              </small>
+            )}
           </button>
         )}
-        {!open && renaming == null && (
-          <button type="button" className="rxe-btn" onClick={() => onApply(group.content, false)} title={`${addLabel} all ${items.length} items`}>
-            {addLabel}
-          </button>
-        )}
+        {!open && renaming == null &&
+          (allIn && onRemove ? (
+            <button type="button" className="rxe-btn" onClick={onRemove} title={`Take the ${items.length} items of “${group.name}” out`}>
+              Remove
+            </button>
+          ) : (
+            <button type="button" className="rxe-btn" onClick={() => onApply(group.content, false)} title={`${addLabel} all ${items.length} items`}>
+              {someIn ? `${addLabel} the rest` : addLabel}
+            </button>
+          ))}
       </div>
 
       {open && (
@@ -131,7 +153,17 @@ export function GroupCard({
                 {replaceLabel}
               </button>
             )}
+            {onRemove && status && status.written > 0 && (
+              <button type="button" className="rxe-btn" onClick={onRemove}>
+                Remove from prescription
+              </button>
+            )}
             <span className="rxe-actionbar-spacer" />
+            {onEdit && (
+              <button type="button" className="rxe-link" onClick={onEdit}>
+                {group.owner === "mine" ? "Edit" : "Edit a copy"}
+              </button>
+            )}
             {onRename && (
               <button type="button" className="rxe-link" onClick={() => setRenaming(group.name)}>
                 Rename

@@ -1,5 +1,5 @@
 import { makeAutoObservable, toJS } from "mobx";
-import { applyGroup, type GroupContent, type GroupSection } from "../../groups/apply";
+import { applyGroup, removeGroup, type GroupContent, type GroupSection } from "../../groups/apply";
 import { emptyContent, type FuContent, type OeFinding, type RxContentV2 } from "../content";
 import { CORE_SECTIONS, getModule, type SectionKey, type VitalKey } from "../sections";
 
@@ -137,6 +137,19 @@ export class RxDocument {
     this.content = r.content;
     this.lastApply = { name, added: r.added, before: structuredClone(before), after: JSON.stringify(r.content) };
     return r.added;
+  }
+
+  /**
+   * Takes a group's or template's items back out (Remove on a group, × on an
+   * applied template). Undo puts them back while nothing else changed.
+   */
+  removeGroup(name: string, add: GroupContent, groupId?: string): number {
+    const before = toJS(this.content);
+    const r = removeGroup(before, add, groupId);
+    if (r.removed === 0 && !(groupId && before.groupsApplied.includes(groupId))) return 0;
+    this.content = r.content;
+    this.lastApply = { name, added: -r.removed, before: structuredClone(before), after: JSON.stringify(r.content) };
+    return r.removed;
   }
 
   /** True while the last apply can still be undone: nothing was changed after it. */

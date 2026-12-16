@@ -1718,3 +1718,212 @@ body:has(.rxe-actionbar) .toast-host {
   resize: vertical;
   font: inherit;
 }
+
+/* --- Template bar (top of the editor) ---------------------------------------- */
+
+.rxe-tplbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+
+.rxe-tplbar-search {
+  position: relative;
+  flex: 0 1 460px;
+  min-width: 260px;
+}
+
+.rxe-tplbar-search .rxe-input {
+  width: 100%;
+}
+
+.rxe-tplbar-list {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 40;
+  width: max(100%, 520px);
+  max-height: 60vh;
+  overflow: auto;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow, 0 10px 30px rgba(15, 28, 24, 0.18));
+}
+
+.rxe-tplbar-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.rxe-tplbar-row.is-active {
+  background: var(--brand-soft);
+}
+
+.rxe-tplbar-row.is-action {
+  color: var(--brand);
+  font-weight: 600;
+}
+
+.rxe-tplbar-main {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.rxe-tplbar-main small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rxe-tplbar-acts {
+  display: inline-flex;
+  gap: 10px;
+  font-size: 0.8rem;
+}
+
+.rxe-tplbar-applied {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rxe-tplbar-applied .rxe-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.rxe-chip-x {
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 2px;
+}
+
+.rxe-tplbar-spacer {
+  flex: 1;
+}
+
+/* --- Groups tab: create and status ------------------------------------------- */
+
+.rxe-groups-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.rxe-groups-top .rxe-input {
+  flex: 1 1 200px;
+}
+
+.rxe-groups-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.rxe-gcard-state {
+  color: var(--warn);
+  font-weight: 600;
+}
+
+.rxe-gcard-state.is-all {
+  color: var(--ok);
+}
+
+.rxe-gcard.is-in {
+  border-color: var(--ok);
+}
+
+/* --- Group and template builder ------------------------------------------------ */
+
+.rxe-modal.is-full {
+  width: min(1180px, calc(100vw - 32px));
+  height: calc(100vh - 48px);
+}
+
+.rxe-builder {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  height: 100%;
+}
+
+.rxe-builder-name {
+  max-width: 520px;
+}
+
+.rxe-builder-main {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+}
+
+.rxe-builder-main.has-nav {
+  grid-template-columns: 200px 1fr;
+  gap: 16px;
+}
+
+.rxe-builder-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow: auto;
+}
+
+.rxe-builder-tab {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.rxe-builder-tab:hover {
+  background: var(--surface-2);
+}
+
+.rxe-builder-tab.is-on {
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-weight: 600;
+}
+
+.rxe-builder-editor {
+  min-width: 0;
+  overflow: auto;
+  padding: 2px;
+}
+
+.rxe-builder-note {
+  margin: 0;
+  font-size: 0.8rem;
+}

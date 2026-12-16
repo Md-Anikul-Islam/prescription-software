@@ -2,6 +2,7 @@ import { observer } from "mobx-react-lite";
 import { useEffect, useRef } from "react";
 import type { RxContentV2 } from "../content";
 import { getModule, type SectionKey } from "../sections";
+import { contentForGroup } from "../../groups/apply";
 import { useEditor } from "../store/context";
 import type { RxDocument } from "../store/RxDocument";
 import { contentFromPast } from "../visit/pastVisit";
@@ -99,7 +100,11 @@ export const SectionPanel = observer(function SectionPanel() {
           {count} {count === 1 ? "item" : "items"}
         </span>
         {tab === "list" && count > 0 && (
-          <button type="button" className="rxe-link" onClick={() => ui.setTab("groups")}>
+          <button
+            type="button"
+            className="rxe-link"
+            onClick={() => visit.openBuilder({ section: active.section, content: contentForGroup(doc.content, active.section, { withExtras: true }) })}
+          >
             Save as group
           </button>
         )}
