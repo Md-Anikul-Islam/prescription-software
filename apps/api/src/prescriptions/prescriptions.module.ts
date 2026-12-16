@@ -24,6 +24,7 @@ import { NotifyService } from "../notify/notify.service";
 import type { NotifyChannel } from "../notify/notify.types";
 import { loadEffectiveOrgControls } from "../org/org.module";
 import { PrismaService } from "../prisma/prisma.service";
+import { ContentError, parseContentV2, toLegacy, type RxContentV2 } from "./content";
 
 class MedLineDto {
   @IsString() brand!: string;
@@ -115,6 +116,23 @@ class PrescriptionsController {
       );
     }
 
+    // v2 content is checked and cleaned before it is stored (F-02). The legacy
+    // fields the client sends (pad-formatted) win; toLegacy fills any it left out.
+    let content: RxContentV2 | null = null;
+    if (dto.content) {
+      try {
+        content = parseContentV2(dto.content);
+      } catch (e) {
+        if (e instanceof ContentError) throw new BadRequestException(e.message);
+        throw e;
+      }
+    }
+    const legacy = content ? toLegacy(content, new Date().toISOString().slice(0, 10)) : null;
+    const lines: MedLineDto[] = dto.lines?.length || !legacy ? dto.lines ?? [] : legacy.lines;
+    if (lines.length > controls.maxRxLines) {
+      throw new BadRequestException(`Prescription limited to ${controls.maxRxLines} medicine lines by Super Admin`);
+    }
+
     const shareToken = randomBytes(16).toString("hex");
     const verifyCode = randomBytes(4).toString("hex").toUpperCase();
 
@@ -123,20 +141,18 @@ class PrescriptionsController {
         patientId: dto.patientId,
         doctorId: req.user.id,
         chamberId: dto.chamberId,
-        chiefComplaint: dto.chiefComplaint,
-        diagnosis: dto.diagnosis,
-        advice: dto.advice,
-        adviceBn: dto.adviceBn,
-        followUpDate: dto.followUpDate,
-        ...(dto.content
-          ? { content: dto.content as Prisma.InputJsonObject, schemaVersion: Number(dto.content.schemaVersion) || 2 }
-          : {}),
+        chiefComplaint: dto.chiefComplaint ?? (legacy?.chiefComplaint || undefined),
+        diagnosis: dto.diagnosis ?? (legacy?.diagnosis || undefined),
+        advice: dto.advice ?? (legacy?.advice || undefined),
+        adviceBn: dto.adviceBn ?? (legacy?.adviceBn || undefined),
+        followUpDate: dto.followUpDate ?? (legacy?.followUpDate || undefined),
+        ...(content ? { content: content as unknown as Prisma.InputJsonObject, schemaVersion: 2 } : {}),
         status: PrescriptionStatus.SIGNED,
         signedAt: new Date(),
         shareToken,
         verifyCode,
         lines: {
-          create: dto.lines.map((line, i) => ({
+          create: lines.map((line, i) => ({
             brand: line.brand,
             generic: line.generic,
             strength: line.strength,
