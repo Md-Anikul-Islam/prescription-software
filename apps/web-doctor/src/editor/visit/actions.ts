@@ -141,7 +141,14 @@ export function useVisitActions() {
         void deleteDraft(doctorId, visit.patient.id);
         content.rx.forEach(rememberDose);
         if (visit.queueRow) void api.updateQueueStatus(visit.queueRow.id, "done").catch(() => undefined);
-        toast(`Saved. Verify code ${rx.verifyCode ?? "—"}`, "ok");
+        const fu = rx.followUp;
+        const fuText =
+          fu?.status === "booked" && fu.date
+            ? ` Follow-up booked for ${new Date(`${fu.date}T00:00:00`).toLocaleDateString([], { day: "numeric", month: "short" })}.`
+            : fu?.status === "cancelled"
+              ? " Follow-up cancelled."
+              : "";
+        toast(`Saved. Verify code ${rx.verifyCode ?? "—"}.${fuText}`, "ok");
         return saved;
       } catch (e) {
         toast(errText(e, "Could not save. Check the internet connection and try again."), "err");

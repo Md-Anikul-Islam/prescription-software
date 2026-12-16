@@ -26,6 +26,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import { parseContentV2, toLegacy } from "../prescriptions/content";
 import { DoctorGroupsModule, DoctorGroupsService } from "../doctor-groups/doctor-groups.module";
 import { DoctorItemsModule, DoctorItemsService } from "../doctor-items/doctor-items.module";
+import { AppointmentsModule, AppointmentsService } from "../appointments/appointments.module";
 
 class SyncOpDto {
   @IsString() id!: string;
@@ -82,6 +83,7 @@ class SyncController {
     private readonly prisma: PrismaService,
     private readonly doctorGroups: DoctorGroupsService,
     private readonly doctorItems: DoctorItemsService,
+    private readonly appointments: AppointmentsService,
   ) {}
 
   @Get("status")
@@ -643,7 +645,7 @@ class SyncController {
           (p.verifyCode ? String(p.verifyCode) : "") ||
           randomBytes(4).toString("hex").toUpperCase();
 
-        await this.prisma.prescription.create({
+        const signed = await this.prisma.prescription.create({
           data: {
             id: rxId,
             patientId,
@@ -676,6 +678,17 @@ class SyncController {
             },
           },
         });
+        // The follow-up appointment (A-01); the prescription is saved either way.
+        await this.appointments
+          .fromPrescription({
+            doctorId,
+            patientId,
+            chamberId: signed.chamberId,
+            prescriptionId: signed.id,
+            signedAt: signed.signedAt ?? new Date(),
+            dates: [legacy?.followUpDate, p.followUpDate],
+          })
+          .catch((e) => console.error("follow-up appointment failed", signed.id, e));
         return {};
       }
       case "doctorGroup.upsert":
@@ -732,7 +745,7 @@ class SyncController {
 }
 
 @Module({
-  imports: [AuthModule, DoctorGroupsModule, DoctorItemsModule],
+  imports: [AuthModule, DoctorGroupsModule, DoctorItemsModule, AppointmentsModule],
   controllers: [SyncController],
 })
 export class SyncModule {}

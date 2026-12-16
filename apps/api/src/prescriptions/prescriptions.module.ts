@@ -16,6 +16,7 @@ import { IsArray, IsIn, IsObject, IsOptional, IsString, IsUUID, ValidateNested }
 import { Type } from "class-transformer";
 import { Prisma, PrescriptionStatus, Role, User } from "@prisma/client";
 import { randomBytes } from "node:crypto";
+import { AppointmentsModule, AppointmentsService, type AppointmentResult } from "../appointments/appointments.module";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { Roles } from "../auth/roles.decorator";
 import { RolesGuard } from "../auth/roles.guard";
@@ -67,7 +68,8 @@ class SharePrescriptionDto {
 class PrescriptionsController {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly notify: NotifyService
+    private readonly notify: NotifyService,
+    private readonly appointments: AppointmentsService
   ) {}
 
   /** Timeline / admin overview — filter by patientId when provided.
@@ -178,7 +180,22 @@ class PrescriptionsController {
       },
     });
 
-    return rx;
+    // The follow-up appointment (A-01). The prescription is saved either way.
+    let followUp: AppointmentResult = { status: "none" };
+    try {
+      followUp = await this.appointments.fromPrescription({
+        doctorId: req.user.id,
+        patientId: dto.patientId,
+        chamberId: dto.chamberId,
+        prescriptionId: rx.id,
+        signedAt: rx.signedAt ?? new Date(),
+        dates: [legacy?.followUpDate, dto.followUpDate],
+      });
+    } catch (e) {
+      console.error("follow-up appointment failed", rx.id, e);
+    }
+
+    return { ...rx, followUp };
   }
 
   /** HL7 FHIR R4 Bundle for a signed prescription (Patient + Practitioner + MedicationRequest*). */
@@ -420,7 +437,7 @@ class PrescriptionsController {
 }
 
 @Module({
-  imports: [NotifyModule],
+  imports: [NotifyModule, AppointmentsModule],
   controllers: [PrescriptionsController],
 })
 export class PrescriptionsModule {}

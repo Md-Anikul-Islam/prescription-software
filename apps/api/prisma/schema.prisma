@@ -69,6 +69,7 @@ model User {
   printProfiles          PrintProfile[]
   doctorGroups           DoctorGroup[]
   doctorItems            DoctorItem[]
+  appointments           Appointment[]       @relation("DoctorAppointments")
   subscriptionsActivated Subscription[]      @relation("SubscriptionActivator")
 
   @@index([role])
@@ -185,6 +186,7 @@ model Chamber {
   prescriptions Prescription[]
   queueItems    QueueItem[]
   printProfiles PrintProfile[]
+  appointments  Appointment[]
 
   @@map("chambers")
 }
@@ -244,6 +246,7 @@ model Patient {
   prescriptions Prescription[]
   queueItems    QueueItem[]
   labResults    LabObservation[]
+  appointments  Appointment[]
 
   @@index([phone])
   @@index([name])
@@ -627,3 +630,28 @@ model DoctorItem {
   @@map("doctor_items")
 }
 
+/// Follow-up visit booked from a prescription (A-01). One per doctor, patient
+/// and the visit day that set it, so saving the same visit again moves it
+/// instead of adding another. status: booked | cancelled | done.
+model Appointment {
+  id             String   @id @default(uuid())
+  doctorId       String   @map("doctor_id")
+  patientId      String   @map("patient_id")
+  chamberId      String?  @map("chamber_id")
+  date           DateTime @db.Date
+  /// The visit (clinic day) whose prescription set this follow-up.
+  fromDay        DateTime @map("from_day") @db.Date
+  status         String   @default("booked")
+  prescriptionId String?  @map("prescription_id")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  doctor  User     @relation("DoctorAppointments", fields: [doctorId], references: [id])
+  patient Patient  @relation(fields: [patientId], references: [id])
+  chamber Chamber? @relation(fields: [chamberId], references: [id])
+
+  @@unique([doctorId, patientId, fromDay])
+  @@index([chamberId, date, status])
+  @@index([doctorId, date, status])
+  @@map("appointments")
+}

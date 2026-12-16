@@ -1,4 +1,5 @@
 import type {
+  Appointment,
   Chamber,
   DoctorSession,
   HelperAskResult,
@@ -576,7 +577,13 @@ export async function signPrescription(payload: Record<string, unknown>): Promis
     method: "POST",
     body: JSON.stringify(payload),
   });
-  return mapPrescription(rx);
+  return { ...mapPrescription(rx), followUp: rx.followUp as Prescription["followUp"] };
+}
+
+/** Booked follow-ups on a day (default today), or from `from` to `to` (A-01). */
+export async function listAppointments(q: { chamberId?: string; date?: string; from?: string; to?: string } = {}): Promise<Appointment[]> {
+  const qs = new URLSearchParams(Object.entries(q).filter(([, v]) => !!v) as [string, string][]).toString();
+  return request<Appointment[]>(`/appointments${qs ? `?${qs}` : ""}`);
 }
 
 export async function sharePrescription(id: string, opts: { channel?: string; phone?: string } = {}) {

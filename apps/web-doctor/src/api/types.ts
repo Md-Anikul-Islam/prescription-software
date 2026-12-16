@@ -180,8 +180,25 @@ export interface RxLineDraft {
   instructionBn?: string;
 }
 
+/** What saving did to the visit's follow-up appointment (A-01). */
+export type FollowUpResult = { status: "booked" | "cancelled" | "none"; date?: string };
+
+/** A booked follow-up visit (GET /appointments). */
+export type Appointment = {
+  id: string;
+  date: string;
+  fromDay: string;
+  status: string;
+  chamberId: string | null;
+  prescriptionId: string | null;
+  patient: { id: string; name: string; nameBn?: string | null; phone?: string | null; ageYears?: number | null; sex?: string | null };
+  doctor: { id: string; fullName: string };
+};
+
 export interface Prescription {
   id: string;
+  /** Only on the answer to signing. */
+  followUp?: FollowUpResult;
   patientId: string;
   chamberId: string;
   status: string;
