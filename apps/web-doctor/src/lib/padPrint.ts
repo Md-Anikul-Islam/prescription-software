@@ -7,6 +7,8 @@ import {
   freqLocaleFromPad,
 } from "./frequency";
 import { loadPadLayoutLocal, type PadLayoutV1 } from "./padLayout";
+import { resolveDefaultProfile } from "../print-profiles/api";
+import { printWithProfile } from "../print-profiles/print";
 
 type PadCtx = {
   patient: Record<string, unknown> | null;
@@ -231,6 +233,8 @@ export function buildPayload(ctx: PadCtx) {
       heightCm: patient?.heightCm,
       phone: String(patient?.phone || ""),
       address: String(patient?.address || ""),
+      bloodGroup: String(patient?.bloodGroup || ""),
+      dob: String(patient?.dateOfBirth || patient?.dob || ""),
       allergies: Array.isArray(patient?.allergies)
         ? (patient!.allergies as string[]).join(", ")
         : String(patient?.allergies || ""),
@@ -413,6 +417,12 @@ async function waitForPrintAssets(host: HTMLElement, ms = 1200) {
 export async function printPad(ctx: PadCtx) {
   window.dispatchEvent(new Event("cos:stop-dictation"));
   const payload = buildPayload(ctx);
+  // A chamber with a default print profile prints through it; otherwise the classic pad below.
+  const profile = await resolveDefaultProfile(ctx.chamber?.id ? String(ctx.chamber.id) : null);
+  if (profile) {
+    await printWithProfile(profile.config, payload);
+    return payload;
+  }
   const host = await renderToHost(payload);
   // Ensure A5/A4 page box matches the sheet (QR + footer stay on one page).
   const paper = payload.meta?.paper === "a4" ? "A4" : "A5";
