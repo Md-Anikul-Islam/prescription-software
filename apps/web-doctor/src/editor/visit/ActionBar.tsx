@@ -3,8 +3,9 @@ import { useEditor } from "../store/context";
 import { useVisitActions } from "./actions";
 
 /**
- * Sticky bar at the bottom: save state on the left, then Templates,
- * Print preview, Save as template, Send SMS and Save & Print.
+ * Sticky bar at the bottom: save state on the left, then Templates (and
+ * Undo right after a group or template is applied), Print preview, Save as
+ * template, Send SMS and Save & Print.
  */
 export const ActionBar = observer(function ActionBar() {
   const { visit, doc } = useEditor();
@@ -28,6 +29,14 @@ export const ActionBar = observer(function ActionBar() {
       <button type="button" className="rxe-btn" onClick={() => visit.open("templates")}>
         My templates
       </button>
+      {doc.canUndoApply && doc.lastApply && (
+        <span className="rxe-undo" role="status">
+          Applied “{doc.lastApply.name}”
+          <button type="button" className="rxe-link" onClick={doc.undoApply}>
+            Undo
+          </button>
+        </span>
+      )}
       <span className="rxe-actionbar-spacer" />
       <button type="button" className="rxe-btn" onClick={() => visit.open("preview")} aria-keyshortcuts="Control+P">
         Print preview

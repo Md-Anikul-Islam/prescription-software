@@ -23,6 +23,8 @@ import { RolesGuard } from "../auth/roles.guard";
 import { allocateQueueSerial, withSerialRetry } from "../common/queue-serial";
 import { loadEffectiveOrgControls } from "../org/org.module";
 import { PrismaService } from "../prisma/prisma.service";
+import { parseContentV2, toLegacy } from "../prescriptions/content";
+import { DoctorGroupsModule, DoctorGroupsService } from "../doctor-groups/doctor-groups.module";
 
 class SyncOpDto {
   @IsString() id!: string;
@@ -75,7 +77,10 @@ function normalizeQueueStatus(raw: unknown): string {
 
 @Controller("sync")
 class SyncController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly doctorGroups: DoctorGroupsService,
+  ) {}
 
   @Get("status")
   async status() {
@@ -623,8 +628,12 @@ class SyncController {
         const patient = await this.prisma.patient.findUnique({ where: { id: patientId } });
         if (!patient) throw new Error(`Unknown patient ${patientId} — sync patient.upsert first`);
 
-        const lines = Array.isArray(p.lines) ? (p.lines as Record<string, unknown>[]) : [];
-        if (!lines.length) throw new Error("prescription.sign requires at least one line");
+        // v2 content from the new editor: checked like POST /prescriptions/sign (throws on a bad shape).
+        const content = p.content ? parseContentV2(p.content) : null;
+        const legacy = content ? toLegacy(content, new Date().toISOString().slice(0, 10)) : null;
+        const pushed = Array.isArray(p.lines) ? (p.lines as Record<string, unknown>[]) : [];
+        const lines = pushed.length || !legacy ? pushed : (legacy.lines as unknown as Record<string, unknown>[]);
+        if (!lines.length && !content) throw new Error("prescription.sign requires at least one line");
 
         const shareToken =
           (p.shareToken ? String(p.shareToken) : "") || randomBytes(16).toString("hex");
@@ -638,11 +647,12 @@ class SyncController {
             patientId,
             doctorId,
             chamberId: p.chamberId ? String(p.chamberId) : undefined,
-            chiefComplaint: p.chiefComplaint ? String(p.chiefComplaint) : undefined,
-            diagnosis: p.diagnosis ? String(p.diagnosis) : undefined,
-            advice: p.advice ? String(p.advice) : undefined,
-            adviceBn: p.adviceBn ? String(p.adviceBn) : undefined,
-            followUpDate: p.followUpDate ? String(p.followUpDate) : undefined,
+            chiefComplaint: p.chiefComplaint ? String(p.chiefComplaint) : legacy?.chiefComplaint || undefined,
+            diagnosis: p.diagnosis ? String(p.diagnosis) : legacy?.diagnosis || undefined,
+            advice: p.advice ? String(p.advice) : legacy?.advice || undefined,
+            adviceBn: p.adviceBn ? String(p.adviceBn) : legacy?.adviceBn || undefined,
+            followUpDate: p.followUpDate ? String(p.followUpDate) : legacy?.followUpDate || undefined,
+            ...(content ? { content: content as unknown as Prisma.InputJsonObject, schemaVersion: 2 } : {}),
             status: PrescriptionStatus.SIGNED,
             signedAt: p.signedAt ? new Date(String(p.signedAt)) : new Date(),
             shareToken,
@@ -666,6 +676,29 @@ class SyncController {
         });
         return {};
       }
+      case "doctorGroup.upsert":
+      case "doctorGroup.delete":
+      case "doctorGroup.used": {
+        if (user.role !== Role.DOCTOR) throw new Error("Only doctors have groups and templates");
+        const r =
+          op.type === "doctorGroup.upsert"
+            ? await this.doctorGroups.upsert(actorId, p)
+            : op.type === "doctorGroup.delete"
+              ? await this.doctorGroups.remove(actorId, p)
+              : await this.doctorGroups.used(actorId, op.id, p);
+        if (!r.conflict) return {};
+        return {
+          conflict: {
+            opId: op.id,
+            type: op.type,
+            entityType: "DoctorGroup",
+            entityId: String(p.id || ""),
+            reason: r.conflict.reason,
+            // A stale group edit is expected with two computers: acknowledged, not a case to review.
+            resolution: "idempotent_ack",
+          },
+        };
+      }
       case "ping":
         return {};
       default:
@@ -675,7 +708,7 @@ class SyncController {
 }
 
 @Module({
-  imports: [AuthModule],
+  imports: [AuthModule, DoctorGroupsModule],
   controllers: [SyncController],
 })
 export class SyncModule {}

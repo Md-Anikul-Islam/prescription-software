@@ -1442,3 +1442,192 @@ body:has(.rxe-actionbar) .toast-host {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* --- Groups and templates (Groups tab, My templates) ---------------------- */
+
+.rxe-tab-count {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+}
+
+.rxe-panel-tabs button.is-on .rxe-tab-count {
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+
+.rxe-gsave {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+.rxe-gsave-row {
+  display: flex;
+  gap: 8px;
+}
+
+.rxe-gsave-row .rxe-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.rxe-groups-filter {
+  display: grid;
+  gap: 8px;
+}
+
+.rxe-gcards {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rxe-gcard {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.rxe-gcard.is-open {
+  border-color: var(--brand);
+  box-shadow: inset 3px 0 0 var(--brand);
+}
+
+.rxe-gcard-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px 4px;
+}
+
+.rxe-gcard-head > .rxe-input {
+  flex: 1;
+  margin-left: 6px;
+}
+
+.rxe-gcard-title {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+  min-height: 40px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.rxe-gcard-title:hover {
+  background: var(--surface-2);
+}
+
+.rxe-gcard-title small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rxe-gcard-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+
+.rxe-gcard-owner {
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+  font-size: 0.68rem;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.rxe-gcard-owner.is-mine {
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+
+.rxe-gcard-owner.is-preset {
+  background: var(--surface-2);
+  color: var(--muted);
+}
+
+.rxe-gcard-body {
+  display: grid;
+  gap: 8px;
+  padding: 0 12px 12px;
+}
+
+.rxe-gcard-tools {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 0.78rem;
+}
+
+.rxe-gcard-items {
+  display: grid;
+  gap: 2px;
+  max-height: 320px;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.rxe-gcard-items label {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-height: 28px;
+  padding: 4px 6px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.rxe-gcard-items label:hover {
+  background: var(--surface-2);
+}
+
+.rxe-gcard-items input {
+  margin-top: 2px;
+  accent-color: var(--brand);
+}
+
+.rxe-gcard-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.rxe-link.is-danger {
+  color: var(--danger);
+}
+
+.rxe-undo {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  border-radius: var(--radius);
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-size: 0.8rem;
+}

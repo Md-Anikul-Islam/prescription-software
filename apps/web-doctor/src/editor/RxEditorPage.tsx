@@ -45,7 +45,7 @@ const EditorScreen = observer(function EditorScreen() {
 
       <div className="rxe-context">
         <span className="rxe-muted">
-          Click <strong>+</strong> on a section, or press Alt 1 to 9. Type and press Enter to add. Esc closes.
+          Click <strong>+</strong> on a section, or press Alt 1 to 9. Type and press Enter to add. Alt G for groups. Esc closes.
         </span>
         <span className="rxe-context-right">
           <CatalogBadge />
@@ -78,7 +78,7 @@ const EditorScreen = observer(function EditorScreen() {
 });
 
 /**
- * Keys: Alt+1…9 opens a section, Esc closes it (FEATURE_PLAN §3.1, §3.2);
+ * Keys: Alt+1…9 opens a section, Alt+L / Alt+G switch its tabs, Esc closes it (FEATURE_PLAN §3.1, §3.2);
  * F2 patient, Ctrl+P print preview, Ctrl+Enter save and print.
  */
 function useEditorKeys() {
@@ -110,6 +110,12 @@ function useEditorKeys() {
         if (def) {
           e.preventDefault();
           ui.open(def.key);
+          return;
+        }
+        // Alt+L / Alt+G: the open section's own tab and its groups.
+        if (ui.active && (e.code === "KeyL" || e.code === "KeyG")) {
+          e.preventDefault();
+          ui.setTab(e.code === "KeyL" ? "list" : "groups");
           return;
         }
       }

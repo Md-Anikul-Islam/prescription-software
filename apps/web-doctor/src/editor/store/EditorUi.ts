@@ -42,6 +42,13 @@ export class EditorUi {
     this.active = null;
   }
 
+  /** Switches the open section between its List and Groups tabs. */
+  setTab(tab: EditorTab) {
+    if (!this.active) return;
+    this.lastTab[this.active.section] = tab;
+    this.active = { ...this.active, tab, itemIndex: undefined };
+  }
+
   isActive(section: SectionKey): boolean {
     return this.active?.section === section;
   }

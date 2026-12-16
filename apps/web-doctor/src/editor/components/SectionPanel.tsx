@@ -5,6 +5,8 @@ import { getModule, type SectionKey } from "../sections";
 import { useEditor } from "../store/context";
 import type { RxDocument } from "../store/RxDocument";
 import { contentFromPast } from "../visit/pastVisit";
+import { useDoctorGroups } from "../../groups/store";
+import { GroupsTab } from "./groups/GroupsTab";
 
 /** Adds one section's items from a past prescription; returns how many were added. */
 function copySection(doc: RxDocument, key: SectionKey, past: RxContentV2): number {
@@ -21,8 +23,9 @@ function copySection(doc: RxDocument, key: SectionKey, past: RxContentV2): numbe
 
 /**
  * The section editor: opens over the other column, so the section being
- * edited stays in view. Its body is the section folder's `Editor`.
- * The Groups tab (E-04) is left out until it does something.
+ * edited stays in view. Two tabs (FEATURE_PLAN §3.2): the section itself
+ * (the section folder's `Editor`) and its groups (save and apply groups).
+ * Alt+L and Alt+G switch between them.
  */
 export const SectionPanel = observer(function SectionPanel() {
   const { doc, ui, visit } = useEditor();
@@ -45,6 +48,8 @@ export const SectionPanel = observer(function SectionPanel() {
   const titleId = `rxe-panel-${active.section}`;
   const last = visit.lastVisit;
   const pastCount = last ? mod.count(contentFromPast(last)) : 0;
+  const tab = active.tab;
+  const tabId = (t: string) => `rxe-tab-${active.section}-${t}`;
 
   return (
     <aside className={`rxe-panel is-over-${over}`} aria-labelledby={titleId} data-panel={active.section}>
@@ -54,17 +59,50 @@ export const SectionPanel = observer(function SectionPanel() {
           {count > 0 && <span className="rxe-count"> {count}</span>}
           <span className="rxe-muted"> · Alt {mod.def.shortcut}</span>
         </h2>
+        <div className="rxe-panel-tabs" role="tablist" aria-label={`${mod.def.title} tabs`}>
+          <button
+            type="button"
+            role="tab"
+            id={tabId("list")}
+            aria-selected={tab === "list"}
+            aria-controls={`${tabId("list")}-panel`}
+            aria-keyshortcuts="Alt+L"
+            className={tab === "list" ? "is-on" : ""}
+            onClick={() => ui.setTab("list")}
+          >
+            {mod.def.title}
+            {count > 0 && <span className="rxe-tab-count">{count}</span>}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id={tabId("groups")}
+            aria-selected={tab === "groups"}
+            aria-controls={`${tabId("groups")}-panel`}
+            aria-keyshortcuts="Alt+G"
+            className={tab === "groups" ? "is-on" : ""}
+            onClick={() => ui.setTab("groups")}
+          >
+            {mod.def.title} groups
+            <GroupCount section={active.section} />
+          </button>
+        </div>
         <button type="button" className="rxe-icon-btn" aria-label={`Close ${mod.def.title}`} onClick={ui.close}>
           ×
         </button>
       </header>
-      <div className="rxe-panel-body">
-        <Editor doc={doc} ui={ui} />
+      <div className="rxe-panel-body" role="tabpanel" id={`${tabId(tab)}-panel`} aria-labelledby={tabId(tab)}>
+        {tab === "groups" ? <GroupsTab section={active.section} /> : <Editor doc={doc} ui={ui} />}
       </div>
       <footer className="rxe-panel-foot">
         <span className="rxe-muted">
           {count} {count === 1 ? "item" : "items"}
         </span>
+        {tab === "list" && count > 0 && (
+          <button type="button" className="rxe-link" onClick={() => ui.setTab("groups")}>
+            Save as group
+          </button>
+        )}
         {last && pastCount > 0 && active.section !== "oe" && (
           <button type="button" className="rxe-link" onClick={() => copySection(doc, active.section, contentFromPast(last))}>
             Copy from last visit ({pastCount})
@@ -77,3 +115,10 @@ export const SectionPanel = observer(function SectionPanel() {
     </aside>
   );
 });
+
+/** How many of the doctor's own groups this section has. */
+function GroupCount({ section }: { section: SectionKey }) {
+  const { list } = useDoctorGroups();
+  const n = list.filter((g) => g.section === section).length;
+  return n > 0 ? <span className="rxe-tab-count">{n}</span> : null;
+}
