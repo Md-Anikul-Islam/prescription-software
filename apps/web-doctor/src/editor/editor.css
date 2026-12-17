@@ -1424,13 +1424,18 @@ ul.rxe-rows {
   padding: 12px;
 }
 
-/* The global Support button and toasts sit above the action bar on this page.
-   Keep the dock above the FAB so "Close" is not covered (desktop Rx editor). */
+/* Rx editor has a sticky bottom action bar (Save & Print cluster on the right).
+   Park Support on the LEFT so it never covers those buttons or Follow-up/Advice.
+   Raise both above the bar; keep the dock above the FAB so Close stays clickable. */
 body:has(.rxe-actionbar) .helper-fab {
+  left: 20px;
+  right: auto;
   bottom: 76px;
 }
 
 body:has(.rxe-actionbar) .helper-dock {
+  left: 20px;
+  right: auto;
   bottom: 118px;
   height: min(560px, calc(100vh - 140px));
 }
