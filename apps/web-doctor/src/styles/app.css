@@ -3750,3 +3750,79 @@ kbd {
     grid-template-columns: 1fr;
   }
 }
+
+/* —— Chambers management (doctor) —— */
+.chambers-page {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 20px 18px 48px;
+  display: grid;
+  gap: 16px;
+}
+
+.chambers-page .page-head h1 {
+  margin: 0 0 4px;
+  font-size: 1.35rem;
+}
+
+.chambers-page .card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 16px 18px;
+}
+
+.chambers-page h2 {
+  margin: 0 0 12px;
+  font-size: 1.05rem;
+}
+
+.chambers-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 12px;
+}
+
+.chambers-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.chambers-rows > li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.chambers-row-main {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 240px;
+}
+
+.chambers-row-main .badge {
+  justify-self: start;
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+
+@media (max-width: 720px) {
+  .chambers-grid {
+    grid-template-columns: 1fr;
+  }
+}

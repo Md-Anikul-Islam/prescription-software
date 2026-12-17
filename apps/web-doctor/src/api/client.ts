@@ -745,3 +745,42 @@ export async function updateAssistant(
     body: JSON.stringify(body),
   });
 }
+
+export type CreateChamberBody = {
+  name: string;
+  address?: string;
+  phone?: string;
+  hours?: string;
+  feeBdt?: number;
+  padAccent?: string;
+  paperDefault?: "a4" | "a5";
+  logoUrl?: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  geoRadiusM?: number | null;
+};
+
+/** Doctor/admin create chamber. Doctor is auto-linked on the API. */
+export async function createChamber(body: CreateChamberBody): Promise<Chamber> {
+  const row = await request<Record<string, unknown>>("/chambers", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+  return {
+    id: String(row.id),
+    name: String(row.name || ""),
+    address: String(row.address || ""),
+    phone: String(row.phone || ""),
+    hours: String(row.hours || ""),
+    fee: Number(row.feeBdt ?? 0),
+    feeBdt: Number(row.feeBdt ?? 0),
+    logoUrl: String(row.logoUrl || ""),
+    padAccent: String(row.padAccent || "#0b5f4b"),
+    paperDefault: String(row.paperDefault || "a5"),
+    latitude: row.latitude == null ? null : Number(row.latitude),
+    longitude: row.longitude == null ? null : Number(row.longitude),
+    geoRadiusM: row.geoRadiusM == null ? null : Number(row.geoRadiusM),
+    active: row.isActive !== false,
+    isActive: row.isActive !== false,
+  };
+}

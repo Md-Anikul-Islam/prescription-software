@@ -1,8 +1,10 @@
 import {
   Body,
   Controller,
+  ForbiddenException,
   Get,
   Module,
+  NotFoundException,
   Param,
   Patch,
   Post,
@@ -219,20 +221,58 @@ class ChambersController {
   }
 
   @Post()
-  @Roles(Role.SUPER_ADMIN, Role.ADMIN)
-  create(@Body() dto: CreateChamberDto) {
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.DOCTOR)
+  async create(@Req() req: { user: User }, @Body() dto: CreateChamberDto) {
     const { latitude, longitude, geoRadiusM, ...rest } = dto;
-    return this.prisma.chamber.create({
-      data: {
-        ...rest,
-        ...asGeoPatch({ latitude, longitude, geoRadiusM }),
-      },
+    if (req.user.role === Role.DOCTOR && !req.user.clinicId) {
+      throw new ForbiddenException("Doctor must belong to a clinic to add chambers");
+    }
+
+    const chamber = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.chamber.create({
+        data: {
+          ...rest,
+          ...asGeoPatch({ latitude, longitude, geoRadiusM }),
+        },
+      });
+      // Doctor-created chambers are immediately assigned to that doctor.
+      if (req.user.role === Role.DOCTOR) {
+        await tx.userChamber.create({
+          data: { userId: req.user.id, chamberId: created.id },
+        });
+      }
+      await tx.auditLog.create({
+        data: {
+          actorId: req.user.id,
+          action: "chamber.create",
+          entityType: "Chamber",
+          entityId: created.id,
+          meta: { name: created.name, byRole: req.user.role },
+        },
+      });
+      return created;
     });
+    return chamber;
   }
 
   @Patch(":id")
-  @Roles(Role.SUPER_ADMIN, Role.ADMIN)
-  update(@Param("id") id: string, @Body() dto: UpdateChamberDto) {
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.DOCTOR)
+  async update(
+    @Req() req: { user: User },
+    @Param("id") id: string,
+    @Body() dto: UpdateChamberDto
+  ) {
+    if (req.user.role === Role.DOCTOR) {
+      const link = await this.prisma.userChamber.findFirst({
+        where: { userId: req.user.id, chamberId: id },
+      });
+      if (!link) {
+        throw new ForbiddenException("You can only edit chambers assigned to you");
+      }
+    }
+    const existing = await this.prisma.chamber.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundException("Chamber not found");
+
     const { latitude, longitude, geoRadiusM, ...rest } = dto;
     return this.prisma.chamber.update({
       where: { id },

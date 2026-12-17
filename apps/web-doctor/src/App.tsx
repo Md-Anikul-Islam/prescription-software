@@ -7,6 +7,7 @@ import { LocaleProvider, useT } from "./lib/i18n";
 import { loadOrgPublic } from "./lib/orgControls";
 import { ToastProvider } from "./lib/toast";
 import { AssistantsPage } from "./pages/AssistantsPage";
+import { ChambersPage } from "./pages/ChambersPage";
 import { LibraryPage } from "./pages/LibraryPage";
 import { LoginPage } from "./pages/LoginPage";
 import { RxEditorPage } from "./editor/RxEditorPage";
@@ -57,6 +58,7 @@ export default function App() {
               <Route path="/queue" element={<Navigate to="/rx-editor" replace />} />
               <Route path="/library" element={<LibraryPage />} />
               <Route path="/assistants" element={<AssistantsPage />} />
+              <Route path="/chambers" element={<ChambersPage />} />
               <Route path="/rx-editor" element={<RxEditorPage />} />
               <Route path="/print-profiles" element={<PrintProfilesPage />} />
               <Route
