@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import * as api from "../api/client";
 import type { Patient } from "../api/types";
+import { useT } from "../lib/i18n";
 import { useToast } from "../lib/toast";
 
 export function PatientsPage() {
   const { toast } = useToast();
+  const tr = useT();
   const [q, setQ] = useState("");
   const [rows, setRows] = useState<Patient[]>([]);
   const [page, setPage] = useState(1);
@@ -38,14 +40,14 @@ export function PatientsPage() {
 
   return (
     <div className="panel">
-      <h2>Patients</h2>
+      <h2>{tr("patients")}</h2>
       <label className="field" style={{ maxWidth: 420, marginBottom: 12 }}>
-        <span>Search by name or phone</span>
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Start typing…" />
+        <span>{tr("searchNamePhone")}</span>
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr("startTyping")} />
       </label>
       <div className="pager-bar">
         <span className="muted small">
-          {loading ? "Searching…" : `${from}–${to} of ${total}`}
+          {loading ? tr("searching") : `${from}–${to} of ${total}`}
         </span>
         <div className="pager-btns">
           <button
@@ -54,10 +56,10 @@ export function PatientsPage() {
             disabled={page <= 1 || loading}
             onClick={() => setPage((p) => Math.max(1, p - 1))}
           >
-            Previous
+            {tr("previous")}
           </button>
           <span className="small">
-            Page {page} / {pageCount}
+            {tr("pageOf")} {page} / {pageCount}
           </span>
           <button
             type="button"
@@ -65,18 +67,18 @@ export function PatientsPage() {
             disabled={page >= pageCount || loading}
             onClick={() => setPage((p) => p + 1)}
           >
-            Next
+            {tr("next")}
           </button>
         </div>
       </div>
       <table className="table dense">
         <thead>
           <tr>
-            <th>Name</th>
-            <th>Age / sex</th>
-            <th>Phone</th>
-            <th>Allergies</th>
-            <th>Last visit</th>
+            <th>{tr("name")}</th>
+            <th>{tr("ageSex")}</th>
+            <th>{tr("phone")}</th>
+            <th>{tr("allergies")}</th>
+            <th>{tr("lastVisit")}</th>
           </tr>
         </thead>
         <tbody>
@@ -94,7 +96,7 @@ export function PatientsPage() {
           {!loading && rows.length === 0 ? (
             <tr>
               <td colSpan={5} className="muted">
-                No patients found.
+                —
               </td>
             </tr>
           ) : null}

@@ -24,6 +24,14 @@
         "followUpDate": { "type": "string" },
         "diagnosis": { "type": "string" },
         "chiefComplaint": { "type": "string" },
+        "clinicalHistory": { "type": "string" },
+        "onExamination": { "type": "string" },
+        "investigations": {
+          "oneOf": [
+            { "type": "string" },
+            { "type": "array", "items": { "type": "string" } }
+          ]
+        },
         "advice": { "type": "string" },
         "adviceBn": { "type": "string" },
         "qrPayload": { "type": "string" },

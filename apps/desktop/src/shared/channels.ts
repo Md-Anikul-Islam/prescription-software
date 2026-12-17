@@ -16,8 +16,16 @@ export const IpcChannels = {
   LOCAL_DB_INFO: "clinical-os:local-db-info",
   UPDATE_STATUS: "clinical-os:update-status",
   UPDATE_CHECK: "clinical-os:update-check",
-  /** Windows System.Speech one-shot dictation (Electron Web Speech is unreliable). */
+  /** Desktop dictation: local Whisper → Chrome/Edge → Windows SAPI. */
   DICTATE_ONCE: "clinical-os:dictate-once",
+  /** End local Whisper recording early. */
+  DICTATE_STOP: "clinical-os:dictate-stop",
+  /** Live local STT level / phase while Mic is listening. */
+  DICTATE_STATUS: "clinical-os:dictate-status",
+  /** Combined local AI status (Whisper + Ollama/Qwen). */
+  LOCAL_AI_STATUS: "clinical-os:local-ai-status",
+  /** Local Ollama chat (assistant layer). */
+  LOCAL_LLM_ASK: "clinical-os:local-llm-ask",
 } as const;
 
 export type IpcChannel = (typeof IpcChannels)[keyof typeof IpcChannels];

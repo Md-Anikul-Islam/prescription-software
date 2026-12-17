@@ -65,16 +65,54 @@ export interface ClinicalOSDesktopApi {
     progress?: number;
   }>;
   /**
-   * Desktop-only dictation: prefers Chrome/Edge Web Speech (same engine as browser
-   * assistant Mic), falls back to Windows SAPI when Chrome/Edge is missing.
-   * Electron's own Chromium Web Speech usually errors with "network".
+   * Desktop-only dictation: prefers local Whisper sidecar, then Chrome/Edge Web
+   * Speech, then Windows SAPI. Electron's own Chromium Web Speech usually errors
+   * with "network".
    */
-  dictateOnce?: (opts?: { lang?: string; seconds?: number }) => Promise<{
+  dictateOnce?: (opts?: { lang?: string; seconds?: number; mode?: string }) => Promise<{
     ok: boolean;
     transcript: string;
     error?: string;
     engine: string;
   }>;
+  /** End local Whisper recording early (Mic click while listening). */
+  dictateStop?: () => Promise<{ ok: boolean }>;
+  /** Live local Whisper status (level / hearing / transcribing). */
+  dictateStatus?: () => Promise<{
+    ok: boolean;
+    recording?: boolean;
+    ready?: boolean;
+    phase?: string;
+    level?: number;
+    speech?: boolean;
+    elapsed_ms?: number;
+    partial?: string;
+  }>;
+  /** Whisper + Ollama/Qwen readiness (desktop bootstrap). */
+  localAiStatus?: () => Promise<{
+    stt: {
+      enabled: boolean;
+      phase: string;
+      ready: boolean;
+      message: string;
+      error?: string;
+    };
+    llm: {
+      enabled: boolean;
+      phase: string;
+      model: string;
+      ready: boolean;
+      message: string;
+      error?: string;
+    };
+  }>;
+  /** Local Qwen (Ollama) assistant wording / support explain. */
+  localLlmAsk?: (opts: {
+    system?: string;
+    user: string;
+    temperature?: number;
+    numPredict?: number;
+  }) => Promise<{ ok: boolean; text: string; error?: string; engine: string }>;
 }
 
 declare global {

@@ -1,5 +1,6 @@
 import type { RxLineDraft } from "../api/types";
 import { getSession, getToken, request } from "../api/client";
+import { canonicalizeDose } from "./doseSchedule";
 import { normalizeFrequency } from "./frequency";
 
 const PREFS_KEY = "clinicalos.doctor.prefs.v1";
@@ -141,12 +142,19 @@ export function rememberLastUsed(medicineId: string, line: RxLineDraft) {
   savePrefs(prefs);
 }
 
-export function applyLastUsed(medicineId: string, line: RxLineDraft): RxLineDraft {
+export function applyLastUsed(
+  medicineId: string,
+  line: RxLineDraft,
+  form?: string | null
+): RxLineDraft {
   const last = loadPrefs().lastUsed[medicineId];
   if (!last) return line;
+  // Frequency / days / instr from memory — dose amount may come from last,
+  // but unit is always re-canonicalized to this medicine's form (no 1 vs 1 tab drift).
+  const amountSource = last.dose || line.dose;
   return {
     ...line,
-    dose: last.dose || line.dose,
+    dose: canonicalizeDose(amountSource, form),
     frequency: normalizeFrequency(last.frequency || line.frequency),
     durationDays: last.durationDays || line.durationDays,
     instruction: last.instruction || line.instruction,

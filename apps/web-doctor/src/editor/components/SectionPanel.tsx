@@ -1,0 +1,129 @@
+import { observer } from "mobx-react-lite";
+import { useEffect, useRef } from "react";
+import type { RxContentV2 } from "../content";
+import { getModule, type SectionKey } from "../sections";
+import { contentForGroup } from "../../groups/apply";
+import { useEditor } from "../store/context";
+import type { RxDocument } from "../store/RxDocument";
+import { contentFromPast } from "../visit/pastVisit";
+import { useDoctorGroups } from "../../groups/store";
+import { GroupsTab } from "./groups/GroupsTab";
+
+/** Adds one section's items from a past prescription; returns how many were added. */
+function copySection(doc: RxDocument, key: SectionKey, past: RxContentV2): number {
+  if (key === "fu") {
+    if (!past.fu) return 0;
+    doc.setFollowUp(past.fu);
+    return 1;
+  }
+  const items = key === "oe" ? past.oe.findings : past[key];
+  const before = doc.count(key);
+  for (const it of items) doc.addItem(key, JSON.parse(JSON.stringify(it)) as never);
+  return doc.count(key) - before;
+}
+
+/**
+ * The section editor: opens over the other column, so the section being
+ * edited stays in view. Two tabs (FEATURE_PLAN §3.2): the section itself
+ * (the section folder's `Editor`) and its groups (save and apply groups).
+ * Alt+L and Alt+G switch between them.
+ */
+export const SectionPanel = observer(function SectionPanel() {
+  const { doc, ui, visit } = useEditor();
+  const head = useRef<HTMLHeadingElement>(null);
+  const active = ui.active;
+  const sectionKey = active?.section;
+
+  useEffect(() => {
+    // Focus the heading only when nothing inside the panel took focus (the add box does).
+    if (sectionKey && !head.current?.closest(".rxe-panel")?.contains(document.activeElement)) {
+      head.current?.focus({ preventScroll: true });
+    }
+  }, [sectionKey]);
+
+  if (!active) return null;
+  const mod = getModule(active.section);
+  const { Editor } = mod;
+  const count = mod.count(doc.content);
+  const over = ui.layout.columns === 2 ? (ui.columnOf(active.section) === "left" ? "right" : "left") : "right";
+  const titleId = `rxe-panel-${active.section}`;
+  const last = visit.lastVisit;
+  const pastCount = last ? mod.count(contentFromPast(last)) : 0;
+  const tab = active.tab;
+  const tabId = (t: string) => `rxe-tab-${active.section}-${t}`;
+
+  return (
+    <aside className={`rxe-panel is-over-${over}`} aria-labelledby={titleId} data-panel={active.section}>
+      <header className="rxe-panel-head">
+        <h2 id={titleId} ref={head} tabIndex={-1}>
+          {mod.def.title}
+          {count > 0 && <span className="rxe-count"> {count}</span>}
+          <span className="rxe-muted"> · Alt {mod.def.shortcut}</span>
+        </h2>
+        <div className="rxe-panel-tabs" role="tablist" aria-label={`${mod.def.title} tabs`}>
+          <button
+            type="button"
+            role="tab"
+            id={tabId("list")}
+            aria-selected={tab === "list"}
+            aria-controls={`${tabId("list")}-panel`}
+            aria-keyshortcuts="Alt+L"
+            className={tab === "list" ? "is-on" : ""}
+            onClick={() => ui.setTab("list")}
+          >
+            {mod.def.title}
+            {count > 0 && <span className="rxe-tab-count">{count}</span>}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id={tabId("groups")}
+            aria-selected={tab === "groups"}
+            aria-controls={`${tabId("groups")}-panel`}
+            aria-keyshortcuts="Alt+G"
+            className={tab === "groups" ? "is-on" : ""}
+            onClick={() => ui.setTab("groups")}
+          >
+            {mod.def.title} groups
+            <GroupCount section={active.section} />
+          </button>
+        </div>
+        <button type="button" className="rxe-icon-btn" aria-label={`Close ${mod.def.title}`} onClick={ui.close}>
+          ×
+        </button>
+      </header>
+      <div className="rxe-panel-body" role="tabpanel" id={`${tabId(tab)}-panel`} aria-labelledby={tabId(tab)}>
+        {tab === "groups" ? <GroupsTab section={active.section} /> : <Editor doc={doc} ui={ui} />}
+      </div>
+      <footer className="rxe-panel-foot">
+        <span className="rxe-muted">
+          {count} {count === 1 ? "item" : "items"}
+        </span>
+        {tab === "list" && count > 0 && (
+          <button
+            type="button"
+            className="rxe-link"
+            onClick={() => visit.openBuilder({ section: active.section, content: contentForGroup(doc.content, active.section, { withExtras: true }) })}
+          >
+            Save as group
+          </button>
+        )}
+        {last && pastCount > 0 && active.section !== "oe" && (
+          <button type="button" className="rxe-link" onClick={() => copySection(doc, active.section, contentFromPast(last))}>
+            Copy from last visit ({pastCount})
+          </button>
+        )}
+        <button type="button" className="rxe-btn is-primary" onClick={ui.close}>
+          Done
+        </button>
+      </footer>
+    </aside>
+  );
+});
+
+/** How many of the doctor's own groups this section has. */
+function GroupCount({ section }: { section: SectionKey }) {
+  const { list } = useDoctorGroups();
+  const n = list.filter((g) => g.section === section).length;
+  return n > 0 ? <span className="rxe-tab-count">{n}</span> : null;
+}

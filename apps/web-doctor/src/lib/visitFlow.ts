@@ -17,7 +17,8 @@ export type VisitFlowPrefs = {
 const DEFAULTS: VisitFlowPrefs = {
   autoWhatsApp: true,
   autoNextPatient: true,
-  whatsAppWithoutPhone: true,
+  /** Off by default — no phone means no WhatsApp / link forward. */
+  whatsAppWithoutPhone: false,
 };
 
 export function loadVisitFlowPrefs(): VisitFlowPrefs {
@@ -28,7 +29,8 @@ export function loadVisitFlowPrefs(): VisitFlowPrefs {
     return {
       autoWhatsApp: parsed.autoWhatsApp !== false,
       autoNextPatient: parsed.autoNextPatient !== false,
-      whatsAppWithoutPhone: parsed.whatsAppWithoutPhone !== false,
+      // Opt-in only: missing/false → do not open WA without a patient number.
+      whatsAppWithoutPhone: parsed.whatsAppWithoutPhone === true,
     };
   } catch {
     return { ...DEFAULTS };

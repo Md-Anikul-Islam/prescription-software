@@ -1,4 +1,5 @@
 import type {
+  Appointment,
   Chamber,
   DoctorSession,
   HelperAskResult,
@@ -220,6 +221,7 @@ function mapPrescription(rx: Record<string, unknown>): Prescription {
     authoredOn: String(rx.signedAt || rx.createdAt || new Date().toISOString()),
     shareToken: rx.shareToken ? String(rx.shareToken) : undefined,
     verifyCode: rx.verifyCode ? String(rx.verifyCode) : undefined,
+    content: rx.content && typeof rx.content === "object" ? (rx.content as Record<string, unknown>) : undefined,
     patient: patientRaw
       ? {
           id: String(patientRaw.id || rx.patientId || ""),
@@ -428,6 +430,49 @@ export type PatientUpdateFields = Partial<{
   conditions: string[];
 }>;
 
+/** Create a patient (doctor solo intake or assistant desk). */
+export async function createPatient(body: {
+  name: string;
+  phone?: string;
+  ageYears?: number;
+  sex?: string;
+  chamberId?: string;
+}): Promise<Patient> {
+  const payload: Record<string, unknown> = {
+    name: String(body.name || "").trim(),
+  };
+  if (body.phone?.trim()) payload.phone = body.phone.trim();
+  if (body.ageYears != null && Number.isFinite(body.ageYears)) payload.ageYears = body.ageYears;
+  if (body.sex?.trim()) payload.sex = body.sex.trim();
+  if (body.chamberId) payload.chamberId = body.chamberId;
+  const row = await request<Record<string, unknown>>("/patients", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+  const mapped = mapPatient(row);
+  if (!mapped) throw new Error("Patient create returned empty");
+  return mapped;
+}
+
+/** Assign today’s serial for a chamber (doctor or assistant). */
+export async function createQueueItem(body: {
+  chamberId: string;
+  patientId: string;
+  feeBdt?: number;
+  vitalsJson?: Record<string, unknown>;
+}): Promise<QueueRow> {
+  const row = await request<Record<string, unknown>>("/queue", {
+    method: "POST",
+    body: JSON.stringify({
+      chamberId: body.chamberId,
+      patientId: body.patientId,
+      feeBdt: body.feeBdt,
+      vitalsJson: body.vitalsJson,
+    }),
+  });
+  return mapQueueRow(row);
+}
+
 /** PATCH clinical / demographic fields. Assistants cannot send allergies/conditions/chronicMeds. */
 export async function updatePatient(id: string, fields: PatientUpdateFields): Promise<Patient | null> {
   const body: Record<string, unknown> = {};
@@ -532,7 +577,13 @@ export async function signPrescription(payload: Record<string, unknown>): Promis
     method: "POST",
     body: JSON.stringify(payload),
   });
-  return mapPrescription(rx);
+  return { ...mapPrescription(rx), followUp: rx.followUp as Prescription["followUp"] };
+}
+
+/** Booked follow-ups on a day (default today), or from `from` to `to` (A-01). */
+export async function listAppointments(q: { chamberId?: string; date?: string; from?: string; to?: string } = {}): Promise<Appointment[]> {
+  const qs = new URLSearchParams(Object.entries(q).filter(([, v]) => !!v) as [string, string][]).toString();
+  return request<Appointment[]>(`/appointments${qs ? `?${qs}` : ""}`);
 }
 
 export async function sharePrescription(id: string, opts: { channel?: string; phone?: string } = {}) {

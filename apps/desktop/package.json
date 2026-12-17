@@ -23,9 +23,11 @@
     "start:doctor-vite-dist": "cross-env CLINICAL_OS_DOCTOR_UI=vite electron .",
     "start:doctor-html": "cross-env CLINICAL_OS_DOCTOR_UI=html electron .",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "pack": "npm run build:panels && npm run build:main && electron-builder --dir",
-    "dist": "npm run build:panels && npm run build:main && electron-builder",
-    "dist:win": "npm run build:panels && npm run build:main && electron-builder --win",
+    "prepare:runtime": "powershell -NoProfile -File ../../scripts/prepare-desktop-runtime.ps1",
+    "prepare:runtime:models": "powershell -NoProfile -File ../../scripts/prepare-desktop-runtime.ps1 -WithModels",
+    "pack": "npm run prepare:runtime && npm run build:panels && npm run build:main && electron-builder --dir",
+    "dist": "npm run prepare:runtime && npm run build:panels && npm run build:main && electron-builder",
+    "dist:win": "npm run prepare:runtime:models && npm run build:panels && npm run build:main && electron-builder --win",
     "publish:feed": "powershell -NoProfile -File ../../scripts/publish-desktop-update.ps1"
   },
   "engines": {
@@ -109,6 +111,26 @@
         "to": "ui/store",
         "filter": [
           "**/*"
+        ]
+      },
+      {
+        "from": "stt-sidecar",
+        "to": "stt-sidecar",
+        "filter": [
+          "**/*",
+          "!**/__pycache__/**",
+          "!**/*.pyc"
+        ]
+      },
+      {
+        "from": "runtime",
+        "to": "runtime",
+        "filter": [
+          "**/*",
+          "!**/_staging/**",
+          "!**/__pycache__/**",
+          "!**/*.pyc",
+          "!**/README.md"
         ]
       }
     ],

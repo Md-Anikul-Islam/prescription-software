@@ -55,16 +55,52 @@ interface ClinicalOSDesktopApi {
     encrypted: true;
     keyFingerprint: string;
   }>;
-  dictateOnce?: (opts?: { lang?: string; seconds?: number }) => Promise<{
+  dictateOnce?: (opts?: { lang?: string; seconds?: number; mode?: string }) => Promise<{
     ok: boolean;
     transcript: string;
     error?: string;
     engine: string;
   }>;
+  dictateStop?: () => Promise<{ ok: boolean }>;
+  dictateStatus?: () => Promise<{
+    ok: boolean;
+    recording?: boolean;
+    ready?: boolean;
+    phase?: string;
+    level?: number;
+    speech?: boolean;
+    elapsed_ms?: number;
+    partial?: string;
+  }>;
+  localAiStatus?: () => Promise<{
+    stt: {
+      enabled: boolean;
+      phase: string;
+      ready: boolean;
+      message: string;
+      error?: string;
+    };
+    llm: {
+      enabled: boolean;
+      phase: string;
+      model: string;
+      ready: boolean;
+      message: string;
+      error?: string;
+    };
+  }>;
+  localLlmAsk?: (opts: {
+    system?: string;
+    user: string;
+    temperature?: number;
+    numPredict?: number;
+  }) => Promise<{ ok: boolean; text: string; error?: string; engine: string }>;
 }
 
 interface Window {
   CLINICAL_OS_API_URL?: string;
   CLINICAL_OS_PATIENT_URL?: string;
+  /** Local faster-whisper sidecar (same PC). Default http://127.0.0.1:8765 */
+  CLINICAL_OS_STT_URL?: string;
   clinicalOSDesktop?: ClinicalOSDesktopApi;
 }

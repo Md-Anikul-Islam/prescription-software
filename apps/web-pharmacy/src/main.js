@@ -1,7 +1,10 @@
-const API =
-  (typeof window !== "undefined" && window.CLINICAL_OS_API_URL) ||
-  import.meta.env.VITE_API_URL ||
-  "http://127.0.0.1:3001";
+/** Read at call time — Electron injects CLINICAL_OS_API_URL after first paint. */
+function apiBase() {
+  if (typeof window !== "undefined" && window.CLINICAL_OS_API_URL) {
+    return String(window.CLINICAL_OS_API_URL).replace(/\/$/, "");
+  }
+  return String(import.meta.env.VITE_API_URL || "http://127.0.0.1:3001").replace(/\/$/, "");
+}
 
 (function syncBadge() {
   const el = document.createElement("div");
@@ -10,7 +13,7 @@ const API =
   document.body.appendChild(el);
   async function tick() {
     try {
-      await fetch(`${API}/health`, { signal: AbortSignal.timeout(2000) }).then((r) => {
+      await fetch(`${apiBase()}/health`, { signal: AbortSignal.timeout(2000) }).then((r) => {
         if (!r.ok) throw new Error("down");
       });
       el.textContent = "Online · verify API ready";
@@ -32,7 +35,7 @@ document.getElementById("form").addEventListener("submit", async (e) => {
   err.hidden = true;
   out.hidden = true;
   try {
-    const data = await fetch(`${API}/prescriptions/verify/${encodeURIComponent(code)}`).then(async (r) => {
+    const data = await fetch(`${apiBase()}/prescriptions/verify/${encodeURIComponent(code)}`).then(async (r) => {
       if (!r.ok) throw new Error((await r.json()).message || "Invalid code");
       return r.json();
     });

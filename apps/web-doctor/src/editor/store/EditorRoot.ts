@@ -1,0 +1,62 @@
+import { configure, reaction } from "mobx";
+import { deleteDraft, putDraft } from "../../doctorData/drafts";
+import type { RxContentV2 } from "../content";
+import { loadPrefs, savePrefs } from "./editorPrefs";
+import { EditorUi } from "./EditorUi";
+import { RxDocument } from "./RxDocument";
+import { VisitStore } from "./VisitStore";
+
+// Every state change goes through an action (STATE_MANAGEMENT.md §4).
+configure({ enforceActions: "observed" });
+
+export type EditorRootInit = {
+  doctorId: string;
+  content?: RxContentV2;
+};
+
+/**
+ * One store tree per open prescription. Create it when the visit opens,
+ * call `start()` from an effect, and call the returned disposer on unmount.
+ */
+export class EditorRoot {
+  readonly doctorId: string;
+  readonly doc: RxDocument;
+  readonly ui: EditorUi;
+  readonly visit = new VisitStore();
+
+  constructor(init: EditorRootInit) {
+    this.doctorId = init.doctorId;
+    this.doc = new RxDocument(init.content);
+    this.ui = new EditorUi(loadPrefs(init.doctorId));
+  }
+
+  /** Starts side effects: prefs persistence and draft autosave (O-05). */
+  start(): () => void {
+    const stopPrefs = reaction(
+      () => this.ui.prefs,
+      (prefs) => savePrefs(this.doctorId, prefs),
+      { delay: 300 },
+    );
+    // Keep what is written for this patient until it is saved. While a found
+    // draft waits for Restore or Discard, it is not overwritten.
+    const stopDraft = reaction(
+      () => ({
+        patient: this.visit.patient,
+        offer: this.visit.draftOffer || this.visit.draftChecking,
+        json: JSON.stringify(this.doc.content),
+        writing: this.doc.hasWriting,
+        savedSnap: this.visit.saved?.snapshot,
+      }),
+      ({ patient, offer, json, writing, savedSnap }) => {
+        if (!patient || offer) return;
+        if (!writing || savedSnap === json) void deleteDraft(this.doctorId, patient.id);
+        else void putDraft(this.doctorId, patient, JSON.parse(json) as RxContentV2);
+      },
+      { delay: 800 },
+    );
+    return () => {
+      stopPrefs();
+      stopDraft();
+    };
+  }
+}

@@ -30,7 +30,10 @@
         "columns": 12,
         "fields": [
           { "path": "rx.chiefComplaint", "span": 6, "widget": "textarea", "rows": 2 },
+          { "path": "rx.clinicalHistory", "span": 6, "widget": "textarea", "rows": 2 },
+          { "path": "rx.onExamination", "span": 6, "widget": "textarea", "rows": 2 },
           { "path": "rx.diagnosis", "span": 6, "widget": "textarea", "rows": 2 },
+          { "path": "rx.investigations", "span": 12, "widget": "textarea", "rows": 2 },
           { "path": "visit.vitals.bp", "span": 3, "widget": "text" },
           { "path": "visit.vitals.pulse", "span": 3, "widget": "text" },
           { "path": "visit.vitals.tempC", "span": 3, "widget": "number", "step": 0.1 },

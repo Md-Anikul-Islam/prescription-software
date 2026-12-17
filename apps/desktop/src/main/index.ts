@@ -3,8 +3,11 @@ import { registerIpcHandlers } from "./ipc";
 import { initLocalDb } from "./local-db";
 import { buildAppMenu } from "./menu";
 import { ensureDataDirs } from "./paths";
+import { ensureLocalLlm } from "./llm-local";
+import { ensureLocalStt } from "./speech-local";
 import { initAutoUpdater } from "./updater";
-import { createMainWindow } from "./window";
+import { createMainWindow, openPanelWindow } from "./window";
+import type { PanelKind } from "./paths";
 
 app.setName("Clinical OS");
 // Helps Windows Privacy → Microphone list this app (packaged builds show "Clinical OS";
@@ -78,7 +81,32 @@ async function boot(): Promise<void> {
     remoteUrl: REMOTE,
   });
 
+  // Selective panels: CLINICAL_OS_OPEN_PANELS=assistant,pharmacy (comma/space list).
+  // Or CLINICAL_OS_OPEN_ALL=1 opens every role panel beside Doctor.
+  const panelList = String(process.env.CLINICAL_OS_OPEN_PANELS || "").trim();
+  if (panelList) {
+    const allowed = new Set<PanelKind>(["admin", "assistant", "patient", "pharmacy", "store"]);
+    for (const raw of panelList.split(/[,+\s]+/)) {
+      const kind = raw.trim().toLowerCase() as PanelKind;
+      if (allowed.has(kind)) void openPanelWindow(kind);
+    }
+  } else if (String(process.env.CLINICAL_OS_OPEN_ALL || "").trim() === "1") {
+    const all: PanelKind[] = ["admin", "assistant", "patient", "pharmacy", "store"];
+    for (const kind of all) void openPanelWindow(kind);
+  }
+
   initAutoUpdater(getWindow);
+
+  // Local AI bootstrap (desktop only): Whisper STT + Ollama/Qwen assistant.
+  // First run installs deps / downloads models once into userData / Ollama store.
+  void ensureLocalStt().then((ok) => {
+    if (ok) console.info("[stt] local faster-whisper ready (model downloaded if needed)");
+    else console.info("[stt] local sidecar not ready — Mic falls back to Chrome/Edge or Windows SAPI");
+  });
+  void ensureLocalLlm().then((ok) => {
+    if (ok) console.info("[llm] local Ollama/Qwen ready");
+    else console.info("[llm] local LLM not ready — Helper uses API wording only");
+  });
 
   mainWindow.on("closed", () => {
     mainWindow = null;
@@ -105,5 +133,14 @@ app.on("window-all-closed", () => {
 });
 
 app.on("activate", () => {
-  if (BrowserWindow.getAllWindows().length === 0) boot();
+  // Recreate window only — avoid re-registering IPC handlers via full boot().
+  if (BrowserWindow.getAllWindows().length === 0) {
+    mainWindow = createMainWindow({
+      entry: ENTRY,
+      remoteUrl: REMOTE,
+    });
+    mainWindow.on("closed", () => {
+      mainWindow = null;
+    });
+  }
 });

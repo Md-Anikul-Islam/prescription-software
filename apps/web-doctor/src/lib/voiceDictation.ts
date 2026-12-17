@@ -40,7 +40,7 @@ export function getSpeechRecognition(): (new () => SpeechRec) | null {
 
 /** Clinical lexicon used to prefer the right alternative when pronunciation is ambiguous. */
 const CLINICAL_LEXICON =
-  /\b(metformin|amoxicillin|paracetamol|acetaminophen|ibuprofen|diclofenac|omeprazole|azithromycin|ciprofloxacin|levofloxacin|amlodipine|losartan|atorvastatin|rosuvastatin|montelukast|salbutamol|prednisolone|dexamethasone|cetirizine|fexofenadine|pantoprazole|esomeprazole|clopidogrel|aspirin|warfarin|insulin|glimepiride|sitagliptin|dapagliflozin|empagliflozin|penicillin|cephalexin|cefuroxime|ceftriaxone|metronidazole|fluconazole|napa|seclo|losec|hypertension|diabetes|asthma|copd|ckd|uti|urti|fever|cough|headache|nausea|vomiting|diarrhea|diarrhoea|pregnancy|creatinine|egfr|hba1c)\b/i;
+  /\b(metformin|amoxicillin|paracetamol|acetaminophen|ibuprofen|diclofenac|omeprazole|azithromycin|ciprofloxacin|levofloxacin|amlodipine|losartan|atorvastatin|rosuvastatin|montelukast|salbutamol|prednisolone|dexamethasone|cetirizine|fexofenadine|fexo|faxo|pantoprazole|esomeprazole|clopidogrel|aspirin|warfarin|insulin|glimepiride|sitagliptin|dapagliflozin|empagliflozin|penicillin|cephalexin|cefuroxime|ceftriaxone|metronidazole|fluconazole|napa|seclo|cyclo|losec|amodis|maxpro|hypertension|diabetes|asthma|copd|ckd|uti|urti|fever|cough|headache|nausea|vomiting|diarrhea|diarrhoea|pregnancy|creatinine|egfr|hba1c)\b/i;
 
 function clinicalBonus(transcript: string): number {
   let bonus = 0;
@@ -82,41 +82,58 @@ export function pickBestAlternative(
  */
 const EN_FIXES: Array<[RegExp, string]> = [
   // Brand / generic mishears (BD chamber)
-  [/\bnapa\b/gi, "Napa"],
-  [/\bseclo\b/gi, "Seclo"],
-  [/\blosec\b/gi, "Losec"],
-  [/\bmetaformin\b/gi, "metformin"],
-  [/\bmetforman\b/gi, "metformin"],
-  [/\bmet\s*formin\b/gi, "metformin"],
-  [/\bamox[iy]cill?in\b/gi, "amoxicillin"],
-  [/\bamoxycillin\b/gi, "amoxicillin"],
+  // Seclo — engines often hear "cyclo" / "sicklo" for BD pronunciation
+  [
+    /\b(?:cyclo|sicklo|seeklo|siclo|seklo|ceklo|sucklo|siklo|syclo|see\s*clo|sea\s*clo|c\s*clo|psycho|circle|cycloo?|seclo)\b/gi,
+    "Seclo",
+  ],
+  // Fexo — Whisper often writes faxo / fekso / pexo
+  [
+    /\b(?:fexo|faxo|fekso|fexxo|fexso|fexco|pexo|phexo|fex\s*o|fax\s*o|fex\s*oh|f\s*exo|fexofenadin(?:e)?|faxofenadin(?:e)?)\b/gi,
+    "Fexo",
+  ],
+  [/\b(?:napa|napper|napha|knapper|nepa|nappa|napaa)\b/gi, "Napa"],
+  [/\b(?:amodis|a\s*modest|amodas|amodes|amodous|amodees)\b/gi, "Amodis"],
+  [/\b(?:losec|lowsec|lossek)\b/gi, "Losec"],
+  [/\b(?:maxpro|max\s*pro|maxproh)\b/gi, "Maxpro"],
+  [/\b(?:pantonix|pantonic|pantonyx|pantonixx)\b/gi, "Pantonix"],
+  [/\b(?:sergel|sergil|surgel|sergale)\b/gi, "Sergel"],
+  [/\b(?:neoceptin|neo\s*ceptin|neoseptin)\b/gi, "Neoceptin"],
+  [/\b(?:filmet|filmate|film\s*et)\b/gi, "Filmet"],
+  [/\b(?:ciprocin|ciprocin|siprocin)\b/gi, "Ciprocin"],
+  [/\b(?:azithrocin|azithrocyn|azithro\s*cin)\b/gi, "Azithrocin"],
+  [/\b(?:montair|monas)\b/gi, "Montair"],
+  [/\bmetaformin\b/gi, "Metformin"],
+  [/\bmetforman\b/gi, "Metformin"],
+  [/\bmet\s*formin\b/gi, "Metformin"],
+  [/\bamox[iy]cill?in\b/gi, "Amoxicillin"],
+  [/\bamoxycillin\b/gi, "Amoxicillin"],
   [/\bamoxil\b/gi, "Amoxil"],
-  [/\bom[ei]prazol(?:e)?\b/gi, "omeprazole"],
-  [/\bpant[oa]prazol(?:e)?\b/gi, "pantoprazole"],
-  [/\besom[ei]prazol(?:e)?\b/gi, "esomeprazole"],
-  [/\bibuprofin\b/gi, "ibuprofen"],
-  [/\bibuprofen\b/gi, "ibuprofen"],
-  [/\bdiclofenack?\b/gi, "diclofenac"],
-  [/\bazithro(?:mycin)?\b/gi, "azithromycin"],
-  [/\bcipro(?:floxacin)?\b/gi, "ciprofloxacin"],
-  [/\blevo(?:floxacin)?\b/gi, "levofloxacin"],
-  [/\bamlodipin(?:e)?\b/gi, "amlodipine"],
-  [/\blosartan\b/gi, "losartan"],
-  [/\batorva(?:statin)?\b/gi, "atorvastatin"],
-  [/\brosuva(?:statin)?\b/gi, "rosuvastatin"],
-  [/\bmont[ei]lukast\b/gi, "montelukast"],
-  [/\bsalbutam[oa]l\b/gi, "salbutamol"],
-  [/\bprednis[oa]lone\b/gi, "prednisolone"],
-  [/\bdexamethas[oa]ne\b/gi, "dexamethasone"],
-  [/\bcetirizine\b/gi, "cetirizine"],
-  [/\bfexo(?:fenadine)?\b/gi, "fexofenadine"],
-  [/\bpenicil+in\b/gi, "penicillin"],
-  [/\bmetronidazol(?:e)?\b/gi, "metronidazole"],
-  [/\bfluconazol(?:e)?\b/gi, "fluconazole"],
-  [/\bclopidogrel\b/gi, "clopidogrel"],
-  [/\bwarfarin\b/gi, "warfarin"],
-  [/\bglimepiride\b/gi, "glimepiride"],
-  [/\bsitagliptin\b/gi, "sitagliptin"],
+  [/\bom[ei]prazol(?:e)?\b/gi, "Omeprazole"],
+  [/\bpant[oa]prazol(?:e)?\b/gi, "Pantoprazole"],
+  [/\besom[ei]prazol(?:e)?\b/gi, "Esomeprazole"],
+  [/\bibuprofin\b/gi, "Ibuprofen"],
+  [/\bibuprofen\b/gi, "Ibuprofen"],
+  [/\bdiclofenack?\b/gi, "Diclofenac"],
+  [/\bazithro(?:mycin)?\b/gi, "Azithromycin"],
+  [/\bcipro(?:floxacin)?\b/gi, "Ciprofloxacin"],
+  [/\blevo(?:floxacin)?\b/gi, "Levofloxacin"],
+  [/\bamlodipin(?:e)?\b/gi, "Amlodipine"],
+  [/\blosartan\b/gi, "Losartan"],
+  [/\batorva(?:statin)?\b/gi, "Atorvastatin"],
+  [/\brosuva(?:statin)?\b/gi, "Rosuvastatin"],
+  [/\bmont[ei]lukast\b/gi, "Montelukast"],
+  [/\bsalbutam[oa]l\b/gi, "Salbutamol"],
+  [/\bprednis[oa]lone\b/gi, "Prednisolone"],
+  [/\bdexamethas[oa]ne\b/gi, "Dexamethasone"],
+  [/\bcetirizine\b/gi, "Cetirizine"],
+  [/\bpenicil+in\b/gi, "Penicillin"],
+  [/\bmetronidazol(?:e)?\b/gi, "Metronidazole"],
+  [/\bfluconazol(?:e)?\b/gi, "Fluconazole"],
+  [/\bclopidogrel\b/gi, "Clopidogrel"],
+  [/\bwarfarin\b/gi, "Warfarin"],
+  [/\bglimepiride\b/gi, "Glimepiride"],
+  [/\bsitagliptin\b/gi, "Sitagliptin"],
   // Clinical phrases
   [/\bpain\s*killer\b/gi, "analgesic"],
   [/\bblood\s*pressure\b/gi, "blood pressure"],
@@ -230,19 +247,31 @@ const BN_FIXES: Array<[RegExp, string]> = [
   [/বিশ্রাম নিন|বিশ্রাম করুন/g, "বিশ্রাম নিন"],
 ];
 
+/** True when transcript contains Bengali script. */
+export function transcriptHasBengali(transcript: string): boolean {
+  return /[\u0980-\u09FF]/.test(String(transcript || ""));
+}
+
 export function repairClinicalTranscript(
   transcript: string,
-  lang: string
+  _lang?: string
 ): string {
   let t = transcript.trim();
   if (!t) return t;
   // Collapse stutter / duplicate words from interim merges: "pain pain" → "pain"
   t = t.replace(/\b(\w+)(?:\s+\1\b)+/gi, "$1");
-  // Bangla-ish duplicate tokens
+  // Bangla-ish duplicate tokens (spaced)
   t = t.replace(/([\u0980-\u09FF]+)(?:\s+\1)+/g, "$1");
+  // Whisper syllable loops without spaces: নেনেনেনে… → নেনে
+  t = t.replace(/(.)\1{2,}/gu, "$1$1");
+  for (const n of [4, 3, 2]) {
+    const re = new RegExp(`(.{${n}})\\1{2,}`, "gu");
+    t = t.replace(re, "$1");
+  }
   t = t.replace(/\s{2,}/g, " ").trim();
-  const fixes = lang.toLowerCase().startsWith("bn") ? BN_FIXES : EN_FIXES;
-  for (const [re, rep] of fixes) t = t.replace(re, rep);
+  // Apply both EN + BN repairs — Mic accepts either language without a toggle.
+  for (const [re, rep] of EN_FIXES) t = t.replace(re, rep);
+  for (const [re, rep] of BN_FIXES) t = t.replace(re, rep);
   t = applyCustomNameFixes(t);
   return t.trim();
 }
@@ -287,7 +316,11 @@ const NUMBER_WORDS: Record<string, string> = {
 };
 
 export function extractSpokenNumber(transcript: string): string | null {
-  const raw = String(transcript).replace(/,/g, "").trim();
+  // Chrome bn-BD may return Bangla digits — normalize before parse.
+  const raw = String(transcript)
+    .replace(/[০-৯]/g, (ch) => String("০১২৩৪৫৬৭৮৯".indexOf(ch)))
+    .replace(/,/g, "")
+    .trim();
   const m = raw.match(/\d+(?:\.\d+)?/);
   if (m) return m[0];
   const lower = raw.toLowerCase();

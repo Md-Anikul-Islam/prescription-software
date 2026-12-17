@@ -1,4 +1,4 @@
-@import url("https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;500;600;700&family=Noto+Sans+Mono:wght@500;600&display=swap");
+﻿@import url("https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;500;600;700&family=Noto+Sans+Mono:wght@500;600&display=swap");
 
 :root {
   --ink: #15241f;
@@ -164,6 +164,9 @@ kbd {
 }
 
 .field-head > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   color: var(--muted);
   font-weight: 500;
 }
@@ -227,10 +230,134 @@ kbd {
   cursor: not-allowed;
 }
 
-.voice-hint {
-  margin: 0 0 10px;
-  font-size: 0.8rem;
-  color: var(--muted);
+.patient-section {
+  margin-bottom: 8px;
+  border: 1px solid color-mix(in srgb, var(--border, #c5d0cb) 70%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--surface, #fff) 94%, var(--brand-soft, #e8f2ee));
+}
+
+.patient-section-summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  list-style: none;
+  cursor: pointer;
+  padding: 6px 10px;
+  min-height: 2rem;
+  user-select: none;
+}
+
+.patient-section-summary::-webkit-details-marker {
+  display: none;
+}
+
+.patient-section-summary::before {
+  content: "▸";
+  flex-shrink: 0;
+  color: var(--muted, #6a7a74);
+  font-size: 0.75rem;
+  line-height: 1;
+}
+
+.patient-section[open] > .patient-section-summary::before {
+  content: "▾";
+}
+
+.patient-section-summary-label {
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  font-size: 0.72rem;
+  color: var(--muted, #5a6b64);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.patient-section-summary-meta {
+  flex: 1;
+  min-width: 0;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 10px;
+  font-size: 0.8125rem;
+}
+
+.patient-section-summary-meta strong {
+  font-weight: 650;
+}
+
+.patient-section-body {
+  padding: 0 10px 8px;
+  border-top: 1px solid color-mix(in srgb, var(--border, #c5d0cb) 55%, transparent);
+}
+
+.patient-chip-compact {
+  margin-top: 6px;
+}
+
+.solo-intake {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--border, #c5d0cb) 80%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--surface, #fff) 92%, var(--brand-soft, #e8f2ee));
+}
+
+.solo-intake-compact {
+  margin-top: 8px;
+  padding: 6px 8px;
+}
+
+.solo-intake-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px 10px;
+  align-items: end;
+}
+
+.solo-intake-forms .field {
+  margin: 0;
+}
+
+.solo-field {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.solo-field-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 1.75rem;
+  margin-bottom: 4px;
+}
+
+.solo-field-head > span {
+  line-height: 1.2;
+}
+
+.solo-field input,
+.solo-field select {
+  width: 100%;
+  min-height: 2.15rem;
+}
+
+@media (max-width: 1100px) {
+  .solo-intake-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .solo-intake-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* Dose row: Mic sits beside the input (never stacked — that broke rx-line alignment). */
@@ -288,6 +415,9 @@ kbd {
 }
 
 .field-inline span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font-size: 0.78rem;
   white-space: nowrap;
 }
@@ -760,8 +890,13 @@ kbd {
   overflow: auto;
 }
 
-.panel-rx .rx-grid {
+.panel-rx .rx-grid,
+.panel-rx .rx-compose {
   gap: 14px;
+}
+
+.panel-rx .rx-compose {
+  gap: 16px 18px;
 }
 
 .panel-rx .field span {
@@ -868,6 +1003,108 @@ kbd {
   gap: 12px;
 }
 
+.rx-compose {
+  display: grid;
+  grid-template-columns: minmax(220px, 0.38fr) minmax(0, 0.62fr);
+  gap: 16px 18px;
+  align-items: start;
+}
+
+.rx-compose-clinical,
+.rx-compose-rx {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.rx-compose-clinical {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.clinical-labs {
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--line);
+}
+
+.quick-fill {
+  margin: 0 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  padding: 0 10px 2px;
+}
+
+.quick-fill-summary {
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 12px;
+  padding: 8px 2px;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.quick-fill-summary::-webkit-details-marker {
+  display: none;
+}
+
+.quick-fill-summary::before {
+  content: "▸";
+  display: inline-block;
+  width: 1em;
+  color: var(--muted, #5a6b62);
+  transition: transform 0.12s ease;
+}
+
+.quick-fill[open] > .quick-fill-summary::before {
+  transform: rotate(90deg);
+}
+
+.quick-fill-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-bottom: 10px;
+}
+
+/* Desktop Electron is often wide enough that a single segmented strip never wraps —
+   use free chips that wrap + a dedicated Save row so browser and desktop match. */
+.quick-fill-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+}
+
+.quick-fill-presets > .chip {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.quick-fill-save {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.quick-fill-save > .chip {
+  flex: 0 0 auto;
+}
+
+@media (max-width: 1100px) {
+  .rx-compose {
+    grid-template-columns: 1fr;
+  }
+}
+
 .rx-lines {
   display: flex;
   flex-direction: column;
@@ -897,9 +1134,101 @@ kbd {
   gap: 10px;
 }
 
-.rx-line-chips {
+.rx-line-chips,
+.rx-line-instr,
+.rx-line-dose-sched {
+  grid-column: 1 / -1;
   margin: 0;
   gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+/* DoctorKoi-style dose schedule (single horizontal strip). */
+.dose-sched {
+  width: 100%;
+  min-width: 0;
+}
+
+.dose-sched-track {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 4px;
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 2px 0;
+}
+
+.dose-sched-chip {
+  flex: 0 0 auto;
+  min-width: 2rem;
+  height: var(--control-h-sm);
+  padding: 0 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 0.78rem;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.dose-sched-chip:hover {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+.dose-sched-chip.active {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #fff;
+  font-weight: 600;
+}
+
+.dose-sched-input {
+  flex: 0 0 auto;
+  width: 3.25rem;
+  min-width: 3.25rem;
+  max-width: 3.25rem;
+  height: var(--control-h-sm);
+  padding: 0 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.78rem;
+  text-align: center;
+}
+
+.dose-sched-input:focus {
+  outline: 2px solid rgba(31, 111, 235, 0.28);
+  border-color: var(--focus);
+}
+
+.dose-sched-more {
+  min-width: 2.25rem;
+  letter-spacing: 0.08em;
+}
+
+/* Portal’d popover — must not sit inside overflow-x track (that clipped chips to nothing). */
+.dose-sched-popover {
+  position: fixed;
+  z-index: 1200;
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 8px;
+  background: #fff;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 8px 24px rgba(18, 32, 24, 0.14);
+  max-width: min(92vw, 420px);
 }
 
 .rx-line > .rx-dose,
@@ -946,7 +1275,9 @@ kbd {
   .rx-line > :first-child {
     grid-column: 1 / -1;
   }
-  .rx-line .chip-row[style*="grid-column"] {
+  .rx-line-chips,
+  .rx-line-instr,
+  .rx-line-dose-sched {
     grid-column: 1 / -1;
   }
 }
@@ -1310,12 +1641,179 @@ kbd {
 }
 
 .chip-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font-size: 0.72rem;
   font-weight: 600;
   color: var(--muted);
   text-transform: uppercase;
   letter-spacing: 0.03em;
   min-width: 4.5rem;
+  line-height: 1;
+  align-self: center;
+}
+
+/* One aligned toolbar: label + chips + inline input + action */
+.section-toolbar {
+  align-items: center;
+  row-gap: 8px;
+  column-gap: 8px;
+}
+
+.section-toolbar > .seg-group {
+  align-self: center;
+}
+
+.section-toolbar .chip-inline-input,
+.section-toolbar > .chip,
+.section-toolbar > .btn-sm {
+  height: var(--control-h-sm);
+  min-height: var(--control-h-sm);
+  max-height: var(--control-h-sm);
+  box-sizing: border-box;
+}
+
+.section-tip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  vertical-align: middle;
+  /* Isolate from chip-label uppercase / field letter-spacing */
+  text-transform: none;
+  letter-spacing: normal;
+  font-style: normal;
+  font-weight: 400;
+  line-height: 1;
+}
+
+.section-tip-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  margin: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  color: var(--muted);
+  border-radius: 999px;
+  flex: 0 0 auto;
+  line-height: 0;
+  transition: color 0.12s ease, background-color 0.12s ease;
+}
+
+.section-tip-btn:hover,
+.section-tip-btn.is-open {
+  color: var(--brand, #0b5f4b);
+  background: color-mix(in srgb, var(--brand, #0b5f4b) 12%, transparent);
+}
+
+.section-tip-btn:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--brand, #0b5f4b) 45%, transparent);
+  outline-offset: 1px;
+}
+
+.section-tip-icon {
+  display: block;
+  width: 15px;
+  height: 15px;
+  flex: 0 0 auto;
+  overflow: visible;
+  shape-rendering: geometricPrecision;
+}
+
+/* Fixed popover escapes panel overflow; size fits wrapped tip text */
+.section-tip-pop {
+  position: fixed;
+  z-index: 1200;
+  box-sizing: border-box;
+  min-width: 220px;
+  max-width: min(320px, calc(100vw - 16px));
+  width: min(320px, calc(100vw - 16px));
+  padding: 12px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: #fff;
+  box-shadow: 0 8px 24px rgba(18, 32, 24, 0.14);
+  color: var(--ink);
+  overflow: visible;
+}
+
+.section-tip-text {
+  margin: 0;
+  font-family: var(--font, inherit);
+  font-size: 0.8rem;
+  font-weight: 500;
+  font-style: normal;
+  line-height: 1.45;
+  text-transform: none;
+  letter-spacing: normal;
+  white-space: normal;
+  overflow-wrap: break-word;
+  word-break: normal;
+  color: var(--ink-2, #243028);
+}
+
+.chip-hover-wrap {
+  display: inline-flex;
+  vertical-align: middle;
+}
+
+/* NKDA hover wrap inside a segmented strip — match .seg-group > .chip (no double borders). */
+.seg-group > .chip-hover-wrap {
+  display: inline-flex;
+  align-items: stretch;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  vertical-align: stretch;
+}
+
+.seg-group > .chip-hover-wrap > .chip {
+  border: none;
+  border-right: 1px solid var(--line-strong);
+  border-radius: 0;
+  height: var(--control-h-sm);
+}
+
+.seg-group > .chip-hover-wrap:last-child > .chip {
+  border-right: none;
+}
+
+.chip-hover-pop {
+  position: fixed;
+  z-index: 1200;
+  box-sizing: border-box;
+  min-width: 200px;
+  max-width: min(280px, calc(100vw - 16px));
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: #fff;
+  box-shadow: 0 8px 24px rgba(18, 32, 24, 0.14);
+  color: var(--ink);
+  pointer-events: auto;
+}
+
+.chip-hover-pop-label {
+  margin: 0 0 4px;
+  font-size: 0.7rem;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-muted, #5a6a64);
+}
+
+.chip-hover-pop-text {
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 550;
+  line-height: 1.4;
+  color: var(--ink-2, #243028);
 }
 
 /* Same height/type as .chip so custom flag/allergy inputs sit on the chip row. */
@@ -1374,7 +1872,8 @@ kbd {
 }
 
 .seg-group > .chip:last-child,
-.seg-group > .chip-sm:last-child {
+.seg-group > .chip-sm:last-child,
+.seg-group > .chip-hover-wrap:last-child > .chip {
   border-right: none;
 }
 
@@ -1408,19 +1907,27 @@ kbd {
   padding-left: 6px;
   padding-right: 6px;
 }
+/* Keep frequency / days / instr segments on one horizontal strip. */
+.seg-nowrap {
+  flex-wrap: nowrap;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
 .freq-seg {
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   max-width: 100%;
 }
 .freq-seg > .chip-sm {
-  flex: 1 1 auto;
+  flex: 0 0 auto;
 }
 
 .chip:hover,
 .chip.active,
 .chip-sm.active,
 .seg-group > .chip.active,
-.seg-group > .chip-sm.active {
+.seg-group > .chip-sm.active,
+.seg-group > .chip-hover-wrap > .chip.active {
   border-color: var(--brand);
   background: var(--brand);
   color: #fff;
@@ -1428,7 +1935,8 @@ kbd {
 }
 
 .seg-group > .chip:hover:not(.active),
-.seg-group > .chip-sm:hover:not(.active) {
+.seg-group > .chip-sm:hover:not(.active),
+.seg-group > .chip-hover-wrap > .chip:hover:not(.active) {
   background: var(--surface-2);
   color: var(--ink);
   border-color: transparent;
@@ -1477,7 +1985,8 @@ kbd {
 .lib-page {
   display: grid;
   gap: 18px;
-  max-width: 1200px;
+  width: 100%;
+  max-width: none; /* use full .app-main — avoid empty right strip on wide screens */
   align-content: start;
 }
 
@@ -2686,7 +3195,6 @@ kbd {
   .header-doctor,
   .geo-chamber-chip,
   .voice-mic,
-  .voice-hint,
   .field,
   .field span,
   .field-head > span,
@@ -2722,7 +3230,6 @@ kbd {
   .chip-inline-input,
   .header-select,
   .voice-mic,
-  .voice-hint,
   .field,
   .field span,
   .muted,
@@ -3030,4 +3537,340 @@ kbd {
 }
 .starter-muted {
   background: #f3f7f5;
+}
+
+/* —— Page Setting (pad layout) —— */
+.page-set {
+  display: grid;
+  gap: 18px;
+  width: 100%;
+  align-content: start;
+}
+
+.page-set-hero {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 18px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line-strong);
+  border-left: 3px solid var(--brand);
+  background: var(--surface);
+}
+
+.page-set-hero h1 {
+  margin: 4px 0 6px;
+  font-size: 1.35rem;
+  letter-spacing: -0.01em;
+  font-weight: 600;
+}
+
+.page-set-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(280px, 0.85fr);
+  gap: 18px;
+  align-items: start;
+}
+
+@media (max-width: 1100px) {
+  .page-set-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.page-set-editors {
+  display: grid;
+  gap: 14px;
+}
+
+.page-set-card {
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  display: grid;
+  gap: 12px;
+}
+
+.page-set-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.page-set-card-head h3 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.page-set-slots {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.page-set-slot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.page-set-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+}
+
+.page-set-dnd {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+@media (max-width: 720px) {
+  .page-set-dnd {
+    grid-template-columns: 1fr;
+  }
+}
+
+.page-set-dnd-col {
+  min-height: 120px;
+  padding: 10px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  display: grid;
+  gap: 6px;
+  align-content: start;
+}
+
+.page-set-dnd-col h4 {
+  margin: 0 0 4px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.page-set-dnd-item {
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  cursor: grab;
+  font-size: 0.9rem;
+  user-select: none;
+}
+
+.page-set-dnd-item.is-locked {
+  cursor: default;
+  opacity: 0.85;
+  border-style: solid;
+  background: color-mix(in srgb, var(--brand) 8%, var(--surface));
+}
+
+.page-set-preview {
+  position: sticky;
+  top: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  display: grid;
+  gap: 8px;
+  max-height: calc(100vh - 100px);
+  overflow: auto;
+}
+
+.page-set-preview h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.page-set-preview-host {
+  overflow: auto;
+  background: #e8e8e8;
+  border-radius: var(--radius-sm);
+  padding: 12px;
+  min-height: 320px;
+}
+
+.page-set-preview-host .sheet {
+  margin: 0 auto;
+  transform-origin: top center;
+  box-shadow: 0 4px 18px rgb(0 0 0 / 12%);
+}
+
+/* �� Clinical tools dock (specialty + calculators) �� */
+.ct-dock {
+  width: min(920px, 100%);
+  max-height: 92vh;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ct-dock-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.ct-dock-title {
+  margin: 0 0 4px;
+  font-size: 1.15rem;
+}
+
+.ct-tabs {
+  flex-wrap: wrap;
+}
+
+.ct-tabs-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.clinical-tools-launch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ct-dock-title,
+.ct-section-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ct-body {
+  display: grid;
+  grid-template-columns: 140px 1fr;
+  gap: 12px;
+  min-height: 320px;
+  max-height: min(70vh, 640px);
+  overflow: hidden;
+}
+
+.ct-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow: auto;
+  padding-right: 4px;
+  border-right: 1px solid var(--line);
+}
+
+.ct-rail-item {
+  text-align: left;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-muted, var(--muted, #5a6a64));
+  border-radius: var(--radius-sm);
+  padding: 6px 8px;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.ct-rail-item:hover {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+.ct-rail-item.active {
+  background: var(--brand);
+  color: #fff;
+  font-weight: 600;
+}
+
+.ct-main {
+  overflow: auto;
+  padding-right: 4px;
+}
+
+/* Specialty / calc sheet: roomy vertical rhythm between title → fields → chips → actions */
+.ct-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.ct-sheet-intro {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ct-section-title {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.ct-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 12px;
+  margin-bottom: 0;
+}
+
+.ct-field {
+  display: grid;
+  gap: 4px;
+}
+
+.ct-field-label {
+  font-size: 0.75rem;
+  color: var(--ink-muted, #5a6a64);
+}
+
+.ct-block {
+  margin-top: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.ct-actions {
+  margin-top: 0;
+  padding-top: 4px;
+}
+
+.ct-result {
+  margin-top: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line-strong, var(--line));
+  border-left: 3px solid var(--brand);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.ct-result-value {
+  font-size: 1.35rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  margin: 4px 0;
+}
+
+@media (max-width: 720px) {
+  .ct-body {
+    grid-template-columns: 1fr;
+    max-height: none;
+  }
+  .ct-rail {
+    flex-direction: row;
+    flex-wrap: wrap;
+    border-right: none;
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 8px;
+  }
 }

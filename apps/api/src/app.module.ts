@@ -6,6 +6,10 @@ import { AuthModule } from "./auth/auth.module";
 import { BillingModule } from "./billing/billing.module";
 import { ChambersModule } from "./chambers/chambers.module";
 import { MaintenanceInterceptor } from "./common/maintenance.interceptor";
+import { DoctorsModule } from "./doctors/doctors.module";
+import { DoctorGroupsModule } from "./doctor-groups/doctor-groups.module";
+import { DoctorItemsModule } from "./doctor-items/doctor-items.module";
+import { AppointmentsModule } from "./appointments/appointments.module";
 import { HealthController } from "./health/health.controller";
 import { HelperModule } from "./helper/helper.module";
 import { LibraryModule } from "./library/library.module";
@@ -15,6 +19,8 @@ import { OrgModule } from "./org/org.module";
 import { NotifyModule } from "./notify/notify.module";
 import { PatientsModule } from "./patients/patients.module";
 import { PrescriptionsModule } from "./prescriptions/prescriptions.module";
+import { PresetsModule } from "./presets/presets.module";
+import { PrintProfilesModule } from "./print-profiles/print-profiles.module";
 import { PrismaModule } from "./prisma/prisma.module";
 import { QueueModule } from "./queue/queue.module";
 import { LabsModule } from "./labs/labs.module";
@@ -28,6 +34,12 @@ import { UsersModule } from "./users/users.module";
     PrismaModule,
     AuthModule,
     UsersModule,
+    DoctorsModule,
+    DoctorGroupsModule,
+    DoctorItemsModule,
+    AppointmentsModule,
+    PrintProfilesModule,
+    PresetsModule,
     MedicinesModule,
     ChambersModule,
     PatientsModule,

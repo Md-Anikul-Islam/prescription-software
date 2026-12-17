@@ -1,0 +1,144 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { addDays, ContentError, parseContentV2, toLegacy, type RxContentV2 } from "./content";
+
+const empty = (): RxContentV2 => ({
+  schemaVersion: 2,
+  cc: [],
+  hx: [],
+  oe: { vitals: {}, findings: [] },
+  inv: [],
+  dx: [],
+  rx: [],
+  plan: [],
+  adv: [],
+  fu: null,
+  groupsApplied: [],
+});
+
+const full = (): RxContentV2 => ({
+  schemaVersion: 2,
+  cc: [{ label: "Fever", duration: { value: 3, unit: "d" }, note: "evening" }, { label: "Knee pain", side: "L", termId: "t1" }],
+  hx: [{ subType: "medical", label: "DM", fields: { since: "5 y" } }],
+  oe: { vitals: { bp: "120/80", pulse: "72" }, findings: [{ label: "Anaemia", value: "mild" }] },
+  inv: [{ label: "CBC", mode: "advised" }, { label: "RBS", mode: "report", date: "2026-12-10", value: "9.1", unit: "mmol/L", ref: [4, 7.8], flag: "H" }],
+  dx: [{ label: "Viral fever", code: "B34.9", status: "provisional" }],
+  rx: [
+    {
+      medicineId: "m1",
+      brand: "Napa",
+      generic: "Paracetamol",
+      form: "tab",
+      strength: "500 mg",
+      dose: "1+1+1",
+      unit: "tablet",
+      timing: "after food",
+      duration: "5 days",
+      note: "if fever",
+      doseSource: "manual",
+      confirmed: false,
+    },
+  ],
+  plan: [{ label: "Rest" }],
+  adv: [{ label: "Drink plenty of water", labelBn: "বেশি করে পানি পান করুন" }, { label: "Avoid oily food", note: "1 week" }],
+  fu: { days: 7, texts: ["জ্বর বাড়লে আসবেন"] },
+  groupsApplied: ["g1"],
+  custom: { notes: [{ label: "Bring old reports" }] },
+  specialty: { cardiology: { nyha: "II" } },
+});
+
+describe("parseContentV2", () => {
+  it("keeps a full, valid prescription as it is", () => {
+    assert.deepEqual(parseContentV2(full()), full());
+  });
+
+  it("keeps an empty prescription as it is", () => {
+    assert.deepEqual(parseContentV2(empty()), empty());
+  });
+
+  it("rejects what is not v2 content", () => {
+    assert.throws(() => parseContentV2(null), ContentError);
+    assert.throws(() => parseContentV2([]), ContentError);
+    assert.throws(() => parseContentV2({ ...empty(), schemaVersion: 1 }), /schemaVersion must be 2/);
+  });
+
+  it("fills missing sections and drops unknown keys", () => {
+    const out = parseContentV2({ schemaVersion: 2, cc: [{ label: "Cough", evil: "<script>" }], extra: 1 });
+    assert.deepEqual(out, { ...empty(), cc: [{ label: "Cough" }] });
+  });
+
+  it("drops items without a label and medicines without a brand", () => {
+    const out = parseContentV2({ ...empty(), dx: [{ label: "  " }, { label: "Asthma" }, "x"], rx: [{ generic: "Paracetamol" }] });
+    assert.deepEqual(out.dx, [{ label: "Asthma", status: "confirmed" }]);
+    assert.deepEqual(out.rx, []);
+  });
+
+  it("defaults or drops bad enum values", () => {
+    const out = parseContentV2({
+      ...empty(),
+      hx: [{ label: "X", subType: "nope", fields: { a: 1, "": "y" } }],
+      inv: [{ label: "CBC", mode: "weird", flag: "Z", date: "16/12/2026", ref: [1] }],
+      cc: [{ label: "Pain", side: "up", duration: { value: -1, unit: "d" } }],
+    });
+    assert.deepEqual(out.hx, [{ label: "X", subType: "other", fields: { a: "1" } }]);
+    assert.deepEqual(out.inv, [{ label: "CBC", mode: "advised" }]);
+    assert.deepEqual(out.cc, [{ label: "Pain" }]);
+  });
+
+  it("caps long text and long lists", () => {
+    const out = parseContentV2({ ...empty(), adv: Array.from({ length: 150 }, (_, i) => ({ label: `a${i}`, note: "x".repeat(5000) })) });
+    assert.equal(out.adv.length, 100);
+    assert.equal(out.adv[0].note?.length, 1000);
+  });
+
+  it("keeps only known vitals and a sane follow-up", () => {
+    const out = parseContentV2({ ...empty(), oe: { vitals: { bp: "130/90", mood: "ok" } }, fu: { days: 99999, texts: ["", "come back"] } });
+    assert.deepEqual(out.oe.vitals, { bp: "130/90" });
+    assert.deepEqual(out.fu, { texts: ["come back"] });
+    assert.equal(parseContentV2({ ...empty(), fu: { texts: [] } }).fu, null);
+  });
+});
+
+describe("toLegacy", () => {
+  it("fills every legacy field from a full prescription", () => {
+    const l = toLegacy(full(), "2026-12-16");
+    assert.equal(l.chiefComplaint, "Fever for 3 days (evening)\nKnee pain (left)");
+    assert.equal(l.diagnosis, "Viral fever [B34.9] (provisional)");
+    assert.equal(l.advice, "Rest\nDrink plenty of water\nAvoid oily food (1 week)");
+    assert.equal(l.adviceBn, "Rest\nবেশি করে পানি পান করুন\nAvoid oily food (1 week)\nজ্বর বাড়লে আসবেন");
+    assert.equal(l.followUpDate, "2026-12-23");
+    assert.deepEqual(l.lines, [
+      {
+        medicineId: "m1",
+        brand: "tab Napa",
+        generic: "Paracetamol",
+        strength: "500 mg",
+        dose: "1+1+1 tablet",
+        frequency: "after food",
+        duration: "5 days",
+        instructions: "if fever",
+        instructionsBn: "if fever",
+      },
+    ]);
+  });
+
+  it("gives empty fields for an empty prescription", () => {
+    assert.deepEqual(toLegacy(empty(), "2026-12-16"), {
+      chiefComplaint: "",
+      diagnosis: "",
+      advice: "",
+      adviceBn: "",
+      followUpDate: "",
+      lines: [],
+    });
+  });
+
+  it("prefers a follow-up date over a day count", () => {
+    assert.equal(toLegacy({ ...empty(), fu: { date: "2027-01-05", days: 7, texts: [] } }, "2026-12-16").followUpDate, "2027-01-05");
+  });
+
+  it("adds days across month and year ends", () => {
+    assert.equal(addDays("2026-12-30", 3), "2027-01-02");
+    assert.equal(addDays("2028-02-28", 1), "2028-02-29");
+  });
+});

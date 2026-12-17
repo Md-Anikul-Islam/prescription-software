@@ -103,7 +103,7 @@ Header (always available after login):
 4. Complete Rx → **Sign + print** (also **Ctrl+Enter**). Optional doctor-only allergy chips (NKDA / Penicillin / …).
 5. After sign, WhatsApp can open with the share link and the next waiting patient can load automatically. **Share / open link** and **WhatsApp** stay available until you open another patient.
 6. Sign-in: **Remember phone & BMDC** on this PC; after one OTP, unlock with password for 30 days on that device.
-7. **Flags** chips (Pregnancy / Lactation / CKD / Hepatic) feed Phase 2 CDSS. **Labs** can be attached on the workbench; Mic **Shift+click** toggles EN/বাংলা. Shortcuts (?) toggles auto-WhatsApp / auto-next.
+7. **Flags** chips (Pregnancy / Lactation / CKD / Hepatic) feed Phase 2 CDSS. **Labs** can be attached on the workbench; Mic **Shift+click** toggles EN/বাংলা. Desktop Mic prefers **local Whisper** when the STT sidecar is running (`scripts/start-local-stt.ps1 -Install` then start). Shortcuts (?) toggles auto-WhatsApp / auto-next.
 
 ### 2.3 Patient registry
 

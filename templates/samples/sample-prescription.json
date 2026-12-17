@@ -13,6 +13,9 @@
     "followUpDate": "2026-12-07",
     "diagnosis": "Acute pharyngitis; Type 2 DM (controlled)",
     "chiefComplaint": "Sore throat, mild fever for 2 days",
+    "clinicalHistory": "HTN · Type 2 DM on metformin",
+    "onExamination": "Throat congested; no cervical lymphadenopathy",
+    "investigations": ["CBC", "RBS"],
     "advice": "Warm saline gargle. Continue metformin. Return earlier if fever >102F or difficulty swallowing.",
     "adviceBn": "গলা গরম লবণ পানি দিয়ে কুলি করুন। মেটফরমিন চালিয়ে যান। জ্বর বা গিলতে কষ্ট হলে আগে ফিরে আসুন।",
     "qrPayload": "https://verify.example.local/rx/RX-2026-000148?v=1",
@@ -52,7 +55,8 @@
       "pulse": "84",
       "tempC": 37.8,
       "spo2": 98
-    }
+    },
+    "vitalsSummary": "BP 128/82 · Pulse 84 · Temp 37.8°C · SpO2 98%"
   },
   "medications": [
     {

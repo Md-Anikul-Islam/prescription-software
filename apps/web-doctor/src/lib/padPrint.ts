@@ -6,6 +6,9 @@ import {
   formatFrequency,
   freqLocaleFromPad,
 } from "./frequency";
+import { loadPadLayoutLocal, type PadLayoutV1 } from "./padLayout";
+import { resolveDefaultProfile } from "../print-profiles/api";
+import { printWithProfile } from "../print-profiles/print";
 
 type PadCtx = {
   patient: Record<string, unknown> | null;
@@ -14,6 +17,15 @@ type PadCtx = {
   advice?: string;
   adviceBn?: string;
   complaint?: string;
+  clinicalHistory?: string;
+  onExamination?: string;
+  investigations?: string | string[];
+  labs?: Array<{
+    name?: string | null;
+    value?: string | null;
+    unit?: string | null;
+    flag?: string | null;
+  }>;
   followUp?: string;
   chamber?: Record<string, unknown> | null;
   doctor?: Record<string, unknown> | null;
@@ -21,7 +33,48 @@ type PadCtx = {
   rxMeta?: Record<string, unknown> | null;
   paper?: string;
   locale?: string;
+  padLayout?: PadLayoutV1 | null;
 };
+
+function vitalsSummary(vitals: Record<string, unknown> | null | undefined) {
+  if (!vitals || typeof vitals !== "object") return "";
+  const bits: string[] = [];
+  if (vitals.bp) bits.push(`BP ${vitals.bp}`);
+  if (vitals.pulse) bits.push(`Pulse ${vitals.pulse}`);
+  if (vitals.tempC != null && vitals.tempC !== "") bits.push(`Temp ${vitals.tempC}°C`);
+  if (vitals.spo2 != null && vitals.spo2 !== "") bits.push(`SpO2 ${vitals.spo2}%`);
+  return bits.join(" · ");
+}
+
+function investigationsFromCtx(ctx: PadCtx): string[] {
+  const out: string[] = [];
+  const raw = ctx.investigations;
+  if (Array.isArray(raw)) {
+    for (const item of raw) {
+      const s = String(item || "").trim();
+      if (s) out.push(s);
+    }
+  } else if (raw) {
+    for (const part of String(raw).split(/[\n,;]+/)) {
+      const s = part.trim();
+      if (s) out.push(s);
+    }
+  }
+  for (const lab of ctx.labs || []) {
+    const name = String(lab.name || "").trim();
+    if (!name) continue;
+    const value = String(lab.value || "").trim();
+    const unit = String(lab.unit || "").trim();
+    const flag = String(lab.flag || "").trim();
+    const line = value
+      ? `${name}: ${value}${unit ? ` ${unit}` : ""}${flag ? ` (${flag})` : ""}`
+      : name;
+    if (!out.some((x) => x.toLowerCase() === line.toLowerCase() || x.toLowerCase() === name.toLowerCase())) {
+      out.push(line);
+    }
+  }
+  return out;
+}
 
 declare global {
   interface Window {
@@ -84,6 +137,16 @@ function normalizeLocale(locale?: string) {
   return "en";
 }
 
+/** Compact patient id for the pad strip (full UUID stays in payload.patient.id). */
+export function shortPatientDisplayId(raw: unknown): string {
+  const s = String(raw || "").trim();
+  if (!s) return "";
+  const hex = s.replace(/-/g, "");
+  if (/^[0-9a-fA-F]{8,}$/.test(hex)) return hex.slice(0, 8).toLowerCase();
+  if (s.length <= 10) return s;
+  return `${s.slice(0, 4)}…${s.slice(-4)}`;
+}
+
 export function buildPayload(ctx: PadCtx) {
   const {
     patient,
@@ -92,6 +155,8 @@ export function buildPayload(ctx: PadCtx) {
     advice,
     adviceBn,
     complaint,
+    clinicalHistory,
+    onExamination,
     followUp,
     chamber,
     doctor,
@@ -112,12 +177,16 @@ export function buildPayload(ctx: PadCtx) {
   const qrPayload = shareUrl || verifyApi || verifyCode;
   const paperSize = paper || String(chamber?.paperDefault || "a5");
   const accent = String(chamber?.padAccent || "#0b5f4b");
+  const vitals = (queueRow?.vitals || {}) as Record<string, unknown>;
+  const investigations = investigationsFromCtx(ctx);
+  const padLayout = ctx.padLayout || loadPadLayoutLocal();
 
   return {
     meta: {
       templateId: "general",
       paper: paperSize === "a4" ? "a4" : "a5",
       locale: normalizeLocale(locale),
+      padLayout,
     },
     rx: {
       id: String(rxMeta?.id || `RX-${Date.now()}`),
@@ -127,6 +196,9 @@ export function buildPayload(ctx: PadCtx) {
       followUpDate: followUp || "",
       diagnosis: diagnosis || "",
       chiefComplaint: complaint || "",
+      clinicalHistory: clinicalHistory || "",
+      onExamination: onExamination || "",
+      investigations,
       advice: advice || "",
       adviceBn: adviceBn || "",
       qrPayload,
@@ -153,6 +225,7 @@ export function buildPayload(ctx: PadCtx) {
     },
     patient: {
       id: String(patient?.id || ""),
+      displayId: shortPatientDisplayId(patient?.id),
       name: String(patient?.name || ""),
       ageYears: patient?.ageYears,
       sex: String(patient?.sex || ""),
@@ -160,6 +233,8 @@ export function buildPayload(ctx: PadCtx) {
       heightCm: patient?.heightCm,
       phone: String(patient?.phone || ""),
       address: String(patient?.address || ""),
+      bloodGroup: String(patient?.bloodGroup || ""),
+      dob: String(patient?.dateOfBirth || patient?.dob || ""),
       allergies: Array.isArray(patient?.allergies)
         ? (patient!.allergies as string[]).join(", ")
         : String(patient?.allergies || ""),
@@ -167,7 +242,8 @@ export function buildPayload(ctx: PadCtx) {
     visit: {
       serial: queueRow?.serial != null ? String(queueRow.serial) : "",
       fee: queueRow?.feeBdt ?? chamber?.fee ?? chamber?.feeBdt,
-      vitals: queueRow?.vitals || {},
+      vitals,
+      vitalsSummary: vitalsSummary(vitals),
     },
     medications: (meds || []).map((m, i) => {
       const loc = freqLocaleFromPad(ctx.locale);
@@ -203,15 +279,14 @@ async function ensureRenderer() {
 }
 
 async function ensureCss() {
-  if (cache.css) return cache.css;
+  // Always reload so pad layout CSS updates ship without a full app restart.
   cache.css = await loadAsset("print/shared/pad.css");
   return cache.css;
 }
 
 async function ensureTemplate(tpl: string) {
-  if (!cache.html[tpl]) {
-    cache.html[tpl] = await loadAsset(`print/shared/${tpl}.body.html`);
-  }
+  // Always reload so pad HTML layout updates ship without a full app restart.
+  cache.html[tpl] = await loadAsset(`print/shared/${tpl}.body.html`);
   return cache.html[tpl];
 }
 
@@ -285,12 +360,13 @@ function ensureHost() {
 export async function renderToHost(payload: ReturnType<typeof buildPayload>) {
   await ensureRenderer();
   const css = await ensureCss();
-  if (!document.getElementById("pad-css-link")) {
-    const tag = document.createElement("style");
+  let tag = document.getElementById("pad-css-link") as HTMLStyleElement | null;
+  if (!tag) {
+    tag = document.createElement("style");
     tag.id = "pad-css-link";
-    tag.textContent = css;
     document.head.appendChild(tag);
   }
+  tag.textContent = css;
 
   const tpl = payload.meta?.templateId || "general";
   const locale = normalizeLocale(payload.meta?.locale || "en");
@@ -341,6 +417,12 @@ async function waitForPrintAssets(host: HTMLElement, ms = 1200) {
 export async function printPad(ctx: PadCtx) {
   window.dispatchEvent(new Event("cos:stop-dictation"));
   const payload = buildPayload(ctx);
+  // A chamber with a default print profile prints through it; otherwise the classic pad below.
+  const profile = await resolveDefaultProfile(ctx.chamber?.id ? String(ctx.chamber.id) : null);
+  if (profile) {
+    await printWithProfile(profile.config, payload);
+    return payload;
+  }
   const host = await renderToHost(payload);
   // Ensure A5/A4 page box matches the sheet (QR + footer stay on one page).
   const paper = payload.meta?.paper === "a4" ? "A4" : "A5";

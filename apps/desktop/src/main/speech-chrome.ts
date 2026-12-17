@@ -11,6 +11,7 @@ import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
+import { app } from "electron";
 
 export type ChromeDictateResult = {
   ok: boolean;
@@ -49,8 +50,15 @@ function resolveChromium(): { exe: string; engine: ChromeDictateResult["engine"]
 function speechPageHtml(lang: string, seconds: number): string {
   const safeLang = JSON.stringify(lang || "en-US");
   const secs = Math.max(4, Math.min(20, Math.floor(seconds)));
+  const isBn = String(lang || "")
+    .toLowerCase()
+    .startsWith("bn");
+  const headline = isBn
+    ? "<strong>শুনছি…</strong> স্পষ্ট বাংলায় বলুন"
+    : "<strong>Listening…</strong> speak clearly";
+  const starting = isBn ? "মাইক চালু হচ্ছে (Chrome/Edge)" : "Starting mic (Chrome/Edge)";
   return `<!DOCTYPE html>
-<html lang="en">
+<html lang="${isBn ? "bn" : "en"}">
 <head>
   <meta charset="utf-8" />
   <title>Clinical OS dictation</title>
@@ -63,8 +71,8 @@ function speechPageHtml(lang: string, seconds: number): string {
 <body>
   <main>
     <div>
-      <div><strong>Listening…</strong> speak clearly</div>
-      <div id="status" style="opacity:.75;margin-top:8px;font-size:12px">Starting mic</div>
+      <div>${headline}</div>
+      <div id="status" style="opacity:.75;margin-top:8px;font-size:12px">${starting}</div>
     </div>
   </main>
   <script>
@@ -91,7 +99,7 @@ function speechPageHtml(lang: string, seconds: number): string {
       rec.lang = lang;
       rec.continuous = false;
       rec.interimResults = true;
-      rec.maxAlternatives = 3;
+      rec.maxAlternatives = 5;
       let best = '';
       let bestConf = 0;
       rec.onresult = (ev) => {
@@ -168,9 +176,24 @@ export function dictateOnceChrome(opts?: {
     });
   }
 
-  const seconds = opts?.seconds ?? 10;
-  const lang = opts?.lang || "en-US";
-  const profileDir = path.join(os.tmpdir(), `clinical-os-speech-profile-${process.pid}`);
+  // Short max — page stops on first final result; leftover was dead wait.
+  const seconds = Math.max(4, Math.min(10, Math.floor(opts?.seconds ?? 6)));
+  // Dual EN+BN engines break capture — one recognizer only. "auto" → en-US
+  // (caller / UI can pass bn-BD when Bangla is needed).
+  const rawLang = String(opts?.lang || "en-US");
+  const lang =
+    !rawLang || rawLang === "auto" || rawLang === "both"
+      ? "en-US"
+      : rawLang.toLowerCase().startsWith("bn")
+        ? "bn-BD"
+        : "en-US";
+  // Persistent profile — second Mic is much faster than a fresh tmp profile each time.
+  let profileDir: string;
+  try {
+    profileDir = path.join(app.getPath("userData"), "clinical-os-speech-profile");
+  } catch {
+    profileDir = path.join(os.tmpdir(), "clinical-os-speech-profile");
+  }
 
   return new Promise((resolve) => {
     let settled = false;
@@ -311,7 +334,7 @@ export function dictateOnceChrome(opts?: {
           attempted: true,
           error: "Dictation timed out — click Mic and speak again",
         });
-      }, (seconds + 12) * 1000);
+      }, (seconds + 5) * 1000);
     });
 
     server.on("error", (err) => {

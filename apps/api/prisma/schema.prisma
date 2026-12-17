@@ -48,6 +48,8 @@ model User {
   bmdcVerifiedAt DateTime? @map("bmdc_verified_at")
   /// Clinical discipline for medicine favorites (e.g. general, cardiology, pediatrics)
   specialty      String?   @default("general")
+  /// Doctor-owned prescription pad layout (Page Setting JSON, PadLayoutV1)
+  padLayout      Json?     @map("pad_layout")
   role           Role
   isActive       Boolean   @default(true) @map("is_active")
   clinicId       String?   @map("clinic_id")
@@ -64,6 +66,10 @@ model User {
   libraryItemsCreated    LibraryItem[]       @relation("LibraryAuthor")
   helperMessages         HelperMessage[]
   medicinePrefs          DoctorMedicinePref[]
+  printProfiles          PrintProfile[]
+  doctorGroups           DoctorGroup[]
+  doctorItems            DoctorItem[]
+  appointments           Appointment[]       @relation("DoctorAppointments")
   subscriptionsActivated Subscription[]      @relation("SubscriptionActivator")
 
   @@index([role])
@@ -179,8 +185,31 @@ model Chamber {
   users         UserChamber[]
   prescriptions Prescription[]
   queueItems    QueueItem[]
+  printProfiles PrintProfile[]
+  appointments  Appointment[]
 
   @@map("chambers")
+}
+
+/// Print profile for a chamber (FEATURE_PLAN §9.3): page, header, patient strip,
+/// body and footer. `doctorId` null = chamber default (admin, later).
+model PrintProfile {
+  id        String   @id @default(uuid())
+  chamberId String   @map("chamber_id")
+  doctorId  String?  @map("doctor_id")
+  name      String
+  isDefault Boolean  @default(false) @map("is_default")
+  /// PrintProfileConfig (version 2), see apps/web-doctor/src/print-profiles/types.ts
+  config    Json
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  chamber Chamber @relation(fields: [chamberId], references: [id], onDelete: Cascade)
+  doctor  User?   @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+
+  @@index([chamberId])
+  @@index([doctorId])
+  @@map("print_profiles")
 }
 
 model UserChamber {
@@ -217,6 +246,7 @@ model Patient {
   prescriptions Prescription[]
   queueItems    QueueItem[]
   labResults    LabObservation[]
+  appointments  Appointment[]
 
   @@index([phone])
   @@index([name])
@@ -267,8 +297,11 @@ model Medicine {
   isActive    Boolean  @default(true) @map("is_active")
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
+  /// Catalogue revision, set by a trigger on every insert and update, in commit order (delta sync).
+  rev         BigInt   @default(dbgenerated("nextval('catalog_rev_seq'::regclass)"))
 
   @@index([boostScore, searchRank])
+  @@index([rev])
   @@index([brand])
   @@index([generic])
   @@index([isActive])
@@ -305,6 +338,9 @@ model Prescription {
   advice          String?
   adviceBn        String?            @map("advice_bn")
   followUpDate    String?            @map("follow_up_date")
+  /// Structured sections, schema v2 (FEATURE_PLAN §11.2). Null on prescriptions signed by the old workbench.
+  content         Json?
+  schemaVersion   Int                @default(1) @map("schema_version")
   shareToken      String?            @unique @map("share_token")
   verifyCode      String?            @unique @map("verify_code")
   signedAt        DateTime?          @map("signed_at")
@@ -476,4 +512,146 @@ model HelperMessage {
 
   @@index([userId, createdAt])
   @@map("helper_messages")
+}
+
+/// Platform preset for a non-medicine section (FEATURE_PLAN §11.1, ClinicalTerm).
+/// One row per section + specialty + label, so each specialty keeps its own score.
+model ClinicalTerm {
+  id         String   @id @default(uuid())
+  /// cc | hx | oe | inv | dx | plan | physio | adv | fu | rxnote | sheet
+  section    String
+  /// Preset specialty folder name ("cardiology", "e.n.t"); "" = every specialty.
+  specialty  String   @default("")
+  label      String
+  /// Lower-case, single-spaced label: the merge key.
+  labelKey   String   @map("label_key")
+  labelBn    String?  @map("label_bn")
+  /// ICD-10 for diagnosis, TNM code for oncology sheets.
+  code       String?
+  /// Sheet list ("gynecology.uterus"); history sub-type later.
+  subType    String?  @map("sub_type")
+  meta       Json?
+  /// Platform score, 0–100. Higher shows first in suggestions.
+  score      Int      @default(0)
+  externalId String?  @map("external_id")
+  /// File the term was first imported from.
+  source     String?
+  isActive   Boolean  @default(true) @map("is_active")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+  /// Catalogue revision (see Medicine.rev). A hidden term is the tombstone: never hard-delete.
+  rev        BigInt   @default(dbgenerated("nextval('catalog_rev_seq'::regclass)"))
+
+  @@unique([section, specialty, labelKey])
+  @@index([section, specialty])
+  @@index([updatedAt])
+  @@index([rev])
+  @@map("clinical_terms")
+}
+
+/// A preset list applied as one (e.g. "Advices (OSA)"). Items are [{ label, labelBn? }].
+model PresetGroup {
+  id        String   @id @default(uuid())
+  section   String
+  specialty String   @default("")
+  name      String
+  nameKey   String   @map("name_key")
+  items     Json
+  score     Int      @default(0)
+  externalId String? @map("external_id")
+  source    String?
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  /// Catalogue revision (see Medicine.rev).
+  rev       BigInt   @default(dbgenerated("nextval('catalog_rev_seq'::regclass)"))
+
+  @@unique([section, specialty, nameKey])
+  @@index([updatedAt])
+  @@index([rev])
+  @@map("preset_groups")
+}
+
+/// A doctor's own group, made in the editor's Groups tab or "Save as template".
+/// `section` is an editor section (cc, hx, oe, inv, dx, rx, plan, adv, fu) for
+/// a section group, or "all" for a whole-prescription template. `content` is a
+/// partial RxContentV2 holding only the sections the group fills.
+/// Written offline first, through the sync outbox: the client makes the id,
+/// and the latest client edit wins. Deleting sets `deletedAt` (the tombstone).
+model DoctorGroup {
+  id              String    @id
+  doctorId        String    @map("doctor_id")
+  section         String
+  name            String
+  content         Json
+  useCount        Int       @default(0) @map("use_count")
+  lastUsedAt      DateTime? @map("last_used_at")
+  /// When the doctor last edited it, on their computer: last write wins.
+  clientUpdatedAt DateTime  @map("client_updated_at")
+  deletedAt       DateTime? @map("deleted_at")
+  /// Doctor data revision, set by a trigger in commit order (delta pull).
+  rev             BigInt    @default(dbgenerated("nextval('doctor_data_rev_seq'::regclass)"))
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  doctor User @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+
+  @@index([doctorId, rev])
+  @@map("doctor_groups")
+}
+
+/// Small per-doctor records the editor keeps in step across computers
+/// (C-03, C-04), one row per (kind, key):
+///   term   key "<section>|<label>"          a term the doctor uses or typed as their own
+///   dose   key "b:<brand strength>" or "g:<generic strength>"   their usual dose
+///   med    key medicine id or "brand|strength|form"             how often they prescribe it
+///   prefs  key "editor"                     editor layout and tab memory
+/// `useCount` + `lastUsedAt` rank suggestions (the client applies a half-life).
+/// Written through the sync outbox, last edit wins; deleting sets `deletedAt`.
+model DoctorItem {
+  id              String    @id @default(uuid())
+  doctorId        String    @map("doctor_id")
+  kind            String
+  key             String
+  data            Json
+  useCount        Int       @default(0) @map("use_count")
+  lastUsedAt      DateTime? @map("last_used_at")
+  clientUpdatedAt DateTime  @map("client_updated_at")
+  deletedAt       DateTime? @map("deleted_at")
+  /// Doctor data revision (see DoctorGroup.rev).
+  rev             BigInt    @default(dbgenerated("nextval('doctor_data_rev_seq'::regclass)"))
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  doctor User @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+
+  @@unique([doctorId, kind, key])
+  @@index([doctorId, rev])
+  @@map("doctor_items")
+}
+
+/// Follow-up visit booked from a prescription (A-01). One per doctor, patient
+/// and the visit day that set it, so saving the same visit again moves it
+/// instead of adding another. status: booked | cancelled | done.
+model Appointment {
+  id             String   @id @default(uuid())
+  doctorId       String   @map("doctor_id")
+  patientId      String   @map("patient_id")
+  chamberId      String?  @map("chamber_id")
+  date           DateTime @db.Date
+  /// The visit (clinic day) whose prescription set this follow-up.
+  fromDay        DateTime @map("from_day") @db.Date
+  status         String   @default("booked")
+  prescriptionId String?  @map("prescription_id")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  doctor  User     @relation("DoctorAppointments", fields: [doctorId], references: [id])
+  patient Patient  @relation(fields: [patientId], references: [id])
+  chamber Chamber? @relation(fields: [chamberId], references: [id])
+
+  @@unique([doctorId, patientId, fromDay])
+  @@index([chamberId, date, status])
+  @@index([doctorId, date, status])
+  @@map("appointments")
 }

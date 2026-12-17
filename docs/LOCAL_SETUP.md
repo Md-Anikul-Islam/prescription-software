@@ -2,6 +2,16 @@
 
 **Default path for this project:** native **PostgreSQL** on your machine + Node.js 20+ running the Nest API. Docker Compose files remain in the repo as an **optional** later path only.
 
+**New collaborators:** prefer the one-shot script + guide:
+
+```powershell
+powershell -File scripts/bootstrap-dev.ps1 -SetupDb
+```
+
+→ [`CONTRIBUTOR_SETUP.md`](./CONTRIBUTOR_SETUP.md) · [`CONTRIBUTING.md`](../CONTRIBUTING.md)
+
+The sections below are the same steps, expanded, if you set things up manually.
+
 ## 1. Install PostgreSQL
 
 ### Windows
