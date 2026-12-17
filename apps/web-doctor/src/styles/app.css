@@ -3821,6 +3821,12 @@ kbd {
   color: var(--ok);
 }
 
+.chambers-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 @media (max-width: 720px) {
   .chambers-grid {
     grid-template-columns: 1fr;

@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   ForbiddenException,
   Get,
   Module,
@@ -177,7 +178,7 @@ class ChambersController {
         include: { chamber: true },
         orderBy: { chamber: { name: "asc" } },
       });
-      const all = links.map((l) => l.chamber);
+      const all = links.map((l) => l.chamber).filter((c) => c.isActive !== false);
       if (!wantPaged) return all;
       return {
         items: all.slice(skip, skip + take),
@@ -281,6 +282,49 @@ class ChambersController {
         ...asGeoPatch({ latitude, longitude, geoRadiusM }),
       },
     });
+  }
+
+  /**
+   * Soft-delete: deactivate chamber and unlink the actor (doctor) or all staff (admin).
+   * Keeps historical prescriptions/queue rows intact.
+   */
+  @Delete(":id")
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.DOCTOR)
+  async remove(@Req() req: { user: User }, @Param("id") id: string) {
+    const existing = await this.prisma.chamber.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundException("Chamber not found");
+
+    if (req.user.role === Role.DOCTOR) {
+      const link = await this.prisma.userChamber.findFirst({
+        where: { userId: req.user.id, chamberId: id },
+      });
+      if (!link) {
+        throw new ForbiddenException("You can only delete chambers assigned to you");
+      }
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.chamber.update({
+        where: { id },
+        data: { isActive: false },
+      });
+      if (req.user.role === Role.DOCTOR) {
+        await tx.userChamber.deleteMany({ where: { userId: req.user.id, chamberId: id } });
+      } else {
+        await tx.userChamber.deleteMany({ where: { chamberId: id } });
+      }
+      await tx.auditLog.create({
+        data: {
+          actorId: req.user.id,
+          action: "chamber.delete",
+          entityType: "Chamber",
+          entityId: id,
+          meta: { name: existing.name, soft: true, byRole: req.user.role },
+        },
+      });
+    });
+
+    return { ok: true, id, softDeleted: true };
   }
 }
 

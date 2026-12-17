@@ -147,30 +147,33 @@ function mapUserToDoctor(user: Record<string, unknown>) {
 
 function mapChambers(user: Record<string, unknown>): Chamber[] {
   const links = (user.chambers as Array<Record<string, unknown>>) || [];
-  return links.map((uc, i) => {
-    const c = (uc.chamber as Record<string, unknown>) || uc;
-    const lat = c.latitude == null || c.latitude === "" ? null : Number(c.latitude);
-    const lon = c.longitude == null || c.longitude === "" ? null : Number(c.longitude);
-    const radius =
-      c.geoRadiusM == null || c.geoRadiusM === "" ? null : Number(c.geoRadiusM);
-    return {
-      id: String(c.id),
-      name: String(c.name || ""),
-      address: String(c.address || ""),
-      phone: String(c.phone || ""),
-      hours: String(c.hours || ""),
-      fee: Number(c.feeBdt ?? 0),
-      feeBdt: Number(c.feeBdt ?? 0),
-      logoUrl: String(c.logoUrl || ""),
-      padAccent: String(c.padAccent || "#0b5f4b"),
-      paperDefault: String(c.paperDefault || "a5"),
-      latitude: lat != null && Number.isFinite(lat) ? lat : null,
-      longitude: lon != null && Number.isFinite(lon) ? lon : null,
-      geoRadiusM: radius != null && Number.isFinite(radius) ? radius : null,
-      active: i === 0 || !!c.isActive,
-      isActive: c.isActive !== false,
-    };
-  });
+  return links
+    .map((uc, i) => {
+      const c = (uc.chamber as Record<string, unknown>) || uc;
+      if (c.isActive === false) return null;
+      const lat = c.latitude == null || c.latitude === "" ? null : Number(c.latitude);
+      const lon = c.longitude == null || c.longitude === "" ? null : Number(c.longitude);
+      const radius =
+        c.geoRadiusM == null || c.geoRadiusM === "" ? null : Number(c.geoRadiusM);
+      return {
+        id: String(c.id),
+        name: String(c.name || ""),
+        address: String(c.address || ""),
+        phone: String(c.phone || ""),
+        hours: String(c.hours || ""),
+        fee: Number(c.feeBdt ?? 0),
+        feeBdt: Number(c.feeBdt ?? 0),
+        logoUrl: String(c.logoUrl || ""),
+        padAccent: String(c.padAccent || "#0b5f4b"),
+        paperDefault: String(c.paperDefault || "a5"),
+        latitude: lat != null && Number.isFinite(lat) ? lat : null,
+        longitude: lon != null && Number.isFinite(lon) ? lon : null,
+        geoRadiusM: radius != null && Number.isFinite(radius) ? radius : null,
+        active: i === 0 || !!c.isActive,
+        isActive: c.isActive !== false,
+      };
+    })
+    .filter((c): c is Chamber => c != null);
 }
 
 function mapPatient(p: Record<string, unknown> | null): Patient | null {
@@ -760,12 +763,7 @@ export type CreateChamberBody = {
   geoRadiusM?: number | null;
 };
 
-/** Doctor/admin create chamber. Doctor is auto-linked on the API. */
-export async function createChamber(body: CreateChamberBody): Promise<Chamber> {
-  const row = await request<Record<string, unknown>>("/chambers", {
-    method: "POST",
-    body: JSON.stringify(body),
-  });
+function mapChamberRow(row: Record<string, unknown>): Chamber {
   return {
     id: String(row.id),
     name: String(row.name || ""),
@@ -783,4 +781,26 @@ export async function createChamber(body: CreateChamberBody): Promise<Chamber> {
     active: row.isActive !== false,
     isActive: row.isActive !== false,
   };
+}
+
+/** Doctor/admin create chamber. Doctor is auto-linked on the API. */
+export async function createChamber(body: CreateChamberBody): Promise<Chamber> {
+  const row = await request<Record<string, unknown>>("/chambers", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+  return mapChamberRow(row);
+}
+
+export async function updateChamber(id: string, body: CreateChamberBody): Promise<Chamber> {
+  const row = await request<Record<string, unknown>>(`/chambers/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    body: JSON.stringify(body),
+  });
+  return mapChamberRow(row);
+}
+
+/** Soft-delete: deactivates chamber and unlinks it from this doctor. */
+export async function deleteChamber(id: string): Promise<{ ok: boolean }> {
+  return request(`/chambers/${encodeURIComponent(id)}`, { method: "DELETE" });
 }
