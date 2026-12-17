@@ -763,6 +763,35 @@ kbd {
   max-width: 180px;
 }
 
+.header-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  overflow: hidden;
+  flex-shrink: 0;
+  border: 1.5px solid color-mix(in srgb, var(--brand) 40%, var(--line-strong));
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-decoration: none;
+}
+
+.header-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.header-avatar:hover {
+  border-color: var(--brand);
+}
+
 .header-doctor {
   display: inline-flex;
   flex-direction: column;
@@ -770,6 +799,12 @@ kbd {
   line-height: 1.2;
   font-weight: 600;
   padding: 0 4px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.header-doctor:hover {
+  color: var(--brand);
 }
 
 .geo-chamber-chip {
@@ -3748,6 +3783,88 @@ kbd {
 
 @media (max-width: 720px) {
   .assistants-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* —— Doctor profile —— */
+.profile-page {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 20px 18px 48px;
+  display: grid;
+  gap: 16px;
+}
+
+.profile-page .page-head h1 {
+  margin: 0 0 4px;
+  font-size: 1.35rem;
+}
+
+.profile-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 16px 18px;
+}
+
+.profile-photo-block {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+.profile-avatar-lg {
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-size: 1.6rem;
+  font-weight: 700;
+  border: 2px solid color-mix(in srgb, var(--brand) 35%, var(--line));
+  flex-shrink: 0;
+}
+
+.profile-avatar-lg img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.profile-photo-actions {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+
+.profile-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 12px;
+}
+
+.profile-locked-title {
+  margin: 18px 0 10px;
+  font-size: 0.95rem;
+}
+
+.profile-locked input:disabled {
+  opacity: 0.85;
+  cursor: not-allowed;
+  background: var(--surface-2);
+}
+
+@media (max-width: 720px) {
+  .profile-grid {
     grid-template-columns: 1fr;
   }
 }

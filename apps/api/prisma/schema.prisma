@@ -48,6 +48,8 @@ model User {
   bmdcVerifiedAt DateTime? @map("bmdc_verified_at")
   /// Clinical discipline for medicine favorites (e.g. general, cardiology, pediatrics)
   specialty      String?   @default("general")
+  /// Profile photo as data URL or https URL (doctor self-service; not identity-locked)
+  avatarUrl      String?   @map("avatar_url")
   /// Doctor-owned prescription pad layout (Page Setting JSON, PadLayoutV1)
   padLayout      Json?     @map("pad_layout")
   role           Role

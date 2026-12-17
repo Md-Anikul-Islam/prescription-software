@@ -1,4 +1,4 @@
-import { NavLink, Outlet } from "react-router-dom";
+import { Link, NavLink, Outlet } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { startCatalog } from "../catalog/catalog";
 import { startGroups } from "../groups/store";
@@ -147,6 +147,9 @@ export function AppShell() {
           <NavLink to="/chambers" className={({ isActive }) => (isActive ? "active" : "")}>
             {tr("navChambers")}
           </NavLink>
+          <NavLink to="/profile" className={({ isActive }) => (isActive ? "active" : "")}>
+            {tr("navProfile")}
+          </NavLink>
         </nav>
         <div className="header-spacer" />
         <div className="header-meta">
@@ -247,10 +250,30 @@ export function AppShell() {
           >
             {geo.label}
           </button>
-          <span className="header-doctor">
+          <Link
+            to="/profile"
+            className="header-avatar"
+            title={`${session.doctor.name} · ${tr("navProfile")}`}
+            aria-label={tr("navProfile")}
+          >
+            {session.doctor.avatarUrl ? (
+              <img src={session.doctor.avatarUrl} alt="" />
+            ) : (
+              <span aria-hidden="true">
+                {session.doctor.name
+                  .trim()
+                  .split(/\s+/)
+                  .filter(Boolean)
+                  .slice(0, 2)
+                  .map((p) => p[0]?.toUpperCase() || "")
+                  .join("") || "?"}
+              </span>
+            )}
+          </Link>
+          <Link to="/profile" className="header-doctor" title={tr("navProfile")}>
             {session.doctor.name}
             <em>{session.doctor.bmdc}</em>
-          </span>
+          </Link>
           <button className="btn btn-header" type="button" onClick={logout}>
             {tr("signOut")}
           </button>

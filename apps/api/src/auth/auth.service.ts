@@ -1,10 +1,11 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   UnauthorizedException,
 } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
-import { Role, SubscriptionStatus } from "@prisma/client";
+import { Prisma, Role, SubscriptionStatus } from "@prisma/client";
 import * as bcrypt from "bcryptjs";
 import {
   assertClinicSubscriptionActive,
@@ -15,6 +16,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import { BmdcService } from "./bmdc.service";
 import { LoginDto } from "./dto/login.dto";
 import { RegisterClinicDto, RegisterStaffDto } from "./dto/register.dto";
+import { UpdateMeDto } from "./dto/update-me.dto";
 import { OtpService } from "./otp.service";
 
 @Injectable()
@@ -336,5 +338,82 @@ export class AuthService {
     if (!user) throw new UnauthorizedException();
     const { passwordHash: _, ...safe } = user;
     return safe;
+  }
+
+  /**
+   * Doctor/self profile update. Phone, BMDC, role, clinic stay locked —
+   * those go through admin / re-verification flows.
+   */
+  async updateMe(userId: string, dto: UpdateMeDto) {
+    const existing = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!existing) throw new UnauthorizedException();
+
+    const data: Prisma.UserUpdateInput = {};
+    if (dto.fullName !== undefined) {
+      const name = dto.fullName.trim();
+      if (name.length < 2) throw new BadRequestException("Name is too short");
+      data.fullName = name;
+    }
+    if (dto.specialty !== undefined) {
+      data.specialty = dto.specialty.trim() || "general";
+    }
+    if (dto.avatarUrl !== undefined) {
+      const raw = dto.avatarUrl == null ? "" : String(dto.avatarUrl).trim();
+      if (!raw) {
+        data.avatarUrl = null;
+      } else if (raw.startsWith("data:image/") || /^https?:\/\//i.test(raw)) {
+        data.avatarUrl = raw;
+      } else {
+        throw new BadRequestException("Avatar must be an image data URL or https link");
+      }
+    }
+    if (dto.email !== undefined) {
+      const email = dto.email.trim();
+      if (!email) {
+        data.email = null;
+      } else {
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+          throw new BadRequestException("Enter a valid email address");
+        }
+        const clash = await this.prisma.user.findFirst({
+          where: {
+            email: { equals: email, mode: "insensitive" },
+            id: { not: userId },
+          },
+          select: { fullName: true, role: true },
+        });
+        if (clash) {
+          throw new ConflictException(
+            `Email “${email}” is already used by ${clash.fullName} (${clash.role})`
+          );
+        }
+        data.email = email;
+      }
+    }
+
+    if (!Object.keys(data).length) {
+      return this.me(userId);
+    }
+
+    try {
+      await this.prisma.user.update({ where: { id: userId }, data });
+    } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+        throw new ConflictException("That email is already registered to another user");
+      }
+      throw err;
+    }
+
+    await this.prisma.auditLog.create({
+      data: {
+        actorId: userId,
+        action: "user.profile.update",
+        entityType: "User",
+        entityId: userId,
+        meta: { fields: Object.keys(dto) },
+      },
+    });
+
+    return this.me(userId);
   }
 }

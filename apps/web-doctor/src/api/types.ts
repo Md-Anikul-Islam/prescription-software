@@ -7,6 +7,8 @@ export interface DoctorProfile {
   email: string;
   specialty: string;
   role: string;
+  /** Profile photo (data URL or https) */
+  avatarUrl: string;
 }
 
 export interface Chamber {

@@ -10,6 +10,7 @@ import { AssistantsPage } from "./pages/AssistantsPage";
 import { ChambersPage } from "./pages/ChambersPage";
 import { LibraryPage } from "./pages/LibraryPage";
 import { LoginPage } from "./pages/LoginPage";
+import { ProfilePage } from "./pages/ProfilePage";
 import { RxEditorPage } from "./editor/RxEditorPage";
 import { PrintProfilesPage } from "./print-profiles/pages/PrintProfilesPage";
 
@@ -59,6 +60,7 @@ export default function App() {
               <Route path="/library" element={<LibraryPage />} />
               <Route path="/assistants" element={<AssistantsPage />} />
               <Route path="/chambers" element={<ChambersPage />} />
+              <Route path="/profile" element={<ProfilePage />} />
               <Route path="/rx-editor" element={<RxEditorPage />} />
               <Route path="/print-profiles" element={<PrintProfilesPage />} />
               <Route

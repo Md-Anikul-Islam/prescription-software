@@ -1,8 +1,9 @@
-import { Body, Controller, Get, Post, Query, Req, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, Patch, Post, Query, Req, UseGuards } from "@nestjs/common";
 import { Role, User } from "@prisma/client";
 import { AuthService } from "./auth.service";
 import { LoginDto, RequestOtpDto, VerifyBmdcDto } from "./dto/login.dto";
 import { RegisterClinicDto, RegisterStaffDto } from "./dto/register.dto";
+import { UpdateMeDto } from "./dto/update-me.dto";
 import { JwtAuthGuard } from "./jwt-auth.guard";
 import { Roles } from "./roles.decorator";
 import { RolesGuard } from "./roles.guard";
@@ -71,5 +72,12 @@ export class AuthController {
   @Get("me")
   me(@Req() req: { user: User }) {
     return this.auth.me(req.user.id);
+  }
+
+  /** Self-service: name / email / specialty / avatar. Phone + BMDC stay locked. */
+  @UseGuards(JwtAuthGuard)
+  @Patch("me")
+  updateMe(@Req() req: { user: User }, @Body() dto: UpdateMeDto) {
+    return this.auth.updateMe(req.user.id, dto);
   }
 }

@@ -142,6 +142,7 @@ function mapUserToDoctor(user: Record<string, unknown>) {
     email: String(user.email || ""),
     specialty: String(user.specialty || ""),
     role: String(user.role || ""),
+    avatarUrl: String(user.avatarUrl || ""),
   };
 }
 
@@ -328,6 +329,32 @@ export async function refreshSession(): Promise<DoctorSession | null> {
     chambers,
     activeChamberId: prev?.activeChamberId || chambers[0]?.id || null,
     loggedInAt: prev?.loggedInAt || new Date().toISOString(),
+    auth: prev?.auth || null,
+  };
+  setSession(session);
+  return session;
+}
+
+/** Self-service profile — name / email / specialty / avatar. Phone + BMDC stay locked on the API. */
+export async function updateMyProfile(body: {
+  fullName?: string;
+  email?: string;
+  specialty?: string;
+  avatarUrl?: string | null;
+}): Promise<DoctorSession> {
+  const me = await request<Record<string, unknown>>("/auth/me", {
+    method: "PATCH",
+    body: JSON.stringify(body),
+  });
+  const chambers = mapChambers(me);
+  const prev = getSession();
+  const session: DoctorSession = {
+    user: me,
+    doctor: mapUserToDoctor(me),
+    chambers,
+    activeChamberId: prev?.activeChamberId || chambers[0]?.id || null,
+    loggedInAt: prev?.loggedInAt || new Date().toISOString(),
+    auth: prev?.auth || null,
   };
   setSession(session);
   return session;
