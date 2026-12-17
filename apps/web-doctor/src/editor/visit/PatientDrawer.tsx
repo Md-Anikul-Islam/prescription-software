@@ -6,8 +6,9 @@ import {
   doctorDoesOwnIntake,
   loadAssistantPresentToday,
   loadChamberHasAssistant,
-  saveAssistantPresentToday,
-  saveChamberHasAssistant,
+  refreshChamberDeskStatus,
+  setAssistantPresentToday,
+  subscribeChamberDesk,
   type ChamberAssistantMode,
 } from "../../lib/chamberAssistantPref";
 import { filterFollowUpsDue, followUpLabel, type FollowUpRow } from "../../lib/followUps";
@@ -60,9 +61,11 @@ const PatientDrawerOpen = observer(function PatientDrawerOpen({ initialTab }: { 
   const present = chamberId ? loadAssistantPresentToday(chamberId) : null;
   const solo = chamberId ? doctorDoesOwnIntake(chamberId) : false;
 
+  useEffect(() => subscribeChamberDesk(() => setPrefTick((n) => n + 1)), []);
+
   useEffect(() => {
-    // Re-read prefs when chamber changes.
-    setPrefTick((n) => n + 1);
+    if (!chamberId) return;
+    void refreshChamberDeskStatus(chamberId).then(() => setPrefTick((n) => n + 1));
   }, [chamberId]);
 
   useEffect(() => {
@@ -138,43 +141,27 @@ function ChamberIntakePrefs({
   return (
     <div className="rxe-intake-prefs">
       <div className="rxe-field">
-        <span>Assistant for this chamber?</span>
-        <div className="rxe-chips">
-          <button
-            type="button"
-            className={`rxe-chip${mode === "yes" ? " is-on" : ""}`}
-            aria-pressed={mode === "yes"}
-            onClick={() => {
-              saveChamberHasAssistant(chamberId, true);
-              onChange();
-            }}
-          >
-            Yes — Assistant desk
-          </button>
-          <button
-            type="button"
-            className={`rxe-chip${mode === "no" ? " is-on" : ""}`}
-            aria-pressed={mode === "no"}
-            onClick={() => {
-              saveChamberHasAssistant(chamberId, false);
-              onChange();
-            }}
-          >
-            No — I do intake
-          </button>
-        </div>
+        <span>Assistant for this chamber</span>
+        <p className="rxe-muted" style={{ margin: "4px 0 0" }}>
+          {mode === "unset"
+            ? "Loading…"
+            : mode === "yes"
+              ? present === false
+                ? "Assigned · absent today — you can register / search"
+                : "Assigned · present today — use today’s serials only"
+              : "No assistant assigned — you can register / search"}
+        </p>
       </div>
       {mode === "yes" && (
         <div className="rxe-field">
-          <span>Assistant present today?</span>
+          <span>Override today (also set on Assistant desk)</span>
           <div className="rxe-chips">
             <button
               type="button"
               className={`rxe-chip${present !== false ? " is-on" : ""}`}
               aria-pressed={present !== false}
               onClick={() => {
-                saveAssistantPresentToday(chamberId, true);
-                onChange();
+                void setAssistantPresentToday(chamberId, true).then(() => onChange());
               }}
             >
               Present
@@ -184,8 +171,7 @@ function ChamberIntakePrefs({
               className={`rxe-chip${present === false ? " is-on" : ""}`}
               aria-pressed={present === false}
               onClick={() => {
-                saveAssistantPresentToday(chamberId, false);
-                onChange();
+                void setAssistantPresentToday(chamberId, false).then(() => onChange());
               }}
             >
               Not present today
@@ -194,11 +180,9 @@ function ChamberIntakePrefs({
         </div>
       )}
       <p className="rxe-muted rxe-intake-banner">
-        {mode === "unset"
-          ? "Choose Yes or No for this chamber (saved on this PC)."
-          : solo
-            ? "Solo intake: register or find a patient, set fee and vitals, then prescribe. No serial slip or call-next queue."
-            : "Assistant is handling intake. Pick a waiting serial to prescribe — fee and vitals come from the Assistant desk."}
+        {solo
+          ? "Solo intake: register or find a patient, set fee and vitals, then prescribe."
+          : "Assistant is handling intake. Pick a waiting serial to prescribe — fee and vitals come from the Assistant desk."}
       </p>
     </div>
   );
@@ -263,10 +247,29 @@ function FindPatient({ solo, onNew }: { solo: boolean; onNew: () => void }) {
 
   useEffect(() => {
     if (!chamberId) return;
-    api
-      .listQueue(chamberId)
-      .then((list) => setQueue(list.filter((r) => r.status !== "done" && r.status !== "skipped" && r.patient)))
-      .catch(() => setQueue([]));
+    let live = true;
+    const pull = () => {
+      api
+        .listQueue(chamberId)
+        .then((list) => {
+          if (!live) return;
+          setQueue(list.filter((r) => r.status !== "done" && r.status !== "skipped" && r.patient));
+        })
+        .catch(() => {
+          if (live) setQueue([]);
+        });
+    };
+    pull();
+    const t = window.setInterval(pull, 8_000);
+    const onFocus = () => pull();
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onFocus);
+    return () => {
+      live = false;
+      window.clearInterval(t);
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onFocus);
+    };
   }, [chamberId]);
 
   useEffect(() => {

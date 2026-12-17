@@ -192,7 +192,32 @@
         grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
       }
       .row-chamber {
-        grid-template-columns: minmax(220px, 1fr) auto;
+        grid-template-columns: minmax(200px, 1.2fr) minmax(200px, 1fr) auto;
+      }
+      .seg {
+        display: inline-flex;
+        border: 1px solid var(--line-strong);
+        border-radius: 8px;
+        overflow: hidden;
+        background: #fff;
+        width: 100%;
+      }
+      .seg-btn {
+        flex: 1;
+        height: var(--control-h);
+        border: 0;
+        border-radius: 0;
+        background: #fff;
+        color: var(--ink);
+        font-weight: 600;
+        font-size: 0.82rem;
+      }
+      .seg-btn + .seg-btn {
+        border-left: 1px solid var(--line-strong);
+      }
+      .seg-btn.is-on {
+        background: var(--accent);
+        color: #fff;
       }
       .row-register {
         grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
@@ -367,6 +392,14 @@
               <span class="field-label-row"><span data-i18n="chamber">Chamber</span><span data-tip="chamber"></span></span>
               <select id="chamber"></select>
             </label>
+            <div class="field">
+              <span class="field-label-row"><span data-i18n="deskToday">Desk today</span><span data-tip="deskToday"></span></span>
+              <div class="seg" id="presence-seg" role="group" aria-label="Assistant present today">
+                <button type="button" class="seg-btn" id="presence-present" data-present="1" data-i18n="presentToday">Present</button>
+                <button type="button" class="seg-btn" id="presence-absent" data-present="0" data-i18n="absentToday">Absent today</button>
+              </div>
+              <p id="presence-msg" class="muted" style="margin:6px 0 0;font-size:.8rem"></p>
+            </div>
             <div class="field-action">
               <span class="field-label-row"><span data-i18n="action">Action</span><span data-tip="refresh"></span></span>
               <button type="button" id="refresh" data-i18n="refreshQueue">Refresh queue</button>

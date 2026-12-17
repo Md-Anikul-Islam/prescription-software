@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -9,6 +10,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Query,
   Req,
   UseGuards,
@@ -30,6 +32,30 @@ import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { Roles } from "../auth/roles.decorator";
 import { RolesGuard } from "../auth/roles.guard";
 import { PrismaService } from "../prisma/prisma.service";
+
+/** Per-chamber calendar-day: is the assigned assistant at the desk? */
+const ASSISTANT_PRESENCE_KEY = "clinic.assistantPresence.v1";
+
+type PresenceStore = Record<string, { date: string; present: boolean }>;
+
+function todayKey(now = new Date()): string {
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function asPresenceStore(raw: unknown): PresenceStore {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const out: PresenceStore = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (!v || typeof v !== "object" || Array.isArray(v)) continue;
+    const row = v as { date?: unknown; present?: unknown };
+    if (typeof row.date !== "string" || typeof row.present !== "boolean") continue;
+    out[k] = { date: row.date, present: row.present };
+  }
+  return out;
+}
 
 class ListChambersDto {
   @IsOptional() @IsString() q?: string;
@@ -153,6 +179,75 @@ function asGeoPatch(dto: {
 class ChambersController {
   constructor(private readonly prisma: PrismaService) {}
 
+  private async assertChamberAccess(user: User, chamberId: string) {
+    if (user.role === Role.SUPER_ADMIN || user.role === Role.ADMIN) return;
+    const link = await this.prisma.userChamber.findFirst({
+      where: { userId: user.id, chamberId },
+    });
+    if (!link) throw new ForbiddenException("Chamber not assigned to you");
+  }
+
+  private async loadPresenceStore(): Promise<PresenceStore> {
+    const row = await this.prisma.orgSetting.findUnique({
+      where: { key: ASSISTANT_PRESENCE_KEY },
+    });
+    return asPresenceStore(row?.value);
+  }
+
+  private async savePresenceStore(store: PresenceStore): Promise<void> {
+    await this.prisma.orgSetting.upsert({
+      where: { key: ASSISTANT_PRESENCE_KEY },
+      create: { key: ASSISTANT_PRESENCE_KEY, value: store },
+      update: { value: store },
+    });
+  }
+
+  private presentTodayFromStore(store: PresenceStore, chamberId: string): boolean {
+    const row = store[chamberId];
+    if (!row || row.date !== todayKey()) return true; // default present when unset today
+    return row.present;
+  }
+
+  private async chambersWithAssistants(chamberIds: string[]): Promise<Set<string>> {
+    if (!chamberIds.length) return new Set();
+    const links = await this.prisma.userChamber.findMany({
+      where: {
+        chamberId: { in: chamberIds },
+        user: { role: Role.ASSISTANT, isActive: true },
+      },
+      select: { chamberId: true },
+    });
+    return new Set(links.map((l) => l.chamberId));
+  }
+
+  private async enrichChambers<T extends { id: string }>(
+    chambers: T[]
+  ): Promise<
+    Array<
+      T & {
+        hasAssistant: boolean;
+        assistantPresentToday: boolean;
+        assistantPresenceDate: string;
+      }
+    >
+  > {
+    const ids = chambers.map((c) => c.id);
+    const [hasSet, store] = await Promise.all([
+      this.chambersWithAssistants(ids),
+      this.loadPresenceStore(),
+    ]);
+    const date = todayKey();
+    return chambers.map((c) => {
+      const hasAssistant = hasSet.has(c.id);
+      return {
+        ...c,
+        hasAssistant,
+        assistantPresentToday: hasAssistant ? this.presentTodayFromStore(store, c.id) : false,
+        assistantPresenceDate: date,
+      };
+    });
+  }
+
   @Get()
   @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.DOCTOR, Role.ASSISTANT)
   async list(@Req() req: { user: User }, @Query() query: ListChambersDto) {
@@ -179,13 +274,14 @@ class ChambersController {
         orderBy: { chamber: { name: "asc" } },
       });
       const all = links.map((l) => l.chamber).filter((c) => c.isActive !== false);
-      if (!wantPaged) return all;
+      const enriched = await this.enrichChambers(all);
+      if (!wantPaged) return enriched;
       return {
-        items: all.slice(skip, skip + take),
-        total: all.length,
+        items: enriched.slice(skip, skip + take),
+        total: enriched.length,
         page,
         take,
-        pageCount: Math.max(1, Math.ceil(all.length / take)),
+        pageCount: Math.max(1, Math.ceil(enriched.length / take)),
       };
     }
 
@@ -200,7 +296,8 @@ class ChambersController {
       : {};
 
     if (!wantPaged) {
-      return this.prisma.chamber.findMany({ where, orderBy: { name: "asc" } });
+      const all = await this.prisma.chamber.findMany({ where, orderBy: { name: "asc" } });
+      return this.enrichChambers(all);
     }
 
     const [total, items] = await this.prisma.$transaction([
@@ -213,11 +310,77 @@ class ChambersController {
       }),
     ]);
     return {
-      items,
+      items: await this.enrichChambers(items),
       total,
       page,
       take,
       pageCount: Math.max(1, Math.ceil(total / take)),
+    };
+  }
+
+  /** Desk status for intake gating (doctor solo vs assistant present). */
+  @Get(":id/desk-status")
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.DOCTOR, Role.ASSISTANT)
+  async deskStatus(@Req() req: { user: User }, @Param("id") id: string) {
+    if (!/^[0-9a-f-]{36}$/i.test(id)) {
+      throw new BadRequestException("Invalid chamber id");
+    }
+    await this.assertChamberAccess(req.user, id);
+    const chamber = await this.prisma.chamber.findUnique({ where: { id } });
+    if (!chamber || chamber.isActive === false) {
+      throw new NotFoundException("Chamber not found");
+    }
+    const [enriched] = await this.enrichChambers([chamber]);
+    return {
+      chamberId: id,
+      hasAssistant: enriched.hasAssistant,
+      assistantPresentToday: enriched.assistantPresentToday,
+      date: enriched.assistantPresenceDate,
+      /** Doctor should do register/find/serial when no assistant or assistant is absent. */
+      doctorDoesOwnIntake: !enriched.hasAssistant || !enriched.assistantPresentToday,
+    };
+  }
+
+  /** Assistant (or doctor) marks present/absent for today — shared across web + desktop. */
+  @Put(":id/assistant-presence")
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.DOCTOR, Role.ASSISTANT)
+  async setAssistantPresence(
+    @Req() req: { user: User },
+    @Param("id") id: string,
+    @Body() body: { present?: boolean }
+  ) {
+    if (!/^[0-9a-f-]{36}$/i.test(id)) {
+      throw new BadRequestException("Invalid chamber id");
+    }
+    if (typeof body?.present !== "boolean") {
+      throw new BadRequestException("present boolean is required");
+    }
+    await this.assertChamberAccess(req.user, id);
+    const chamber = await this.prisma.chamber.findUnique({ where: { id } });
+    if (!chamber || chamber.isActive === false) {
+      throw new NotFoundException("Chamber not found");
+    }
+    const date = todayKey();
+    const store = await this.loadPresenceStore();
+    store[id] = { date, present: body.present };
+    await this.savePresenceStore(store);
+    await this.prisma.auditLog.create({
+      data: {
+        actorId: req.user.id,
+        action: "chamber.assistant_presence",
+        entityType: "Chamber",
+        entityId: id,
+        meta: { present: body.present, date, byRole: req.user.role },
+      },
+    });
+    const hasSet = await this.chambersWithAssistants([id]);
+    const hasAssistant = hasSet.has(id);
+    return {
+      chamberId: id,
+      hasAssistant,
+      assistantPresentToday: hasAssistant ? body.present : false,
+      date,
+      doctorDoesOwnIntake: !hasAssistant || !body.present,
     };
   }
 

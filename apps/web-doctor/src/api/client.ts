@@ -831,3 +831,25 @@ export async function updateChamber(id: string, body: CreateChamberBody): Promis
 export async function deleteChamber(id: string): Promise<{ ok: boolean }> {
   return request(`/chambers/${encodeURIComponent(id)}`, { method: "DELETE" });
 }
+
+export type ChamberDeskStatusDto = {
+  chamberId: string;
+  hasAssistant: boolean;
+  assistantPresentToday: boolean;
+  date: string;
+  doctorDoesOwnIntake: boolean;
+};
+
+export async function getChamberDeskStatus(chamberId: string): Promise<ChamberDeskStatusDto> {
+  return request(`/chambers/${encodeURIComponent(chamberId)}/desk-status`);
+}
+
+export async function setChamberAssistantPresence(
+  chamberId: string,
+  present: boolean
+): Promise<ChamberDeskStatusDto> {
+  return request(`/chambers/${encodeURIComponent(chamberId)}/assistant-presence`, {
+    method: "PUT",
+    body: JSON.stringify({ present }),
+  });
+}

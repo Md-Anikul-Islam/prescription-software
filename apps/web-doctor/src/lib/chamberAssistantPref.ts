@@ -1,76 +1,103 @@
-/** Per-chamber: does this doctor rely on an assistant for intake? */
-const KEY = "cos.doctor.chamberHasAssistant.v1";
-/** Per-chamber + calendar day: is the assistant at the desk today? */
-const PRESENT_KEY = "cos.doctor.assistantPresentToday.v1";
+/**
+ * Chamber desk status for intake gating.
+ * Source of truth: Nest `GET/PUT /chambers/:id/desk-status|assistant-presence`
+ * (assigned assistants + shared present/absent for the calendar day).
+ */
+
+import * as api from "../api/client";
 
 export type ChamberAssistantMode = "yes" | "no" | "unset";
 
-type Store = Record<string, boolean>;
-type PresentStore = Record<string, { date: string; present: boolean }>;
+export type ChamberDeskStatus = {
+  chamberId: string;
+  hasAssistant: boolean;
+  assistantPresentToday: boolean;
+  date: string;
+  doctorDoesOwnIntake: boolean;
+};
 
-function todayKey(): string {
-  const d = new Date();
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
+const cache = new Map<string, ChamberDeskStatus>();
+const listeners = new Set<() => void>();
+
+export function subscribeChamberDesk(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
 }
 
-function readStore(): Store {
-  try {
-    const raw = JSON.parse(localStorage.getItem(KEY) || "{}") as Store;
-    return raw && typeof raw === "object" ? raw : {};
-  } catch {
-    return {};
-  }
+function notify(): void {
+  listeners.forEach((fn) => {
+    try {
+      fn();
+    } catch {
+      /* ignore */
+    }
+  });
 }
 
-function readPresentStore(): PresentStore {
-  try {
-    const raw = JSON.parse(localStorage.getItem(PRESENT_KEY) || "{}") as PresentStore;
-    return raw && typeof raw === "object" ? raw : {};
-  } catch {
-    return {};
-  }
+function putCache(status: ChamberDeskStatus): ChamberDeskStatus {
+  cache.set(status.chamberId, status);
+  notify();
+  return status;
 }
 
-export function loadChamberHasAssistant(chamberId: string): ChamberAssistantMode {
-  if (!chamberId) return "unset";
-  const v = readStore()[chamberId];
-  if (v === true) return "yes";
-  if (v === false) return "no";
-  return "unset";
-}
-
-export function saveChamberHasAssistant(chamberId: string, hasAssistant: boolean): void {
-  if (!chamberId) return;
-  const next = { ...readStore(), [chamberId]: hasAssistant };
-  localStorage.setItem(KEY, JSON.stringify(next));
-}
-
-/** `true` / `false` for today; `null` if never set for this chamber today (defaults to present). */
-export function loadAssistantPresentToday(chamberId: string): boolean | null {
+export function getChamberDeskStatus(chamberId: string): ChamberDeskStatus | null {
   if (!chamberId) return null;
-  const row = readPresentStore()[chamberId];
-  if (!row || row.date !== todayKey()) return null;
-  return row.present;
+  return cache.get(chamberId) || null;
 }
 
+export async function refreshChamberDeskStatus(chamberId: string): Promise<ChamberDeskStatus | null> {
+  if (!chamberId) return null;
+  try {
+    const status = await api.getChamberDeskStatus(chamberId);
+    return putCache(status);
+  } catch {
+    return cache.get(chamberId) || null;
+  }
+}
+
+export async function setAssistantPresentToday(
+  chamberId: string,
+  present: boolean
+): Promise<ChamberDeskStatus | null> {
+  if (!chamberId) return null;
+  const status = await api.setChamberAssistantPresence(chamberId, present);
+  return putCache(status);
+}
+
+/** Assigned assistant for this chamber? (from last desk-status refresh). */
+export function loadChamberHasAssistant(chamberId: string): ChamberAssistantMode {
+  const s = getChamberDeskStatus(chamberId);
+  if (!s) return "unset";
+  return s.hasAssistant ? "yes" : "no";
+}
+
+/** @deprecated local-only; prefer setAssistantPresentToday (server). */
+export function saveChamberHasAssistant(_chamberId: string, _hasAssistant: boolean): void {
+  /* no-op — hasAssistant comes from UserChamber assignments */
+}
+
+/** Present today from cache; null if not loaded yet. */
+export function loadAssistantPresentToday(chamberId: string): boolean | null {
+  const s = getChamberDeskStatus(chamberId);
+  if (!s) return null;
+  if (!s.hasAssistant) return false;
+  return s.assistantPresentToday;
+}
+
+/** @deprecated use setAssistantPresentToday */
 export function saveAssistantPresentToday(chamberId: string, present: boolean): void {
-  if (!chamberId) return;
-  const next = { ...readPresentStore(), [chamberId]: { date: todayKey(), present } };
-  localStorage.setItem(PRESENT_KEY, JSON.stringify(next));
+  void setAssistantPresentToday(chamberId, present);
 }
 
 /**
- * Doctor does reception intake (register / find / serial / fee / vitals) when:
- * - this chamber has no assistant, or
- * - the assistant is marked not present today.
- * Otherwise intake stays on the Assistant desk; doctor only picks waiting serials to chart.
+ * Doctor does reception intake when:
+ * - no active assistant is assigned to this chamber, or
+ * - the assistant is marked absent today (assistant desk or doctor override).
+ * Defaults to assistant intake while status is still loading (safer for clinic day).
  */
 export function doctorDoesOwnIntake(chamberId: string): boolean {
-  const mode = loadChamberHasAssistant(chamberId);
-  if (mode === "no") return true;
-  if (mode !== "yes") return false;
-  return loadAssistantPresentToday(chamberId) === false;
+  if (!chamberId) return false;
+  const s = getChamberDeskStatus(chamberId);
+  if (!s) return false;
+  return s.doctorDoesOwnIntake;
 }

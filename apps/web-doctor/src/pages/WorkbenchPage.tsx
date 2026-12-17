@@ -10,7 +10,11 @@ import { PharmaSpotlight } from "../components/PharmaSpotlight";
 import { SectionTip } from "../components/SectionTip";
 import { SoloPatientIntake } from "../components/SoloPatientIntake";
 import { useAuth } from "../lib/auth";
-import { doctorDoesOwnIntake } from "../lib/chamberAssistantPref";
+import {
+  doctorDoesOwnIntake,
+  refreshChamberDeskStatus,
+  subscribeChamberDesk,
+} from "../lib/chamberAssistantPref";
 import { cdssBlockingAlerts, evaluateCdss } from "../lib/cdss";
 import {
   clearDoctorSignature,
@@ -264,13 +268,29 @@ export function WorkbenchPage() {
     void refreshQueue();
   }, [refreshQueue]);
 
-  // Quiet queue refresh while workbench stays open (no layout change).
   useEffect(() => {
     if (!chamberId) return;
-    const t = window.setInterval(() => {
+    void refreshChamberDeskStatus(chamberId).then(() => setAssistantPrefTick((n) => n + 1));
+  }, [chamberId]);
+
+  useEffect(() => subscribeChamberDesk(() => setAssistantPrefTick((n) => n + 1)), []);
+
+  // Quiet queue + desk-status refresh (assistant creates should appear quickly).
+  useEffect(() => {
+    if (!chamberId) return;
+    const tick = () => {
       void refreshQueue({ quiet: true });
-    }, 20_000);
-    return () => window.clearInterval(t);
+      void refreshChamberDeskStatus(chamberId);
+    };
+    const t = window.setInterval(tick, 8_000);
+    const onFocus = () => tick();
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onFocus);
+    return () => {
+      window.clearInterval(t);
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onFocus);
+    };
   }, [chamberId, refreshQueue]);
 
   useEffect(() => {

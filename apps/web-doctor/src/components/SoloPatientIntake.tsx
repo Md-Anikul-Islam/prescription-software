@@ -3,10 +3,12 @@ import * as api from "../api/client";
 import type { Patient, QueueRow } from "../api/types";
 import {
   doctorDoesOwnIntake,
+  getChamberDeskStatus,
   loadAssistantPresentToday,
   loadChamberHasAssistant,
-  saveAssistantPresentToday,
-  saveChamberHasAssistant,
+  refreshChamberDeskStatus,
+  setAssistantPresentToday,
+  subscribeChamberDesk,
   type ChamberAssistantMode,
 } from "../lib/chamberAssistantPref";
 import { getOrgPublicCached } from "../lib/orgControls";
@@ -38,13 +40,11 @@ export function SoloPatientIntake({
   const tr = useT();
   const { toast } = useToast();
   const micLang = locale === "bn" ? ("bn-BD" as const) : ("en-US" as const);
-  const [mode, setMode] = useState<ChamberAssistantMode>(() =>
-    loadChamberHasAssistant(chamberId)
-  );
-  const [presentToday, setPresentToday] = useState<boolean | null>(() =>
-    loadAssistantPresentToday(chamberId)
-  );
+  const [tick, setTick] = useState(0);
+  const mode = loadChamberHasAssistant(chamberId);
+  const presentToday = loadAssistantPresentToday(chamberId);
   const solo = doctorDoesOwnIntake(chamberId);
+  const desk = getChamberDeskStatus(chamberId);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [ageYears, setAgeYears] = useState("");
@@ -55,10 +55,21 @@ export function SoloPatientIntake({
   const [pickId, setPickId] = useState("");
   const [searchBusy, setSearchBusy] = useState(false);
 
+  useEffect(() => subscribeChamberDesk(() => setTick((n) => n + 1)), []);
+
   useEffect(() => {
-    setMode(loadChamberHasAssistant(chamberId));
-    setPresentToday(loadAssistantPresentToday(chamberId));
+    if (!chamberId) return;
+    void refreshChamberDeskStatus(chamberId).then((s) => {
+      if (s) onModeChange?.(s.hasAssistant ? "yes" : "no");
+    });
+    // intentionally omit onModeChange — parent often passes an inline fn
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chamberId]);
+
+  useEffect(() => {
+    onModeChange?.(mode);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tick, chamberId, mode]);
 
   useEffect(() => {
     const q = searchQ.trim();
@@ -82,24 +93,18 @@ export function SoloPatientIntake({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchQ]);
 
-  function chooseMode(next: "yes" | "no") {
+  async function choosePresent(present: boolean) {
     if (!chamberId) {
       toast(tr("noChamber"), "err");
       return;
     }
-    saveChamberHasAssistant(chamberId, next === "yes");
-    setMode(next);
-    onModeChange?.(next);
-  }
-
-  function choosePresent(present: boolean) {
-    if (!chamberId) {
-      toast(tr("noChamber"), "err");
-      return;
+    try {
+      const s = await setAssistantPresentToday(chamberId, present);
+      onModeChange?.(s?.hasAssistant ? "yes" : "no");
+      toast(present ? "Assistant marked present today" : "Assistant marked absent today — intake unlocked", "ok");
+    } catch (ex) {
+      toast(ex instanceof Error ? ex.message : "Could not update presence", "err");
     }
-    saveAssistantPresentToday(chamberId, present);
-    setPresentToday(present);
-    onModeChange?.(loadChamberHasAssistant(chamberId));
   }
 
   async function createAndQueue() {
@@ -123,11 +128,11 @@ export function SoloPatientIntake({
     }
     setBusy(true);
     try {
-      const age = ageYears.trim() ? Number(ageYears) : undefined;
+      const ageN = ageYears.trim() ? Number(ageYears) : undefined;
       const created = await api.createPatient({
         name: n,
         phone: phone.trim() || undefined,
-        ageYears: age != null && Number.isFinite(age) ? age : undefined,
+        ageYears: ageN != null && Number.isFinite(ageN) ? ageN : undefined,
         sex: sex || undefined,
         chamberId,
       });
@@ -180,39 +185,35 @@ export function SoloPatientIntake({
     <div className={`solo-intake${compact ? " solo-intake-compact" : ""}`}>
       <div className="chip-row" style={{ marginBottom: compact ? 4 : 8 }}>
         <span className="chip-label">{tr("soloAssistantQ")}</span>
-        <div className="seg-group" role="group" aria-label={tr("soloAssistantQ")}>
-          <button
-            type="button"
-            className={`chip ${mode === "yes" ? "active" : ""}`}
-            onClick={() => chooseMode("yes")}
-          >
-            {tr("soloHasAssistant")}
-          </button>
-          <button
-            type="button"
-            className={`chip ${mode === "no" ? "active" : ""}`}
-            onClick={() => chooseMode("no")}
-          >
-            {tr("soloNoAssistant")}
-          </button>
-        </div>
+        <span className={`badge ${mode === "yes" ? "ok" : "muted"}`}>
+          {mode === "unset"
+            ? "…"
+            : mode === "yes"
+              ? tr("soloHasAssistant")
+              : tr("soloNoAssistant")}
+        </span>
+        {mode === "yes" ? (
+          <span className={`badge ${presentToday === false ? "bad" : "ok"}`}>
+            {presentToday === false ? "Absent today" : "Present today"}
+          </span>
+        ) : null}
       </div>
 
       {mode === "yes" ? (
         <div className="chip-row" style={{ marginBottom: compact ? 4 : 8 }}>
-          <span className="chip-label">Assistant present today?</span>
+          <span className="chip-label">Override today</span>
           <div className="seg-group" role="group" aria-label="Assistant present today">
             <button
               type="button"
               className={`chip ${presentToday !== false ? "active" : ""}`}
-              onClick={() => choosePresent(true)}
+              onClick={() => void choosePresent(true)}
             >
               Present
             </button>
             <button
               type="button"
               className={`chip ${presentToday === false ? "active" : ""}`}
-              onClick={() => choosePresent(false)}
+              onClick={() => void choosePresent(false)}
             >
               Not present today
             </button>
@@ -220,9 +221,13 @@ export function SoloPatientIntake({
         </div>
       ) : null}
 
-      {!compact && (mode === "unset" || (mode === "yes" && !solo)) ? (
+      {!compact && !solo ? (
         <p className="muted small" style={{ margin: "0 0 8px" }}>
-          {mode === "unset" ? tr("soloPickHint") : tr("soloUseAssistant")}
+          {mode === "unset"
+            ? tr("soloPickHint")
+            : desk?.hasAssistant
+              ? "Assistant is at the desk — pick a waiting serial from today’s queue. Mark absent (here or on Assistant) to unlock register/search."
+              : tr("soloUseAssistant")}
         </p>
       ) : null}
 

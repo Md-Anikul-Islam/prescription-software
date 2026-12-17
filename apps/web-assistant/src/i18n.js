@@ -24,13 +24,18 @@ const STR = {
     password: "Password",
     enterDesk: "Enter chamber desk",
     chamber: "Chamber",
+    deskToday: "Desk today",
+    presentToday: "Present",
+    absentToday: "Absent today",
+    deskTodayTip:
+      "Present = doctor hides register/search and only sees today’s serials. Absent today = doctor can add patients for this chamber.",
     refreshQueue: "Refresh queue",
     refreshTip:
       "Reload today’s queue for the selected chamber from the server. Use after another desk adds patients, or if the list looks stale.",
     chamberTip: "Pick the chamber desk you are working. Queue and new serials belong to this chamber only.",
     register: "Register patient",
     registerTip:
-      "Create a new patient chart stub (name, phone, age, sex). Then search and Add to queue to give a serial.",
+      "Creates the patient and assigns today’s serial for this chamber. The doctor queue updates within a few seconds.",
     voiceTip:
       "Click Mic on a field (or Alt+M while focused), speak with your headset — name, age, sex, phone, vitals, etc. fill in automatically. Shift+click Mic to switch English / বাংলা. If the name spelling is wrong, edit Name, then Save spelling.",
     voiceTipError:
@@ -79,13 +84,18 @@ const STR = {
     password: "পাসওয়ার্ড",
     enterDesk: "চেম্বার ডেস্কে প্রবেশ",
     chamber: "চেম্বার",
+    deskToday: "আজকের ডেস্ক",
+    presentToday: "উপস্থিত",
+    absentToday: "আজ অনুপস্থিত",
+    deskTodayTip:
+      "উপস্থিত = ডাক্তার রেজিস্টার/সার্চ লুকায়, শুধু আজকের সিরিয়াল দেখে। অনুপস্থিত = ডাক্তার এই চেম্বারে রোগী যোগ করতে পারেন।",
     refreshQueue: "কিউ রিফ্রেশ",
     refreshTip:
       "নির্বাচিত চেম্বারের আজকের কিউ সার্ভার থেকে আবার লোড করে। অন্য ডেস্ক রোগী যোগ করলে বা তালিকা পুরনো মনে হলে চাপুন।",
     chamberTip: "যে চেম্বারে কাজ করছেন সেটি বেছে নিন। কিউ ও নতুন সিরিয়াল শুধু এই চেম্বারের।",
     register: "রোগী নিবন্ধন",
     registerTip:
-      "নতুন রোগীর নাম, ফোন, বয়স, লিঙ্গ দিয়ে তৈরি করুন। তারপর খুঁজে Add to queue দিয়ে সিরিয়াল দিন।",
+      "রোগী তৈরি করে এই চেম্বারে আজকের সিরিয়াল দেয়। ডাক্তারের কিউ কয়েক সেকেন্ডে আপডেট হয়।",
     voiceTip:
       "ফিল্ডে Mic (বা Alt+M) চাপুন, হেডসেটে বলুন — নাম, বয়স, লিঙ্গ, ফোন, ভাইটালস ভরে যাবে। Shift+ক্লিক করে ইংরেজি / বাংলা বদলান। নাম ভুল হলে ঠিক করে Save spelling চাপুন।",
     voiceTipError:
