@@ -2,6 +2,12 @@ import { observer } from "mobx-react-lite";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { updateChamber } from "../../api/client";
 import { useAuth } from "../../lib/auth";
+import {
+  doctorDoesOwnIntake,
+  loadChamberHasAssistant,
+  refreshChamberDeskStatus,
+  subscribeChamberDesk,
+} from "../../lib/chamberAssistantPref";
 import { getDialog } from "../../lib/dialog";
 import {
   clearDoctorSignature,
@@ -30,11 +36,22 @@ export const PatientBar = observer(function PatientBar() {
   const p = visit.patient;
   const sigInputRef = useRef<HTMLInputElement>(null);
   const [signature, setSignature] = useState<DoctorSignature | null>(() => loadDoctorSignature());
+  const [, setDeskTick] = useState(0);
   const activeChamber =
     session?.chambers.find((c) => c.id === session.activeChamberId) || session?.chambers[0] || null;
+  const chamberId = activeChamber?.id || "";
+  const solo = doctorDoesOwnIntake(chamberId);
+  const hasAssistant = loadChamberHasAssistant(chamberId);
   const [paper, setPaper] = useState<"a4" | "a5">(
     activeChamber?.paperDefault === "a4" ? "a4" : "a5"
   );
+
+  useEffect(() => subscribeChamberDesk(() => setDeskTick((n) => n + 1)), []);
+
+  useEffect(() => {
+    if (!chamberId) return;
+    void refreshChamberDeskStatus(chamberId);
+  }, [chamberId]);
 
   useEffect(() => {
     setPaper(activeChamber?.paperDefault === "a4" ? "a4" : "a5");
@@ -76,14 +93,27 @@ export const PatientBar = observer(function PatientBar() {
       <div className="rxe-patientbar is-empty">
         <div className="rxe-patientbar-empty-text">
           <strong>No patient selected</strong>
-          <span className="rxe-muted">Choose the patient to save, print or send this prescription. You can start writing first.</span>
+          <span className="rxe-muted">
+            {solo
+              ? "Choose the patient to save, print or send this prescription. You can start writing first."
+              : hasAssistant === "unset"
+                ? "Loading chamber desk status…"
+                : "Assistant is present — open today’s serial to prescribe. Mark Absent today under Patient if you need to add patients yourself."}
+          </span>
         </div>
-        <button type="button" className="rxe-btn is-primary rxe-btn-lg" onClick={() => visit.open("patient")} aria-keyshortcuts="F2">
-          Search or select patient
+        <button
+          type="button"
+          className="rxe-btn is-primary rxe-btn-lg"
+          onClick={() => visit.open("patient")}
+          aria-keyshortcuts="F2"
+        >
+          {solo ? "Search or select patient" : "Today’s serial"}
         </button>
-        <button type="button" className="rxe-btn rxe-btn-lg" onClick={() => visit.open("patientNew")}>
-          + Add patient
-        </button>
+        {solo ? (
+          <button type="button" className="rxe-btn rxe-btn-lg" onClick={() => visit.open("patientNew")}>
+            + Add patient
+          </button>
+        ) : null}
         {activeChamber ? (
           <label className="rxe-paper-field" title={`Paper for ${activeChamber.name}`}>
             <span className="rxe-muted">Paper</span>

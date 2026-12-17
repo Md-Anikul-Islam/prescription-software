@@ -144,7 +144,7 @@ function ChamberIntakePrefs({
         <span>Assistant for this chamber</span>
         <p className="rxe-muted" style={{ margin: "4px 0 0" }}>
           {mode === "unset"
-            ? "Loading…"
+            ? "Loading desk status…"
             : mode === "yes"
               ? "Assigned to this chamber"
               : "No assistant assigned — you can register / search"}

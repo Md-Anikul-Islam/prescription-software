@@ -841,15 +841,15 @@ export type ChamberDeskStatusDto = {
 };
 
 export async function getChamberDeskStatus(chamberId: string): Promise<ChamberDeskStatusDto> {
-  return request(`/chambers/${encodeURIComponent(chamberId)}/desk-status`);
+  return request(`/chambers/desk-status?chamberId=${encodeURIComponent(chamberId)}`);
 }
 
 export async function setChamberAssistantPresence(
   chamberId: string,
   present: boolean
 ): Promise<ChamberDeskStatusDto> {
-  return request(`/chambers/${encodeURIComponent(chamberId)}/assistant-presence`, {
+  return request(`/chambers/assistant-presence`, {
     method: "PUT",
-    body: JSON.stringify({ present }),
+    body: JSON.stringify({ chamberId, present }),
   });
 }

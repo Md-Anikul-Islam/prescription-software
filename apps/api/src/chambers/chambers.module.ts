@@ -318,12 +318,19 @@ class ChambersController {
     };
   }
 
-  /** Desk status for intake gating (doctor solo vs assistant present). */
-  @Get(":id/desk-status")
+  /**
+   * Desk status for intake gating (doctor solo vs assistant present).
+   * Query form avoids Nest path conflicts with :id routes.
+   */
+  @Get("desk-status")
   @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.DOCTOR, Role.ASSISTANT)
-  async deskStatus(@Req() req: { user: User }, @Param("id") id: string) {
+  async deskStatus(
+    @Req() req: { user: User },
+    @Query("chamberId") chamberId?: string
+  ) {
+    const id = String(chamberId || "").trim();
     if (!/^[0-9a-f-]{36}$/i.test(id)) {
-      throw new BadRequestException("Invalid chamber id");
+      throw new BadRequestException("chamberId query parameter is required");
     }
     await this.assertChamberAccess(req.user, id);
     const chamber = await this.prisma.chamber.findUnique({ where: { id } });
@@ -341,16 +348,16 @@ class ChambersController {
     };
   }
 
-  /** Assistant (or doctor) marks present/absent for today — shared across web + desktop. */
-  @Put(":id/assistant-presence")
+  /** Doctor marks present/absent for today — shared across web + desktop. */
+  @Put("assistant-presence")
   @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.DOCTOR, Role.ASSISTANT)
   async setAssistantPresence(
     @Req() req: { user: User },
-    @Param("id") id: string,
-    @Body() body: { present?: boolean }
+    @Body() body: { chamberId?: string; present?: boolean }
   ) {
+    const id = String(body?.chamberId || "").trim();
     if (!/^[0-9a-f-]{36}$/i.test(id)) {
-      throw new BadRequestException("Invalid chamber id");
+      throw new BadRequestException("chamberId is required");
     }
     if (typeof body?.present !== "boolean") {
       throw new BadRequestException("present boolean is required");

@@ -50,7 +50,8 @@ export async function refreshChamberDeskStatus(chamberId: string): Promise<Chamb
   try {
     const status = await api.getChamberDeskStatus(chamberId);
     return putCache(status);
-  } catch {
+  } catch (ex) {
+    console.warn("[desk-status]", chamberId, ex instanceof Error ? ex.message : ex);
     return cache.get(chamberId) || null;
   }
 }

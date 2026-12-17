@@ -93,6 +93,7 @@
 
 .rxe-btn:hover:not(:disabled) {
   background: var(--surface-2);
+  color: var(--ink);
 }
 
 .rxe-btn.is-on {
@@ -103,6 +104,14 @@
 .rxe-btn.is-primary {
   border-color: var(--brand);
   background: var(--brand);
+  color: #fff;
+}
+
+/* Keep white label on brand green — generic .rxe-btn:hover must not win. */
+.rxe-btn.is-primary:hover:not(:disabled),
+.rxe-btn.is-primary:focus-visible:not(:disabled) {
+  background: var(--brand-2, #147a61);
+  border-color: var(--brand-2, #147a61);
   color: #fff;
 }
 
