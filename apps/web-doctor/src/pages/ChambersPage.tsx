@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { createChamber, deleteChamber, updateChamber, type CreateChamberBody } from "../api/client";
 import type { Chamber } from "../api/types";
 import { useAuth } from "../lib/auth";
@@ -11,7 +11,6 @@ type FormState = {
   phone: string;
   feeBdt: string;
   paperDefault: "a4" | "a5";
-  padAccent: string;
 };
 
 const emptyForm = (): FormState => ({
@@ -20,7 +19,6 @@ const emptyForm = (): FormState => ({
   phone: "",
   feeBdt: "",
   paperDefault: "a5",
-  padAccent: "#0b5f4b",
 });
 
 function formFromChamber(c: Chamber): FormState {
@@ -30,7 +28,6 @@ function formFromChamber(c: Chamber): FormState {
     phone: c.phone || "",
     feeBdt: c.feeBdt ? String(c.feeBdt) : "",
     paperDefault: c.paperDefault === "a4" ? "a4" : "a5",
-    padAccent: c.padAccent || "#0b5f4b",
   };
 }
 
@@ -42,7 +39,6 @@ function bodyFromForm(f: FormState): CreateChamberBody {
     phone: f.phone.trim() || undefined,
     feeBdt: fee != null && Number.isFinite(fee) ? fee : undefined,
     paperDefault: f.paperDefault,
-    padAccent: f.padAccent || undefined,
   };
 }
 
@@ -60,6 +56,10 @@ export function ChambersPage() {
   const [form, setForm] = useState<FormState>(emptyForm);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
 
   const setField = <K extends keyof FormState>(key: K, value: FormState[K]) => {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -92,6 +92,7 @@ export function ChambersPage() {
         const created = await createChamber(body);
         toast(`Chamber “${created.name}” added`, "ok");
         const next = await refresh();
+        window.dispatchEvent(new CustomEvent("cos:chambers-changed"));
         if (next?.chambers.some((c) => c.id === created.id)) {
           setChamber(created.id);
         }
@@ -101,6 +102,7 @@ export function ChambersPage() {
       }
       resetForm();
       await refresh();
+      window.dispatchEvent(new CustomEvent("cos:chambers-changed"));
     } catch (ex) {
       toast(ex instanceof Error ? ex.message : "Could not save chamber", "err");
     } finally {
@@ -122,6 +124,7 @@ export function ChambersPage() {
       if (editingId === c.id) resetForm();
       toast(`Chamber “${c.name}” deleted`, "ok");
       const next = await refresh();
+      window.dispatchEvent(new CustomEvent("cos:chambers-changed"));
       if (session?.activeChamberId === c.id) {
         const fallback = next?.chambers[0]?.id;
         if (fallback) setChamber(fallback);
@@ -203,10 +206,6 @@ export function ChambersPage() {
               <option value="a5">A5</option>
               <option value="a4">A4</option>
             </select>
-          </label>
-          <label className="field">
-            <span>Pad colour</span>
-            <input type="color" value={form.padAccent} onChange={(e) => setField("padAccent", e.target.value)} />
           </label>
         </div>
         <div className="actions-row">

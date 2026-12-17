@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -98,6 +99,60 @@ export class UsersService {
     if (n >= max) {
       throw new BadRequestException(`Plan allows at most ${max} assistants`);
     }
+  }
+
+  /** Clear 409 when email/phone already belongs to another user. */
+  private async assertContactAvailable(opts: {
+    email?: string | null;
+    phone?: string | null;
+    excludeUserId?: string;
+  }) {
+    const email = opts.email?.trim() || "";
+    const phone = opts.phone?.trim() || "";
+    if (email) {
+      const hit = await this.prisma.user.findFirst({
+        where: {
+          email: { equals: email, mode: "insensitive" },
+          ...(opts.excludeUserId ? { id: { not: opts.excludeUserId } } : {}),
+        },
+        select: { fullName: true, role: true, email: true },
+      });
+      if (hit) {
+        throw new ConflictException(
+          `Email “${email}” is already used by ${hit.fullName} (${hit.role})`
+        );
+      }
+    }
+    if (phone) {
+      const hit = await this.prisma.user.findFirst({
+        where: {
+          phone,
+          ...(opts.excludeUserId ? { id: { not: opts.excludeUserId } } : {}),
+        },
+        select: { fullName: true, role: true, phone: true },
+      });
+      if (hit) {
+        throw new ConflictException(
+          `Phone “${phone}” is already used by ${hit.fullName} (${hit.role})`
+        );
+      }
+    }
+  }
+
+  private mapUniqueConflict(err: unknown): never {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+      const target = Array.isArray(err.meta?.target)
+        ? (err.meta?.target as string[]).join(", ")
+        : String(err.meta?.target || "field");
+      if (/phone/i.test(target)) {
+        throw new ConflictException("That phone number is already registered to another user");
+      }
+      if (/email/i.test(target)) {
+        throw new ConflictException("That email is already registered to another user");
+      }
+      throw new ConflictException(`A user with this ${target} already exists`);
+    }
+    throw err;
   }
 
   private shape(u: {
@@ -227,38 +282,44 @@ export class UsersService {
     const passwordHash = dto.password ? await bcrypt.hash(dto.password, 10) : null;
     const chamberIds = [...new Set(dto.chamberIds || [])];
     await this.assertChambersAllowed(actor, chamberIds);
+    await this.assertContactAvailable({ email: dto.email, phone: dto.phone });
 
-    const user = await this.prisma.$transaction(async (tx) => {
-      const created = await tx.user.create({
-        data: {
-          fullName: dto.fullName,
-          role: dto.role,
-          email: dto.email,
-          phone: dto.phone,
-          bmdcNumber: dto.bmdcNumber,
-          specialty: dto.specialty?.trim() || "general",
-          passwordHash,
-          isActive: dto.isActive ?? true,
-          ...(clinicId ? { clinicId } : {}),
-        },
-      });
-      if (chamberIds.length) {
-        await tx.userChamber.createMany({
-          data: chamberIds.map((chamberId) => ({ userId: created.id, chamberId })),
-          skipDuplicates: true,
+    let user;
+    try {
+      user = await this.prisma.$transaction(async (tx) => {
+        const created = await tx.user.create({
+          data: {
+            fullName: dto.fullName,
+            role: dto.role,
+            email: dto.email?.trim() || undefined,
+            phone: dto.phone?.trim() || undefined,
+            bmdcNumber: dto.bmdcNumber,
+            specialty: dto.specialty?.trim() || "general",
+            passwordHash,
+            isActive: dto.isActive ?? true,
+            ...(clinicId ? { clinicId } : {}),
+          },
         });
-      }
-      await tx.auditLog.create({
-        data: {
-          actorId: actor.id,
-          action: "user.create",
-          entityType: "User",
-          entityId: created.id,
-          meta: { role: created.role, chamberIds, clinicId: clinicId ?? null },
-        },
+        if (chamberIds.length) {
+          await tx.userChamber.createMany({
+            data: chamberIds.map((chamberId) => ({ userId: created.id, chamberId })),
+            skipDuplicates: true,
+          });
+        }
+        await tx.auditLog.create({
+          data: {
+            actorId: actor.id,
+            action: "user.create",
+            entityType: "User",
+            entityId: created.id,
+            meta: { role: created.role, chamberIds, clinicId: clinicId ?? null },
+          },
+        });
+        return created;
       });
-      return created;
-    });
+    } catch (err) {
+      this.mapUniqueConflict(err);
+    }
 
     const { passwordHash: _, ...safe } = user;
     const chambers = await this.prisma.userChamber.findMany({
@@ -305,66 +366,79 @@ export class UsersService {
       await this.assertChambersAllowed(actor, chamberIds);
     }
 
-    const user = await this.prisma.$transaction(async (tx) => {
-      const updated = await tx.user.update({
-        where: { id },
-        data: {
-          fullName: dto.fullName,
-          role: actor.role === Role.DOCTOR ? undefined : dto.role,
-          email: dto.email,
-          phone: dto.phone,
-          bmdcNumber: dto.bmdcNumber,
-          specialty: dto.specialty?.trim() || undefined,
-          isActive: dto.isActive,
-          ...(passwordHash ? { passwordHash } : {}),
-        },
+    if (dto.email !== undefined || dto.phone !== undefined) {
+      await this.assertContactAvailable({
+        email: dto.email,
+        phone: dto.phone,
+        excludeUserId: id,
       });
+    }
 
-      if (chamberIds !== undefined) {
-        if (actor.role === Role.DOCTOR) {
-          // Keep assignments outside the doctor's chambers; replace only within their set.
-          const myChambers = new Set(await this.actorChamberIds(actor.id));
-          const current = await tx.userChamber.findMany({
-            where: { userId: id },
-            select: { chamberId: true },
-          });
-          const keep = current
-            .map((c) => c.chamberId)
-            .filter((cid) => !myChambers.has(cid));
-          const next = [...new Set([...keep, ...chamberIds])];
-          await tx.userChamber.deleteMany({ where: { userId: id } });
-          if (next.length) {
-            await tx.userChamber.createMany({
-              data: next.map((chamberId) => ({ userId: id, chamberId })),
-              skipDuplicates: true,
+    let user;
+    try {
+      user = await this.prisma.$transaction(async (tx) => {
+        const updated = await tx.user.update({
+          where: { id },
+          data: {
+            fullName: dto.fullName,
+            role: actor.role === Role.DOCTOR ? undefined : dto.role,
+            email: dto.email === undefined ? undefined : dto.email?.trim() || null,
+            phone: dto.phone === undefined ? undefined : dto.phone?.trim() || null,
+            bmdcNumber: dto.bmdcNumber,
+            specialty: dto.specialty?.trim() || undefined,
+            isActive: dto.isActive,
+            ...(passwordHash ? { passwordHash } : {}),
+          },
+        });
+
+        if (chamberIds !== undefined) {
+          if (actor.role === Role.DOCTOR) {
+            // Keep assignments outside the doctor's chambers; replace only within their set.
+            const myChambers = new Set(await this.actorChamberIds(actor.id));
+            const current = await tx.userChamber.findMany({
+              where: { userId: id },
+              select: { chamberId: true },
             });
-          }
-          chamberIds = next;
-        } else {
-          await tx.userChamber.deleteMany({ where: { userId: id } });
-          if (chamberIds.length) {
-            await tx.userChamber.createMany({
-              data: chamberIds.map((chamberId) => ({ userId: id, chamberId })),
-              skipDuplicates: true,
-            });
+            const keep = current
+              .map((c) => c.chamberId)
+              .filter((cid) => !myChambers.has(cid));
+            const next = [...new Set([...keep, ...chamberIds])];
+            await tx.userChamber.deleteMany({ where: { userId: id } });
+            if (next.length) {
+              await tx.userChamber.createMany({
+                data: next.map((chamberId) => ({ userId: id, chamberId })),
+                skipDuplicates: true,
+              });
+            }
+            chamberIds = next;
+          } else {
+            await tx.userChamber.deleteMany({ where: { userId: id } });
+            if (chamberIds.length) {
+              await tx.userChamber.createMany({
+                data: chamberIds.map((chamberId) => ({ userId: id, chamberId })),
+                skipDuplicates: true,
+              });
+            }
           }
         }
-      }
 
-      await tx.auditLog.create({
-        data: {
-          actorId: actor.id,
-          action: "user.update",
-          entityType: "User",
-          entityId: updated.id,
-          meta: {
-            fields: Object.keys(dto),
-            ...(chamberIds !== undefined ? { chamberIds } : {}),
+        await tx.auditLog.create({
+          data: {
+            actorId: actor.id,
+            action: "user.update",
+            entityType: "User",
+            entityId: updated.id,
+            meta: {
+              fields: Object.keys(dto),
+              ...(chamberIds !== undefined ? { chamberIds } : {}),
+            },
           },
-        },
+        });
+        return updated;
       });
-      return updated;
-    });
+    } catch (err) {
+      this.mapUniqueConflict(err);
+    }
 
     const { passwordHash: _, ...safe } = user;
     const chambers = await this.prisma.userChamber.findMany({

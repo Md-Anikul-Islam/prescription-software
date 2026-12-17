@@ -26,7 +26,7 @@ import {
 import { HelperDock } from "./HelperDock";
 
 export function AppShell() {
-  const { session, logout, setChamber } = useAuth();
+  const { session, logout, setChamber, refresh } = useAuth();
   const { toast } = useToast();
   const tr = useT();
   const { locale, setLocale } = useLocale();
@@ -169,6 +169,7 @@ export function AppShell() {
             onClick={() => {
               void (async () => {
                 toast("Syncing…", "ok");
+                await refresh();
                 const result = await flush();
                 if (result.error) toast(result.error, "err");
                 else if (result.remaining)

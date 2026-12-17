@@ -48,6 +48,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void refresh();
   }, [refresh]);
 
+  // Keep chambers/profile in sync across web + desktop windows of the same doctor
+  // (create chamber on web → focus/desktop poll picks it up via /auth/me).
+  useEffect(() => {
+    let last = 0;
+    const pull = () => {
+      const now = Date.now();
+      if (now - last < 1500) return;
+      last = now;
+      void refresh();
+    };
+    const onVis = () => {
+      if (document.visibilityState === "visible") pull();
+    };
+    const onFocus = () => pull();
+    const onChambers = () => pull();
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVis);
+    window.addEventListener("cos:chambers-changed", onChambers);
+    const timer = window.setInterval(pull, 12000);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVis);
+      window.removeEventListener("cos:chambers-changed", onChambers);
+      window.clearInterval(timer);
+    };
+  }, [refresh]);
+
   useEffect(() => {
     const onExpired = () => setSession(null);
     window.addEventListener("cos:auth-expired", onExpired);

@@ -56,8 +56,39 @@ export function AssistantsPage() {
 
   const myChamberSet = useMemo(() => new Set(myChambers.map((c) => c.id)), [myChambers]);
 
+  const assistantsAlreadyOnChamber = useCallback(
+    (chamberId: string, exceptUserId?: string) =>
+      rows
+        .filter(
+          (u) =>
+            u.id !== exceptUserId &&
+            u.isActive &&
+            u.chambers.some((c) => c.id === chamberId)
+        )
+        .map((u) => u.fullName),
+    [rows]
+  );
+
+  const confirmSharedChamber = (chamberId: string, exceptUserId?: string) => {
+    const names = assistantsAlreadyOnChamber(chamberId, exceptUserId);
+    if (!names.length) return true;
+    const chamberName = myChambers.find((c) => c.id === chamberId)?.name || "This chamber";
+    const who =
+      names.length === 1
+        ? names[0]
+        : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+    return window.confirm(
+      `${chamberName} already has assistant${names.length > 1 ? "s" : ""}: ${who}. Assign another assistant to this chamber anyway?`
+    );
+  };
+
   const toggleCreateChamber = (id: string) => {
-    setCreateChambers((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+    if (createChambers.includes(id)) {
+      setCreateChambers((prev) => prev.filter((x) => x !== id));
+      return;
+    }
+    if (!confirmSharedChamber(id)) return;
+    setCreateChambers((prev) => (prev.includes(id) ? prev : [...prev, id]));
   };
 
   const onCreate = async (e: FormEvent) => {
@@ -332,17 +363,22 @@ export function AssistantsPage() {
                   key={c.id}
                   type="button"
                   className={`chip ${assignIds.includes(c.id) ? "active" : ""}`}
-                  onClick={() =>
-                    setAssignIds((prev) =>
-                      prev.includes(c.id) ? prev.filter((x) => x !== c.id) : [...prev, c.id]
-                    )
-                  }
+                  onClick={() => {
+                    if (assignIds.includes(c.id)) {
+                      setAssignIds((prev) => prev.filter((x) => x !== c.id));
+                      return;
+                    }
+                    // Warn only when newly adding a chamber this assistant did not already have.
+                    const alreadyHad = assignFor.chambers.some((x) => x.id === c.id);
+                    if (!alreadyHad && !confirmSharedChamber(c.id, assignFor.id)) return;
+                    setAssignIds((prev) => (prev.includes(c.id) ? prev : [...prev, c.id]));
+                  }}
                 >
                   {c.name}
                 </button>
               ))}
             </div>
-            <div className="actions-row" style={{ marginTop: 12 }}>
+            <div className="actions-row">
               <button type="button" className="btn btn-primary" disabled={busyId === assignFor.id} onClick={() => void saveAssign()}>
                 Save
               </button>
