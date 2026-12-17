@@ -9,13 +9,24 @@ export function todayVisitDate(now = new Date()): Date {
   );
 }
 
-/** Include legacy local-midnight encoding so older rows still list today. */
+/**
+ * Include encodings that still mean “clinic today”:
+ * - UTC noon of local Y-M-D (preferred write path)
+ * - UTC midnight of local Y-M-D (common DATE round-trip)
+ * - local midnight as Date (legacy rows)
+ */
 export function todayVisitDateCandidates(now = new Date()): Date[] {
+  const y = now.getFullYear();
+  const m = now.getMonth();
+  const d = now.getDate();
   const preferred = todayVisitDate(now);
+  const utcMidnight = new Date(Date.UTC(y, m, d, 0, 0, 0));
   const legacy = new Date(now);
   legacy.setHours(0, 0, 0, 0);
-  const key = (d: Date) => d.toISOString().slice(0, 10);
-  const out = [preferred];
-  if (key(legacy) !== key(preferred)) out.push(legacy);
+  const key = (dt: Date) => dt.toISOString().slice(0, 10);
+  const out: Date[] = [preferred];
+  for (const cand of [utcMidnight, legacy]) {
+    if (!out.some((x) => key(x) === key(cand))) out.push(cand);
+  }
   return out;
 }

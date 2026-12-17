@@ -128,7 +128,7 @@ function dictationHotkey(e: KeyboardEvent<HTMLElement>) {
 }
 
 export function WorkbenchPage() {
-  const { session, refresh } = useAuth();
+  const { session, refresh, setChamber } = useAuth();
   const { toast } = useToast();
   const { locale, setLocale } = useLocale();
   const tr = useT();
@@ -179,7 +179,9 @@ export function WorkbenchPage() {
   const [pedMgPerKg, setPedMgPerKg] = useState("15");
   const [pedLiquid, setPedLiquid] = useState("");
   const [pedHint, setPedHint] = useState("");
-  const [otherChamberHint, setOtherChamberHint] = useState("");
+  const [otherChamberHits, setOtherChamberHits] = useState<Array<{ id: string; name: string; count: number }>>(
+    []
+  );
   const [customAllergy, setCustomAllergy] = useState("");
   const [customFlag, setCustomFlag] = useState("");
   const sigInputRef = useRef<HTMLInputElement | null>(null);
@@ -225,31 +227,33 @@ export function WorkbenchPage() {
     async (opts?: { quiet?: boolean }): Promise<QueueRow[]> => {
       if (!chamberId) {
         setQueue([]);
-        setOtherChamberHint("");
+        setOtherChamberHits([]);
         return [];
       }
       try {
         const rows = await api.listQueue(chamberId);
         setQueue(rows);
-        // If this chamber is empty, hint when another assigned chamber has today's queue.
+        // If this chamber is empty, find which assigned chamber holds today's queue.
         if (!rows.length && session?.chambers?.length) {
           const others = session.chambers.filter((c) => c.id !== chamberId);
-          const hits: string[] = [];
-          for (const c of others.slice(0, 4)) {
+          const hits: Array<{ id: string; name: string; count: number }> = [];
+          for (const c of others) {
             try {
               const q = await api.listQueue(c.id);
-              if (q.length) hits.push(`${c.name} (${q.length})`);
+              if (q.length) hits.push({ id: c.id, name: c.name, count: q.length });
             } catch {
               /* ignore */
             }
           }
-          setOtherChamberHint(
-            hits.length
-              ? `Queue is on another chamber: ${hits.join(", ")}. Switch the header chamber dropdown to match Assistant.`
-              : ""
-          );
+          setOtherChamberHits(hits);
+          if (!opts?.quiet && hits.length) {
+            toast(
+              `Today’s queue is on ${hits.map((h) => `${h.name} (${h.count})`).join(", ")} — switch chamber to match Assistant`,
+              "ok"
+            );
+          }
         } else {
-          setOtherChamberHint("");
+          setOtherChamberHits([]);
         }
         return rows;
       } catch (ex) {
@@ -1068,21 +1072,39 @@ export function WorkbenchPage() {
           {!chamberId ? (
             <p className="muted empty-hint">{tr("noChamber")}</p>
           ) : queue.length === 0 ? (
-            <p className="muted empty-hint">
-              {chamberSoloIntake ? tr("emptyQueueSolo") : tr("emptyQueue")}
-              {chamber ? (
-                <>
-                  {" "}
-                  {tr("active")}: <strong>{chamber.name}</strong>
-                </>
+            <div className="empty-hint">
+              <p className="muted" style={{ margin: 0 }}>
+                {chamberSoloIntake ? tr("emptyQueueSolo") : tr("emptyQueue")}
+                {chamber ? (
+                  <>
+                    {" "}
+                    {tr("active")}: <strong>{chamber.name}</strong>
+                  </>
+                ) : null}
+              </p>
+              {otherChamberHits.length ? (
+                <div className="queue-other-chamber" style={{ marginTop: 10 }}>
+                  <p style={{ margin: "0 0 8px", fontWeight: 600, color: "var(--brand)" }}>
+                    Today’s patients are on another chamber — match Assistant:
+                  </p>
+                  <div className="actions-row" style={{ flexWrap: "wrap", gap: 6 }}>
+                    {otherChamberHits.map((h) => (
+                      <button
+                        key={h.id}
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        onClick={() => {
+                          setChamber(h.id);
+                          toast(`Chamber · ${h.name}`, "ok");
+                        }}
+                      >
+                        {h.name} · {h.count}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               ) : null}
-              {otherChamberHint ? (
-                <>
-                  <br />
-                  {otherChamberHint}
-                </>
-              ) : null}
-            </p>
+            </div>
           ) : (
             <ul className="queue-list">
               {queue.map((row) => (

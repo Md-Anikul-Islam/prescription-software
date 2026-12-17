@@ -9,10 +9,6 @@ const TIPS = {
     en: "Reload today’s queue for the selected chamber from the server. Use after another desk adds patients, or if the list looks stale.",
     bn: "নির্বাচিত চেম্বারের আজকের কিউ সার্ভার থেকে আবার লোড করে। অন্য ডেস্ক রোগী যোগ করলে বা তালিকা পুরনো মনে হলে চাপুন।",
   },
-  deskToday: {
-    en: "Present = doctor hides register/search and only opens today’s serials. Absent today = doctor can add patients for this chamber.",
-    bn: "উপস্থিত = ডাক্তার রেজিস্টার/সার্চ লুকায়। অনুপস্থিত = ডাক্তার এই চেম্বারে রোগী যোগ করতে পারেন।",
-  },
   register: {
     en: "Creates the patient and assigns today’s serial for this chamber. Doctor queue updates within a few seconds.",
     bn: "রোগী তৈরি করে এই চেম্বারে আজকের সিরিয়াল দেয়। ডাক্তারের কিউ কয়েক সেকেন্ডে আপডেট হয়।",

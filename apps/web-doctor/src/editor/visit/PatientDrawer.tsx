@@ -146,15 +146,13 @@ function ChamberIntakePrefs({
           {mode === "unset"
             ? "Loading…"
             : mode === "yes"
-              ? present === false
-                ? "Assigned · absent today — you can register / search"
-                : "Assigned · present today — use today’s serials only"
+              ? "Assigned to this chamber"
               : "No assistant assigned — you can register / search"}
         </p>
       </div>
       {mode === "yes" && (
         <div className="rxe-field">
-          <span>Override today (also set on Assistant desk)</span>
+          <span>Assistant today (doctor marks this)</span>
           <div className="rxe-chips">
             <button
               type="button"
@@ -174,7 +172,7 @@ function ChamberIntakePrefs({
                 void setAssistantPresentToday(chamberId, false).then(() => onChange());
               }}
             >
-              Not present today
+              Absent today
             </button>
           </div>
         </div>
@@ -182,7 +180,7 @@ function ChamberIntakePrefs({
       <p className="rxe-muted rxe-intake-banner">
         {solo
           ? "Solo intake: register or find a patient, set fee and vitals, then prescribe."
-          : "Assistant is handling intake. Pick a waiting serial to prescribe — fee and vitals come from the Assistant desk."}
+          : "Assistant is present — pick a waiting serial. Mark Absent today to unlock register / search / +add."}
       </p>
     </div>
   );

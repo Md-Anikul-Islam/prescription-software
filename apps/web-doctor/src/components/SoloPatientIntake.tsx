@@ -3,7 +3,6 @@ import * as api from "../api/client";
 import type { Patient, QueueRow } from "../api/types";
 import {
   doctorDoesOwnIntake,
-  getChamberDeskStatus,
   loadAssistantPresentToday,
   loadChamberHasAssistant,
   refreshChamberDeskStatus,
@@ -44,7 +43,6 @@ export function SoloPatientIntake({
   const mode = loadChamberHasAssistant(chamberId);
   const presentToday = loadAssistantPresentToday(chamberId);
   const solo = doctorDoesOwnIntake(chamberId);
-  const desk = getChamberDeskStatus(chamberId);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [ageYears, setAgeYears] = useState("");
@@ -185,23 +183,18 @@ export function SoloPatientIntake({
     <div className={`solo-intake${compact ? " solo-intake-compact" : ""}`}>
       <div className="chip-row" style={{ marginBottom: compact ? 4 : 8 }}>
         <span className="chip-label">{tr("soloAssistantQ")}</span>
-        <span className={`badge ${mode === "yes" ? "ok" : "muted"}`}>
+        <span className="muted small">
           {mode === "unset"
             ? "…"
             : mode === "yes"
               ? tr("soloHasAssistant")
               : tr("soloNoAssistant")}
         </span>
-        {mode === "yes" ? (
-          <span className={`badge ${presentToday === false ? "bad" : "ok"}`}>
-            {presentToday === false ? "Absent today" : "Present today"}
-          </span>
-        ) : null}
       </div>
 
       {mode === "yes" ? (
         <div className="chip-row" style={{ marginBottom: compact ? 4 : 8 }}>
-          <span className="chip-label">Override today</span>
+          <span className="chip-label">Assistant today</span>
           <div className="seg-group" role="group" aria-label="Assistant present today">
             <button
               type="button"
@@ -215,19 +208,21 @@ export function SoloPatientIntake({
               className={`chip ${presentToday === false ? "active" : ""}`}
               onClick={() => void choosePresent(false)}
             >
-              Not present today
+              Absent today
             </button>
           </div>
         </div>
       ) : null}
 
-      {!compact && !solo ? (
+      {!compact && mode === "yes" && !solo ? (
         <p className="muted small" style={{ margin: "0 0 8px" }}>
-          {mode === "unset"
-            ? tr("soloPickHint")
-            : desk?.hasAssistant
-              ? "Assistant is at the desk — pick a waiting serial from today’s queue. Mark absent (here or on Assistant) to unlock register/search."
-              : tr("soloUseAssistant")}
+          Assistant is present — pick a waiting serial from today’s queue. Mark{" "}
+          <strong>Absent today</strong> to unlock register / search / +add yourself.
+        </p>
+      ) : null}
+      {!compact && mode === "yes" && solo ? (
+        <p className="muted small" style={{ margin: "0 0 8px" }}>
+          Assistant marked absent — you can register or search patients for this chamber.
         </p>
       ) : null}
 

@@ -24,11 +24,6 @@ const STR = {
     password: "Password",
     enterDesk: "Enter chamber desk",
     chamber: "Chamber",
-    deskToday: "Desk today",
-    presentToday: "Present",
-    absentToday: "Absent today",
-    deskTodayTip:
-      "Present = doctor hides register/search and only sees today’s serials. Absent today = doctor can add patients for this chamber.",
     refreshQueue: "Refresh queue",
     refreshTip:
       "Reload today’s queue for the selected chamber from the server. Use after another desk adds patients, or if the list looks stale.",
@@ -84,11 +79,6 @@ const STR = {
     password: "পাসওয়ার্ড",
     enterDesk: "চেম্বার ডেস্কে প্রবেশ",
     chamber: "চেম্বার",
-    deskToday: "আজকের ডেস্ক",
-    presentToday: "উপস্থিত",
-    absentToday: "আজ অনুপস্থিত",
-    deskTodayTip:
-      "উপস্থিত = ডাক্তার রেজিস্টার/সার্চ লুকায়, শুধু আজকের সিরিয়াল দেখে। অনুপস্থিত = ডাক্তার এই চেম্বারে রোগী যোগ করতে পারেন।",
     refreshQueue: "কিউ রিফ্রেশ",
     refreshTip:
       "নির্বাচিত চেম্বারের আজকের কিউ সার্ভার থেকে আবার লোড করে। অন্য ডেস্ক রোগী যোগ করলে বা তালিকা পুরনো মনে হলে চাপুন।",

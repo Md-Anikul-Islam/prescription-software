@@ -168,7 +168,6 @@ async function boot() {
     const headerUser = document.getElementById("header-user");
     if (headerUser) headerUser.hidden = false;
     await refreshChambers();
-    await refreshPresence().catch(() => {});
     await loadOrgPublic();
     await refreshQueue();
     enableVoiceFields(document);
@@ -252,65 +251,13 @@ async function refreshQueue() {
   });
 }
 
-function setPresenceUi(present) {
-  const presentBtn = document.getElementById("presence-present");
-  const absentBtn = document.getElementById("presence-absent");
-  const msg = document.getElementById("presence-msg");
-  presentBtn?.classList.toggle("is-on", present !== false);
-  absentBtn?.classList.toggle("is-on", present === false);
-  if (msg) {
-    msg.textContent =
-      present === false
-        ? "Marked absent today — doctor can register/search on this chamber."
-        : "Marked present — doctor only sees today’s queue serials.";
-  }
-}
-
-async function refreshPresence() {
-  const chamberId = document.getElementById("chamber")?.value;
-  if (!chamberId) return;
-  try {
-    const status = await api(`/chambers/${encodeURIComponent(chamberId)}/desk-status`);
-    setPresenceUi(status.assistantPresentToday !== false);
-  } catch {
-    setPresenceUi(true);
-  }
-}
-
-async function setPresence(present) {
-  const chamberId = document.getElementById("chamber")?.value;
-  const msg = document.getElementById("presence-msg");
-  if (!chamberId) {
-    if (msg) msg.textContent = "Pick a chamber first.";
-    return;
-  }
-  try {
-    const status = await api(`/chambers/${encodeURIComponent(chamberId)}/assistant-presence`, {
-      method: "PUT",
-      body: JSON.stringify({ present }),
-    });
-    setPresenceUi(status.assistantPresentToday !== false);
-  } catch (ex) {
-    if (msg) msg.textContent = ex instanceof Error ? ex.message : "Could not update presence";
-  }
-}
-
-document.getElementById("presence-present")?.addEventListener("click", () => {
-  void setPresence(true);
-});
-document.getElementById("presence-absent")?.addEventListener("click", () => {
-  void setPresence(false);
-});
-
 document.getElementById("refresh").addEventListener("click", () => {
   void (async () => {
     await refreshChambers().catch(() => {});
-    await refreshPresence().catch(() => {});
     await refreshQueue();
   })();
 });
 document.getElementById("chamber").addEventListener("change", () => {
-  void refreshPresence().catch(() => {});
   void refreshQueue();
 });
 
@@ -323,7 +270,6 @@ document.getElementById("chamber").addEventListener("change", () => {
     if (now - last < 2000) return;
     last = now;
     void refreshChambers()
-      .then(() => refreshPresence())
       .then(() => refreshQueue())
       .catch(() => {});
   };
