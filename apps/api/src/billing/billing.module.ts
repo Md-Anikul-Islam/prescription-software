@@ -290,6 +290,28 @@ export async function getActiveClinicSubscription(
   });
 }
 
+export async function getClinicSubscriptionForLogin(
+  prisma: PrismaService,
+  clinicId: string | null | undefined
+) {
+  if (!clinicId) return null;
+  const now = new Date();
+  // Store signup creates PENDING first — still allow doctor login to open their profile.
+  return prisma.subscription.findFirst({
+    where: {
+      clinicId,
+      status: { in: [SubscriptionStatus.ACTIVE, SubscriptionStatus.PENDING] },
+      OR: [
+        { currentPeriodEnd: null },
+        { currentPeriodEnd: { gte: now } },
+        { status: SubscriptionStatus.PENDING },
+      ],
+    },
+    include: { plan: true },
+    orderBy: [{ status: "asc" }, { activatedAt: "desc" }],
+  });
+}
+
 export async function assertClinicSubscriptionActive(
   prisma: PrismaService,
   user: { role: Role; clinicId?: string | null }
@@ -310,6 +332,33 @@ export async function assertClinicSubscriptionActive(
     );
   }
   const sub = await getActiveClinicSubscription(prisma, user.clinicId);
+  if (!sub) {
+    throw new BadRequestException(
+      "Clinic subscription is inactive — Super Admin must mark payment as paid"
+    );
+  }
+}
+
+/** Login gate: ACTIVE or PENDING (just registered via Store) may sign in. */
+export async function assertClinicSubscriptionAllowsLogin(
+  prisma: PrismaService,
+  user: { role: Role; clinicId?: string | null }
+) {
+  if (user.role === Role.SUPER_ADMIN) return;
+  if (user.role === Role.ADMIN && !user.clinicId) return;
+  if (
+    user.role !== Role.DOCTOR &&
+    user.role !== Role.ASSISTANT &&
+    user.role !== Role.ADMIN
+  ) {
+    return;
+  }
+  if (!user.clinicId) {
+    throw new BadRequestException(
+      "No clinic on this account — register a clinic or join with an invite code from the Store"
+    );
+  }
+  const sub = await getClinicSubscriptionForLogin(prisma, user.clinicId);
   if (!sub) {
     throw new BadRequestException(
       "Clinic subscription is inactive — Super Admin must mark payment as paid"

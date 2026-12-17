@@ -4,6 +4,7 @@ import type { Patient, QueueRow } from "../../api/types";
 import { deleteDraft, getDraft, putDraft } from "../../doctorData/drafts";
 import { useAuth } from "../../lib/auth";
 import { doctorDoesOwnIntake } from "../../lib/chamberAssistantPref";
+import { getDialog } from "../../lib/dialog";
 import { useLocale } from "../../lib/i18n";
 import { getOrgPublicCached } from "../../lib/orgControls";
 import { useToast } from "../../lib/toast";
@@ -125,12 +126,24 @@ export function useVisitActions() {
         return null;
       }
       const warn = warnings(alerts);
-      if (warn.length && !window.confirm(`Check before saving:\n\n${warn.map((w) => `• ${w.message}`).join("\n")}\n\nSave anyway?`)) {
+      if (
+        warn.length &&
+        !(await getDialog().confirm(
+          `Check before saving:\n\n${warn.map((w) => `• ${w.message}`).join("\n")}\n\nSave anyway?`,
+          { title: "Check before saving", confirmText: "Save anyway" }
+        ))
+      ) {
         ui.open("rx", "list");
         return null;
       }
       const noDose = doc.content.rx.filter((l) => !l.dose.trim()).map((l) => l.brand);
-      if (noDose.length && !window.confirm(`No dose for ${noDose.join(", ")}. Save anyway?`)) {
+      if (
+        noDose.length &&
+        !(await getDialog().confirm(`No dose for ${noDose.join(", ")}. Save anyway?`, {
+          title: "Missing dose",
+          confirmText: "Save anyway",
+        }))
+      ) {
         ui.open("rx", "list", doc.content.rx.findIndex((l) => !l.dose.trim()));
         return null;
       }

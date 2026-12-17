@@ -1,6 +1,8 @@
 import { observer } from "mobx-react-lite";
 import { useEffect, useRef, useState, type RefObject } from "react";
+import { updateChamber } from "../../api/client";
 import { useAuth } from "../../lib/auth";
+import { getDialog } from "../../lib/dialog";
 import {
   clearDoctorSignature,
   fileToSignatureDataUrl,
@@ -22,18 +24,41 @@ import { patientFacts, shortDate } from "./pastVisit";
  */
 export const PatientBar = observer(function PatientBar() {
   const { visit, doc } = useEditor();
-  const { session } = useAuth();
+  const { session, refresh, setChamber } = useAuth();
   const { toast } = useToast();
   const { repeatLast, newPrescription, isSavedNow } = useVisitActions();
   const p = visit.patient;
   const sigInputRef = useRef<HTMLInputElement>(null);
   const [signature, setSignature] = useState<DoctorSignature | null>(() => loadDoctorSignature());
+  const activeChamber =
+    session?.chambers.find((c) => c.id === session.activeChamberId) || session?.chambers[0] || null;
+  const [paper, setPaper] = useState<"a4" | "a5">(
+    activeChamber?.paperDefault === "a4" ? "a4" : "a5"
+  );
+
+  useEffect(() => {
+    setPaper(activeChamber?.paperDefault === "a4" ? "a4" : "a5");
+  }, [activeChamber?.id, activeChamber?.paperDefault]);
 
   useEffect(() => {
     const name = session?.doctor?.name;
     if (!isAyeshaRahmanDoctor(name)) return;
     setSignature(installSampleAyeshaRahmanSignature());
   }, [session?.doctor?.name]);
+
+  const onPaperChange = async (next: "a4" | "a5") => {
+    setPaper(next);
+    if (!activeChamber?.id) return;
+    try {
+      await updateChamber(activeChamber.id, { name: activeChamber.name, paperDefault: next });
+      const sess = await refresh();
+      if (sess?.activeChamberId) setChamber(sess.activeChamberId);
+      toast(`Paper size · ${next.toUpperCase()} for ${activeChamber.name}`, "ok");
+    } catch (ex) {
+      toast(ex instanceof Error ? ex.message : "Could not save paper size", "err");
+      setPaper(activeChamber.paperDefault === "a4" ? "a4" : "a5");
+    }
+  };
 
   const onSignatureFile = async (file: File | null) => {
     if (!file) return;
@@ -59,6 +84,19 @@ export const PatientBar = observer(function PatientBar() {
         <button type="button" className="rxe-btn rxe-btn-lg" onClick={() => visit.open("patientNew")}>
           + Add patient
         </button>
+        {activeChamber ? (
+          <label className="rxe-paper-field" title={`Paper for ${activeChamber.name}`}>
+            <span className="rxe-muted">Paper</span>
+            <select
+              value={paper}
+              onChange={(e) => void onPaperChange(e.target.value === "a4" ? "a4" : "a5")}
+              aria-label="Paper size for this chamber"
+            >
+              <option value="a5">A5</option>
+              <option value="a4">A4</option>
+            </select>
+          </label>
+        ) : null}
         <SignatureControls
           signature={signature}
           inputRef={sigInputRef}
@@ -103,6 +141,19 @@ export const PatientBar = observer(function PatientBar() {
         </div>
       </div>
       <div className="rxe-patientbar-actions">
+        {activeChamber ? (
+          <label className="rxe-paper-field" title={`Paper for ${activeChamber.name}`}>
+            <span className="rxe-muted">Paper</span>
+            <select
+              value={paper}
+              onChange={(e) => void onPaperChange(e.target.value === "a4" ? "a4" : "a5")}
+              aria-label="Paper size for this chamber"
+            >
+              <option value="a5">A5</option>
+              <option value="a4">A4</option>
+            </select>
+          </label>
+        ) : null}
         <SignatureControls
           signature={signature}
           inputRef={sigInputRef}
@@ -119,7 +170,17 @@ export const PatientBar = observer(function PatientBar() {
             type="button"
             className="rxe-btn"
             onClick={() => {
-              if (doc.isEmpty || window.confirm("Replace what is written now with the last visit's prescription?")) repeatLast();
+              void (async () => {
+                if (
+                  doc.isEmpty ||
+                  (await getDialog().confirm("Replace what is written now with the last visit's prescription?", {
+                    title: "Repeat last visit",
+                    confirmText: "Replace",
+                  }))
+                ) {
+                  repeatLast();
+                }
+              })();
             }}
           >
             Repeat last visit
@@ -133,7 +194,19 @@ export const PatientBar = observer(function PatientBar() {
           className="rxe-btn"
           title="Clear and start the next patient"
           onClick={() => {
-            if (doc.isEmpty || isSavedNow() || window.confirm("This prescription is not saved. Clear it and start a new one?")) newPrescription();
+            void (async () => {
+              if (
+                doc.isEmpty ||
+                isSavedNow() ||
+                (await getDialog().confirm("This prescription is not saved. Clear it and start a new one?", {
+                  title: "Next patient",
+                  confirmText: "Clear",
+                  danger: true,
+                }))
+              ) {
+                newPrescription();
+              }
+            })();
           }}
         >
           Next patient

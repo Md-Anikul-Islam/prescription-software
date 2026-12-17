@@ -209,7 +209,7 @@ document.getElementById("register-clinic")?.addEventListener("submit", async (e)
     });
     setMsg(
       msg,
-      `${res.message} Invite code: ${res.clinic?.inviteCode}. Plan: ${res.subscription?.plan?.name} (৳${res.subscription?.plan?.priceBdt}).`,
+      `${res.message} Invite code: ${res.clinic?.inviteCode}. Plan: ${res.subscription?.plan?.name} (৳${res.subscription?.plan?.priceBdt}). Doctor login: phone + BMDC on the doctor app (OTP or the password you set).`,
       "ok"
     );
     form.reset();

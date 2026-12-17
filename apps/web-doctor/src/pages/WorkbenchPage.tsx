@@ -124,7 +124,7 @@ function dictationHotkey(e: KeyboardEvent<HTMLElement>) {
 }
 
 export function WorkbenchPage() {
-  const { session } = useAuth();
+  const { session, refresh } = useAuth();
   const { toast } = useToast();
   const { locale, setLocale } = useLocale();
   const tr = useT();
@@ -1134,7 +1134,22 @@ export function WorkbenchPage() {
               <span>
                 {tr("pad")} <SectionTip tipId="pad" locale={locale} />
               </span>
-              <select value={paper} onChange={(e) => setPaper(e.target.value as "a5" | "a4")}>
+              <select
+                value={paper}
+                onChange={(e) => {
+                  const next = e.target.value === "a4" ? "a4" : "a5";
+                  setPaper(next);
+                  const ch = chamber;
+                  if (!ch?.id) return;
+                  void api
+                    .updateChamber(ch.id, { name: ch.name, paperDefault: next })
+                    .then(() => refresh())
+                    .then(() => toast(`Paper size · ${next.toUpperCase()} for ${ch.name}`, "ok"))
+                    .catch((ex) =>
+                      toast(ex instanceof Error ? ex.message : "Could not save paper size", "err")
+                    );
+                }}
+              >
                 <option value="a5">A5</option>
                 <option value="a4">A4</option>
               </select>

@@ -8,7 +8,7 @@ import { JwtService } from "@nestjs/jwt";
 import { Prisma, Role, SubscriptionStatus } from "@prisma/client";
 import * as bcrypt from "bcryptjs";
 import {
-  assertClinicSubscriptionActive,
+  assertClinicSubscriptionAllowsLogin,
   getActiveClinicSubscription,
 } from "../billing/billing.module";
 import { inviteCode } from "../billing/plan-features";
@@ -118,7 +118,8 @@ export class AuthService {
     }
 
     try {
-      await assertClinicSubscriptionActive(this.prisma, user);
+      // Store signup creates the doctor immediately (PENDING plan) — allow login so they can open Profile.
+      await assertClinicSubscriptionAllowsLogin(this.prisma, user);
     } catch (err) {
       const msg = err instanceof BadRequestException ? err.message : "Subscription inactive";
       throw new UnauthorizedException(msg);
@@ -220,6 +221,15 @@ export class AuthService {
         },
         include: { plan: true },
       });
+      await tx.auditLog.create({
+        data: {
+          actorId: owner.id,
+          action: "user.create",
+          entityType: "User",
+          entityId: owner.id,
+          meta: { via: "store.register-clinic", role: owner.role },
+        },
+      });
       return { owner, clinic, subscription };
     });
 
@@ -227,7 +237,7 @@ export class AuthService {
       ok: true,
       status: "PENDING",
       message:
-        "Clinic registered. Pay via bKash/bank using the plan price, then Super Admin will mark Paid / Active.",
+        "Clinic registered — your doctor profile is ready. Sign in on the doctor app with your phone + BMDC (OTP or password). Pay via bKash/bank; Super Admin marks the plan Paid / Active for full clinic features.",
       clinic: {
         id: result.clinic.id,
         name: result.clinic.name,
@@ -318,10 +328,22 @@ export class AuthService {
         isActive: true,
       },
     });
+    await this.prisma.auditLog.create({
+      data: {
+        actorId: user.id,
+        action: "user.create",
+        entityType: "User",
+        entityId: user.id,
+        meta: { via: "store.register-staff", role: user.role, clinicId: clinic.id },
+      },
+    });
 
     return {
       ok: true,
-      message: "Joined clinic — you can sign in on the doctor or assistant app.",
+      message:
+        role === Role.DOCTOR
+          ? "Joined clinic — your doctor profile is ready. Sign in on the doctor app with phone + BMDC."
+          : "Joined clinic — sign in on the assistant app with email + password.",
       clinic: { id: clinic.id, name: clinic.name, inviteCode: clinic.inviteCode },
       user: { id: user.id, fullName: user.fullName, role: user.role, phone: user.phone },
     };

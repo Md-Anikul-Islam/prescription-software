@@ -922,6 +922,23 @@ ul.rxe-rows {
   align-items: center;
 }
 
+.rxe-paper-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8rem;
+}
+
+.rxe-paper-field select {
+  height: 32px;
+  border: 1px solid var(--line-strong, var(--line));
+  border-radius: 6px;
+  background: var(--surface, #fff);
+  color: inherit;
+  padding: 0 8px;
+  font: inherit;
+}
+
 .rxe-sig {
   display: inline-flex;
   align-items: center;

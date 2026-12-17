@@ -13,6 +13,7 @@ import {
   type StaffUser,
 } from "../api/client";
 import { useAuth } from "../lib/auth";
+import { getDialog, useDialog } from "../lib/dialog";
 import { useT } from "../lib/i18n";
 import { useToast } from "../lib/toast";
 
@@ -42,7 +43,7 @@ function ChamberMultiSelect({
 }) {
   const myChambers = chambers;
 
-  const confirmShared = (chamberId: string) => {
+  const confirmShared = async (chamberId: string) => {
     const names = assistantsAlreadyOnChamber(chamberId, exceptUserId);
     if (!names.length) return true;
     const chamberName = myChambers.find((c) => c.id === chamberId)?.name || "This chamber";
@@ -50,8 +51,9 @@ function ChamberMultiSelect({
       names.length === 1
         ? names[0]
         : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
-    return window.confirm(
-      `${chamberName} already has assistant${names.length > 1 ? "s" : ""}: ${who}. Assign another assistant to this chamber anyway?`
+    return getDialog().confirm(
+      `${chamberName} already has assistant${names.length > 1 ? "s" : ""}: ${who}. Assign another assistant to this chamber anyway?`,
+      { title: "Chamber already assigned", confirmText: "Assign anyway" }
     );
   };
 
@@ -59,18 +61,19 @@ function ChamberMultiSelect({
     const next = Array.from(e.target.selectedOptions).map((o) => o.value);
     const known = new Set(knownOnUser || []);
     const added = next.filter((id) => !value.includes(id));
-    for (const id of added) {
-      if (known.has(id)) continue;
-      if (!confirmShared(id)) {
-        // Revert selection visually by keeping previous value.
-        e.target.value = "";
-        for (const opt of Array.from(e.target.options)) {
-          opt.selected = value.includes(opt.value);
+    const selectEl = e.target;
+    void (async () => {
+      for (const id of added) {
+        if (known.has(id)) continue;
+        if (!(await confirmShared(id))) {
+          for (const opt of Array.from(selectEl.options)) {
+            opt.selected = value.includes(opt.value);
+          }
+          return;
         }
-        return;
       }
-    }
-    onChange(next);
+      onChange(next);
+    })();
   };
 
   if (!chambers.length) {
@@ -111,6 +114,7 @@ function ChamberMultiSelect({
 export function AssistantsPage() {
   const { session, refresh: refreshSession } = useAuth();
   const { toast } = useToast();
+  const dialog = useDialog();
   const tr = useT();
   const myChambers = session?.chambers || [];
   const [q, setQ] = useState("");
@@ -226,13 +230,12 @@ export function AssistantsPage() {
 
   const lockToggle = async (u: StaffUser) => {
     const locking = u.isActive;
-    if (
-      locking &&
-      !window.confirm(
-        `Lock ${u.fullName}? They cannot sign in until unlocked. The account is not deleted.`
-      )
-    ) {
-      return;
+    if (locking) {
+      const ok = await dialog.confirm(
+        `Lock ${u.fullName}? They cannot sign in until unlocked. The account is not deleted.`,
+        { title: "Lock assistant", confirmText: "Lock", danger: true }
+      );
+      if (!ok) return;
     }
     setBusyId(u.id);
     try {
@@ -248,14 +251,22 @@ export function AssistantsPage() {
   };
 
   const changePassword = async (u: StaffUser) => {
-    const pwd = window.prompt(`New password for ${u.fullName} (min 6 characters)`);
+    const pwd = await dialog.prompt(`New password for ${u.fullName} (min 6 characters)`, {
+      title: "Change password",
+      confirmText: "Next",
+      placeholder: "Min 6 characters",
+    });
     if (pwd == null) return;
     const trimmed = pwd.trim();
     if (trimmed.length < 6) {
       toast("Password must be at least 6 characters", "err");
       return;
     }
-    const again = window.prompt("Confirm new password");
+    const again = await dialog.prompt("Confirm new password", {
+      title: "Confirm password",
+      confirmText: "Save",
+      placeholder: "Repeat password",
+    });
     if (again == null) return;
     if (again.trim() !== trimmed) {
       toast("Passwords do not match", "err");
@@ -281,13 +292,52 @@ export function AssistantsPage() {
     if (!assignFor) return;
     setBusyId(assignFor.id);
     try {
-      await updateAssistant(assignFor.id, { chamberIds: assignIds });
+      const updated = await updateAssistant(assignFor.id, { chamberIds: assignIds });
+      // Optimistic row update so multi-chamber names show immediately (no manual refresh).
+      setRows((prev) =>
+        prev.map((row) =>
+          row.id === updated.id
+            ? { ...row, chambers: updated.chambers || row.chambers }
+            : row
+        )
+      );
       toast("Chambers updated", "ok");
       setAssignFor(null);
       await refresh();
       window.dispatchEvent(new CustomEvent("cos:assistants-changed"));
     } catch (ex) {
       toast(ex instanceof Error ? ex.message : "Could not assign chambers", "err");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const deassignChamber = async (u: StaffUser, chamberId: string) => {
+    const chamberName =
+      u.chambers.find((c) => c.id === chamberId)?.name ||
+      myChambers.find((c) => c.id === chamberId)?.name ||
+      "this chamber";
+    const ok = await dialog.confirm(
+      `De-assign ${u.fullName} from “${chamberName}”?`,
+      { title: "De-assign chamber", confirmText: "De-assign", danger: true }
+    );
+    if (!ok) return;
+    const nextMine = u.chambers
+      .filter((c) => myChamberSet.has(c.id) && c.id !== chamberId)
+      .map((c) => c.id);
+    setBusyId(u.id);
+    try {
+      const updated = await updateAssistant(u.id, { chamberIds: nextMine });
+      setRows((prev) =>
+        prev.map((row) =>
+          row.id === updated.id ? { ...row, chambers: updated.chambers || row.chambers } : row
+        )
+      );
+      toast(`De-assigned from ${chamberName}`, "ok");
+      await refresh();
+      window.dispatchEvent(new CustomEvent("cos:assistants-changed"));
+    } catch (ex) {
+      toast(ex instanceof Error ? ex.message : "Could not de-assign chamber", "err");
     } finally {
       setBusyId(null);
     }
@@ -398,13 +448,32 @@ export function AssistantsPage() {
                   <small className="muted">
                     {[u.email, u.phone].filter(Boolean).join(" · ") || "No email/phone"}
                   </small>
-                  <small className="muted">
-                    Chambers:{" "}
-                    {u.chambers.length ? u.chambers.map((c) => c.name).join(", ") : "—"}
-                    {otherChambers.length
-                      ? ` (includes ${otherChambers.length} outside your chambers — kept when you save)`
-                      : ""}
-                  </small>
+                  <div className="assistants-chamber-chips">
+                    {u.chambers.filter((c) => myChamberSet.has(c.id)).length === 0 ? (
+                      <small className="muted">No chambers assigned (yours)</small>
+                    ) : (
+                      u.chambers
+                        .filter((c) => myChamberSet.has(c.id))
+                        .map((c) => (
+                          <button
+                            key={c.id}
+                            type="button"
+                            className="chip assistants-deassign-chip"
+                            disabled={busyId === u.id}
+                            title={`De-assign from ${c.name}`}
+                            onClick={() => void deassignChamber(u, c.id)}
+                          >
+                            {c.name}
+                            <span aria-hidden="true"> ×</span>
+                          </button>
+                        ))
+                    )}
+                    {otherChambers.length ? (
+                      <small className="muted">
+                        +{otherChambers.length} outside your chambers (kept)
+                      </small>
+                    ) : null}
+                  </div>
                 </div>
                 <div className="assistants-row-actions">
                   <button

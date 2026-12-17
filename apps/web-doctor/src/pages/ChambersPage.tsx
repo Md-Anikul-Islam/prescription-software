@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { createChamber, deleteChamber, updateChamber, type CreateChamberBody } from "../api/client";
 import type { Chamber } from "../api/types";
 import { useAuth } from "../lib/auth";
+import { useDialog } from "../lib/dialog";
 import { useT } from "../lib/i18n";
 import { useToast } from "../lib/toast";
 
@@ -10,7 +11,6 @@ type FormState = {
   address: string;
   phone: string;
   feeBdt: string;
-  paperDefault: "a4" | "a5";
 };
 
 const emptyForm = (): FormState => ({
@@ -18,7 +18,6 @@ const emptyForm = (): FormState => ({
   address: "",
   phone: "",
   feeBdt: "",
-  paperDefault: "a5",
 });
 
 function formFromChamber(c: Chamber): FormState {
@@ -27,7 +26,6 @@ function formFromChamber(c: Chamber): FormState {
     address: c.address || "",
     phone: c.phone || "",
     feeBdt: c.feeBdt ? String(c.feeBdt) : "",
-    paperDefault: c.paperDefault === "a4" ? "a4" : "a5",
   };
 }
 
@@ -38,7 +36,6 @@ function bodyFromForm(f: FormState): CreateChamberBody {
     address: f.address.trim() || undefined,
     phone: f.phone.trim() || undefined,
     feeBdt: fee != null && Number.isFinite(fee) ? fee : undefined,
-    paperDefault: f.paperDefault,
   };
 }
 
@@ -49,6 +46,7 @@ function bodyFromForm(f: FormState): CreateChamberBody {
 export function ChambersPage() {
   const { session, refresh, setChamber } = useAuth();
   const { toast } = useToast();
+  const dialog = useDialog();
   const tr = useT();
   const chambers = session?.chambers || [];
   const clinicOk = Boolean(session?.user && (session.user as { clinicId?: string }).clinicId);
@@ -111,13 +109,11 @@ export function ChambersPage() {
   };
 
   const onDelete = async (c: Chamber) => {
-    if (
-      !window.confirm(
-        `Delete chamber “${c.name}”? It will be deactivated and removed from your list. Past prescriptions stay in history.`
-      )
-    ) {
-      return;
-    }
+    const ok = await dialog.confirm(
+      `Delete chamber “${c.name}”? It will be deactivated and removed from your list. Past prescriptions stay in history.`,
+      { title: "Delete chamber", confirmText: "Delete", danger: true }
+    );
+    if (!ok) return;
     setBusy(true);
     try {
       await deleteChamber(c.id);
@@ -197,17 +193,10 @@ export function ChambersPage() {
               placeholder="e.g. 800"
             />
           </label>
-          <label className="field">
-            <span>Paper size</span>
-            <select
-              value={form.paperDefault}
-              onChange={(e) => setField("paperDefault", e.target.value === "a4" ? "a4" : "a5")}
-            >
-              <option value="a5">A5</option>
-              <option value="a4">A4</option>
-            </select>
-          </label>
         </div>
+        <p className="muted small" style={{ marginTop: 8 }}>
+          Paper size (A4/A5) is chosen in the Rx editor for the active chamber.
+        </p>
         <div className="actions-row">
           <button type="submit" className="btn btn-primary" disabled={busy}>
             {busy ? "Saving…" : editingId ? "Save changes" : "Add chamber"}

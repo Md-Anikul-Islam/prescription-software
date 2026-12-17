@@ -169,7 +169,10 @@ Full workflow: [`docs/BRANCHING.md`](./BRANCHING.md).
 - **Assistant management (doctor + admin)**: `GET/POST/PATCH /users` allows **DOCTOR** for **ASSISTANT** accounts in the same `clinicId` only — create, lock/unlock (`isActive`), set password, assign chambers. Chamber assign from the doctor panel is limited to chambers that doctor works in (other clinic chambers on the assistant are preserved); assigning a chamber that already has assistants confirms with their names first. Duplicate phone/email returns **409** with an explicit message (not a generic 500). Admin **Users** keeps full directory management and adds **Change password** + clearer Lock (block login) copy. Doctor UI: **Assistants** nav → `/#/assistants`.
 - **Doctor chambers**: `POST/PATCH/DELETE /chambers` allows **DOCTOR** (requires `clinicId` on create); new chamber is auto-linked via `UserChamber`. Doctors may edit/delete only chambers assigned to them (`DELETE` soft-deactivates + unlinks). Doctor UI: **Chambers** nav → `/#/chambers` (add / edit / delete / switch; no pad-colour control on this tab). Session refresh on focus / Sync now / Chambers page keeps the header switcher aligned across web + desktop. Admin still manages the full chamber directory.
 - **Doctor profile**: `PATCH /auth/me` lets the signed-in doctor update **name / email / specialty / avatar** (`users.avatar_url`). Phone and BMDC stay locked (role/clinic are not shown on the Profile page). Doctor UI: **Profile** nav → `/#/profile`; round avatar + name in the header (near Sign out) open the same page.
-- **Doctor assistants list scope**: Doctor `GET /users` (assistants) only returns assistants this doctor created (`audit_logs` `user.create` actor). Chamber assign UI uses a multi-select dropdown (Ctrl/⌘ for multiple). Assistants page refreshes on focus / interval / `cos:assistants-changed` so web + desktop stay aligned.
+- **Doctor assistants list scope**: Doctor `GET /users` (assistants) only returns assistants this doctor created (`audit_logs` `user.create` actor). Chamber assign UI uses a multi-select dropdown (Ctrl/⌘ for multiple) plus per-chamber **De-assign** chips. Assistants page refreshes on focus / interval / `cos:assistants-changed` so web + desktop stay aligned. Assistant desk reloads `/chambers` on focus / Refresh / 10s poll so new assigns appear in its chamber dropdown without a full app restart.
+- **In-app dialogs**: Doctor panel uses `DialogProvider` (`cos-dialog`) instead of `window.confirm` / `prompt` / `alert` so confirms work the same in Chrome and Electron.
+- **Chamber paper size**: Not edited on Chambers tab; A4/A5 lives on Rx editor (and classic workbench) and `PATCH`es `chamber.paperDefault` for the active chamber.
+- **Store → doctor login**: `POST /auth/register-clinic` (and register-staff) creates the user immediately; login allows **ACTIVE or PENDING** subscription so a doctor can open their profile right after Store signup.
 - **Doctor help slice**: handwritten **signature upload** (local `cos.doctor.signature.v1` → `prescriber.signatureDataUrl` via pad `data-logo`); demo **Dr. Ayesha Rahman** auto-loads sample sign (`public/demo/ayesha-rahman-signature.svg` / `installSampleAyeshaRahmanSignature`); **personal templates** (`+ Save mine`); **pediatric mg/kg helper** (age &lt; 12); **visit timeline** (Re-Rx); **follow-ups due** list in queue panel (`listMyPrescriptions` + `followUps.ts`). Allergy **NKDA** chip shows a hover popup with the full form (No Known Drug Allergies / BN). Smoke: `node scripts/smoke-doctor-assist.mjs`.
 - **API client / toast hygiene**: doctor `request()` always uses `cache: "no-store"` and rejects non-JSON bodies with a clear path error (stale proxy bodies like literal `en` used to toast-spam). Workbench **20s queue poll** refreshes quietly (`refreshQueue({ quiet: true })`); identical red toasts dedupe for 25s. Rx editor panels/drawers sit above the sticky action bar so medicine hits stay clickable. Assistant/admin sync badges use `pointer-events: none` (left edge) so they never cover Assign serial / footer actions. **Support FAB/dock** on Rx editor parks **bottom-left** (above the action bar) so it never covers Save & Print / Follow-up; header **×** close remains available on desktop.
 - Seed ships sample guidelines / 3D anatomy / case studies / journals / how-tos + support phone numbers.
@@ -642,6 +645,7 @@ Update the **narrative** sections (not only run the script) if you:
 <!-- AUTO:CHANGELOG:START -->
 | Date | Change |
 |---|---|
+| 2026-12-17 | Dialogs, chamber paper in Rx, store login PENDING, de-assign, assistant chamber refresh |
 | 2026-12-17 | Doctor assistants multi-select + creator-scoped list; profile trim |
 | 2026-12-17 | Doctor profile page + avatar; PATCH /auth/me |
 | 2026-12-17 | Chamber UI polish; duplicate phone 409; cross-window chamber refresh; shared-chamber assign warn |
@@ -881,7 +885,7 @@ Full list: [`DEFERRED_FEATURES.md`](./DEFERRED_FEATURES.md).
 <!-- AUTO:SNAPSHOT:START -->
 _Generated snapshot — regenerated by `scripts/sync-developer-doc.py`._
 
-- Snapshot time (UTC): `2026-12-17T11:14:26Z`
+- Snapshot time (UTC): `2026-12-17T12:00:09Z`
 - Desktop package name/version: `clinical-os-desktop@0.1.1`
 - Electron: `^33.2.1`
 - TypeScript: `^5.7.2`

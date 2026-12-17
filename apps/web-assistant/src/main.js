@@ -167,9 +167,7 @@ async function boot() {
     document.getElementById("who").textContent = `${me.fullName} · ${me.role}`;
     const headerUser = document.getElementById("header-user");
     if (headerUser) headerUser.hidden = false;
-    const chambers = await api("/chambers");
-    const sel = document.getElementById("chamber");
-    sel.innerHTML = chambers.map((c) => `<option value="${c.id}">${c.name}</option>`).join("");
+    await refreshChambers();
     await loadOrgPublic();
     await refreshQueue();
     enableVoiceFields(document);
@@ -179,6 +177,21 @@ async function boot() {
     if (pq?.value) await fillPatients(pq.value).catch(() => {});
   } catch {
     showLoggedOut();
+  }
+}
+
+/** Reload chamber dropdown (new assigns from doctor web/desktop). Keeps current selection when still valid. */
+async function refreshChambers() {
+  const sel = document.getElementById("chamber");
+  if (!sel) return;
+  const prev = sel.value;
+  const chambers = await api("/chambers");
+  const list = Array.isArray(chambers) ? chambers : Array.isArray(chambers?.items) ? chambers.items : [];
+  sel.innerHTML = list.map((c) => `<option value="${c.id}">${c.name}</option>`).join("");
+  if (prev && list.some((c) => c.id === prev)) {
+    sel.value = prev;
+  } else if (list[0]?.id) {
+    sel.value = list[0].id;
   }
 }
 
@@ -239,11 +252,33 @@ async function refreshQueue() {
 }
 
 document.getElementById("refresh").addEventListener("click", () => {
-  void refreshQueue();
+  void (async () => {
+    await refreshChambers().catch(() => {});
+    await refreshQueue();
+  })();
 });
 document.getElementById("chamber").addEventListener("change", () => {
   void refreshQueue();
 });
+
+// Keep chamber list fresh when doctor assigns/de-assigns (web + Electron).
+(function watchChambers() {
+  let last = 0;
+  const pull = () => {
+    if (!token || document.getElementById("desk")?.hidden) return;
+    const now = Date.now();
+    if (now - last < 2000) return;
+    last = now;
+    void refreshChambers()
+      .then(() => refreshQueue())
+      .catch(() => {});
+  };
+  window.addEventListener("focus", pull);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") pull();
+  });
+  window.setInterval(pull, 10000);
+})();
 
 function refreshUiChrome() {
   applyUiLocale(uiLocale);
