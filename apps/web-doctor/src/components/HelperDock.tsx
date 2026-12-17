@@ -468,24 +468,35 @@ export function HelperDock() {
               <strong>Clinical support</strong>
               <span className="muted">Plain-English help, system checks, Library, contacts</span>
             </div>
-            <div className="helper-seg" role="tablist" aria-label="Support panels">
+            <div className="helper-head-actions">
+              <div className="helper-seg" role="tablist" aria-label="Support panels">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === "chat"}
+                  className={tab === "chat" ? "active" : ""}
+                  onClick={() => setTab("chat")}
+                >
+                  Chat
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === "contacts"}
+                  className={tab === "contacts" ? "active" : ""}
+                  onClick={() => setTab("contacts")}
+                >
+                  Contacts
+                </button>
+              </div>
               <button
                 type="button"
-                role="tab"
-                aria-selected={tab === "chat"}
-                className={tab === "chat" ? "active" : ""}
-                onClick={() => setTab("chat")}
+                className="helper-close"
+                aria-label="Close clinical support"
+                title="Close"
+                onClick={() => setOpen(false)}
               >
-                Chat
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={tab === "contacts"}
-                className={tab === "contacts" ? "active" : ""}
-                onClick={() => setTab("contacts")}
-              >
-                Contacts
+                ×
               </button>
             </div>
           </header>

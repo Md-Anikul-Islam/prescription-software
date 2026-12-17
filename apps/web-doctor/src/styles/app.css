@@ -2472,6 +2472,32 @@ kbd {
   background: var(--surface);
 }
 
+.helper-head-actions {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.helper-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-h);
+  height: var(--control-h);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 1.35rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.helper-close:hover {
+  background: var(--surface-2);
+}
+
 .helper-head strong {
   display: block;
   font-size: 0.95rem;

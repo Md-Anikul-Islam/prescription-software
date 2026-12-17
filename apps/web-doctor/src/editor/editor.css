@@ -1420,9 +1420,15 @@ ul.rxe-rows {
   padding: 12px;
 }
 
-/* The global Support button and toasts sit above the action bar on this page. */
+/* The global Support button and toasts sit above the action bar on this page.
+   Keep the dock above the FAB so "Close" is not covered (desktop Rx editor). */
 body:has(.rxe-actionbar) .helper-fab {
   bottom: 76px;
+}
+
+body:has(.rxe-actionbar) .helper-dock {
+  bottom: 118px;
+  height: min(560px, calc(100vh - 140px));
 }
 
 body:has(.rxe-actionbar) .toast-host {
