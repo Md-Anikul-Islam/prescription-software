@@ -52,7 +52,7 @@ CHUNK = int(SAMPLE_RATE * CHUNK_MS / 1000)
 MIN_SPEECH_MS = 350
 # End utterance sooner after the doctor pauses (was 1050ms — felt like lag).
 SILENCE_END_MS = max(400, min(2000, int(os.environ.get("CLINICAL_OS_STT_SILENCE_MS", "600"))))
-VERSION = "1.4.6"
+VERSION = "1.4.7"
 
 NAME_PROMPT = (
     "Bangladesh patient full name in English letters only. "
@@ -191,11 +191,53 @@ def soft_normalize(pcm: np.ndarray) -> np.ndarray:
     return np.clip(pcm * gain, -1.0, 1.0).astype(np.float32)
 
 
-def record_pcm(max_seconds: float) -> np.ndarray:
-    global _recording
-    _stop_event.clear()
-    _recording = True
-    _set_live(phase="listening", level=0.0, speech=False, elapsed_ms=0, partial="")
+def _default_input_device() -> Optional[int]:
+    """PortAudio default input index, or None when unset / invalid (-1)."""
+    try:
+        default = sd.default.device
+        din = default[0] if isinstance(default, (list, tuple)) else default
+        if din is None:
+            return None
+        idx = int(din)
+        return idx if idx >= 0 else None
+    except Exception:
+        return None
+
+
+def list_input_devices() -> list[Optional[int]]:
+    """
+    Candidate mic devices for InputStream.
+    Prefer env override, then PortAudio default, then first non-WDM-KS input.
+    `None` means “let PortAudio pick” (often more reliable than a stale index).
+    """
+    env = (os.environ.get("CLINICAL_OS_STT_INPUT_DEVICE") or "").strip()
+    if env != "":
+        try:
+            return [int(env)]
+        except ValueError:
+            pass
+
+    ordered: list[Optional[int]] = [None]
+    din = _default_input_device()
+    if din is not None:
+        ordered.append(din)
+
+    try:
+        for i, d in enumerate(sd.query_devices()):
+            if int(d.get("max_input_channels") or 0) <= 0:
+                continue
+            # WDM-KS often rejects blocking InputStream on Windows.
+            if int(d.get("hostapi") or 0) == 3:
+                continue
+            if i not in ordered:
+                ordered.append(i)
+    except Exception as ex:  # noqa: BLE001
+        print(f"[clinical-os-stt] query_devices failed: {ex}", flush=True)
+
+    return ordered
+
+
+def _record_pcm_on_device(device: Optional[int], max_seconds: float) -> np.ndarray:
     chunks: list[np.ndarray] = []
     speech_seen = False
     speech_ms = 0
@@ -204,58 +246,59 @@ def record_pcm(max_seconds: float) -> np.ndarray:
     max_chunks = max(1, int(max_seconds * 1000 / CHUNK_MS))
     t0 = time.time()
 
-    try:
-        with sd.InputStream(
-            samplerate=SAMPLE_RATE,
-            channels=1,
-            dtype="float32",
-            blocksize=CHUNK,
-        ) as stream:
-            for i in range(max_chunks):
-                if _stop_event.is_set():
-                    break
-                data, _overflowed = stream.read(CHUNK)
-                chunk = np.squeeze(data).astype(np.float32)
-                chunks.append(chunk)
-                level = _rms(chunk)
-                elapsed = int((time.time() - t0) * 1000)
+    kwargs: dict[str, Any] = {
+        "samplerate": SAMPLE_RATE,
+        "channels": 1,
+        "dtype": "float32",
+        "blocksize": CHUNK,
+    }
+    if device is not None:
+        kwargs["device"] = device
 
-                if i < 4:
-                    noise_samples.append(level)
-                    _set_live(
-                        phase="listening",
-                        level=round(min(1.0, level * 8), 3),
-                        speech=False,
-                        elapsed_ms=elapsed,
-                    )
-                    continue
+    with sd.InputStream(**kwargs) as stream:
+        for i in range(max_chunks):
+            if _stop_event.is_set():
+                break
+            data, _overflowed = stream.read(CHUNK)
+            chunk = np.squeeze(data).astype(np.float32)
+            chunks.append(chunk)
+            level = _rms(chunk)
+            elapsed = int((time.time() - t0) * 1000)
 
-                noise_floor = float(np.median(noise_samples)) if noise_samples else 0.005
-                speech_thr = max(0.010, noise_floor * 3.2)
+            if i < 4:
+                noise_samples.append(level)
+                _set_live(
+                    phase="listening",
+                    level=round(min(1.0, level * 8), 3),
+                    speech=False,
+                    elapsed_ms=elapsed,
+                )
+                continue
 
-                if level >= speech_thr:
-                    speech_seen = True
-                    speech_ms += CHUNK_MS
-                    silence_ms = 0
-                    _set_live(
-                        phase="hearing",
-                        level=round(min(1.0, level * 8), 3),
-                        speech=True,
-                        elapsed_ms=elapsed,
-                    )
-                else:
-                    _set_live(
-                        phase="hearing" if speech_seen else "listening",
-                        level=round(min(1.0, level * 8), 3),
-                        speech=False,
-                        elapsed_ms=elapsed,
-                    )
-                    if speech_seen and speech_ms >= MIN_SPEECH_MS:
-                        silence_ms += CHUNK_MS
-                        if silence_ms >= SILENCE_END_MS:
-                            break
-    finally:
-        _recording = False
+            noise_floor = float(np.median(noise_samples)) if noise_samples else 0.005
+            speech_thr = max(0.010, noise_floor * 3.2)
+
+            if level >= speech_thr:
+                speech_seen = True
+                speech_ms += CHUNK_MS
+                silence_ms = 0
+                _set_live(
+                    phase="hearing",
+                    level=round(min(1.0, level * 8), 3),
+                    speech=True,
+                    elapsed_ms=elapsed,
+                )
+            else:
+                _set_live(
+                    phase="hearing" if speech_seen else "listening",
+                    level=round(min(1.0, level * 8), 3),
+                    speech=False,
+                    elapsed_ms=elapsed,
+                )
+                if speech_seen and speech_ms >= MIN_SPEECH_MS:
+                    silence_ms += CHUNK_MS
+                    if silence_ms >= SILENCE_END_MS:
+                        break
 
     if not chunks:
         return np.zeros(0, dtype=np.float32)
@@ -273,6 +316,31 @@ def record_pcm(max_seconds: float) -> np.ndarray:
     start = max(0, int(idx[0]) - pad)
     end = min(pcm.size, int(idx[-1]) + pad)
     return soft_normalize(pcm[start:end])
+
+
+def record_pcm(max_seconds: float) -> np.ndarray:
+    """Capture mic PCM; retry alternate devices when PortAudio default is -1 / busy."""
+    global _recording
+    _stop_event.clear()
+    _recording = True
+    _set_live(phase="listening", level=0.0, speech=False, elapsed_ms=0, partial="")
+    last_err: Optional[BaseException] = None
+    try:
+        for device in list_input_devices():
+            try:
+                return _record_pcm_on_device(device, max_seconds)
+            except Exception as ex:  # noqa: BLE001
+                last_err = ex
+                print(
+                    f"[clinical-os-stt] mic open failed device={device!r}: {ex}",
+                    flush=True,
+                )
+                continue
+        if last_err is not None:
+            raise last_err
+        raise RuntimeError("No microphone input device available")
+    finally:
+        _recording = False
 
 
 def _has_bengali(text: str) -> bool:

@@ -47,6 +47,39 @@ function speechCtor() {
   return window.SpeechRecognition || window.webkitSpeechRecognition || null;
 }
 
+/** Non-blocking toast (replaces window.alert for mic / dictation messages). */
+function showVoiceMsg(message, kind = "err") {
+  const text = String(message || "").trim();
+  if (!text) return;
+  let host = document.getElementById("cos-voice-toast-host");
+  if (!host) {
+    host = document.createElement("div");
+    host.id = "cos-voice-toast-host";
+    host.setAttribute("aria-live", "polite");
+    host.style.cssText =
+      "position:fixed;z-index:99999;right:16px;bottom:16px;display:flex;flex-direction:column;gap:8px;max-width:min(420px,calc(100vw - 32px));pointer-events:none;";
+    document.body.appendChild(host);
+  }
+  const el = document.createElement("div");
+  el.className = `cos-voice-toast cos-voice-toast-${kind}`;
+  el.textContent = text;
+  el.style.cssText =
+    kind === "ok"
+      ? "pointer-events:auto;background:#0b5f4b;color:#fff;padding:12px 14px;border-radius:10px;box-shadow:0 10px 28px rgba(0,0,0,.22);font:600 0.9rem/1.35 system-ui,sans-serif;"
+      : "pointer-events:auto;background:#7a1f1f;color:#fff;padding:12px 14px;border-radius:10px;box-shadow:0 10px 28px rgba(0,0,0,.22);font:600 0.9rem/1.35 system-ui,sans-serif;";
+  host.appendChild(el);
+  window.setTimeout(() => {
+    el.remove();
+    if (host && !host.childElementCount) host.remove();
+  }, 5200);
+}
+
+function isMicDeviceError(err) {
+  return /microphone|device\s*-?\d+|querying device|audio.?capture|record failed|no mic|input device/i.test(
+    String(err || "")
+  );
+}
+
 function normalizeSex(transcript) {
   const t = String(transcript || "")
     .toLowerCase()
@@ -203,7 +236,7 @@ async function startDesktopDictation(el, btn) {
     const result = await dictate({ lang: loadDictationLang(), seconds: 12, mode });
     if (stopRequested) return true;
     if (!result?.ok || !String(result.transcript || "").trim()) {
-      window.alert(result?.error || "No speech heard — click Mic and speak again");
+      showVoiceMsg(result?.error || "No speech heard — click Mic and speak again");
       return true;
     }
     const repaired = repairSpeechTranscript(result.transcript, {
@@ -211,14 +244,14 @@ async function startDesktopDictation(el, btn) {
     });
     const ok = applyTranscriptToControl(el, repaired);
     if (!ok) {
-      window.alert(
+      showVoiceMsg(
         el.name === "sex"
           ? `Heard “${repaired}” — say Male, Female, or Others`
           : `Could not apply “${repaired}” to this field`
       );
     }
   } catch (ex) {
-    window.alert(ex instanceof Error ? ex.message : "Desktop dictation failed");
+    showVoiceMsg(ex instanceof Error ? ex.message : "Desktop dictation failed");
   } finally {
     stopActive();
   }
@@ -248,7 +281,13 @@ async function startLocalHttpDictation(el, btn) {
     });
     if (stopRequested) return true;
     if (!result?.ok || !String(result.transcript || "").trim()) {
-      window.alert(result?.error || "No speech heard — click Mic and speak again");
+      const err = result?.error || "No speech heard — click Mic and speak again";
+      // Mic/device failure → fall through to browser Web Speech instead of blocking.
+      if (result?.fallback || isMicDeviceError(err)) {
+        stopActive();
+        return false;
+      }
+      showVoiceMsg(err);
       return true;
     }
     const repaired = repairSpeechTranscript(result.transcript, {
@@ -256,16 +295,21 @@ async function startLocalHttpDictation(el, btn) {
     });
     const ok = applyTranscriptToControl(el, repaired);
     if (!ok) {
-      window.alert(
+      showVoiceMsg(
         el.name === "sex"
           ? `Heard “${repaired}” — say Male, Female, or Others`
           : `Could not apply “${repaired}” to this field`
       );
     }
   } catch (ex) {
-    window.alert(ex instanceof Error ? ex.message : "Local Whisper dictation failed");
+    const msg = ex instanceof Error ? ex.message : "Local Whisper dictation failed";
+    if (isMicDeviceError(msg)) {
+      stopActive();
+      return false;
+    }
+    showVoiceMsg(msg);
   } finally {
-    stopActive();
+    if (usingLocalHttp) stopActive();
   }
   return true;
 }
@@ -283,26 +327,27 @@ export async function startDictationFor(el, btn) {
   // Electron: never use Chromium Web Speech (Google STT → network / “Dictation error”).
   if (isElectronShell()) {
     if (await startDesktopDictation(el, btn)) return;
-    window.alert(
+    showVoiceMsg(
       "Desktop dictation bridge missing — fully quit Clinical OS and start the assistant desktop panel again."
     );
     return;
   }
 
   // Chrome/Edge on same PC: local Whisper when Desktop or start-local-stt.ps1 is running.
+  // Returns false on mic/device failure so we can fall through to Web Speech.
   if (await startLocalHttpDictation(el, btn)) return;
 
   const SR = speechCtor();
   if (!SR) {
-    window.alert(
-      "Voice dictation needs local Whisper (Desktop or start-local-stt.ps1), Chrome/Edge, or the Clinical OS desktop app."
+    showVoiceMsg(
+      "Voice dictation needs a working microphone plus Chrome/Edge, local Whisper, or the Clinical OS desktop app."
     );
     return;
   }
 
   const micOk = await ensureMicPermission();
   if (!micOk) {
-    window.alert(
+    showVoiceMsg(
       "Microphone permission blocked. Allow the mic for this browser/app under Windows Privacy → Microphone, then try again."
     );
     return;
@@ -330,7 +375,7 @@ export async function startDictationFor(el, btn) {
     const repaired = repairSpeechTranscript(best);
     const ok = applyTranscriptToControl(el, repaired);
     if (!ok) {
-      window.alert(
+      showVoiceMsg(
         el.name === "sex"
           ? `Heard “${repaired || "…"}” — say Male, Female, or Others`
           : `Could not apply “${repaired || "…"}” to this field`
@@ -341,15 +386,15 @@ export async function startDictationFor(el, btn) {
     const code = String(ev?.error || "");
     stopActive();
     if (code === "not-allowed" || code === "service-not-allowed") {
-      window.alert("Microphone permission blocked. Allow mic access and try again.");
+      showVoiceMsg("Microphone permission blocked. Allow mic access and try again.");
     } else if (code === "audio-capture") {
-      window.alert("Microphone unavailable. Check Windows Privacy → Microphone.");
+      showVoiceMsg("Microphone unavailable. Check Windows Privacy → Microphone.");
     } else if (code === "network") {
-      window.alert(
-        "Browser speech needs network — use Clinical OS desktop Mic, or open assistant in Chrome."
+      showVoiceMsg(
+        "Browser speech needs network — use Clinical OS desktop Mic, or check your connection."
       );
     } else if (code && code !== "aborted" && code !== "no-speech") {
-      window.alert("Dictation error — try again.");
+      showVoiceMsg("Dictation error — try again.");
     }
   };
   rec.onend = () => {
@@ -366,7 +411,7 @@ export async function startDictationFor(el, btn) {
     rec.start();
   } catch {
     stopActive();
-    window.alert("Could not start microphone. Check headset permissions.");
+    showVoiceMsg("Could not start microphone. Check headset permissions.");
   }
 }
 

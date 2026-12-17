@@ -333,13 +333,25 @@ export function DictationMic({
       });
       if (stopRequested.current && !result?.transcript?.trim()) return true;
       if (!result?.ok || !result.transcript?.trim()) {
-        toast(result?.error || "No speech heard — click Mic and speak again", "err");
+        const err = result?.error || "No speech heard — click Mic and speak again";
+        // Mic/device failure → fall through to browser Web Speech.
+        if (
+          result?.fallback ||
+          /microphone|device\s*-?\d+|querying device|record failed|audio.?capture/i.test(err)
+        ) {
+          return false;
+        }
+        toast(err, "err");
         return true;
       }
       applyFinalUtterance(result.transcript, 0.95);
       toast("Dictation captured (local Whisper)", "ok");
     } catch (ex) {
-      toast(ex instanceof Error ? ex.message : "Local Whisper dictation failed", "err");
+      const msg = ex instanceof Error ? ex.message : "Local Whisper dictation failed";
+      if (/microphone|device\s*-?\d+|querying device|record failed|audio.?capture/i.test(msg)) {
+        return false;
+      }
+      toast(msg, "err");
     } finally {
       usingLocalHttp.current = false;
       clearStatusPoll();

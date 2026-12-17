@@ -3870,9 +3870,21 @@ kbd {
   cursor: pointer;
 }
 
-.assistants-deassign-chip:hover:not(:disabled) {
-  border-color: var(--bad, #b42318);
-  color: var(--bad, #b42318);
+/* Brand-green hover must keep white label (beat .chip:hover + old danger text). */
+button.chip.assistants-deassign-chip:hover:not(:disabled),
+button.chip.assistants-deassign-chip:focus-visible:not(:disabled),
+button.chip.assistants-deassign-chip:active:not(:disabled) {
+  border-color: var(--brand) !important;
+  background: var(--brand) !important;
+  color: #fff !important;
+  -webkit-text-fill-color: #fff;
+}
+
+button.chip.assistants-deassign-chip:hover:not(:disabled) span,
+button.chip.assistants-deassign-chip:focus-visible:not(:disabled) span,
+button.chip.assistants-deassign-chip:active:not(:disabled) span {
+  color: #fff !important;
+  -webkit-text-fill-color: #fff;
 }
 
 .assistants-assign-dialog {

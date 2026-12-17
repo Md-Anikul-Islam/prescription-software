@@ -180,6 +180,29 @@ export async function dictateOnceDesktop(opts?: {
     };
   }
 
+  const localErr = String(local.error || "");
+  const micFail =
+    /microphone|device\s*-?\d+|querying device|record failed|audio.?capture|no mic/i.test(
+      localErr
+    );
+  // Mic/device failure (or explicit fallback flag): try Chrome/Edge then Windows SAPI.
+  if (local.attempted && (micFail || local.fallback)) {
+    const chrome = await dictateChromeBothLangs(lang || "en-US", seconds);
+    if (chrome.ok && chrome.transcript.trim()) return chrome;
+    const win = await dictateOnceWindows({ lang: lang || "en-US", seconds });
+    if (win.ok && win.transcript.trim()) return win;
+    return {
+      ok: false,
+      transcript: "",
+      error:
+        localErr ||
+        chrome.error ||
+        win.error ||
+        "Microphone unavailable — check Windows Privacy → Microphone",
+      engine: chrome.engine || win.engine || local.engine,
+    };
+  }
+
   if (local.attempted) {
     return {
       ok: false,

@@ -384,21 +384,35 @@ export function HelperDock() {
       }
 
       // Chrome same PC: local Whisper sidecar when Desktop/STT is running.
-      setListening(true);
+      // Mic/device failures fall through to browser Web Speech (do not block).
+      let whisperHandled = false;
       if (await probeLocalStt()) {
+        setListening(true);
         try {
           const result = await dictateOnceLocal({ lang: "en-US", seconds: 12 });
+          const err = String(result.error || "");
+          const micFail =
+            !!result.fallback ||
+            /microphone|device\s*-?\d+|querying device|record failed|audio.?capture|no mic/i.test(
+              err
+            );
           if (result.ok && result.transcript.trim()) {
+            whisperHandled = true;
             void send(result.transcript.trim());
-          } else if (result.error) {
+          } else if (!micFail && result.error) {
+            whisperHandled = true;
             toast(result.error, "err");
           }
-        } catch {
-          toast("Local Whisper interrupted — try again", "err");
+        } catch (ex) {
+          const msg = ex instanceof Error ? ex.message : "";
+          if (!/microphone|device\s*-?\d+|querying device|record failed|audio.?capture/i.test(msg)) {
+            whisperHandled = true;
+            toast("Local Whisper interrupted — try again", "err");
+          }
         } finally {
           setListening(false);
         }
-        return;
+        if (whisperHandled) return;
       }
 
       const SR =
@@ -406,10 +420,10 @@ export function HelperDock() {
         (window as unknown as { webkitSpeechRecognition?: new () => SpeechRecognition })
           .webkitSpeechRecognition;
       if (!SR) {
-        setListening(false);
         toast("Voice input needs local Whisper or a Chromium browser", "err");
         return;
       }
+      setListening(true);
       const rec = new SR();
       rec.lang = "en-US";
       rec.interimResults = false;
