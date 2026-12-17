@@ -19,6 +19,7 @@ const userSelect = {
   bmdcNumber: true,
   specialty: true,
   isActive: true,
+  clinicId: true,
   createdAt: true,
   updatedAt: true,
   chambers: {
@@ -28,9 +29,86 @@ const userSelect = {
   },
 } satisfies Prisma.UserSelect;
 
+function isStaffAdmin(actor: User): boolean {
+  return actor.role === Role.SUPER_ADMIN || actor.role === Role.ADMIN;
+}
+
 @Injectable()
 export class UsersService {
   constructor(private readonly prisma: PrismaService) {}
+
+  private async actorChamberIds(actorId: string): Promise<string[]> {
+    const rows = await this.prisma.userChamber.findMany({
+      where: { userId: actorId },
+      select: { chamberId: true },
+    });
+    return rows.map((r) => r.chamberId);
+  }
+
+  private assertDoctorClinic(actor: User): string {
+    if (!actor.clinicId) {
+      throw new ForbiddenException("Doctor must belong to a clinic to manage assistants");
+    }
+    return actor.clinicId;
+  }
+
+  /** Doctor may only manage ASSISTANT accounts in the same clinic. */
+  private assertDoctorMayTouch(actor: User, target: User) {
+    if (actor.role !== Role.DOCTOR) return;
+    const clinicId = this.assertDoctorClinic(actor);
+    if (target.role !== Role.ASSISTANT) {
+      throw new ForbiddenException("Doctors may only manage assistants");
+    }
+    if (target.clinicId !== clinicId) {
+      throw new ForbiddenException("Assistant is outside your clinic");
+    }
+  }
+
+  private async assertChambersAllowed(actor: User, chamberIds: string[]) {
+    if (!chamberIds.length) return;
+    if (actor.role === Role.DOCTOR) {
+      const allowed = new Set(await this.actorChamberIds(actor.id));
+      const bad = chamberIds.filter((id) => !allowed.has(id));
+      if (bad.length) {
+        throw new ForbiddenException(
+          "You can only assign chambers you work in"
+        );
+      }
+    }
+    const found = await this.prisma.chamber.findMany({
+      where: { id: { in: chamberIds } },
+      select: { id: true },
+    });
+    if (found.length !== chamberIds.length) {
+      throw new BadRequestException("One or more chamberIds are invalid");
+    }
+  }
+
+  private async assertAssistantPlanCap(clinicId: string) {
+    const sub = await this.prisma.subscription.findFirst({
+      where: { clinicId, status: "ACTIVE" },
+      include: { plan: true },
+      orderBy: { updatedAt: "desc" },
+    });
+    const max = sub?.plan?.maxAssistants;
+    if (max == null) return;
+    const n = await this.prisma.user.count({
+      where: { clinicId, role: Role.ASSISTANT, isActive: true },
+    });
+    if (n >= max) {
+      throw new BadRequestException(`Plan allows at most ${max} assistants`);
+    }
+  }
+
+  private shape(u: {
+    chambers: { chamber: { id: string; name: string } }[];
+    [key: string]: unknown;
+  }) {
+    return {
+      ...u,
+      chambers: u.chambers.map((c) => c.chamber),
+    };
+  }
 
   async list(actor: User, query: ListUsersDto = {}) {
     const page = Math.max(1, Number(query.page) || 1);
@@ -39,10 +117,55 @@ export class UsersService {
     const q = String(query.q || "").trim();
     const status = query.status || "all";
 
+    if (actor.role === Role.DOCTOR) {
+      const clinicId = this.assertDoctorClinic(actor);
+      if (query.role && query.role !== Role.ASSISTANT) {
+        throw new ForbiddenException("Doctors may only list assistants");
+      }
+      const where: Prisma.UserWhereInput = {
+        role: Role.ASSISTANT,
+        clinicId,
+        ...(status === "active"
+          ? { isActive: true }
+          : status === "locked"
+            ? { isActive: false }
+            : {}),
+        ...(q
+          ? {
+              OR: [
+                { fullName: { contains: q, mode: "insensitive" } },
+                { email: { contains: q, mode: "insensitive" } },
+                { phone: { contains: q, mode: "insensitive" } },
+              ],
+            }
+          : {}),
+      };
+      const [total, rows] = await this.prisma.$transaction([
+        this.prisma.user.count({ where }),
+        this.prisma.user.findMany({
+          where,
+          orderBy: [{ fullName: "asc" }],
+          skip,
+          take,
+          select: userSelect,
+        }),
+      ]);
+      return {
+        items: rows.map((u) => this.shape(u)),
+        total,
+        page,
+        take,
+        pageCount: Math.max(1, Math.ceil(total / take)),
+      };
+    }
+
     const where: Prisma.UserWhereInput = {
       ...(actor.role === Role.SUPER_ADMIN
         ? {}
         : { role: { not: Role.SUPER_ADMIN } }),
+      ...(actor.role === Role.ADMIN && actor.clinicId
+        ? { clinicId: actor.clinicId }
+        : {}),
       ...(query.role ? { role: query.role } : {}),
       ...(status === "active"
         ? { isActive: true }
@@ -72,13 +195,8 @@ export class UsersService {
       }),
     ]);
 
-    const items = rows.map((u) => ({
-      ...u,
-      chambers: u.chambers.map((c) => c.chamber),
-    }));
-
     return {
-      items,
+      items: rows.map((u) => this.shape(u)),
       total,
       page,
       take,
@@ -91,8 +209,24 @@ export class UsersService {
       throw new ForbiddenException("Only SUPER_ADMIN can create SUPER_ADMIN");
     }
 
+    let clinicId: string | null | undefined = undefined;
+    if (actor.role === Role.DOCTOR) {
+      clinicId = this.assertDoctorClinic(actor);
+      if (dto.role !== Role.ASSISTANT) {
+        throw new ForbiddenException("Doctors may only create assistants");
+      }
+      await this.assertAssistantPlanCap(clinicId);
+    } else if (isStaffAdmin(actor) && actor.clinicId && (dto.role === Role.ASSISTANT || dto.role === Role.DOCTOR)) {
+      clinicId = actor.clinicId;
+      if (dto.role === Role.ASSISTANT) await this.assertAssistantPlanCap(clinicId);
+    } else if (dto.role === Role.ASSISTANT && actor.clinicId) {
+      clinicId = actor.clinicId;
+      await this.assertAssistantPlanCap(clinicId);
+    }
+
     const passwordHash = dto.password ? await bcrypt.hash(dto.password, 10) : null;
     const chamberIds = [...new Set(dto.chamberIds || [])];
+    await this.assertChambersAllowed(actor, chamberIds);
 
     const user = await this.prisma.$transaction(async (tx) => {
       const created = await tx.user.create({
@@ -105,16 +239,10 @@ export class UsersService {
           specialty: dto.specialty?.trim() || "general",
           passwordHash,
           isActive: dto.isActive ?? true,
+          ...(clinicId ? { clinicId } : {}),
         },
       });
       if (chamberIds.length) {
-        const found = await tx.chamber.findMany({
-          where: { id: { in: chamberIds } },
-          select: { id: true },
-        });
-        if (found.length !== chamberIds.length) {
-          throw new BadRequestException("One or more chamberIds are invalid");
-        }
         await tx.userChamber.createMany({
           data: chamberIds.map((chamberId) => ({ userId: created.id, chamberId })),
           skipDuplicates: true,
@@ -126,7 +254,7 @@ export class UsersService {
           action: "user.create",
           entityType: "User",
           entityId: created.id,
-          meta: { role: created.role, chamberIds },
+          meta: { role: created.role, chamberIds, clinicId: clinicId ?? null },
         },
       });
       return created;
@@ -151,16 +279,38 @@ export class UsersService {
       throw new ForbiddenException("Only SUPER_ADMIN can assign SUPER_ADMIN");
     }
 
+    this.assertDoctorMayTouch(actor, existing);
+
+    if (actor.role === Role.DOCTOR) {
+      // Doctors: lock/unlock, password, name/contact, chamber assign — not role changes.
+      if (dto.role != null && dto.role !== Role.ASSISTANT) {
+        throw new ForbiddenException("Doctors cannot change assistant role");
+      }
+    }
+
+    if (
+      actor.role === Role.DOCTOR &&
+      dto.isActive === true &&
+      !existing.isActive &&
+      existing.clinicId
+    ) {
+      await this.assertAssistantPlanCap(existing.clinicId);
+    }
+
     const passwordHash = dto.password ? await bcrypt.hash(dto.password, 10) : undefined;
-    const chamberIds =
+    let chamberIds =
       dto.chamberIds === undefined ? undefined : [...new Set(dto.chamberIds)];
+
+    if (chamberIds !== undefined) {
+      await this.assertChambersAllowed(actor, chamberIds);
+    }
 
     const user = await this.prisma.$transaction(async (tx) => {
       const updated = await tx.user.update({
         where: { id },
         data: {
           fullName: dto.fullName,
-          role: dto.role,
+          role: actor.role === Role.DOCTOR ? undefined : dto.role,
           email: dto.email,
           phone: dto.phone,
           bmdcNumber: dto.bmdcNumber,
@@ -169,22 +319,38 @@ export class UsersService {
           ...(passwordHash ? { passwordHash } : {}),
         },
       });
+
       if (chamberIds !== undefined) {
-        const found = await tx.chamber.findMany({
-          where: { id: { in: chamberIds } },
-          select: { id: true },
-        });
-        if (found.length !== chamberIds.length) {
-          throw new BadRequestException("One or more chamberIds are invalid");
-        }
-        await tx.userChamber.deleteMany({ where: { userId: id } });
-        if (chamberIds.length) {
-          await tx.userChamber.createMany({
-            data: chamberIds.map((chamberId) => ({ userId: id, chamberId })),
-            skipDuplicates: true,
+        if (actor.role === Role.DOCTOR) {
+          // Keep assignments outside the doctor's chambers; replace only within their set.
+          const myChambers = new Set(await this.actorChamberIds(actor.id));
+          const current = await tx.userChamber.findMany({
+            where: { userId: id },
+            select: { chamberId: true },
           });
+          const keep = current
+            .map((c) => c.chamberId)
+            .filter((cid) => !myChambers.has(cid));
+          const next = [...new Set([...keep, ...chamberIds])];
+          await tx.userChamber.deleteMany({ where: { userId: id } });
+          if (next.length) {
+            await tx.userChamber.createMany({
+              data: next.map((chamberId) => ({ userId: id, chamberId })),
+              skipDuplicates: true,
+            });
+          }
+          chamberIds = next;
+        } else {
+          await tx.userChamber.deleteMany({ where: { userId: id } });
+          if (chamberIds.length) {
+            await tx.userChamber.createMany({
+              data: chamberIds.map((chamberId) => ({ userId: id, chamberId })),
+              skipDuplicates: true,
+            });
+          }
         }
       }
+
       await tx.auditLog.create({
         data: {
           actorId: actor.id,

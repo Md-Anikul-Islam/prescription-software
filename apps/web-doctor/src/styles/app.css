@@ -3624,3 +3624,129 @@ kbd {
     padding-bottom: 8px;
   }
 }
+
+/* —— Assistants management (doctor) —— */
+.assistants-page {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 20px 18px 48px;
+  display: grid;
+  gap: 16px;
+}
+
+.assistants-page .page-head h1 {
+  margin: 0 0 4px;
+  font-size: 1.35rem;
+}
+
+.assistants-page .card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 16px 18px;
+}
+
+.assistants-page h2 {
+  margin: 0 0 12px;
+  font-size: 1.05rem;
+}
+
+.assistants-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 12px;
+}
+
+.assistants-chambers {
+  margin: 12px 0 0;
+  border: none;
+  padding: 0;
+}
+
+.assistants-chambers legend {
+  font-size: 0.8rem;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+
+.assistants-list .list-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.assistants-list .list-toolbar .grow {
+  flex: 1 1 220px;
+}
+
+.assistants-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.assistants-rows > li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.assistants-rows > li.is-locked {
+  opacity: 0.85;
+  border-color: var(--line-strong);
+}
+
+.assistants-row-main {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 240px;
+}
+
+.assistants-row-main .badge {
+  justify-self: start;
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.assistants-row-main .badge.ok {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+
+.assistants-row-main .badge.bad {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.assistants-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.assistants-assign-dialog {
+  position: relative;
+  z-index: 70;
+  width: min(440px, calc(100vw - 32px));
+  margin: 12vh auto 0;
+  padding: 18px;
+}
+
+@media (max-width: 720px) {
+  .assistants-grid {
+    grid-template-columns: 1fr;
+  }
+}

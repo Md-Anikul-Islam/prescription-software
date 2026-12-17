@@ -2483,7 +2483,7 @@ async function renderUsers() {
     <div class="card list-panel">
       <div class="panel-head">
         <h3>Directory</h3>
-        <p class="muted small">Locking blocks login and OTP immediately.</p>
+        <p class="muted small">Lock blocks login/OTP (soft — Unlock later). Change password sets a new login password. Doctors manage assistants the same way under Assistants.</p>
       </div>
       <form id="users-filter" class="list-toolbar">
         <label class="grow"><span>Search</span>
@@ -2561,7 +2561,10 @@ async function renderUsers() {
               <td class="row-actions">
                 <button type="button" class="secondary" data-toggle="${escHtml(u.id)}" data-active="${u.isActive}" ${
                   self ? 'disabled title="You cannot lock your own account"' : ""
-                }>${u.isActive ? "Lock" : "Unlock"}</button>
+                }>${u.isActive ? "Lock (block login)" : "Unlock"}</button>
+                <button type="button" class="secondary" data-password="${escHtml(u.id)}" data-name="${escHtml(
+                  u.fullName
+                )}" ${self ? 'disabled title="Use your own password reset flow"' : ""}>Change password</button>
                 ${
                   u.role === "DOCTOR" || u.role === "ASSISTANT"
                     ? `<button type="button" class="secondary" data-assign="${escHtml(
@@ -2661,7 +2664,9 @@ async function renderUsers() {
       const locking = btn.dataset.active === "true";
       if (
         locking &&
-        !window.confirm("Lock this account? They will be signed out of login until unlocked.")
+        !window.confirm(
+          "Lock (block) this account? They cannot sign in until unlocked. This does not delete the account."
+        )
       ) {
         return;
       }
@@ -2670,6 +2675,34 @@ async function renderUsers() {
         body: JSON.stringify({ isActive: !locking }),
       });
       await renderUsers();
+    });
+  });
+
+  el.querySelectorAll("[data-password]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const name = btn.dataset.name || "user";
+      const pwd = window.prompt(`New password for ${name} (min 6 characters)`);
+      if (pwd == null) return;
+      const trimmed = String(pwd).trim();
+      if (trimmed.length < 6) {
+        alert("Password must be at least 6 characters.");
+        return;
+      }
+      const again = window.prompt("Confirm new password");
+      if (again == null) return;
+      if (String(again).trim() !== trimmed) {
+        alert("Passwords do not match.");
+        return;
+      }
+      try {
+        await api(`/users/${btn.dataset.password}`, {
+          method: "PATCH",
+          body: JSON.stringify({ password: trimmed }),
+        });
+        alert("Password updated.");
+      } catch (err) {
+        alert(err.message);
+      }
     });
   });
 

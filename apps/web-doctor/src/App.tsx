@@ -6,6 +6,7 @@ import { AuthProvider, useAuth } from "./lib/auth";
 import { LocaleProvider, useT } from "./lib/i18n";
 import { loadOrgPublic } from "./lib/orgControls";
 import { ToastProvider } from "./lib/toast";
+import { AssistantsPage } from "./pages/AssistantsPage";
 import { LibraryPage } from "./pages/LibraryPage";
 import { LoginPage } from "./pages/LoginPage";
 import { RxEditorPage } from "./editor/RxEditorPage";
@@ -55,6 +56,7 @@ export default function App() {
               <Route path="/patients" element={<Navigate to="/rx-editor" replace />} />
               <Route path="/queue" element={<Navigate to="/rx-editor" replace />} />
               <Route path="/library" element={<LibraryPage />} />
+              <Route path="/assistants" element={<AssistantsPage />} />
               <Route path="/rx-editor" element={<RxEditorPage />} />
               <Route path="/print-profiles" element={<PrintProfilesPage />} />
               <Route

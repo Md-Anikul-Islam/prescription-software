@@ -23,19 +23,19 @@ export class UsersController {
   constructor(private readonly users: UsersService) {}
 
   @Get()
-  @Roles(Role.SUPER_ADMIN, Role.ADMIN)
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.DOCTOR)
   list(@Req() req: { user: User }, @Query() query: ListUsersDto) {
     return this.users.list(req.user, query);
   }
 
   @Post()
-  @Roles(Role.SUPER_ADMIN, Role.ADMIN)
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.DOCTOR)
   create(@Req() req: { user: User }, @Body() dto: CreateUserDto) {
     return this.users.create(req.user, dto);
   }
 
   @Patch(":id")
-  @Roles(Role.SUPER_ADMIN, Role.ADMIN)
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.DOCTOR)
   update(@Req() req: { user: User }, @Param("id") id: string, @Body() dto: UpdateUserDto) {
     return this.users.update(req.user, id, dto);
   }

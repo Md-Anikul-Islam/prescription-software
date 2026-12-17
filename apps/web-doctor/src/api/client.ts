@@ -681,3 +681,67 @@ export async function diagnoseHelper(
     }),
   });
 }
+
+/** Clinic assistant accounts (doctor-scoped on the API). */
+export type StaffUser = {
+  id: string;
+  fullName: string;
+  email: string | null;
+  phone: string | null;
+  role: string;
+  isActive: boolean;
+  chambers: Array<{ id: string; name: string }>;
+};
+
+export async function listAssistants(opts?: {
+  q?: string;
+  status?: "all" | "active" | "locked";
+  page?: number;
+  take?: number;
+}): Promise<{ items: StaffUser[]; total: number; page: number; pageCount: number }> {
+  const params = new URLSearchParams({
+    role: "ASSISTANT",
+    status: opts?.status || "all",
+    page: String(opts?.page || 1),
+    take: String(opts?.take || 50),
+  });
+  if (opts?.q?.trim()) params.set("q", opts.q.trim());
+  return request(`/users?${params}`);
+}
+
+export async function createAssistant(body: {
+  fullName: string;
+  email?: string;
+  phone?: string;
+  password?: string;
+  chamberIds?: string[];
+}): Promise<StaffUser> {
+  return request<StaffUser>("/users", {
+    method: "POST",
+    body: JSON.stringify({
+      fullName: body.fullName,
+      email: body.email || undefined,
+      phone: body.phone || undefined,
+      password: body.password || undefined,
+      role: "ASSISTANT",
+      chamberIds: body.chamberIds || [],
+    }),
+  });
+}
+
+export async function updateAssistant(
+  id: string,
+  body: {
+    fullName?: string;
+    email?: string;
+    phone?: string;
+    password?: string;
+    isActive?: boolean;
+    chamberIds?: string[];
+  }
+): Promise<StaffUser> {
+  return request<StaffUser>(`/users/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    body: JSON.stringify(body),
+  });
+}
