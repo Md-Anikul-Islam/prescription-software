@@ -23,9 +23,6 @@ export function ProfilePage() {
   const fileRef = useRef<HTMLInputElement>(null);
 
   const doctor = session?.doctor;
-  const user = session?.user as
-    | { clinic?: { name?: string }; clinicId?: string; bmdcVerifiedAt?: string | null }
-    | undefined;
 
   const [name, setName] = useState(doctor?.name || "");
   const [email, setEmail] = useState(doctor?.email || "");
@@ -86,8 +83,6 @@ export function ProfilePage() {
   };
 
   if (!doctor) return null;
-
-  const clinicName = user?.clinic?.name || (user?.clinicId ? "Linked clinic" : "—");
 
   return (
     <div className="page profile-page">
@@ -174,14 +169,6 @@ export function ProfilePage() {
           <label className="field">
             <span>BMDC registration</span>
             <input value={doctor.bmdc || "—"} readOnly disabled />
-          </label>
-          <label className="field">
-            <span>Role</span>
-            <input value={doctor.role || "DOCTOR"} readOnly disabled />
-          </label>
-          <label className="field">
-            <span>Clinic</span>
-            <input value={clinicName} readOnly disabled />
           </label>
         </div>
 

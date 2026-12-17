@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+} from "react";
 import {
   createAssistant,
   listAssistants,
@@ -9,12 +16,100 @@ import { useAuth } from "../lib/auth";
 import { useT } from "../lib/i18n";
 import { useToast } from "../lib/toast";
 
+type ChamberOpt = { id: string; name: string };
+
+/**
+ * Multi-select dropdown for chambers. Ctrl/Cmd-click (or Shift) to pick several.
+ * Confirms when newly selecting a chamber that already has other assistants.
+ */
+function ChamberMultiSelect({
+  chambers,
+  value,
+  onChange,
+  disabled,
+  exceptUserId,
+  knownOnUser,
+  assistantsAlreadyOnChamber,
+}: {
+  chambers: ChamberOpt[];
+  value: string[];
+  onChange: (ids: string[]) => void;
+  disabled?: boolean;
+  exceptUserId?: string;
+  /** Chamber ids this assistant already had (skip confirm for those). */
+  knownOnUser?: string[];
+  assistantsAlreadyOnChamber: (chamberId: string, exceptUserId?: string) => string[];
+}) {
+  const myChambers = chambers;
+
+  const confirmShared = (chamberId: string) => {
+    const names = assistantsAlreadyOnChamber(chamberId, exceptUserId);
+    if (!names.length) return true;
+    const chamberName = myChambers.find((c) => c.id === chamberId)?.name || "This chamber";
+    const who =
+      names.length === 1
+        ? names[0]
+        : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+    return window.confirm(
+      `${chamberName} already has assistant${names.length > 1 ? "s" : ""}: ${who}. Assign another assistant to this chamber anyway?`
+    );
+  };
+
+  const onSelectChange = (e: ChangeEvent<HTMLSelectElement>) => {
+    const next = Array.from(e.target.selectedOptions).map((o) => o.value);
+    const known = new Set(knownOnUser || []);
+    const added = next.filter((id) => !value.includes(id));
+    for (const id of added) {
+      if (known.has(id)) continue;
+      if (!confirmShared(id)) {
+        // Revert selection visually by keeping previous value.
+        e.target.value = "";
+        for (const opt of Array.from(e.target.options)) {
+          opt.selected = value.includes(opt.value);
+        }
+        return;
+      }
+    }
+    onChange(next);
+  };
+
+  if (!chambers.length) {
+    return (
+      <p className="muted small">No chambers on your account — add chambers first, then assign.</p>
+    );
+  }
+
+  return (
+    <div className="chamber-multi">
+      <select
+        multiple
+        className="chamber-multi-select"
+        value={value}
+        disabled={disabled}
+        onChange={onSelectChange}
+        aria-label="Chambers"
+        size={Math.min(6, Math.max(3, chambers.length))}
+      >
+        {chambers.map((c) => (
+          <option key={c.id} value={c.id}>
+            {c.name}
+          </option>
+        ))}
+      </select>
+      <p className="muted small">
+        Hold Ctrl (Windows) or ⌘ (Mac) to select multiple.
+        {value.length ? ` Selected: ${value.length}.` : " None selected."}
+      </p>
+    </div>
+  );
+}
+
 /**
  * Doctor manages clinic assistants: create, assign chambers (own chambers only),
  * lock/unlock, set password. Same tasks exist on admin Users.
  */
 export function AssistantsPage() {
-  const { session } = useAuth();
+  const { session, refresh: refreshSession } = useAuth();
   const { toast } = useToast();
   const tr = useT();
   const myChambers = session?.chambers || [];
@@ -54,6 +149,32 @@ export function AssistantsPage() {
     return () => window.clearTimeout(t);
   }, [refresh]);
 
+  // Keep list + chamber options in sync across web/desktop (same as chambers).
+  useEffect(() => {
+    let last = 0;
+    const pull = () => {
+      const now = Date.now();
+      if (now - last < 1500) return;
+      last = now;
+      void refreshSession();
+      void refresh();
+    };
+    const onVis = () => {
+      if (document.visibilityState === "visible") pull();
+    };
+    const onAssistants = () => pull();
+    window.addEventListener("focus", pull);
+    document.addEventListener("visibilitychange", onVis);
+    window.addEventListener("cos:assistants-changed", onAssistants);
+    const timer = window.setInterval(pull, 12000);
+    return () => {
+      window.removeEventListener("focus", pull);
+      document.removeEventListener("visibilitychange", onVis);
+      window.removeEventListener("cos:assistants-changed", onAssistants);
+      window.clearInterval(timer);
+    };
+  }, [refresh, refreshSession]);
+
   const myChamberSet = useMemo(() => new Set(myChambers.map((c) => c.id)), [myChambers]);
 
   const assistantsAlreadyOnChamber = useCallback(
@@ -68,28 +189,6 @@ export function AssistantsPage() {
         .map((u) => u.fullName),
     [rows]
   );
-
-  const confirmSharedChamber = (chamberId: string, exceptUserId?: string) => {
-    const names = assistantsAlreadyOnChamber(chamberId, exceptUserId);
-    if (!names.length) return true;
-    const chamberName = myChambers.find((c) => c.id === chamberId)?.name || "This chamber";
-    const who =
-      names.length === 1
-        ? names[0]
-        : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
-    return window.confirm(
-      `${chamberName} already has assistant${names.length > 1 ? "s" : ""}: ${who}. Assign another assistant to this chamber anyway?`
-    );
-  };
-
-  const toggleCreateChamber = (id: string) => {
-    if (createChambers.includes(id)) {
-      setCreateChambers((prev) => prev.filter((x) => x !== id));
-      return;
-    }
-    if (!confirmSharedChamber(id)) return;
-    setCreateChambers((prev) => (prev.includes(id) ? prev : [...prev, id]));
-  };
 
   const onCreate = async (e: FormEvent) => {
     e.preventDefault();
@@ -117,6 +216,7 @@ export function AssistantsPage() {
       setCreateChambers([]);
       toast("Assistant added", "ok");
       await refresh();
+      window.dispatchEvent(new CustomEvent("cos:assistants-changed"));
     } catch (ex) {
       toast(ex instanceof Error ? ex.message : "Could not create assistant", "err");
     } finally {
@@ -139,6 +239,7 @@ export function AssistantsPage() {
       await updateAssistant(u.id, { isActive: !locking });
       toast(locking ? "Assistant locked" : "Assistant unlocked", "ok");
       await refresh();
+      window.dispatchEvent(new CustomEvent("cos:assistants-changed"));
     } catch (ex) {
       toast(ex instanceof Error ? ex.message : "Update failed", "err");
     } finally {
@@ -173,7 +274,6 @@ export function AssistantsPage() {
 
   const openAssign = (u: StaffUser) => {
     setAssignFor(u);
-    // Only pre-check chambers the doctor can manage.
     setAssignIds(u.chambers.filter((c) => myChamberSet.has(c.id)).map((c) => c.id));
   };
 
@@ -185,6 +285,7 @@ export function AssistantsPage() {
       toast("Chambers updated", "ok");
       setAssignFor(null);
       await refresh();
+      window.dispatchEvent(new CustomEvent("cos:assistants-changed"));
     } catch (ex) {
       toast(ex instanceof Error ? ex.message : "Could not assign chambers", "err");
     } finally {
@@ -247,22 +348,13 @@ export function AssistantsPage() {
         </div>
         <fieldset className="assistants-chambers">
           <legend>Chambers (yours only)</legend>
-          {myChambers.length === 0 ? (
-            <p className="muted small">No chambers on your account — assign chambers after creation, or ask admin.</p>
-          ) : (
-            <div className="chip-row">
-              {myChambers.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  className={`chip ${createChambers.includes(c.id) ? "active" : ""}`}
-                  onClick={() => toggleCreateChamber(c.id)}
-                >
-                  {c.name}
-                </button>
-              ))}
-            </div>
-          )}
+          <ChamberMultiSelect
+            chambers={myChambers}
+            value={createChambers}
+            onChange={setCreateChambers}
+            disabled={creating}
+            assistantsAlreadyOnChamber={assistantsAlreadyOnChamber}
+          />
         </fieldset>
         <div className="actions-row">
           <button type="submit" className="btn btn-primary" disabled={creating}>
@@ -308,9 +400,7 @@ export function AssistantsPage() {
                   </small>
                   <small className="muted">
                     Chambers:{" "}
-                    {u.chambers.length
-                      ? u.chambers.map((c) => c.name).join(", ")
-                      : "—"}
+                    {u.chambers.length ? u.chambers.map((c) => c.name).join(", ") : "—"}
                     {otherChambers.length
                       ? ` (includes ${otherChambers.length} outside your chambers — kept when you save)`
                       : ""}
@@ -354,32 +444,25 @@ export function AssistantsPage() {
           <div className="card assistants-assign-dialog" role="dialog" aria-modal="true">
             <h2>Assign chambers — {assignFor.fullName}</h2>
             <p className="muted small">
-              You can only toggle chambers you work in. Other clinic chambers already on this assistant stay
+              Choose one or more chambers you work in. Other clinic chambers already on this assistant stay
               unchanged.
             </p>
-            <div className="chip-row">
-              {myChambers.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  className={`chip ${assignIds.includes(c.id) ? "active" : ""}`}
-                  onClick={() => {
-                    if (assignIds.includes(c.id)) {
-                      setAssignIds((prev) => prev.filter((x) => x !== c.id));
-                      return;
-                    }
-                    // Warn only when newly adding a chamber this assistant did not already have.
-                    const alreadyHad = assignFor.chambers.some((x) => x.id === c.id);
-                    if (!alreadyHad && !confirmSharedChamber(c.id, assignFor.id)) return;
-                    setAssignIds((prev) => (prev.includes(c.id) ? prev : [...prev, c.id]));
-                  }}
-                >
-                  {c.name}
-                </button>
-              ))}
-            </div>
+            <ChamberMultiSelect
+              chambers={myChambers}
+              value={assignIds}
+              onChange={setAssignIds}
+              disabled={busyId === assignFor.id}
+              exceptUserId={assignFor.id}
+              knownOnUser={assignFor.chambers.map((c) => c.id)}
+              assistantsAlreadyOnChamber={assistantsAlreadyOnChamber}
+            />
             <div className="actions-row">
-              <button type="button" className="btn btn-primary" disabled={busyId === assignFor.id} onClick={() => void saveAssign()}>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={busyId === assignFor.id}
+                onClick={() => void saveAssign()}
+              >
                 Save
               </button>
               <button type="button" className="btn btn-secondary" onClick={() => setAssignFor(null)}>

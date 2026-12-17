@@ -3706,6 +3706,31 @@ kbd {
   margin-bottom: 6px;
 }
 
+.chamber-multi {
+  display: grid;
+  gap: 6px;
+}
+
+.chamber-multi-select {
+  width: 100%;
+  min-height: 96px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  padding: 6px 8px;
+  font: inherit;
+}
+
+.chamber-multi-select:focus {
+  outline: 2px solid color-mix(in srgb, var(--brand) 45%, transparent);
+  outline-offset: 1px;
+}
+
+.chamber-multi-select option {
+  padding: 4px 6px;
+}
+
 .assistants-list .list-toolbar {
   display: flex;
   flex-wrap: wrap;

@@ -177,9 +177,22 @@ export class UsersService {
       if (query.role && query.role !== Role.ASSISTANT) {
         throw new ForbiddenException("Doctors may only list assistants");
       }
+      // Doctor panel only shows assistants this doctor created (audit user.create).
+      const created = await this.prisma.auditLog.findMany({
+        where: { actorId: actor.id, action: "user.create", entityType: "User" },
+        select: { entityId: true },
+      });
+      const createdIds = [
+        ...new Set(
+          created
+            .map((r) => r.entityId)
+            .filter((id): id is string => typeof id === "string" && id.length > 0)
+        ),
+      ];
       const where: Prisma.UserWhereInput = {
         role: Role.ASSISTANT,
         clinicId,
+        id: { in: createdIds.length ? createdIds : ["__none__"] },
         ...(status === "active"
           ? { isActive: true }
           : status === "locked"
