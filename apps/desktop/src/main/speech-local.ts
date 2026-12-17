@@ -384,6 +384,8 @@ async function spawnSidecar(): Promise<boolean> {
         CLINICAL_OS_STT_HOST: "127.0.0.1",
         CLINICAL_OS_STT_PORT: sttPort(),
         CLINICAL_OS_STT_MODEL: process.env.CLINICAL_OS_STT_MODEL || "small",
+        // Embeddable Python ignores cwd for imports; keep sidecar modules discoverable.
+        PYTHONPATH: [dir, process.env.PYTHONPATH].filter(Boolean).join(path.delimiter),
         ...(whisperCache
           ? {
               HF_HOME: whisperCache,

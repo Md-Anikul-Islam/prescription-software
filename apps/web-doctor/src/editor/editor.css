@@ -378,7 +378,7 @@
   border-radius: 8px;
   box-shadow: -6px 0 24px rgba(15, 28, 24, 0.12);
   outline: none;
-  z-index: 5;
+  z-index: 12;
 }
 
 /* The drawer takes focus on open so Esc works; its controls show the ring, not the panel. */
@@ -528,7 +528,8 @@
   position: absolute;
   top: 0;
   bottom: 24px;
-  z-index: 5;
+  /* Above sticky action bar (z-index 8) so medicine hits at the foot stay clickable. */
+  z-index: 12;
   display: flex;
   flex-direction: column;
   width: calc((100% - 36px) / 2);

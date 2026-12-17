@@ -217,41 +217,48 @@ export function WorkbenchPage() {
     setPatientSectionOpen(false);
   }, [chamberId]);
 
-  const refreshQueue = useCallback(async (): Promise<QueueRow[]> => {
-    if (!chamberId) {
-      setQueue([]);
-      setOtherChamberHint("");
-      return [];
-    }
-    try {
-      const rows = await api.listQueue(chamberId);
-      setQueue(rows);
-      // If this chamber is empty, hint when another assigned chamber has today's queue.
-      if (!rows.length && session?.chambers?.length) {
-        const others = session.chambers.filter((c) => c.id !== chamberId);
-        const hits: string[] = [];
-        for (const c of others.slice(0, 4)) {
-          try {
-            const q = await api.listQueue(c.id);
-            if (q.length) hits.push(`${c.name} (${q.length})`);
-          } catch {
-            /* ignore */
-          }
-        }
-        setOtherChamberHint(
-          hits.length
-            ? `Queue is on another chamber: ${hits.join(", ")}. Switch the header chamber dropdown to match Assistant.`
-            : ""
-        );
-      } else {
+  const refreshQueue = useCallback(
+    async (opts?: { quiet?: boolean }): Promise<QueueRow[]> => {
+      if (!chamberId) {
+        setQueue([]);
         setOtherChamberHint("");
+        return [];
       }
-      return rows;
-    } catch (ex) {
-      toast(ex instanceof Error ? ex.message : "Queue load failed", "err");
-      return [];
-    }
-  }, [chamberId, toast, session?.chambers]);
+      try {
+        const rows = await api.listQueue(chamberId);
+        setQueue(rows);
+        // If this chamber is empty, hint when another assigned chamber has today's queue.
+        if (!rows.length && session?.chambers?.length) {
+          const others = session.chambers.filter((c) => c.id !== chamberId);
+          const hits: string[] = [];
+          for (const c of others.slice(0, 4)) {
+            try {
+              const q = await api.listQueue(c.id);
+              if (q.length) hits.push(`${c.name} (${q.length})`);
+            } catch {
+              /* ignore */
+            }
+          }
+          setOtherChamberHint(
+            hits.length
+              ? `Queue is on another chamber: ${hits.join(", ")}. Switch the header chamber dropdown to match Assistant.`
+              : ""
+          );
+        } else {
+          setOtherChamberHint("");
+        }
+        return rows;
+      } catch (ex) {
+        // Background poll must stay silent — otherwise a transient proxy/cache glitch
+        // (or API restart) paints a red toast every 20s forever.
+        if (!opts?.quiet) {
+          toast(ex instanceof Error ? ex.message : "Queue load failed", "err");
+        }
+        return [];
+      }
+    },
+    [chamberId, toast, session?.chambers]
+  );
 
   useEffect(() => {
     void refreshQueue();
@@ -261,7 +268,7 @@ export function WorkbenchPage() {
   useEffect(() => {
     if (!chamberId) return;
     const t = window.setInterval(() => {
-      void refreshQueue();
+      void refreshQueue({ quiet: true });
     }, 20_000);
     return () => window.clearInterval(t);
   }, [chamberId, refreshQueue]);

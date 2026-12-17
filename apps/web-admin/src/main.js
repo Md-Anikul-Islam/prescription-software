@@ -103,7 +103,7 @@ async function refreshSyncBadge() {
     el = document.createElement("div");
     el.id = "sync-badge";
     el.style.cssText =
-      "position:fixed;bottom:12px;right:12px;background:#fff;border:1px solid #d7e2dd;padding:8px 12px;border-radius:8px;font-size:12px;font-weight:600;z-index:50;box-shadow:0 4px 14px rgba(0,0,0,.08)";
+      "position:fixed;bottom:12px;left:12px;background:#fff;border:1px solid #d7e2dd;padding:8px 12px;border-radius:8px;font-size:12px;font-weight:600;z-index:50;box-shadow:0 4px 14px rgba(0,0,0,.08);pointer-events:none";
     document.body.appendChild(el);
   }
   try {
@@ -126,7 +126,7 @@ async function api(path, options = {}) {
     ...(options.headers || {}),
   };
   if (state.token) headers.Authorization = `Bearer ${state.token}`;
-  const res = await fetch(`${apiBase()}${path}`, { ...options, headers });
+  const res = await fetch(`${apiBase()}${path}`, { ...options, headers, cache: "no-store" });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ message: res.statusText }));
     const msg =
@@ -136,7 +136,13 @@ async function api(path, options = {}) {
     throw new Error(msg);
   }
   if (res.status === 204) return null;
-  return res.json();
+  const text = await res.text();
+  if (!text) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error(`Invalid API response for ${path}: ${text.trim().slice(0, 80) || "(empty)"}`);
+  }
 }
 
 /** Multipart upload — do not set Content-Type (browser sets boundary). */

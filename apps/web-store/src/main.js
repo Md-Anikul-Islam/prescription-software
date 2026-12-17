@@ -56,8 +56,17 @@ async function api(path, options = {}) {
     "Content-Type": "application/json",
     ...(options.headers || {}),
   };
-  const res = await fetch(`${apiBase()}${path}`, { ...options, headers });
-  const body = await res.json().catch(() => ({}));
+  const res = await fetch(`${apiBase()}${path}`, { ...options, headers, cache: "no-store" });
+  const text = await res.text();
+  let body = {};
+  if (text) {
+    try {
+      body = JSON.parse(text);
+    } catch {
+      if (!res.ok) throw new Error(res.statusText || "Request failed");
+      throw new Error(`Invalid API response for ${path}: ${text.trim().slice(0, 80)}`);
+    }
+  }
   if (!res.ok) {
     const msg =
       (typeof body.message === "string" && body.message) ||

@@ -95,7 +95,8 @@ export async function request<T = unknown>(path: string, options: RequestInit = 
 
   let res: Response;
   try {
-    res = await fetch(`${apiBase()}${path}`, { ...options, headers });
+    // Always bypass HTTP cache — a stale/wrong body (e.g. literal "en") was toast-spamming queue polls.
+    res = await fetch(`${apiBase()}${path}`, { ...options, headers, cache: "no-store" });
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     recordError({ source: "api", message: msg || "Failed to fetch", method, path });
@@ -121,7 +122,14 @@ export async function request<T = unknown>(path: string, options: RequestInit = 
   if (res.status === 204) return null as T;
   const text = await res.text();
   if (!text) return null as T;
-  return JSON.parse(text) as T;
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    const preview = text.trim().slice(0, 80);
+    const msg = `Invalid API response for ${method} ${path}: ${preview || "(empty)"}`;
+    recordError({ source: "api", message: msg, method, path, status: res.status });
+    throw new Error(msg);
+  }
 }
 
 function mapUserToDoctor(user: Record<string, unknown>) {
@@ -546,6 +554,9 @@ export async function listQueue(chamberId: string): Promise<QueueRow[]> {
   const rows = await request<Array<Record<string, unknown>>>(
     `/queue?chamberId=${encodeURIComponent(chamberId)}`
   );
+  if (!Array.isArray(rows)) {
+    throw new Error("Queue response was not a list — try Refresh");
+  }
   return rows.map(mapQueueRow);
 }
 
@@ -569,6 +580,9 @@ export async function listMyPrescriptions(take = 80): Promise<Prescription[]> {
   const rows = await request<Array<Record<string, unknown>>>(
     `/prescriptions?take=${limit}`
   );
+  if (!Array.isArray(rows)) {
+    throw new Error("Prescription list response was not a list");
+  }
   return rows.map(mapPrescription);
 }
 

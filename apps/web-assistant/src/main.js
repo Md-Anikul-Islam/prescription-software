@@ -97,8 +97,9 @@ async function loadOrgPublic() {
 (function syncBadge() {
   const el = document.createElement("div");
   el.id = "sync-badge";
+  // pointer-events:none — must not cover Assign serial / queue actions (bottom-right).
   el.style.cssText =
-    "position:fixed;bottom:12px;right:12px;background:#fff;border:1px solid #d7e2dd;padding:8px 12px;border-radius:8px;font-size:12px;font-weight:600;z-index:50";
+    "position:fixed;bottom:12px;left:12px;background:#fff;border:1px solid #d7e2dd;padding:8px 12px;border-radius:8px;font-size:12px;font-weight:600;z-index:50;pointer-events:none";
   document.body.appendChild(el);
   async function tick() {
     try {
@@ -118,12 +119,19 @@ async function loadOrgPublic() {
 async function api(path, options = {}) {
   const headers = { "Content-Type": "application/json", ...(options.headers || {}) };
   if (token) headers.Authorization = `Bearer ${token}`;
-  const res = await fetch(`${apiBase()}${path}`, { ...options, headers });
+  const res = await fetch(`${apiBase()}${path}`, { ...options, headers, cache: "no-store" });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ message: res.statusText }));
     throw new Error(err.message || res.statusText);
   }
-  return res.json();
+  if (res.status === 204) return null;
+  const text = await res.text();
+  if (!text) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error(`Invalid API response for ${path}: ${text.trim().slice(0, 80) || "(empty)"}`);
+  }
 }
 
 function showLoggedOut() {
@@ -307,20 +315,24 @@ document.getElementById("add-form").addEventListener("submit", async (e) => {
   const patientId = document.getElementById("patient").value;
   const chamberId = document.getElementById("chamber").value;
   if (!patientId) return alert("Select a patient");
-  await api("/queue", {
-    method: "POST",
-    body: JSON.stringify({
-      chamberId,
-      patientId,
-      feeBdt: Number(fd.get("feeBdt")) || undefined,
-      vitalsJson: {
-        bp: fd.get("bp") || undefined,
-        pulse: fd.get("pulse") || undefined,
-      },
-    }),
-  });
-  e.target.reset();
-  await refreshQueue();
+  try {
+    await api("/queue", {
+      method: "POST",
+      body: JSON.stringify({
+        chamberId,
+        patientId,
+        feeBdt: Number(fd.get("feeBdt")) || undefined,
+        vitalsJson: {
+          bp: fd.get("bp") || undefined,
+          pulse: fd.get("pulse") || undefined,
+        },
+      }),
+    });
+    e.target.reset();
+    await refreshQueue();
+  } catch (ex) {
+    alert(ex instanceof Error ? ex.message : "Could not add to queue");
+  }
 });
 
 document.getElementById("save-name-spelling")?.addEventListener("click", () => {

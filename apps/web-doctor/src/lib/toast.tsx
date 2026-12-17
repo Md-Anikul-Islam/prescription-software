@@ -32,8 +32,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const toast = useCallback((message: string, kind: ToastKind = "info") => {
     const key = `${kind}:${message}`;
     const now = Date.now();
-    // Dedupe identical toasts (mic permission loops used to stack dozens).
-    if (key === lastKeyRef.current && now - lastAtRef.current < 2500) return;
+    // Dedupe identical toasts. Errors get a longer window so poll loops (queue refresh)
+    // cannot re-spam the same red toast every few seconds.
+    const windowMs = kind === "err" ? 25_000 : 2500;
+    if (key === lastKeyRef.current && now - lastAtRef.current < windowMs) return;
     lastKeyRef.current = key;
     lastAtRef.current = now;
     const id = nextId++;

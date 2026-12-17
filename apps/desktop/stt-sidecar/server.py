@@ -16,9 +16,16 @@ from __future__ import annotations
 
 import os
 import re
+import sys
 import threading
 import time
 from typing import Any, Optional
+
+# Embeddable Windows Python uses isolated/safe_path mode (see python312._pth),
+# so the script directory is NOT on sys.path — local modules would fail to import.
+_SIDECAR_DIR = os.path.dirname(os.path.abspath(__file__))
+if _SIDECAR_DIR not in sys.path:
+    sys.path.insert(0, _SIDECAR_DIR)
 
 import numpy as np
 import sounddevice as sd
