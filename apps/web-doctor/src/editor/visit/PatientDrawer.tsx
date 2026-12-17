@@ -2,7 +2,16 @@ import { observer } from "mobx-react-lite";
 import { useEffect, useState, type FormEvent } from "react";
 import * as api from "../../api/client";
 import type { Patient, QueueRow } from "../../api/types";
+import {
+  doctorDoesOwnIntake,
+  loadAssistantPresentToday,
+  loadChamberHasAssistant,
+  saveAssistantPresentToday,
+  saveChamberHasAssistant,
+  type ChamberAssistantMode,
+} from "../../lib/chamberAssistantPref";
 import { filterFollowUpsDue, followUpLabel, type FollowUpRow } from "../../lib/followUps";
+import { getOrgPublicCached } from "../../lib/orgControls";
 import { useToast } from "../../lib/toast";
 import { useEditor } from "../store/context";
 import { useChamber, useVisitActions } from "./actions";
@@ -16,9 +25,24 @@ const SEXES = [
   { value: "other", label: "Other" },
 ];
 
+type VitalsForm = { bp: string; pulse: string; tempC: string; spo2: string };
+
+const emptyVitals = (): VitalsForm => ({ bp: "", pulse: "", tempC: "", spo2: "" });
+
+function vitalsJson(v: VitalsForm): Record<string, unknown> | undefined {
+  const out: Record<string, unknown> = {};
+  if (v.bp.trim()) out.bp = v.bp.trim();
+  if (v.pulse.trim()) out.pulse = Number(v.pulse) || v.pulse.trim();
+  if (v.tempC.trim()) out.tempC = Number(v.tempC) || v.tempC.trim();
+  if (v.spo2.trim()) out.spo2 = Number(v.spo2) || v.spo2.trim();
+  return Object.keys(out).length ? out : undefined;
+}
+
 /**
- * Patient drawer: today's queue, search by name / phone, or register a new
- * patient. Picking one fills the header and starts their prescription.
+ * Patient drawer: today's queue, search, or register.
+ * Full intake (new/find + serial + fee + vitals) only when this chamber has no
+ * assistant, or the assistant is marked not present today. Otherwise the doctor
+ * only opens waiting serials to prescribe — no serial slip / call-next flow.
  */
 export const PatientDrawer = observer(function PatientDrawer() {
   const { visit } = useEditor();
@@ -29,7 +53,21 @@ export const PatientDrawer = observer(function PatientDrawer() {
 
 const PatientDrawerOpen = observer(function PatientDrawerOpen({ initialTab }: { initialTab: Tab }) {
   const { visit } = useEditor();
+  const { chamberId } = useChamber();
   const [tab, setTab] = useState<Tab>(initialTab);
+  const [prefTick, setPrefTick] = useState(0);
+  const mode = chamberId ? loadChamberHasAssistant(chamberId) : ("unset" as ChamberAssistantMode);
+  const present = chamberId ? loadAssistantPresentToday(chamberId) : null;
+  const solo = chamberId ? doctorDoesOwnIntake(chamberId) : false;
+
+  useEffect(() => {
+    // Re-read prefs when chamber changes.
+    setPrefTick((n) => n + 1);
+  }, [chamberId]);
+
+  useEffect(() => {
+    if (!solo && tab === "new") setTab("find");
+  }, [solo, tab]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -38,10 +76,11 @@ const PatientDrawerOpen = observer(function PatientDrawerOpen({ initialTab }: { 
         visit.close();
       }
     };
-    // Capture, so Esc closes the drawer and not the section panel under it.
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, [visit]);
+
+  const bump = () => setPrefTick((n) => n + 1);
 
   return (
     <div className="rxe-modal-root">
@@ -51,25 +90,163 @@ const PatientDrawerOpen = observer(function PatientDrawerOpen({ initialTab }: { 
           <h2 id="rxe-pd-title">Patient</h2>
           <div className="rxe-panel-tabs" role="tablist">
             <button type="button" role="tab" aria-selected={tab === "find"} className={tab === "find" ? "is-on" : ""} onClick={() => setTab("find")}>
-              Find patient
+              {solo ? "Find / start visit" : "Today’s serial"}
             </button>
-            <button type="button" role="tab" aria-selected={tab === "new"} className={tab === "new" ? "is-on" : ""} onClick={() => setTab("new")}>
-              + New patient
-            </button>
+            {solo && (
+              <button type="button" role="tab" aria-selected={tab === "new"} className={tab === "new" ? "is-on" : ""} onClick={() => setTab("new")}>
+                + New patient
+              </button>
+            )}
           </div>
           <button type="button" className="rxe-icon-btn" aria-label="Close" onClick={visit.close}>
             ×
           </button>
         </header>
-        <div className="rxe-side-drawer-body">{tab === "find" ? <FindPatient onNew={() => setTab("new")} /> : <NewPatient />}</div>
+        <div className="rxe-side-drawer-body">
+          <ChamberIntakePrefs
+            key={`${chamberId}-${prefTick}`}
+            chamberId={chamberId}
+            mode={mode}
+            present={present}
+            solo={solo}
+            onChange={bump}
+          />
+          {tab === "find" ? <FindPatient solo={solo} onNew={() => setTab("new")} /> : solo ? <NewPatient /> : null}
+        </div>
       </div>
     </div>
   );
 });
 
-function FindPatient({ onNew }: { onNew: () => void }) {
+function ChamberIntakePrefs({
+  chamberId,
+  mode,
+  present,
+  solo,
+  onChange,
+}: {
+  chamberId: string | null;
+  mode: ChamberAssistantMode;
+  present: boolean | null;
+  solo: boolean;
+  onChange: () => void;
+}) {
+  if (!chamberId) {
+    return <p className="rxe-muted rxe-intake-banner">Pick a chamber in the header first.</p>;
+  }
+
+  return (
+    <div className="rxe-intake-prefs">
+      <div className="rxe-field">
+        <span>Assistant for this chamber?</span>
+        <div className="rxe-chips">
+          <button
+            type="button"
+            className={`rxe-chip${mode === "yes" ? " is-on" : ""}`}
+            aria-pressed={mode === "yes"}
+            onClick={() => {
+              saveChamberHasAssistant(chamberId, true);
+              onChange();
+            }}
+          >
+            Yes — Assistant desk
+          </button>
+          <button
+            type="button"
+            className={`rxe-chip${mode === "no" ? " is-on" : ""}`}
+            aria-pressed={mode === "no"}
+            onClick={() => {
+              saveChamberHasAssistant(chamberId, false);
+              onChange();
+            }}
+          >
+            No — I do intake
+          </button>
+        </div>
+      </div>
+      {mode === "yes" && (
+        <div className="rxe-field">
+          <span>Assistant present today?</span>
+          <div className="rxe-chips">
+            <button
+              type="button"
+              className={`rxe-chip${present !== false ? " is-on" : ""}`}
+              aria-pressed={present !== false}
+              onClick={() => {
+                saveAssistantPresentToday(chamberId, true);
+                onChange();
+              }}
+            >
+              Present
+            </button>
+            <button
+              type="button"
+              className={`rxe-chip${present === false ? " is-on" : ""}`}
+              aria-pressed={present === false}
+              onClick={() => {
+                saveAssistantPresentToday(chamberId, false);
+                onChange();
+              }}
+            >
+              Not present today
+            </button>
+          </div>
+        </div>
+      )}
+      <p className="rxe-muted rxe-intake-banner">
+        {mode === "unset"
+          ? "Choose Yes or No for this chamber (saved on this PC)."
+          : solo
+            ? "Solo intake: register or find a patient, set fee and vitals, then prescribe. No serial slip or call-next queue."
+            : "Assistant is handling intake. Pick a waiting serial to prescribe — fee and vitals come from the Assistant desk."}
+      </p>
+    </div>
+  );
+}
+
+function FeeVitalsFields({
+  fee,
+  setFee,
+  vitals,
+  setVitals,
+}: {
+  fee: string;
+  setFee: (v: string) => void;
+  vitals: VitalsForm;
+  setVitals: (v: VitalsForm) => void;
+}) {
+  return (
+    <>
+      <label className="rxe-field">
+        <span>Fee (BDT)</span>
+        <input className="rxe-input" inputMode="numeric" value={fee} onChange={(e) => setFee(e.target.value)} placeholder="e.g. 800" />
+      </label>
+      <div className="rxe-field-row rxe-vitals-row">
+        <label className="rxe-field">
+          <span>BP</span>
+          <input className="rxe-input" value={vitals.bp} onChange={(e) => setVitals({ ...vitals, bp: e.target.value })} placeholder="120/80" />
+        </label>
+        <label className="rxe-field">
+          <span>Pulse</span>
+          <input className="rxe-input" inputMode="numeric" value={vitals.pulse} onChange={(e) => setVitals({ ...vitals, pulse: e.target.value })} />
+        </label>
+        <label className="rxe-field">
+          <span>Temp °C</span>
+          <input className="rxe-input" inputMode="decimal" value={vitals.tempC} onChange={(e) => setVitals({ ...vitals, tempC: e.target.value })} />
+        </label>
+        <label className="rxe-field">
+          <span>SpO₂</span>
+          <input className="rxe-input" inputMode="numeric" value={vitals.spo2} onChange={(e) => setVitals({ ...vitals, spo2: e.target.value })} />
+        </label>
+      </div>
+    </>
+  );
+}
+
+function FindPatient({ solo, onNew }: { solo: boolean; onNew: () => void }) {
   const { selectPatient } = useVisitActions();
   const { chamberId } = useChamber();
+  const { toast } = useToast();
   const [q, setQ] = useState("");
   const [rows, setRows] = useState<Patient[]>([]);
   const [page, setPage] = useState(1);
@@ -79,6 +256,10 @@ function FindPatient({ onNew }: { onNew: () => void }) {
   const [error, setError] = useState("");
   const [queue, setQueue] = useState<QueueRow[]>([]);
   const [followUps, setFollowUps] = useState<FollowUpRow[]>([]);
+  const [pending, setPending] = useState<Patient | null>(null);
+  const [fee, setFee] = useState("");
+  const [vitals, setVitals] = useState<VitalsForm>(emptyVitals);
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (!chamberId) return;
@@ -104,6 +285,12 @@ function FindPatient({ onNew }: { onNew: () => void }) {
   }, [chamberId]);
 
   useEffect(() => {
+    if (!solo) {
+      setRows([]);
+      setLoading(false);
+      setError("");
+      return;
+    }
     let live = true;
     setLoading(true);
     const t = window.setTimeout(() => {
@@ -124,7 +311,7 @@ function FindPatient({ onNew }: { onNew: () => void }) {
       live = false;
       window.clearTimeout(t);
     };
-  }, [q]);
+  }, [q, solo]);
 
   const more = () => {
     setLoading(true);
@@ -138,24 +325,69 @@ function FindPatient({ onNew }: { onNew: () => void }) {
       .finally(() => setLoading(false));
   };
 
+  const startSoloVisit = async (p: Patient) => {
+    if (!chamberId) {
+      toast("Pick a chamber first", "err");
+      return;
+    }
+    if (getOrgPublicCached().features.queue === false) {
+      toast("Queue intake locked by Super Admin", "err");
+      return;
+    }
+    setBusy(true);
+    try {
+      const feeN = fee.trim() ? Number(fee) : undefined;
+      const row = await api.createQueueItem({
+        chamberId,
+        patientId: p.id,
+        feeBdt: feeN != null && Number.isFinite(feeN) ? feeN : undefined,
+        vitalsJson: vitalsJson(vitals),
+      });
+      toast(`${p.name} · serial ${row.serial}`, "ok");
+      selectPatient(p, row);
+    } catch (ex) {
+      toast(ex instanceof Error ? ex.message : "Could not start visit", "err");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const query = q.trim().toLowerCase();
   const queueShown = queue.filter((r) => !query || `${r.patient?.name} ${r.patient?.phone}`.toLowerCase().includes(query));
 
+  if (pending && solo) {
+    return (
+      <div className="rxe-panel-stack rxe-form">
+        <button type="button" className="rxe-link" onClick={() => setPending(null)}>
+          ← Back
+        </button>
+        <h3 className="rxe-list-title">Start visit · {pending.name}</h3>
+        <p className="rxe-muted">{[patientFacts(pending), pending.phone].filter(Boolean).join(" · ")}</p>
+        <FeeVitalsFields fee={fee} setFee={setFee} vitals={vitals} setVitals={setVitals} />
+        <button type="button" className="rxe-btn is-primary rxe-btn-lg" disabled={busy} onClick={() => void startSoloVisit(pending)}>
+          {busy ? "Starting…" : "Save fee / vitals and prescribe"}
+        </button>
+      </div>
+    );
+  }
+
   return (
     <div className="rxe-panel-stack">
-      <input
-        className="rxe-input rxe-input-lg"
-        type="search"
-        autoFocus
-        value={q}
-        placeholder="Search by name, mobile number or ID"
-        aria-label="Search patient"
-        onChange={(e) => setQ(e.target.value)}
-      />
+      {solo && (
+        <input
+          className="rxe-input rxe-input-lg"
+          type="search"
+          autoFocus
+          value={q}
+          placeholder="Search by name, mobile number or ID"
+          aria-label="Search patient"
+          onChange={(e) => setQ(e.target.value)}
+        />
+      )}
 
       {queueShown.length > 0 && (
         <section>
-          <h3 className="rxe-list-title">Today’s serial</h3>
+          <h3 className="rxe-list-title">{solo ? "Seen / started today" : "Waiting for you"}</h3>
           <ul className="rxe-patient-list">
             {queueShown.map((r) => (
               <li key={r.id}>
@@ -165,7 +397,9 @@ function FindPatient({ onNew }: { onNew: () => void }) {
                     <strong>{r.patient!.name}</strong>
                     <small className="rxe-muted">{[patientFacts(r.patient!), r.patient!.phone].filter(Boolean).join(" · ")}</small>
                   </span>
-                  <span className={`rxe-status is-${r.status}`}>{r.status === "current" ? "With doctor" : "Waiting"}</span>
+                  {!solo && (
+                    <span className={`rxe-status is-${r.status}`}>{r.status === "current" ? "With doctor" : "Waiting"}</span>
+                  )}
                 </button>
               </li>
             ))}
@@ -173,7 +407,13 @@ function FindPatient({ onNew }: { onNew: () => void }) {
         </section>
       )}
 
-      {followUps.length > 0 && !query && (
+      {!solo && queueShown.length === 0 && (
+        <div className="rxe-empty-box">
+          <p>No waiting patients yet. Ask the assistant to assign a serial, or mark Assistant not present today if you need to do intake yourself.</p>
+        </div>
+      )}
+
+      {solo && followUps.length > 0 && !query && (
         <section>
           <h3 className="rxe-list-title">Follow-ups due</h3>
           <ul className="rxe-patient-list">
@@ -185,7 +425,11 @@ function FindPatient({ onNew }: { onNew: () => void }) {
                     void api
                       .getPatient(fu.patientId)
                       .then((p) => {
-                        if (p) selectPatient(p);
+                        if (p) {
+                          setFee("");
+                          setVitals(emptyVitals());
+                          setPending(p);
+                        }
                       })
                       .catch(() => undefined);
                   }}
@@ -207,43 +451,57 @@ function FindPatient({ onNew }: { onNew: () => void }) {
         </section>
       )}
 
-      <section>
-        <h3 className="rxe-list-title">
-          {query ? "Matching patients" : "All patients"}
-          {total > 0 && <span className="rxe-muted"> · {total}</span>}
-        </h3>
-        {error && <p className="rxe-error">{error}</p>}
-        {!loading && !error && rows.length === 0 && (
-          <div className="rxe-empty-box">
-            <p>No patient found{query ? ` for “${q.trim()}”` : ""}.</p>
-            <button type="button" className="rxe-btn is-primary" onClick={onNew}>
-              + Add as a new patient
-            </button>
-          </div>
-        )}
-        <ul className="rxe-patient-list">
-          {rows.map((p) => (
-            <li key={p.id}>
-              <button type="button" onClick={() => selectPatient(p)}>
-                <span className="rxe-avatar" aria-hidden="true">
-                  {p.name.trim().charAt(0).toUpperCase() || "?"}
-                </span>
-                <span className="rxe-patient-row-main">
-                  <strong>{p.name}</strong>
-                  <small className="rxe-muted">{[patientFacts(p), p.phone].filter(Boolean).join(" · ")}</small>
-                </span>
-                {p.lastVisit && <small className="rxe-muted">Last {shortDate(p.lastVisit)}</small>}
+      {solo && (
+        <section>
+          <h3 className="rxe-list-title">
+            {query ? "Matching patients" : "All patients"}
+            {total > 0 && <span className="rxe-muted"> · {total}</span>}
+          </h3>
+          {error && <p className="rxe-error">{error}</p>}
+          {!loading && !error && rows.length === 0 && (
+            <div className="rxe-empty-box">
+              <p>No patient found{query ? ` for “${q.trim()}”` : ""}.</p>
+              <button type="button" className="rxe-btn is-primary" onClick={onNew}>
+                + Add as a new patient
               </button>
-            </li>
-          ))}
-        </ul>
-        {loading && <p className="rxe-muted">Loading…</p>}
-        {!loading && page < pageCount && (
-          <button type="button" className="rxe-btn rxe-patient-more" onClick={more}>
-            Show more
-          </button>
-        )}
-      </section>
+            </div>
+          )}
+          <ul className="rxe-patient-list">
+            {rows.map((p) => (
+              <li key={p.id}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const onQueue = queue.find((r) => r.patientId === p.id || r.patient?.id === p.id);
+                    if (onQueue?.patient) {
+                      selectPatient(onQueue.patient, onQueue);
+                      return;
+                    }
+                    setFee("");
+                    setVitals(emptyVitals());
+                    setPending(p);
+                  }}
+                >
+                  <span className="rxe-avatar" aria-hidden="true">
+                    {p.name.trim().charAt(0).toUpperCase() || "?"}
+                  </span>
+                  <span className="rxe-patient-row-main">
+                    <strong>{p.name}</strong>
+                    <small className="rxe-muted">{[patientFacts(p), p.phone].filter(Boolean).join(" · ")}</small>
+                  </span>
+                  {p.lastVisit && <small className="rxe-muted">Last {shortDate(p.lastVisit)}</small>}
+                </button>
+              </li>
+            ))}
+          </ul>
+          {loading && <p className="rxe-muted">Loading…</p>}
+          {!loading && page < pageCount && (
+            <button type="button" className="rxe-btn rxe-patient-more" onClick={more}>
+              Show more
+            </button>
+          )}
+        </section>
+      )}
     </div>
   );
 }
@@ -257,12 +515,26 @@ function NewPatient() {
   const [age, setAge] = useState("");
   const [sex, setSex] = useState("");
   const [weight, setWeight] = useState("");
-  const [addToQueue, setAddToQueue] = useState(true);
+  const [fee, setFee] = useState("");
+  const [vitals, setVitals] = useState<VitalsForm>(emptyVitals);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (!chamberId) {
+      setError("Pick a chamber in the header first.");
+      return;
+    }
+    const features = getOrgPublicCached().features;
+    if (features.patientRegister === false) {
+      setError("Patient registration locked by Super Admin.");
+      return;
+    }
+    if (features.queue === false) {
+      setError("Queue intake locked by Super Admin.");
+      return;
+    }
     if (!name.trim()) {
       setError("Write the patient's name.");
       return;
@@ -279,12 +551,17 @@ function NewPatient() {
     setBusy(true);
     setError("");
     try {
-      let p = await api.createPatient({ name, phone, ageYears: ageN, sex, chamberId: chamberId ?? undefined });
+      let p = await api.createPatient({ name, phone, ageYears: ageN, sex, chamberId });
       const kg = Number(weight);
       if (weight.trim() && Number.isFinite(kg) && kg > 0) p = (await api.updatePatient(p.id, { weightKg: kg }).catch(() => null)) ?? p;
-      let row: QueueRow | null = null;
-      if (addToQueue && chamberId) row = await api.createQueueItem({ chamberId, patientId: p.id }).catch(() => null);
-      toast(row ? `${p.name} added, serial ${row.serial}` : `${p.name} added`, "ok");
+      const feeN = fee.trim() ? Number(fee) : undefined;
+      const row = await api.createQueueItem({
+        chamberId,
+        patientId: p.id,
+        feeBdt: feeN != null && Number.isFinite(feeN) ? feeN : undefined,
+        vitalsJson: vitalsJson(vitals),
+      });
+      toast(`${p.name} · serial ${row.serial}`, "ok");
       selectPatient(p, row);
     } catch (ex) {
       setError(ex instanceof Error ? ex.message : "Could not add the patient");
@@ -323,12 +600,8 @@ function NewPatient() {
           ))}
         </div>
       </div>
-      {chamberId && (
-        <label className="rxe-check">
-          <input type="checkbox" checked={addToQueue} onChange={(e) => setAddToQueue(e.target.checked)} />
-          Give a serial number for today
-        </label>
-      )}
+      <FeeVitalsFields fee={fee} setFee={setFee} vitals={vitals} setVitals={setVitals} />
+      <p className="rxe-muted">Today’s serial is assigned automatically. No serial slip — you go straight to the prescription.</p>
       {error && <p className="rxe-error">{error}</p>}
       <button type="submit" className="rxe-btn is-primary rxe-btn-lg" disabled={busy}>
         {busy ? "Adding…" : "Add patient and start prescription"}

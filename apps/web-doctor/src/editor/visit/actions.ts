@@ -3,6 +3,7 @@ import * as api from "../../api/client";
 import type { Patient, QueueRow } from "../../api/types";
 import { deleteDraft, getDraft, putDraft } from "../../doctorData/drafts";
 import { useAuth } from "../../lib/auth";
+import { doctorDoesOwnIntake } from "../../lib/chamberAssistantPref";
 import { useLocale } from "../../lib/i18n";
 import { getOrgPublicCached } from "../../lib/orgControls";
 import { useToast } from "../../lib/toast";
@@ -74,7 +75,16 @@ export function useVisitActions() {
       }
       visit.close();
       void loadPast(p.id);
-      if (queueRow && queueRow.status === "waiting") void api.updateQueueStatus(queueRow.id, "current").catch(() => undefined);
+      // Solo intake (no assistant / not present): no "call next" queue status — go straight to chart.
+      // With assistant at the desk: mark waiting → current when the doctor opens the patient.
+      if (
+        queueRow &&
+        queueRow.status === "waiting" &&
+        chamberId &&
+        !doctorDoesOwnIntake(chamberId)
+      ) {
+        void api.updateQueueStatus(queueRow.id, "current").catch(() => undefined);
+      }
     };
 
     const newPrescription = () => {

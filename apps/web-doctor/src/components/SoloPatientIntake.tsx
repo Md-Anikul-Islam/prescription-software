@@ -2,7 +2,10 @@ import { useEffect, useState } from "react";
 import * as api from "../api/client";
 import type { Patient, QueueRow } from "../api/types";
 import {
+  doctorDoesOwnIntake,
+  loadAssistantPresentToday,
   loadChamberHasAssistant,
+  saveAssistantPresentToday,
   saveChamberHasAssistant,
   type ChamberAssistantMode,
 } from "../lib/chamberAssistantPref";
@@ -38,6 +41,10 @@ export function SoloPatientIntake({
   const [mode, setMode] = useState<ChamberAssistantMode>(() =>
     loadChamberHasAssistant(chamberId)
   );
+  const [presentToday, setPresentToday] = useState<boolean | null>(() =>
+    loadAssistantPresentToday(chamberId)
+  );
+  const solo = doctorDoesOwnIntake(chamberId);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [ageYears, setAgeYears] = useState("");
@@ -50,6 +57,7 @@ export function SoloPatientIntake({
 
   useEffect(() => {
     setMode(loadChamberHasAssistant(chamberId));
+    setPresentToday(loadAssistantPresentToday(chamberId));
   }, [chamberId]);
 
   useEffect(() => {
@@ -82,6 +90,16 @@ export function SoloPatientIntake({
     saveChamberHasAssistant(chamberId, next === "yes");
     setMode(next);
     onModeChange?.(next);
+  }
+
+  function choosePresent(present: boolean) {
+    if (!chamberId) {
+      toast(tr("noChamber"), "err");
+      return;
+    }
+    saveAssistantPresentToday(chamberId, present);
+    setPresentToday(present);
+    onModeChange?.(loadChamberHasAssistant(chamberId));
   }
 
   async function createAndQueue() {
@@ -180,13 +198,35 @@ export function SoloPatientIntake({
         </div>
       </div>
 
-      {!compact && (mode === "yes" || mode === "unset") ? (
+      {mode === "yes" ? (
+        <div className="chip-row" style={{ marginBottom: compact ? 4 : 8 }}>
+          <span className="chip-label">Assistant present today?</span>
+          <div className="seg-group" role="group" aria-label="Assistant present today">
+            <button
+              type="button"
+              className={`chip ${presentToday !== false ? "active" : ""}`}
+              onClick={() => choosePresent(true)}
+            >
+              Present
+            </button>
+            <button
+              type="button"
+              className={`chip ${presentToday === false ? "active" : ""}`}
+              onClick={() => choosePresent(false)}
+            >
+              Not present today
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {!compact && (mode === "unset" || (mode === "yes" && !solo)) ? (
         <p className="muted small" style={{ margin: "0 0 8px" }}>
           {mode === "unset" ? tr("soloPickHint") : tr("soloUseAssistant")}
         </p>
       ) : null}
 
-      {mode === "no" ? (
+      {solo ? (
         <div className="solo-intake-forms">
           {!compact ? (
             <p className="muted small" style={{ margin: "0 0 8px" }}>

@@ -1424,6 +1424,31 @@ ul.rxe-rows {
   padding: 12px;
 }
 
+/* Chamber solo-intake prefs inside the Patient drawer. */
+.rxe-intake-prefs {
+  display: grid;
+  gap: 10px;
+  padding-bottom: 12px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.rxe-intake-banner {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.35;
+}
+
+.rxe-vitals-row {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+@media (max-width: 720px) {
+  .rxe-vitals-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 /* Rx editor has a sticky bottom action bar (Save & Print cluster on the right).
    Park Support on the LEFT so it never covers those buttons or Follow-up/Advice.
    Raise both above the bar; keep the dock above the FAB so Close stays clickable. */

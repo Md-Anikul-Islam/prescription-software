@@ -10,7 +10,7 @@ import { PharmaSpotlight } from "../components/PharmaSpotlight";
 import { SectionTip } from "../components/SectionTip";
 import { SoloPatientIntake } from "../components/SoloPatientIntake";
 import { useAuth } from "../lib/auth";
-import { loadChamberHasAssistant } from "../lib/chamberAssistantPref";
+import { doctorDoesOwnIntake } from "../lib/chamberAssistantPref";
 import { cdssBlockingAlerts, evaluateCdss } from "../lib/cdss";
 import {
   clearDoctorSignature,
@@ -203,7 +203,7 @@ export function WorkbenchPage() {
   }, [patient, labs]);
   const prefs = useMemo(() => loadPrefs(), [prefsTick]);
   const chamberSoloIntake = useMemo(
-    () => loadChamberHasAssistant(chamberId) === "no",
+    () => doctorDoesOwnIntake(chamberId),
     [chamberId, assistantPrefTick]
   );
 
