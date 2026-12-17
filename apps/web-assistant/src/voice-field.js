@@ -1,9 +1,14 @@
 /**
  * Field-level headset dictation for assistant desk forms.
  * Focus a field (or click its Mic), speak, transcript is applied to that control.
+ *
+ * Engine policy (assistant only): always Chrome/Edge Web Speech —
+ * - Web: in-browser SpeechRecognition (Chrome/Edge tab)
+ * - Desktop: IPC → real Chrome/Edge helper (Electron Web Speech is unusable)
+ * Doctor clinical Mic may still use Whisper; assistant intake does not.
  */
 
-import { dictateOnceLocal, localDictateStop, probeLocalStt } from "./local-stt.js";
+import { localDictateStop } from "./local-stt.js";
 import {
   dictateModeForControl,
   repairSpeechTranscript,
@@ -72,12 +77,6 @@ function showVoiceMsg(message, kind = "err") {
     el.remove();
     if (host && !host.childElementCount) host.remove();
   }, 5200);
-}
-
-function isMicDeviceError(err) {
-  return /microphone|device\s*-?\d+|querying device|audio.?capture|record failed|no mic|input device/i.test(
-    String(err || "")
-  );
 }
 
 function normalizeSex(transcript) {
@@ -228,19 +227,24 @@ async function startDesktopDictation(el, btn) {
   const wantBn = String(loadDictationLang() || "").toLowerCase().startsWith("bn");
   btn.title = wantBn
     ? "Listening (Chrome/Edge · বাংলা)… click to stop"
-    : "Listening (Whisper + Ollama)… click to stop";
+    : "Listening (Chrome/Edge · English)… click to stop";
   el.focus();
 
   try {
-    const mode = dictateModeForControl(el);
-    const result = await dictate({ lang: loadDictationLang(), seconds: 12, mode });
+    const fieldMode = dictateModeForControl(el);
+    // Always Chrome/Edge helper — assistant never uses Whisper.
+    const result = await dictate({
+      lang: loadDictationLang(),
+      seconds: 7,
+      mode: "chrome",
+    });
     if (stopRequested) return true;
     if (!result?.ok || !String(result.transcript || "").trim()) {
       showVoiceMsg(result?.error || "No speech heard — click Mic and speak again");
       return true;
     }
     const repaired = repairSpeechTranscript(result.transcript, {
-      asName: mode === "name",
+      asName: fieldMode === "name",
     });
     const ok = applyTranscriptToControl(el, repaired);
     if (!ok) {
@@ -258,62 +262,6 @@ async function startDesktopDictation(el, btn) {
   return true;
 }
 
-async function startLocalHttpDictation(el, btn) {
-  // Bangla: use Chrome/Edge Web Speech only — skip local Whisper.
-  if (String(loadDictationLang() || "").toLowerCase().startsWith("bn")) return false;
-  if (!(await probeLocalStt(true))) return false;
-
-  usingLocalHttp = true;
-  stopRequested = false;
-  activeBtn = btn;
-  activeRec = { stop: () => void localDictateStop() };
-  btn.classList.add("listening");
-  btn.setAttribute("aria-pressed", "true");
-  btn.title = "Listening (Whisper)… click to stop";
-  el.focus();
-
-  try {
-    const mode = dictateModeForControl(el);
-    const result = await dictateOnceLocal({
-      lang: loadDictationLang(),
-      seconds: 12,
-      mode,
-    });
-    if (stopRequested) return true;
-    if (!result?.ok || !String(result.transcript || "").trim()) {
-      const err = result?.error || "No speech heard — click Mic and speak again";
-      // Mic/device failure → fall through to browser Web Speech instead of blocking.
-      if (result?.fallback || isMicDeviceError(err)) {
-        stopActive();
-        return false;
-      }
-      showVoiceMsg(err);
-      return true;
-    }
-    const repaired = repairSpeechTranscript(result.transcript, {
-      asName: mode === "name",
-    });
-    const ok = applyTranscriptToControl(el, repaired);
-    if (!ok) {
-      showVoiceMsg(
-        el.name === "sex"
-          ? `Heard “${repaired}” — say Male, Female, or Others`
-          : `Could not apply “${repaired}” to this field`
-      );
-    }
-  } catch (ex) {
-    const msg = ex instanceof Error ? ex.message : "Local Whisper dictation failed";
-    if (isMicDeviceError(msg)) {
-      stopActive();
-      return false;
-    }
-    showVoiceMsg(msg);
-  } finally {
-    if (usingLocalHttp) stopActive();
-  }
-  return true;
-}
-
 export async function startDictationFor(el, btn) {
   if (!el) return;
 
@@ -324,7 +272,7 @@ export async function startDictationFor(el, btn) {
   stopActive();
   stopRequested = false;
 
-  // Electron: never use Chromium Web Speech (Google STT → network / “Dictation error”).
+  // Electron: IPC → real Chrome/Edge helper (in-app Web Speech → network errors).
   if (isElectronShell()) {
     if (await startDesktopDictation(el, btn)) return;
     showVoiceMsg(
@@ -333,14 +281,11 @@ export async function startDictationFor(el, btn) {
     return;
   }
 
-  // Chrome/Edge on same PC: local Whisper when Desktop or start-local-stt.ps1 is running.
-  // Returns false on mic/device failure so we can fall through to Web Speech.
-  if (await startLocalHttpDictation(el, btn)) return;
-
+  // Web assistant: Chrome/Edge in-browser Web Speech only (no Whisper sidecar).
   const SR = speechCtor();
   if (!SR) {
     showVoiceMsg(
-      "Voice dictation needs a working microphone plus Chrome/Edge, local Whisper, or the Clinical OS desktop app."
+      "Voice dictation needs Chrome or Edge (Web Speech). Open this panel in Chrome/Edge, or use the Clinical OS desktop assistant."
     );
     return;
   }
@@ -405,7 +350,11 @@ export async function startDictationFor(el, btn) {
   activeBtn = btn;
   btn.classList.add("listening");
   btn.setAttribute("aria-pressed", "true");
-  btn.title = "Listening… click to stop";
+  btn.title = String(loadDictationLang() || "")
+    .toLowerCase()
+    .startsWith("bn")
+    ? "Listening (Chrome/Edge · বাংলা)… click to stop"
+    : "Listening (Chrome/Edge · English)… click to stop";
   el.focus();
   try {
     rec.start();
@@ -486,34 +435,8 @@ function wrapDeskFields(root = document) {
 }
 
 export function enableVoiceFields(root = document) {
-  void (async () => {
-    const tryEnable = async (forceProbe) => {
-      const localOk = await probeLocalStt(forceProbe);
-      const canDictate = !!speechCtor() || isElectronShell() || localOk;
-      if (!canDictate) {
-        const tip = document.getElementById("voice-tip");
-        if (tip) tip.hidden = false;
-        return false;
-      }
-      const tip = document.getElementById("voice-tip");
-      if (tip) tip.hidden = true;
-      wrapDeskFields(root);
-      return true;
-    };
-
-    // Electron / Web Speech: wrap immediately. Local STT may warm up after Desktop boot.
-    if (!!(speechCtor() || isElectronShell())) {
-      wrapDeskFields(root);
-    } else if (!(await tryEnable(false))) {
-      let tries = 0;
-      const id = window.setInterval(() => {
-        void tryEnable(true).then((ok) => {
-          tries += 1;
-          if (ok || tries >= 20) window.clearInterval(id);
-        });
-      }, 3000);
-    } else {
-      /* local STT already up */
-    }
-  })();
+  const canDictate = !!speechCtor() || isElectronShell();
+  const tip = document.getElementById("voice-tip");
+  if (tip) tip.hidden = canDictate;
+  if (canDictate) wrapDeskFields(root);
 }

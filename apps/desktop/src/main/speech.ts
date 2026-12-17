@@ -1,9 +1,9 @@
 /**
  * Desktop dictation entry (language-routed):
+ * - mode=chrome | intake: Chrome/Edge for EN and BN (assistant desk + doctor chrome fields).
  * - Mic·BN (bn*): Chrome/Edge Web Speech only.
- * - Mic·EN clinical: Whisper + Ollama (may fix drug/medical spellings).
- * - Mic·EN name: Whisper + Ollama demographics (assistant Name, etc.).
- * - mode=intake (doctor solo Name/Phone/Age): Chrome/Edge for EN and BN — no Whisper.
+ * - Mic·EN clinical/drug: Whisper + Ollama (doctor clinical / medicine search).
+ * - Mic·EN name (doctor): Whisper + Ollama demographics — assistant always sends mode=chrome instead.
  * - Sidecar missing on EN clinical/name: optional Chrome if CLINICAL_OS_STT_CHROME_FALLBACK=1, else SAPI.
  */
 import { localLlmAsk } from "./llm-local";
