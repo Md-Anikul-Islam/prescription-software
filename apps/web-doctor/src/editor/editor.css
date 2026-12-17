@@ -1334,6 +1334,10 @@ ul.rxe-rows {
   gap: 4px;
 }
 
+.rxe-patient-more {
+  margin-top: 14px;
+}
+
 .rxe-patient-list li {
   display: flex;
   align-items: center;

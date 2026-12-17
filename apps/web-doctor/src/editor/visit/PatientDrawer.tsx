@@ -239,7 +239,7 @@ function FindPatient({ onNew }: { onNew: () => void }) {
         </ul>
         {loading && <p className="rxe-muted">Loading…</p>}
         {!loading && page < pageCount && (
-          <button type="button" className="rxe-btn" onClick={more}>
+          <button type="button" className="rxe-btn rxe-patient-more" onClick={more}>
             Show more
           </button>
         )}
