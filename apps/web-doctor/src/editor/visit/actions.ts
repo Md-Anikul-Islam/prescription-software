@@ -3,6 +3,7 @@ import * as api from "../../api/client";
 import type { Patient, QueueRow } from "../../api/types";
 import { deleteDraft, getDraft, putDraft } from "../../doctorData/drafts";
 import { useAuth } from "../../lib/auth";
+import { useLocale } from "../../lib/i18n";
 import { getOrgPublicCached } from "../../lib/orgControls";
 import { useToast } from "../../lib/toast";
 import { resolveDefaultProfile } from "../../print-profiles/api";
@@ -40,6 +41,7 @@ export function useVisitActions() {
   const { doc, ui, visit, doctorId } = useEditor();
   const { chamberId, chamber, doctor } = useChamber();
   const { toast } = useToast();
+  const { locale } = useLocale();
 
   return useMemo(() => {
     const loadPast = async (patientId: string) => {
@@ -159,7 +161,15 @@ export function useVisitActions() {
     };
 
     const sheet = (saved: SavedRx | null) =>
-      printData({ content: doc.toContent(), patient: visit.patient, doctor, chamber, queueRow: visit.queueRow, saved });
+      printData({
+        content: doc.toContent(),
+        patient: visit.patient,
+        doctor,
+        chamber,
+        queueRow: visit.queueRow,
+        saved,
+        locale,
+      });
 
     const print = async (saved: SavedRx | null) => {
       if (!getOrgPublicCached().features.print) {
@@ -223,5 +233,5 @@ export function useVisitActions() {
     };
 
     return { selectPatient, newPrescription, repeatLast, save, print, saveAndPrint, sendSms, sheet, isSavedNow, restoreDraft, discardDraft };
-  }, [doc, ui, visit, doctorId, chamberId, chamber, doctor, toast]);
+  }, [doc, ui, visit, doctorId, chamberId, chamber, doctor, toast, locale]);
 }

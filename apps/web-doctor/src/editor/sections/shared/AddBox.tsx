@@ -1,6 +1,8 @@
 import { useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useCatalog } from "../../../catalog/catalog";
 import type { CatalogTerm, TermSection } from "../../../catalog/search";
+import { DictationMic, type SttFieldMode } from "../../../components/DictationMic";
+import type { DictationLang } from "../../../lib/dictationLang";
 import { useItemsVersion } from "../../../doctorData/items";
 import { loadRecent, matchSuggestions, mergeSuggestions, rememberRecent, type Suggestion } from "./recentTerms";
 
@@ -31,6 +33,7 @@ export function AddBox({
   chipsLabel = "Common",
   autoFocus = true,
   catalog,
+  dictate,
 }: {
   /** localStorage key for this section's recent terms. */
   recentKey: string;
@@ -41,6 +44,8 @@ export function AddBox({
   autoFocus?: boolean;
   /** Catalogue sections to suggest from (FEATURE_PLAN §7.3). */
   catalog?: { sections: TermSection[]; subType?: string };
+  /** Optional clinical Mic — fills the type-to-add box (same stack as classic workbench). */
+  dictate?: { label: string; sttMode?: SttFieldMode; preferLang?: DictationLang };
 }) {
   const [query, setQuery] = useState("");
   const [cursor, setCursor] = useState(0);
@@ -125,6 +130,19 @@ export function AddBox({
           }}
           onKeyDown={onKeyDown}
         />
+        {dictate ? (
+          <DictationMic
+            value={query}
+            onTranscript={(next) => {
+              setQuery(next);
+              setCursor(0);
+              input.current?.focus();
+            }}
+            label={dictate.label}
+            sttMode={dictate.sttMode ?? "clinical"}
+            preferLang={dictate.preferLang}
+          />
+        ) : null}
         {q && (
           <button type="button" className="rxe-btn is-primary rxe-addbox-go" onClick={() => options[at] && add(options[at])}>
             Add

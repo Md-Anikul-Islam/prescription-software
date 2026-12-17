@@ -1,5 +1,6 @@
 import { observer } from "mobx-react-lite";
 import type { TermSection } from "../../../../catalog/search";
+import { useLocale } from "../../../../lib/i18n";
 import { AddBox } from "../../shared/AddBox";
 import { Chips } from "../../shared/Chips";
 import { ItemRows } from "../../shared/ItemRows";
@@ -20,6 +21,7 @@ const STATUS = [
 /** Diagnosis: search by name or ICD-10 code, provisional or confirmed. */
 export const DiagnosisEditor = observer(function DiagnosisEditor(props: SectionEditorProps) {
   const { doc, ui } = props;
+  const { locale } = useLocale();
   const i = ui.active?.itemIndex;
   const item = i != null && i >= 0 ? doc.content.dx[i] : undefined;
   return (
@@ -29,6 +31,11 @@ export const DiagnosisEditor = observer(function DiagnosisEditor(props: SectionE
         catalog={CATALOG}
         common={DX_COMMON}
         placeholder="Type a diagnosis or ICD-10 code and press Enter"
+        dictate={{
+          label: "Dictate diagnosis",
+          sttMode: "clinical",
+          preferLang: locale === "bn" ? "bn-BD" : "en-US",
+        }}
         onAdd={(s) => ui.open("dx", "list", doc.addItem("dx", newDiagnosis(s.label, s.hint)))}
       />
       <ItemRows format={formatDiagnosis} listKey="dx" {...props} />

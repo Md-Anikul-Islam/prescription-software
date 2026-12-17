@@ -1,5 +1,6 @@
 import { observer } from "mobx-react-lite";
 import type { TermSection } from "../../../../catalog/search";
+import { useLocale } from "../../../../lib/i18n";
 import { AddBox } from "../../shared/AddBox";
 import { Chips } from "../../shared/Chips";
 import { ItemRows } from "../../shared/ItemRows";
@@ -16,6 +17,7 @@ const CATALOG = { sections: ["oe"] as TermSection[] };
 /** On examination: vitals grid, then findings with a value (Anaemia: mild). */
 export const OnExaminationEditor = observer(function OnExaminationEditor(props: SectionEditorProps) {
   const { doc, ui } = props;
+  const { locale } = useLocale();
   const i = ui.active?.itemIndex;
   const item = i != null && i >= 0 ? doc.content.oe.findings[i] : undefined;
   return (
@@ -28,6 +30,11 @@ export const OnExaminationEditor = observer(function OnExaminationEditor(props: 
         chipsLabel="Findings"
         autoFocus={false}
         placeholder="Type a finding, e.g. anaemia, and press Enter"
+        dictate={{
+          label: "Dictate examination",
+          sttMode: "clinical",
+          preferLang: locale === "bn" ? "bn-BD" : "en-US",
+        }}
         onAdd={(s) => ui.open("oe", "list", doc.addItem("oe", newFinding(s.label)))}
       />
       <ItemRows format={formatOnExamination} listKey="oe" {...props} />

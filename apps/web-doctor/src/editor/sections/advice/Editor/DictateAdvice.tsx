@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { DictationMic } from "../../../../components/DictationMic";
+import { useLocale } from "../../../../lib/i18n";
 import type { SectionEditorProps } from "../../types";
 import { newAdvice } from "../model";
 
@@ -18,6 +19,7 @@ export function adviceLines(text: string): string[] {
  * then each sentence is added as an advice line. Bangla prints as spoken.
  */
 export function DictateAdvice({ doc, ui }: SectionEditorProps) {
+  const { locale } = useLocale();
   const [text, setText] = useState("");
   const lines = adviceLines(text);
 
@@ -31,7 +33,13 @@ export function DictateAdvice({ doc, ui }: SectionEditorProps) {
   return (
     <div className="rxe-dictate">
       <div className="rxe-dictate-row">
-        <DictationMic value={text} onTranscript={setText} label="Dictate advice" sttMode="clinical" preferLang="bn-BD" />
+        <DictationMic
+          value={text}
+          onTranscript={setText}
+          label="Dictate advice"
+          sttMode="clinical"
+          preferLang={locale === "bn" ? "bn-BD" : "en-US"}
+        />
         {!text && (
           <span className="rxe-muted">
             Speak the advice (same Mic stack as Workbench: EN Whisper / BN Chrome). Shift+click switches Bangla / English.

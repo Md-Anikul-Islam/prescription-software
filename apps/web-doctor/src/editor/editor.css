@@ -919,6 +919,23 @@ ul.rxe-rows {
   gap: 8px;
   flex-wrap: wrap;
   justify-content: flex-end;
+  align-items: center;
+}
+
+.rxe-sig {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rxe-sig-thumb {
+  height: 28px;
+  width: auto;
+  max-width: 88px;
+  object-fit: contain;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: #fff;
 }
 
 .rxe-serial-tag {

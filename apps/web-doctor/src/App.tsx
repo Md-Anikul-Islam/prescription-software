@@ -8,8 +8,6 @@ import { loadOrgPublic } from "./lib/orgControls";
 import { ToastProvider } from "./lib/toast";
 import { LibraryPage } from "./pages/LibraryPage";
 import { LoginPage } from "./pages/LoginPage";
-import { PageSettingPage } from "./pages/PageSettingPage";
-import { WorkbenchPage } from "./pages/WorkbenchPage";
 import { RxEditorPage } from "./editor/RxEditorPage";
 import { PrintProfilesPage } from "./print-profiles/pages/PrintProfilesPage";
 
@@ -50,12 +48,13 @@ export default function App() {
                 </RequireAuth>
               }
             >
-              <Route path="/workbench" element={<WorkbenchPage />} />
-              {/* Patients + Queue live inside Rx editor Patient drawer — old URLs redirect. */}
+              {/* Classic workbench + Page Setting retired from nav; Print profiles owns paper layout. */}
+              <Route path="/workbench" element={<Navigate to="/rx-editor" replace />} />
+              <Route path="/page-setting" element={<Navigate to="/print-profiles" replace />} />
+              {/* Patients + Queue live inside Rx editor Patient drawer. */}
               <Route path="/patients" element={<Navigate to="/rx-editor" replace />} />
               <Route path="/queue" element={<Navigate to="/rx-editor" replace />} />
               <Route path="/library" element={<LibraryPage />} />
-              <Route path="/page-setting" element={<PageSettingPage />} />
               <Route path="/rx-editor" element={<RxEditorPage />} />
               <Route path="/print-profiles" element={<PrintProfilesPage />} />
               <Route

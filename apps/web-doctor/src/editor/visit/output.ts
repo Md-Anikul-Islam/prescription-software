@@ -126,6 +126,8 @@ export function printData(opts: {
   queueRow: QueueRow | null;
   saved?: { id: string; authoredOn?: string; verifyCode?: string; shareToken?: string } | null;
   today?: string;
+  /** UI / pad language from the app header (en | bn). */
+  locale?: "en" | "bn";
 }): SheetData {
   const { content: c } = opts;
   const t = legacyText(c, opts.today);
@@ -159,7 +161,7 @@ export function printData(opts: {
     // Vitals are in the O/E lines already, so the queue's copy is left out.
     queueRow: opts.queueRow ? { serial: opts.queueRow.serial, feeBdt: opts.queueRow.feeBdt } : null,
     rxMeta: opts.saved ?? null,
-    locale: "bn",
+    locale: opts.locale === "en" ? "en" : "bn",
   });
   if (!opts.saved) {
     // Not saved yet: no verify code or QR, and no "signed" status.

@@ -1,4 +1,16 @@
 import { observer } from "mobx-react-lite";
+import { useEffect, useRef, useState, type RefObject } from "react";
+import { useAuth } from "../../lib/auth";
+import {
+  clearDoctorSignature,
+  fileToSignatureDataUrl,
+  installSampleAyeshaRahmanSignature,
+  isAyeshaRahmanDoctor,
+  loadDoctorSignature,
+  saveDoctorSignature,
+  type DoctorSignature,
+} from "../../lib/doctorSignature";
+import { useToast } from "../../lib/toast";
 import { useEditor } from "../store/context";
 import { useVisitActions } from "./actions";
 import { patientFacts, shortDate } from "./pastVisit";
@@ -6,12 +18,33 @@ import { patientFacts, shortDate } from "./pastVisit";
 /**
  * Top of the editor: the patient, or (before one is chosen) buttons to
  * search for one or add a new one. With a patient: allergies, conditions,
- * last visit and "Repeat last visit".
+ * last visit and "Repeat last visit". Signature upload feeds print profiles.
  */
 export const PatientBar = observer(function PatientBar() {
   const { visit, doc } = useEditor();
+  const { session } = useAuth();
+  const { toast } = useToast();
   const { repeatLast, newPrescription, isSavedNow } = useVisitActions();
   const p = visit.patient;
+  const sigInputRef = useRef<HTMLInputElement>(null);
+  const [signature, setSignature] = useState<DoctorSignature | null>(() => loadDoctorSignature());
+
+  useEffect(() => {
+    const name = session?.doctor?.name;
+    if (!isAyeshaRahmanDoctor(name)) return;
+    setSignature(installSampleAyeshaRahmanSignature());
+  }, [session?.doctor?.name]);
+
+  const onSignatureFile = async (file: File | null) => {
+    if (!file) return;
+    try {
+      const dataUrl = await fileToSignatureDataUrl(file);
+      setSignature(saveDoctorSignature(dataUrl, session?.doctor?.name));
+      toast("Signature saved for print", "ok");
+    } catch (ex) {
+      toast(ex instanceof Error ? ex.message : "Signature upload failed", "err");
+    }
+  };
 
   if (!p) {
     return (
@@ -26,6 +59,17 @@ export const PatientBar = observer(function PatientBar() {
         <button type="button" className="rxe-btn rxe-btn-lg" onClick={() => visit.open("patientNew")}>
           + Add patient
         </button>
+        <SignatureControls
+          signature={signature}
+          inputRef={sigInputRef}
+          onPick={() => sigInputRef.current?.click()}
+          onFile={onSignatureFile}
+          onClear={() => {
+            clearDoctorSignature();
+            setSignature(null);
+            toast("Signature cleared", "ok");
+          }}
+        />
       </div>
     );
   }
@@ -59,6 +103,17 @@ export const PatientBar = observer(function PatientBar() {
         </div>
       </div>
       <div className="rxe-patientbar-actions">
+        <SignatureControls
+          signature={signature}
+          inputRef={sigInputRef}
+          onPick={() => sigInputRef.current?.click()}
+          onFile={onSignatureFile}
+          onClear={() => {
+            clearDoctorSignature();
+            setSignature(null);
+            toast("Signature cleared", "ok");
+          }}
+        />
         {last && (
           <button
             type="button"
@@ -87,3 +142,42 @@ export const PatientBar = observer(function PatientBar() {
     </div>
   );
 });
+
+function SignatureControls({
+  signature,
+  inputRef,
+  onPick,
+  onFile,
+  onClear,
+}: {
+  signature: DoctorSignature | null;
+  inputRef: RefObject<HTMLInputElement | null>;
+  onPick: () => void;
+  onFile: (file: File | null) => void;
+  onClear: () => void;
+}) {
+  return (
+    <div className="rxe-sig" title="Handwritten signature for printed pad">
+      <input
+        ref={inputRef}
+        type="file"
+        accept="image/png,image/jpeg,image/webp"
+        hidden
+        onChange={(e) => {
+          const f = e.target.files?.[0] || null;
+          e.target.value = "";
+          void onFile(f);
+        }}
+      />
+      {signature?.dataUrl ? <img className="rxe-sig-thumb" src={signature.dataUrl} alt="Your signature" /> : null}
+      <button type="button" className="rxe-btn" onClick={onPick}>
+        {signature ? "Change sign" : "Upload sign"}
+      </button>
+      {signature ? (
+        <button type="button" className="rxe-link" onClick={onClear}>
+          Clear
+        </button>
+      ) : null}
+    </div>
+  );
+}

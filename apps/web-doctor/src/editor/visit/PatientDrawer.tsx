@@ -2,6 +2,7 @@ import { observer } from "mobx-react-lite";
 import { useEffect, useState, type FormEvent } from "react";
 import * as api from "../../api/client";
 import type { Patient, QueueRow } from "../../api/types";
+import { filterFollowUpsDue, followUpLabel, type FollowUpRow } from "../../lib/followUps";
 import { useToast } from "../../lib/toast";
 import { useEditor } from "../store/context";
 import { useChamber, useVisitActions } from "./actions";
@@ -77,6 +78,7 @@ function FindPatient({ onNew }: { onNew: () => void }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [queue, setQueue] = useState<QueueRow[]>([]);
+  const [followUps, setFollowUps] = useState<FollowUpRow[]>([]);
 
   useEffect(() => {
     if (!chamberId) return;
@@ -84,6 +86,21 @@ function FindPatient({ onNew }: { onNew: () => void }) {
       .listQueue(chamberId)
       .then((list) => setQueue(list.filter((r) => r.status !== "done" && r.status !== "skipped" && r.patient)))
       .catch(() => setQueue([]));
+  }, [chamberId]);
+
+  useEffect(() => {
+    let live = true;
+    api
+      .listMyPrescriptions(80)
+      .then((list) => {
+        if (live) setFollowUps(filterFollowUpsDue(list));
+      })
+      .catch(() => {
+        if (live) setFollowUps([]);
+      });
+    return () => {
+      live = false;
+    };
   }, [chamberId]);
 
   useEffect(() => {
@@ -149,6 +166,40 @@ function FindPatient({ onNew }: { onNew: () => void }) {
                     <small className="rxe-muted">{[patientFacts(r.patient!), r.patient!.phone].filter(Boolean).join(" · ")}</small>
                   </span>
                   <span className={`rxe-status is-${r.status}`}>{r.status === "current" ? "With doctor" : "Waiting"}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {followUps.length > 0 && !query && (
+        <section>
+          <h3 className="rxe-list-title">Follow-ups due</h3>
+          <ul className="rxe-patient-list">
+            {followUps.map((fu) => (
+              <li key={fu.id}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void api
+                      .getPatient(fu.patientId)
+                      .then((p) => {
+                        if (p) selectPatient(p);
+                      })
+                      .catch(() => undefined);
+                  }}
+                >
+                  <span className="rxe-avatar" aria-hidden="true">
+                    {fu.patientName.trim().charAt(0).toUpperCase() || "?"}
+                  </span>
+                  <span className="rxe-patient-row-main">
+                    <strong>{fu.patientName}</strong>
+                    <small className="rxe-muted">
+                      {fu.followUpDate} · {followUpLabel(fu.daysUntil)}
+                      {fu.diagnosis ? ` · ${fu.diagnosis.split("\n")[0]}` : ""}
+                    </small>
+                  </span>
                 </button>
               </li>
             ))}

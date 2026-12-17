@@ -1,6 +1,7 @@
 import { observer } from "mobx-react-lite";
 import { useState } from "react";
 import type { TermSection } from "../../../../catalog/search";
+import { useLocale } from "../../../../lib/i18n";
 import { AddBox } from "../../shared/AddBox";
 import { FieldInputs } from "../../shared/FieldInputs";
 import { ItemRows } from "../../shared/ItemRows";
@@ -18,6 +19,7 @@ const CATALOG = { sections: ["hx"] as TermSection[] };
 /** History: pick the type (medical, drug, family…), type or pick an entry, fill its fields. */
 export const HistoryEditor = observer(function HistoryEditor(props: SectionEditorProps) {
   const { doc, ui } = props;
+  const { locale } = useLocale();
   const i = ui.active?.itemIndex;
   const item = i != null && i >= 0 ? doc.content.hx[i] : undefined;
   const [picked, setSubType] = useState<HxSubType>(item?.subType ?? "medical");
@@ -40,6 +42,11 @@ export const HistoryEditor = observer(function HistoryEditor(props: SectionEdito
         catalog={CATALOG}
         common={HX_COMMON[subType] ?? []}
         placeholder={`Type ${sub?.label.toLowerCase() ?? ""} history and press Enter`}
+        dictate={{
+          label: "Dictate history",
+          sttMode: "clinical",
+          preferLang: locale === "bn" ? "bn-BD" : "en-US",
+        }}
         onAdd={(s) => ui.open("hx", "list", doc.addItem("hx", newHistoryItem(subType, s.label)))}
       />
       <ItemRows format={formatHistory} listKey="hx" {...props} />
