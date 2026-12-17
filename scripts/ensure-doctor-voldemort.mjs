@@ -1,22 +1,21 @@
 /**
  * Upsert demo doctor "Dr. Voldemort" into the local Postgres (same clinic as Ayesha).
- * Usage: node scripts/ensure-doctor-voldemort.mjs
+ * Usage (from repo root): node scripts/ensure-doctor-voldemort.mjs
  * Login: phone +8801711999000 / BMDC V-90001 / password Doctor123!
  */
-import { PrismaClient, Role } from "@prisma/client";
-import bcrypt from "bcryptjs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 
-const require = createRequire(import.meta.url);
-const apiRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../apps/api");
-// Load prisma from apps/api so the client matches that schema.
-const { PrismaClient: ApiPrisma } = require(path.join(apiRoot, "node_modules/@prisma/client"));
-const bcryptJs = require(path.join(apiRoot, "node_modules/bcryptjs"));
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const apiRoot = path.join(root, "apps", "api");
+const requireFromApi = createRequire(path.join(apiRoot, "package.json"));
 
-const prisma = new ApiPrisma();
-const passwordHash = await bcryptJs.hash("Doctor123!", 10);
+const { PrismaClient, Role } = requireFromApi("@prisma/client");
+const bcrypt = requireFromApi("bcryptjs");
+
+const prisma = new PrismaClient();
+const passwordHash = await bcrypt.hash("Doctor123!", 10);
 
 const clinic =
   (await prisma.clinic.findFirst({ where: { inviteCode: "DEMOCLIN" } })) ||
