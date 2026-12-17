@@ -9,8 +9,6 @@ import { ToastProvider } from "./lib/toast";
 import { LibraryPage } from "./pages/LibraryPage";
 import { LoginPage } from "./pages/LoginPage";
 import { PageSettingPage } from "./pages/PageSettingPage";
-import { PatientsPage } from "./pages/PatientsPage";
-import { QueuePage } from "./pages/QueuePage";
 import { WorkbenchPage } from "./pages/WorkbenchPage";
 import { RxEditorPage } from "./editor/RxEditorPage";
 import { PrintProfilesPage } from "./print-profiles/pages/PrintProfilesPage";
@@ -53,8 +51,9 @@ export default function App() {
               }
             >
               <Route path="/workbench" element={<WorkbenchPage />} />
-              <Route path="/patients" element={<PatientsPage />} />
-              <Route path="/queue" element={<QueuePage />} />
+              {/* Patients + Queue live inside Rx editor Patient drawer — old URLs redirect. */}
+              <Route path="/patients" element={<Navigate to="/rx-editor" replace />} />
+              <Route path="/queue" element={<Navigate to="/rx-editor" replace />} />
               <Route path="/library" element={<LibraryPage />} />
               <Route path="/page-setting" element={<PageSettingPage />} />
               <Route path="/rx-editor" element={<RxEditorPage />} />

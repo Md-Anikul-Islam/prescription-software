@@ -144,7 +144,8 @@ Full workflow: [`docs/BRANCHING.md`](./BRANCHING.md).
 - **Specialty + calculators**: doctor workbench **Clinical tools** dock (`ClinicalToolsDock`) — 16 specialty exam sheets (`specialtyModules.ts`) and body/cardio/renal/neuro/obs/rheum/oncology calculators (`clinicalCalculators.ts`) that apply into complaint / O/E / diagnosis / investigations / advice. Specialty sheet uses a roomy vertical stack (`.ct-sheet` ~28px gaps between fields, diagnosis chips, investigations, and Apply). Quick investigation chips + expanded specialty visit presets. Client talk track: [`SALES_BATTLE_CARD.md`](./SALES_BATTLE_CARD.md).
 - **Dose schedule strip**: each Rx line has a DoctorKoi-style single-line dose chip strip (`DoseScheduleStrip` / `doseSchedule.ts`) — 0…6 with fractions, custom input, and nested “…” more amounts; BN digits when Prescription Language is বাংলা.
 - **Assistant EN/BN**: `apps/web-assistant` header Language toggle (labels + tips), Mic·EN/BN via Shift+click (local Whisper HTTP when sidecar up, else web Speech + desktop `dictateOnce`), and section “i” tips (`section-tip.js`). Desktop assistant panel loads the same Vite UI.
-- **Doctor EN/BN**: `apps/web-doctor` (web + Electron) Language control translates shell/workbench chrome like the assistant desk (`LocaleProvider` + `useT`); login also has a language picker. Mic speech language remains Shift+click on each Mic·EN/BN.
+- **Doctor EN/BN**: `apps/web-doctor` (web + Electron) Language control is in the **app header** (EN / বাংলা) on every authenticated page, plus login and the classic workbench pad Language control. UI chrome uses `LocaleProvider` + `useT`. Mic speech language remains Shift+click on each Mic·EN/BN.
+- **Nav dedupe (Rx editor home):** separate **Patients** and **Queue** nav pages were removed — the Rx editor Patient drawer already covers today’s queue, search, and new patient. Old `/patients` and `/queue` URLs redirect to `/rx-editor`. Classic workbench, Page Setting (classic pad layout), and Print profiles (chamber print kits) stay as distinct surfaces.
 - **Solo doctor intake (no assistant)**: workbench Patient section asks per chamber “Assistant for this chamber?” (`cos.doctor.chamberHasAssistant.v1`). **No** unlocks aligned name/phone/age/sex (sex is dropdown-only — **no Mic** anywhere for sex) + Mic on name/phone/age/search via `POST /patients` + `POST /queue`. Intake Mic (`sttMode=intake`) always uses **Chrome/Edge** for EN and BN. **Yes** keeps intake on Assistant desk. Preference is local to the PC/chamber.
 - **Doctor help slice**: handwritten **signature upload** (local `cos.doctor.signature.v1` → `prescriber.signatureDataUrl` via pad `data-logo`); demo **Dr. Ayesha Rahman** auto-loads sample sign (`public/demo/ayesha-rahman-signature.svg` / `installSampleAyeshaRahmanSignature`); **personal templates** (`+ Save mine`); **pediatric mg/kg helper** (age &lt; 12); **visit timeline** (Re-Rx); **follow-ups due** list in queue panel (`listMyPrescriptions` + `followUps.ts`). Allergy **NKDA** chip shows a hover popup with the full form (No Known Drug Allergies / BN). Smoke: `node scripts/smoke-doctor-assist.mjs`.
 - **API client / toast hygiene**: doctor `request()` always uses `cache: "no-store"` and rejects non-JSON bodies with a clear path error (stale proxy bodies like literal `en` used to toast-spam). Workbench **20s queue poll** refreshes quietly (`refreshQueue({ quiet: true })`); identical red toasts dedupe for 25s. Rx editor panels/drawers sit above the sticky action bar so medicine hits stay clickable. Assistant/admin sync badges use `pointer-events: none` (left edge) so they never cover Assign serial / footer actions.
@@ -242,7 +243,7 @@ flowchart TB
 | `SUPER_ADMIN` | `apps/web-admin` | Users, chambers, **medicine boost/rank**, **plans / subscriptions / releases**, audit |
 | `ADMIN` | `apps/web-admin` | Users/chambers/audit; ranking view-only (no plan pricing) |
 | _(public)_ | `apps/web-store` | Download installer, register clinic, join staff |
-| `DOCTOR` | `apps/web-doctor` (+ Desktop) | Default **Rx editor** + Classic workbench; JWT prescribe/queue; Library/Helper/Anatomy/Mic; print profiles; HTML via `CLINICAL_OS_DOCTOR_UI=html` |
+| `DOCTOR` | `apps/web-doctor` (+ Desktop) | Default **Rx editor** (patient search + today’s queue in Patient drawer) + Classic workbench; JWT prescribe/queue; Library/Helper/Anatomy/Mic; print profiles; no separate Patients/Queue nav pages; HTML via `CLINICAL_OS_DOCTOR_UI=html` |
 | `ASSISTANT` | `apps/web-assistant` | Queue/serial/vitals/fees; patient sex includes Others; field headset dictation (Mic / Alt+M) + name spelling teach; Vite `/api` proxy + dynamic `apiBase()` (desktop inject); Electron Mic uses `dictateOnce` |
 | `PATIENT` | `apps/web-patient` | Share-token Rx view |
 | `PHARMACIST` | `apps/web-pharmacy` | Verify-code check |
@@ -618,6 +619,7 @@ Update the **narrative** sections (not only run the script) if you:
 <!-- AUTO:CHANGELOG:START -->
 | Date | Change |
 |---|---|
+| 2026-12-17 | Remove duplicate Patients/Queue nav; language switch in doctor header |
 | 2026-12-17 | Quiet queue toast spam; STT embeddable import path; Rx panel z-index; sync-badge click-through |
 | 2026-12-17 | Merge v4 Rx editor + print profiles; default doctor home /rx-editor; keep classic workbench Mic + API pharma-bind search |
 | 2026-12-15 | Contributor bootstrap script + CONTRIBUTOR_SETUP / CONTRIBUTING guides |
@@ -845,7 +847,7 @@ Full list: [`DEFERRED_FEATURES.md`](./DEFERRED_FEATURES.md).
 <!-- AUTO:SNAPSHOT:START -->
 _Generated snapshot — regenerated by `scripts/sync-developer-doc.py`._
 
-- Snapshot time (UTC): `2026-12-17T06:54:04Z`
+- Snapshot time (UTC): `2026-12-17T06:58:30Z`
 - Desktop package name/version: `clinical-os-desktop@0.1.1`
 - Electron: `^33.2.1`
 - TypeScript: `^5.7.2`

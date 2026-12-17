@@ -10,7 +10,7 @@ import {
   setGeoChamberAutoEnabled,
 } from "../lib/chamberGeo";
 import { isDesktop } from "../lib/desktop";
-import { useT } from "../lib/i18n";
+import { useLocale, useT } from "../lib/i18n";
 import { getOrgPublicCached, loadOrgPublic, type OrgPublic } from "../lib/orgControls";
 import { hydratePrefsFromServer } from "../lib/prefs";
 import { useToast } from "../lib/toast";
@@ -29,6 +29,7 @@ export function AppShell() {
   const { session, logout, setChamber } = useAuth();
   const { toast } = useToast();
   const tr = useT();
+  const { locale, setLocale } = useLocale();
   const [sync, setSync] = useState<SyncStatus>(() => getStatus());
   const [org, setOrg] = useState<OrgPublic>(() => getOrgPublicCached());
   const [geoOn, setGeoOn] = useState(() => isGeoChamberAutoEnabled());
@@ -132,12 +133,6 @@ export function AppShell() {
           <NavLink to="/rx-editor" className={({ isActive }) => (isActive ? "active" : "")}>
             {tr("navRxEditor")}
           </NavLink>
-          <NavLink to="/patients" className={({ isActive }) => (isActive ? "active" : "")}>
-            {tr("navPatients")}
-          </NavLink>
-          <NavLink to="/queue" className={({ isActive }) => (isActive ? "active" : "")}>
-            {tr("navQueue")}
-          </NavLink>
           {org.features.library ? (
             <NavLink to="/library" className={({ isActive }) => (isActive ? "active" : "")}>
               {tr("navLibrary")}
@@ -155,6 +150,16 @@ export function AppShell() {
         </nav>
         <div className="header-spacer" />
         <div className="header-meta">
+          <select
+            className="header-select"
+            aria-label={tr("language")}
+            title={tr("language")}
+            value={locale}
+            onChange={(e) => setLocale(e.target.value === "bn" ? "bn" : "en")}
+          >
+            <option value="en">{tr("langEn")}</option>
+            <option value="bn">{tr("langBn")}</option>
+          </select>
           <span className={`sync-chip ${chipClass}`} title={sync.message}>
             {labelForChip(sync)}
           </span>
