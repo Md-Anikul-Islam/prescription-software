@@ -1,6 +1,7 @@
 import { observer } from "mobx-react-lite";
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { searchMedicines } from "../../../../api/client";
+import { DictationMic } from "../../../../components/DictationMic";
 import { useCatalog } from "../../../../catalog/catalog";
 import { listUsage, onUsageChange, recordUsage, usageKey } from "../../../../catalog/medicineDb";
 import { getOrgPublicCached } from "../../../../lib/orgControls";
@@ -14,12 +15,10 @@ type Hit = RecentMed & { id: string; company?: string; priceBdt?: number | null 
 type Option = { hit?: Hit; typed?: string };
 
 /**
- * Medicine search: brand or generic, ↑ ↓ to move, Enter to add. Searches the
- * medicine list stored on this computer (instant, works offline), ranked by
- * match, then the platform boost and order; the server answers until that
- * list has loaded. A name not in the list can be added as typed. With an
- * empty box: the doctor's most used medicines, then the platform's boosted
- * ones (25 in all), then common generics that fill the search box.
+ * Medicine search: brand or generic, ↑ ↓ to move, Enter to add.
+ * Online: API `/medicines/search` (JWT + Super Admin pharma-bind / ranking).
+ * Offline / API down: local IndexedDB catalogue. Empty box shows most-used
+ * then platform-boosted medicines, then common generics.
  */
 
 let usageVersion = 0;
@@ -29,8 +28,10 @@ const getUsageVersion = () => usageVersion;
 export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: SectionEditorProps) {
   const { index } = useCatalog();
   const local = !!index?.hasMedicines;
+  const searchAllowed = getOrgPublicCached().features.medicineSearch !== false;
   const [query, setQuery] = useState("");
   const [serverHits, setServerHits] = useState<Hit[]>([]);
+  const [preferServer, setPreferServer] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [cursor, setCursor] = useState(0);
@@ -44,10 +45,12 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
     return index!.searchMedicines(q, MATCH_LIMIT, getOrgPublicCached().searchBlocklist);
   }, [local, index, q]);
 
-  // Server search only while the local list is not ready.
+  // Prefer live API so pharma-bind / doctor-targeted ranking stay intact.
+  // Fall back to IndexedDB when offline or the request fails.
   useEffect(() => {
-    if (local || q.length < 2) {
+    if (!searchAllowed || q.length < 2) {
       setServerHits([]);
+      setPreferServer(false);
       setError("");
       setLoading(false);
       return;
@@ -56,15 +59,25 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
     setLoading(true);
     const t = window.setTimeout(() => {
       searchMedicines(q, 40)
-        .then((rows) => live && (setServerHits(rankMedicineHits(rows, q, MATCH_LIMIT).map((h) => ({ ...h, id: h.medicineId }))), setError("")))
-        .catch((e) => live && (setServerHits([]), setError(e instanceof Error ? e.message : "Search failed")))
+        .then((rows) => {
+          if (!live) return;
+          setServerHits(rankMedicineHits(rows, q, MATCH_LIMIT).map((h) => ({ ...h, id: h.medicineId })));
+          setPreferServer(true);
+          setError("");
+        })
+        .catch((e) => {
+          if (!live) return;
+          setServerHits([]);
+          setPreferServer(false);
+          if (!local) setError(e instanceof Error ? e.message : "Search failed");
+        })
         .finally(() => live && setLoading(false));
     }, 180);
     return () => {
       live = false;
       window.clearTimeout(t);
     };
-  }, [q, local]);
+  }, [q, local, searchAllowed]);
 
   const quick = useMemo(() => {
     const used = listUsage().map((u) => ({ ...u, used: u.count }));
@@ -82,7 +95,7 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
 
   const generics = useMemo(() => (local ? index!.commonGenerics(QUICK_LIMIT) : []), [local, index]);
 
-  const hits = local ? localHits : serverHits;
+  const hits = preferServer ? serverHits : localHits;
   const options: Option[] = q.length >= 2 ? [...hits.map((hit) => ({ hit })), { typed: q }] : [];
   const at = Math.min(cursor, Math.max(0, options.length - 1));
 
@@ -118,6 +131,12 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
 
   const name = (m: RecentMed) => [formLabel(normalizeForm(m.form)), m.brand].filter(Boolean).join(" ");
 
+  if (!searchAllowed) {
+    return (
+      <p className="rxe-muted">Medicine search is locked by Super Admin. You can still type a name if the line editor allows it.</p>
+    );
+  }
+
   return (
     <div className="rxe-addbox">
       <div className="rxe-addbox-field">
@@ -140,6 +159,13 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
             setCursor(0);
           }}
           onKeyDown={onKeyDown}
+        />
+        <DictationMic
+          value={query}
+          onTranscript={setQuery}
+          label="Dictate medicine search"
+          sttMode="drug"
+          preferLang="en-US"
         />
         {loading && <span className="rxe-muted rxe-addbox-status">Searching…</span>}
       </div>

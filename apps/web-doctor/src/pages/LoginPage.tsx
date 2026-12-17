@@ -57,7 +57,7 @@ export function LoginPage() {
   }, [trusted, method]);
 
   if (!loading && session) {
-    return <Navigate to="/workbench" replace />;
+    return <Navigate to="/rx-editor" replace />;
   }
 
   async function onSendOtp() {

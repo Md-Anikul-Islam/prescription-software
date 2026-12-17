@@ -31,8 +31,12 @@ export function DictateAdvice({ doc, ui }: SectionEditorProps) {
   return (
     <div className="rxe-dictate">
       <div className="rxe-dictate-row">
-        <DictationMic value={text} onTranscript={setText} label="Dictate advice" sttMode="chrome" preferLang="bn-BD" />
-        {!text && <span className="rxe-muted">Speak the advice. Shift+click the mic to switch Bangla / English.</span>}
+        <DictationMic value={text} onTranscript={setText} label="Dictate advice" sttMode="clinical" preferLang="bn-BD" />
+        {!text && (
+          <span className="rxe-muted">
+            Speak the advice (same Mic stack as Workbench: EN Whisper / BN Chrome). Shift+click switches Bangla / English.
+          </span>
+        )}
       </div>
       {text && (
         <>

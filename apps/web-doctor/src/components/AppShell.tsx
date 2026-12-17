@@ -129,8 +129,8 @@ export function AppShell() {
           </div>
         </div>
         <nav className="app-nav">
-          <NavLink to="/workbench" className={({ isActive }) => (isActive ? "active" : "")}>
-            {tr("navWorkbench")}
+          <NavLink to="/rx-editor" className={({ isActive }) => (isActive ? "active" : "")}>
+            {tr("navRxEditor")}
           </NavLink>
           <NavLink to="/patients" className={({ isActive }) => (isActive ? "active" : "")}>
             {tr("navPatients")}
@@ -143,14 +143,14 @@ export function AppShell() {
               {tr("navLibrary")}
             </NavLink>
           ) : null}
+          <NavLink to="/print-profiles" className={({ isActive }) => (isActive ? "active" : "")}>
+            {tr("navPrintProfiles")}
+          </NavLink>
           <NavLink to="/page-setting" className={({ isActive }) => (isActive ? "active" : "")}>
             {tr("navPageSetting")}
           </NavLink>
-          <NavLink to="/rx-editor" className={({ isActive }) => (isActive ? "active" : "")}>
-            {tr("navRxEditor")}
-          </NavLink>
-          <NavLink to="/print-profiles" className={({ isActive }) => (isActive ? "active" : "")}>
-            {tr("navPrintProfiles")}
+          <NavLink to="/workbench" className={({ isActive }) => (isActive ? "active" : "")}>
+            {tr("navWorkbench")}
           </NavLink>
         </nav>
         <div className="header-spacer" />

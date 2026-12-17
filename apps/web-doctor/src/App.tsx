@@ -68,7 +68,7 @@ export default function App() {
                 }
               />
             </Route>
-            <Route path="*" element={<Navigate to="/workbench" replace />} />
+            <Route path="*" element={<Navigate to="/rx-editor" replace />} />
           </Routes>
         </AuthProvider>
       </LocaleProvider>
