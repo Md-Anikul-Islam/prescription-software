@@ -89,15 +89,57 @@ export function usualDoseFor(line: Pick<RxLine, "brand" | "strength" | "generic"
   return g ? { dose: g, source: "generic" } : null;
 }
 
-/** Keeps a saved line's dose as this doctor's usual one, for the brand and for its generic. Unchanged doses are not sent again. */
+const RECENT_MAX = 5;
+const sameDose = (a: UsualDose, b: UsualDose) => a.dose === b.dose && a.unit === b.unit && a.timing === b.timing && a.duration === b.duration;
+
+/** The last few doses kept with a key (newest first), next to the usual one. */
+function readRecent(key: string): UsualDose[] {
+  const r = key ? getItem("dose", key)?.data?.recent : undefined;
+  if (!Array.isArray(r)) return [];
+  return r
+    .filter((x): x is Record<string, unknown> => !!x && typeof x === "object" && typeof (x as Record<string, unknown>).dose === "string")
+    .map((x) => ({ dose: String(x.dose), unit: String(x.unit ?? ""), timing: String(x.timing ?? ""), duration: String(x.duration ?? "") }));
+}
+
+/** This doctor's recent doses for the brand, then for the generic in this form and strength (newest first). */
+export function recentDosesFor(line: Pick<RxLine, "brand" | "strength" | "generic" | "form">): UsualDose[] {
+  const out: UsualDose[] = [];
+  for (const d of [...readRecent(brandKey(line)), ...readRecent(genericKey(line))]) {
+    if (!out.some((o) => sameDose(o, d))) out.push(d);
+  }
+  return out;
+}
+
+/**
+ * Keeps a saved line's dose as this doctor's usual one, for the brand and for its generic,
+ * plus a short list of recent doses for the dose options. Unchanged doses are not sent again.
+ */
 export function rememberDose(line: RxLine): void {
   if (!line.dose.trim()) return;
   const d: UsualDose = { dose: line.dose, unit: line.unit, timing: line.timing, duration: line.duration };
   for (const key of [brandKey(line), genericKey(line)]) {
     if (!key) continue;
     const prev = readDose(key);
-    if (prev && prev.dose === d.dose && prev.unit === d.unit && prev.timing === d.timing && prev.duration === d.duration) continue;
-    putItem("dose", key, d);
+    if (prev && sameDose(prev, d)) continue;
+    const recent = [d, ...readRecent(key).filter((r) => !sameDose(r, d))].slice(0, RECENT_MAX);
+    putItem("dose", key, { ...d, recent });
+  }
+}
+
+/** Makes a dose this doctor's default for the line's brand and generic (Make Default); keeps the recent list. */
+export function setDefaultDose(line: Pick<RxLine, "brand" | "strength" | "generic" | "form">, d: UsualDose): void {
+  for (const key of [brandKey(line), genericKey(line)]) {
+    if (!key) continue;
+    const recent = [d, ...readRecent(key).filter((r) => !sameDose(r, d))].slice(0, RECENT_MAX);
+    putItem("dose", key, { ...d, recent });
+  }
+}
+
+/** Clears this doctor's default for the line's brand and generic (Remove Default); recent doses stay as suggestions. */
+export function clearDefaultDose(line: Pick<RxLine, "brand" | "strength" | "generic" | "form">): void {
+  for (const key of [brandKey(line), genericKey(line)]) {
+    if (!key || !readDose(key)) continue;
+    putItem("dose", key, { dose: "", unit: "", timing: "", duration: "", recent: readRecent(key) });
   }
 }
 

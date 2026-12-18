@@ -21,6 +21,8 @@ export class EditorUi {
   lastTab: EditorPrefs["lastTab"];
   active: ActiveSection | null = null;
   layoutOpen = false;
+  /** Rx line being edited in place on the pad (popover under the line), or null. */
+  rxLine: number | null = null;
 
   constructor(prefs: EditorPrefs) {
     this.layout = prefs.layout;
@@ -36,6 +38,31 @@ export class EditorUi {
     this.lastTab[section] = t;
     this.active = { section, tab: t, itemIndex };
     this.layoutOpen = false;
+    this.rxLine = null;
+  }
+
+  /** Edits one Rx line in place on the pad; closes the section panel. */
+  openRxLine(index: number) {
+    this.active = null;
+    this.layoutOpen = false;
+    this.rxLine = index;
+  }
+
+  closeRxLine() {
+    this.rxLine = null;
+  }
+
+  /** Keeps open editors pointing at the right item after one is removed from a section. */
+  itemRemoved(section: SectionKey, index: number) {
+    if (section === "rx" && this.rxLine != null) {
+      if (this.rxLine === index) this.rxLine = null;
+      else if (this.rxLine > index) this.rxLine -= 1;
+    }
+    const a = this.active;
+    if (a?.section === section && a.itemIndex != null && a.itemIndex >= 0) {
+      if (a.itemIndex === index) this.active = { ...a, itemIndex: undefined };
+      else if (a.itemIndex > index) this.active = { ...a, itemIndex: a.itemIndex - 1 };
+    }
   }
 
   close() {
@@ -54,6 +81,7 @@ export class EditorUi {
   }
 
   isHighlighted(section: SectionKey, index: number): boolean {
+    if (section === "rx" && this.rxLine === index) return true;
     return this.active?.section === section && this.active.itemIndex === index;
   }
 
@@ -61,7 +89,10 @@ export class EditorUi {
 
   setLayoutOpen(open: boolean) {
     this.layoutOpen = open;
-    if (open) this.active = null;
+    if (open) {
+      this.active = null;
+      this.rxLine = null;
+    }
   }
 
   setColumns(columns: 1 | 2) {

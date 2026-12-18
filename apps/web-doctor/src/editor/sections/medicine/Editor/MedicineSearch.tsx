@@ -1,30 +1,44 @@
 import { observer } from "mobx-react-lite";
-import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
 import { searchMedicines } from "../../../../api/client";
 import { DictationMic } from "../../../../components/DictationMic";
 import { useCatalog } from "../../../../catalog/catalog";
 import { listUsage, onUsageChange, recordUsage, usageKey } from "../../../../catalog/medicineDb";
 import { getOrgPublicCached } from "../../../../lib/orgControls";
-import { MATCH_LIMIT, QUICK_LIMIT } from "../../shared/AddBox";
 import type { SectionEditorProps } from "../../types";
 import { formLabel } from "../format";
 import { normalizeForm, rankMedicineHits, rxLineFromPick } from "../model";
 
 type RecentMed = { id?: string; brand: string; generic: string; strength: string; form: string };
 type Hit = RecentMed & { id: string; company?: string; priceBdt?: number | null };
-type Option = { hit?: Hit; typed?: string };
+type Generic = { generic: string; brands: number };
+type Option = { hit?: Hit; typed?: string; generic?: Generic };
+
+/** Page sizes for "Load more". */
+const QUICK_PAGE = 12;
+const QUICK_MAX = 120;
+const MATCH_PAGE = 20;
+const MATCH_MAX_SERVER = 100; // API caps /medicines/search at 100
+const MATCH_MAX_LOCAL = 200;
+const GENERIC_PAGE = 30;
 
 /**
- * Medicine search: brand or generic, ↑ ↓ to move, Enter to add.
- * Online: API `/medicines/search` (JWT + Super Admin pharma-bind / ranking).
- * Offline / API down: local IndexedDB catalogue. Empty box shows most-used
- * then platform-boosted medicines, then common generics.
+ * Medicine search, one box, two modes switched by the Generic toggle:
+ *  - Brand (default): brand or generic, ↑ ↓ to move, Enter to add. Online uses the API
+ *    `/medicines/search` (pharma-bind / ranking); offline or API down, the local catalogue.
+ *    Empty box: most used, then platform-boosted medicines.
+ *  - Generic (local catalogue): the box finds generics; pick one and the same box then
+ *    filters that generic's medicines. Backspace on an empty box goes back to generics.
+ * Every list loads more on demand.
  */
 
 let usageVersion = 0;
 onUsageChange(() => usageVersion++);
 const subscribeUsage = (l: () => void) => onUsageChange(l);
 const getUsageVersion = () => usageVersion;
+/** The mode the doctor used last, kept while the app is open. */
+let lastGenericMode = false;
+
 export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: SectionEditorProps) {
   const { index } = useCatalog();
   const local = !!index?.hasMedicines;
@@ -35,20 +49,48 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [cursor, setCursor] = useState(0);
+  const [limit, setLimit] = useState(MATCH_PAGE);
+  const [quickShown, setQuickShown] = useState(QUICK_PAGE);
+  const [genericModeState, setGenericModeState] = useState(lastGenericMode);
+  const [picked, setPicked] = useState<Generic | null>(null);
   const usageTick = useSyncExternalStore(subscribeUsage, getUsageVersion);
   const input = useRef<HTMLInputElement>(null);
   const listId = useId();
   const q = query.trim();
+  const genericMode = genericModeState && local;
+  const brandSearch = !genericMode && q.length >= 2;
+  const matchMax = preferServer || !local ? MATCH_MAX_SERVER : MATCH_MAX_LOCAL;
+
+  const focusBox = () => window.setTimeout(() => input.current?.focus(), 0);
+  const reset = () => {
+    setQuery("");
+    setCursor(0);
+  };
+  const toggleGeneric = () => {
+    lastGenericMode = !genericMode;
+    setGenericModeState(!genericMode);
+    setPicked(null);
+    reset();
+    focusBox();
+  };
+  const pickGeneric = (g: Generic) => {
+    setPicked(g);
+    reset();
+    focusBox();
+  };
+
+  // A new query, mode or generic starts from the first page again.
+  useEffect(() => setLimit(genericMode && !picked ? GENERIC_PAGE : MATCH_PAGE), [q, genericMode, picked]);
 
   const localHits = useMemo<Hit[]>(() => {
-    if (!local || q.length < 2) return [];
-    return index!.searchMedicines(q, MATCH_LIMIT, getOrgPublicCached().searchBlocklist);
-  }, [local, index, q]);
+    if (!local || !brandSearch) return [];
+    return index!.searchMedicines(q, limit, getOrgPublicCached().searchBlocklist);
+  }, [local, index, q, brandSearch, limit]);
 
   // Prefer live API so pharma-bind / doctor-targeted ranking stay intact.
   // Fall back to IndexedDB when offline or the request fails.
   useEffect(() => {
-    if (!searchAllowed || q.length < 2) {
+    if (!searchAllowed || !brandSearch) {
       setServerHits([]);
       setPreferServer(false);
       setError("");
@@ -57,11 +99,12 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
     }
     let live = true;
     setLoading(true);
+    const n = Math.min(limit, MATCH_MAX_SERVER);
     const t = window.setTimeout(() => {
-      searchMedicines(q, 40)
+      searchMedicines(q, n)
         .then((rows) => {
           if (!live) return;
-          setServerHits(rankMedicineHits(rows, q, MATCH_LIMIT).map((h) => ({ ...h, id: h.medicineId })));
+          setServerHits(rankMedicineHits(rows, q, n).map((h) => ({ ...h, id: h.medicineId })));
           setPreferServer(true);
           setError("");
         })
@@ -77,11 +120,11 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
       live = false;
       window.clearTimeout(t);
     };
-  }, [q, local, searchAllowed]);
+  }, [q, local, searchAllowed, brandSearch, limit]);
 
-  const quick = useMemo(() => {
+  const quickAll = useMemo(() => {
     const used = listUsage().map((u) => ({ ...u, used: u.count }));
-    const boosted = local ? index!.topMedicines(QUICK_LIMIT).map((m) => ({ ...m, used: 0 })) : [];
+    const boosted = local ? index!.topMedicines(QUICK_MAX).map((m) => ({ ...m, used: 0 })) : [];
     const seen = new Set<string>();
     return [...used, ...boosted]
       .filter((m) => {
@@ -90,14 +133,42 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
         seen.add(k);
         return true;
       })
-      .slice(0, QUICK_LIMIT);
+      .slice(0, QUICK_MAX);
   }, [local, index, usageTick]);
 
-  const generics = useMemo(() => (local ? index!.commonGenerics(QUICK_LIMIT) : []), [local, index]);
+  // Generic mode, nothing picked: generics matching the box (all of them when empty).
+  const generics = useMemo<Generic[]>(
+    () => (genericMode && !picked ? index!.findGenerics(q, limit + 1) : []),
+    [genericMode, picked, index, q, limit],
+  );
 
-  const hits = preferServer ? serverHits : localHits;
-  const options: Option[] = q.length >= 2 ? [...hits.map((hit) => ({ hit })), { typed: q }] : [];
+  // Generic mode, a generic picked: its medicines, filtered by every word in the box.
+  const genericMeds = useMemo<Hit[]>(() => {
+    if (!genericMode || !picked) return [];
+    const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+    return index!
+      .medicinesForGeneric(picked.generic, MATCH_MAX_LOCAL)
+      .filter((m) => {
+        const hay = `${m.brand} ${formLabel(normalizeForm(m.form))} ${m.form} ${m.strength} ${m.company}`.toLowerCase();
+        return words.every((w) => hay.includes(w));
+      });
+  }, [genericMode, picked, index, q]);
+
+  let options: Option[] = [];
+  let more = false;
+  if (brandSearch) {
+    const hits = preferServer ? serverHits : localHits;
+    options = [...hits.map((hit) => ({ hit })), { typed: q }];
+    more = hits.length >= limit && limit < matchMax;
+  } else if (genericMode && picked) {
+    options = genericMeds.slice(0, limit).map((hit) => ({ hit }));
+    more = genericMeds.length > limit;
+  } else if (genericMode && q) {
+    options = generics.slice(0, limit).map((generic) => ({ generic }));
+    more = generics.length > limit;
+  }
   const at = Math.min(cursor, Math.max(0, options.length - 1));
+  const loadMore = () => setLimit((n) => n + (genericMode && !picked ? GENERIC_PAGE : MATCH_PAGE));
 
   const add = (o: Option | { hit: RecentMed }) => {
     const h = o.hit;
@@ -107,10 +178,12 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
     if (!line.brand.trim()) return;
     if (h) recordUsage({ id: h.id, brand: h.brand, generic: h.generic, strength: h.strength, form: h.form });
     ui.open("rx", "list", doc.addItem("rx", line));
-    setQuery("");
-    setCursor(0);
+    setPicked(null);
+    reset();
     input.current?.focus();
   };
+
+  const choose = (o: Option) => (o.generic ? pickGeneric(o.generic) : add(o));
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "ArrowDown" && options.length) {
@@ -121,15 +194,17 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
       setCursor((at - 1 + options.length) % options.length);
     } else if (e.key === "Enter") {
       e.preventDefault();
-      if (options[at]) add(options[at]);
-    } else if (e.key === "Escape" && query) {
+      if (options[at]) choose(options[at]);
+    } else if (e.key === "Backspace" && !query && picked) {
+      e.preventDefault();
+      setPicked(null);
+    } else if (e.key === "Escape" && (query || picked)) {
       e.stopPropagation();
       e.nativeEvent.stopImmediatePropagation();
-      setQuery("");
+      if (query) setQuery("");
+      else setPicked(null);
     }
   };
-
-  const name = (m: RecentMed) => [formLabel(normalizeForm(m.form)), m.brand].filter(Boolean).join(" ");
 
   if (!searchAllowed) {
     return (
@@ -137,12 +212,33 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
     );
   }
 
+  const placeholder = !genericMode
+    ? "Type a medicine (brand or generic), e.g. napa"
+    : picked
+      ? `Filter ${picked.generic} medicines, e.g. 500 or syrup`
+      : "Type a generic, e.g. paracetamol";
+
   return (
-    <div className="rxe-addbox">
+    <div className={`rxe-addbox${genericMode ? " is-generic-mode" : ""}`}>
       <div className="rxe-addbox-field">
         <span className="rxe-addbox-plus" aria-hidden="true">
           +
         </span>
+        {picked && (
+          <button
+            type="button"
+            className="rxe-addbox-token"
+            title="Back to all generics (Backspace)"
+            onClick={() => {
+              setPicked(null);
+              focusBox();
+            }}
+          >
+            {picked.generic}
+            <span aria-hidden="true">×</span>
+            <span className="sr-only">, back to all generics</span>
+          </button>
+        )}
         <input
           ref={input}
           type="text"
@@ -152,14 +248,27 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
           aria-expanded={options.length > 0}
           aria-controls={listId}
           aria-autocomplete="list"
-          aria-label="Search medicine by brand or generic"
-          placeholder="Type a medicine (brand or generic), e.g. napa"
+          aria-label={genericMode ? (picked ? `Search ${picked.generic} medicines` : "Search generic") : "Search medicine by brand or generic"}
+          placeholder={placeholder}
           onChange={(e) => {
             setQuery(e.target.value);
             setCursor(0);
           }}
           onKeyDown={onKeyDown}
         />
+        {loading && <span className="rxe-muted rxe-addbox-status">Searching…</span>}
+        {local && (
+          <button
+            type="button"
+            className={`rxe-mode-toggle${genericMode ? " is-generic" : ""}`}
+            aria-label={genericMode ? "Switch to medicine search" : "Switch to generic search"}
+            title={genericMode ? "Searching by generic. Click to search medicines." : "Searching medicines. Click to search by generic."}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={toggleGeneric}
+          >
+            {genericMode ? "Medicine" : "Generic"}
+          </button>
+        )}
         <DictationMic
           value={query}
           onTranscript={setQuery}
@@ -167,46 +276,60 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
           sttMode="drug"
           preferLang="en-US"
         />
-        {loading && <span className="rxe-muted rxe-addbox-status">Searching…</span>}
       </div>
       {error && <p className="rxe-error">Medicine search is not available: {error}. You can still add a name as typed.</p>}
       {options.length > 0 && (
-        <ul id={listId} className="rxe-suggest is-meds" role="listbox">
-          {options.map((o, i) => (
-            <li
-              key={o.hit ? o.hit.id : `typed:${o.typed}`}
-              role="option"
-              aria-selected={i === at}
-              className={i === at ? "is-on" : ""}
-              onMouseDown={(e) => e.preventDefault()}
-              onMouseEnter={() => setCursor(i)}
-              onClick={() => add(o)}
-            >
-              {o.hit ? (
-                <>
+        <div className="rxe-suggest-wrap">
+          {genericMode && picked && (
+            <span className="rxe-quick-label">
+              {picked.generic} · {genericMeds.length} {genericMeds.length === 1 ? "medicine" : "medicines"}
+            </span>
+          )}
+          <ul id={listId} className="rxe-suggest is-meds" role="listbox">
+            {options.map((o, i) => (
+              <li
+                key={o.hit ? o.hit.id : o.generic ? `g:${o.generic.generic}` : `typed:${o.typed}`}
+                role="option"
+                aria-selected={i === at}
+                className={i === at ? "is-on" : ""}
+                onMouseDown={(e) => e.preventDefault()}
+                onMouseEnter={() => setCursor(i)}
+                onClick={() => choose(o)}
+              >
+                {o.hit ? (
+                  <MedLine m={o.hit} />
+                ) : o.generic ? (
+                  <>
+                    <span>
+                      <strong>{o.generic.generic}</strong>
+                    </span>
+                    <small className="rxe-muted">{o.generic.brands} brands · Enter to see them</small>
+                  </>
+                ) : (
                   <span>
-                    <strong>{name(o.hit)}</strong> {o.hit.strength}
+                    Add “<strong>{o.typed}</strong>” as typed
                   </span>
-                  <small className="rxe-muted">
-                    {[o.hit.generic, o.hit.company].filter(Boolean).join(" · ")}
-                    {o.hit.priceBdt != null ? ` · ৳${o.hit.priceBdt}` : ""}
-                  </small>
-                </>
-              ) : (
-                <span>
-                  Add “<strong>{o.typed}</strong>” as typed
-                </span>
-              )}
-            </li>
-          ))}
-        </ul>
+                )}
+              </li>
+            ))}
+          </ul>
+          {more && (
+            <LoadMore busy={loading} onClick={loadMore}>
+              {genericMode && !picked ? "Load more generics" : "Load more medicines"}
+            </LoadMore>
+          )}
+        </div>
       )}
-      {q.length > 0 && q.length < 2 && <p className="rxe-muted">Type at least 2 letters.</p>}
-      {!q && quick.length > 0 && (
+      {genericMode && picked && options.length === 0 && <p className="rxe-muted">No {picked.generic} medicine matches “{q}”.</p>}
+      {genericMode && !picked && q && options.length === 0 && <p className="rxe-muted">No generic matches “{q}”.</p>}
+      {!genericMode && q.length > 0 && q.length < 2 && <p className="rxe-muted">Type at least 2 letters.</p>}
+
+      {/* Empty box: suggested medicines (brand mode) or common generics (generic mode). */}
+      {!q && !genericMode && quickAll.length > 0 && (
         <div className="rxe-quick">
-          <span className="rxe-quick-label">{quick.some((m) => m.used) ? "Your most used, then suggested" : "Suggested"}</span>
+          <span className="rxe-quick-label">{quickAll.some((m) => m.used) ? "Your most used, then suggested" : "Suggested"}</span>
           <div className="rxe-chips">
-            {quick.map((m) => (
+            {quickAll.slice(0, quickShown).map((m) => (
               <button
                 key={usageKey(m)}
                 type="button"
@@ -214,34 +337,53 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
                 title={[m.generic, m.used ? `prescribed ${m.used}×` : ""].filter(Boolean).join(" · ")}
                 onClick={() => add({ hit: m })}
               >
-                + {name(m)} {m.strength}
+                + {medName(m)} {m.strength}
               </button>
             ))}
           </div>
+          {quickShown < quickAll.length && (
+            <LoadMore onClick={() => setQuickShown((n) => n + QUICK_PAGE)}>Load more ({quickAll.length - quickShown} more)</LoadMore>
+          )}
         </div>
       )}
-      {!q && generics.length > 0 && (
+      {!q && genericMode && !picked && generics.length > 0 && (
         <div className="rxe-quick">
-          <span className="rxe-quick-label">Common generics (click to see brands)</span>
+          <span className="rxe-quick-label">Common generics: pick one to see its medicines</span>
           <div className="rxe-chips">
-            {generics.map((g) => (
-              <button
-                key={g.generic}
-                type="button"
-                className="rxe-chip is-generic"
-                title={`${g.brands} brands`}
-                onClick={() => {
-                  setQuery(g.generic);
-                  setCursor(0);
-                  input.current?.focus();
-                }}
-              >
-                {g.generic}
+            {generics.slice(0, limit).map((g) => (
+              <button key={g.generic} type="button" className="rxe-chip is-generic" title={`${g.generic} · ${g.brands} brands`} onClick={() => pickGeneric(g)}>
+                <span className="rxe-chip-text">{g.generic}</span>
+                <span className="rxe-chip-count">{g.brands}</span>
               </button>
             ))}
           </div>
+          {generics.length > limit && <LoadMore onClick={loadMore}>Load more generics</LoadMore>}
         </div>
       )}
     </div>
   );
 });
+
+const medName = (m: RecentMed) => [formLabel(normalizeForm(m.form)), m.brand].filter(Boolean).join(" ");
+
+function MedLine({ m }: { m: Hit }) {
+  return (
+    <>
+      <span>
+        <strong>{medName(m)}</strong> {m.strength}
+      </span>
+      <small className="rxe-muted">
+        {[m.generic, m.company].filter(Boolean).join(" · ")}
+        {m.priceBdt != null ? ` · ৳${m.priceBdt}` : ""}
+      </small>
+    </>
+  );
+}
+
+function LoadMore({ onClick, busy, children }: { onClick: () => void; busy?: boolean; children: ReactNode }) {
+  return (
+    <button type="button" className="rxe-loadmore" onClick={onClick} disabled={busy} onMouseDown={(e) => e.preventDefault()}>
+      {busy ? "Loading…" : children}
+    </button>
+  );
+}

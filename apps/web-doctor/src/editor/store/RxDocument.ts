@@ -2,6 +2,7 @@ import { makeAutoObservable, toJS } from "mobx";
 import { applyGroup, removeGroup, type GroupContent, type GroupSection } from "../../groups/apply";
 import { emptyContent, type FuContent, type OeFinding, type RxContentV2 } from "../content";
 import { CORE_SECTIONS, getModule, type SectionKey, type VitalKey } from "../sections";
+import { VITALS_LINE_INDEX } from "../sections/onExamination/model";
 
 /** Sections whose items are a plain list in content (O/E edits its findings). */
 export type ListKey = Exclude<SectionKey, "fu">;
@@ -63,6 +64,16 @@ export class RxDocument {
   removeItem(key: ListKey, index: number) {
     const l = this.list(key);
     if (index >= 0 && index < l.length) l.splice(index, 1);
+  }
+
+  /**
+   * Removes one pad line of a section: a list item, the O/E vitals line
+   * (clears the vitals) or the follow-up line (clears the follow-up).
+   */
+  removePadLine(key: SectionKey, index: number) {
+    if (key === "fu") this.content.fu = null;
+    else if (key === "oe" && index === VITALS_LINE_INDEX) this.content.oe.vitals = {};
+    else this.removeItem(key, index);
   }
 
   /** Moves an item up (-1) or down (+1) in its section. */

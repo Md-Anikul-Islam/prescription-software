@@ -1,0 +1,440 @@
+import { observer } from "mobx-react-lite";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCatalog } from "../../../../catalog/catalog";
+import type { RxLine } from "../../../content";
+import type { RxDocument } from "../../../store/RxDocument";
+import { RX_TIMING } from "../meta";
+import { UNIT_BN, formLabel } from "../format";
+import {
+  DOSE_MORE,
+  DOSE_PAGE,
+  DUR_NUM_MORE,
+  DUR_NUM_PAGE,
+  DUR_UNITS,
+  isTopical,
+  joinSlots,
+  normalizeDoseValue,
+  parseDuration,
+  parseSlots,
+  resizeSlots,
+  slotLabels,
+  timesDailyBn,
+  unitsForForm,
+  type DurUnit,
+} from "../dose";
+import { MedicineMenu } from "./MedicineMenu";
+import { Pill, useFitPopover, type PillOption } from "./Pill";
+
+const toBn = (s: string) => s.replace(/[0-9]/g, (d) => "০১২৩৪৫৬৭৮৯"[Number(d)]);
+const fromBn = (s: string) => s.replace(/[০-৯]/g, (x) => String("০১২৩৪৫৬৭৮৯".indexOf(x)));
+const opts = (values: string[]): PillOption[] => values.map((v) => ({ value: v, label: toBn(v) }));
+
+/** Spelling variants doctors use for the same remark (খাওয়ার / খাবার, extra spaces). */
+const remarkKey = (s: string) => s.trim().replace(/খাওয়ার|খাওয়ার/g, "খাবার").replace(/\s+/g, " ").toLowerCase();
+
+/** The When option a remark really is ("খাওয়ার পরে" → after_food), so it is not kept as a duplicate remark. */
+function timingOf(remark: string): string | null {
+  const k = remarkKey(remark);
+  const hit = RX_TIMING.find((t) => remarkKey(t.labelBn ?? "") === k || t.label.toLowerCase() === k);
+  if (hit) return hit.value;
+  if (/^খাবারের?\s*(পরে|পর)$/.test(k)) return "after_food";
+  if (/^খাবারের?\s*আগে$/.test(k)) return "before_food";
+  if (/^খাবারের?\s*(সাথে|সঙ্গে)$/.test(k)) return "with_food";
+  return null;
+}
+
+/** Remarks live in the line's note, joined with ", " (that is how they print). */
+export const splitRemarks = (note?: string) => (note ?? "").split(/\s*,\s*/).map((s) => s.trim()).filter(Boolean);
+const joinRemarks = (list: string[]) => (list.length ? list.join(", ") : undefined);
+
+/**
+ * One Rx line as a clean two-line card that reads like the prescription:
+ * name (☰ menu, ✕), then one line — Dose · Unit · For · When & remarks — where
+ * When (খাবার পরে…) and the remarks share one multi-select field.
+ * Used for every line in the Rx panel and for one line in place on the pad.
+ */
+export const MedicineCard = observer(function MedicineCard({
+  doc,
+  index,
+  active,
+  movable,
+  onRemoved,
+}: {
+  doc: RxDocument;
+  index: number;
+  active?: boolean;
+  movable?: boolean;
+  onRemoved?: () => void;
+}) {
+  const line = doc.content.rx[index];
+  if (!line) return null;
+  const set = (patch: Partial<RxLine>) => doc.updateItem("rx", index, { ...patch, confirmed: true });
+  const total = doc.content.rx.length;
+
+  return (
+    <div className={`rxe-mcard${active ? " is-active" : ""}`} data-rx-index={index}>
+      <div className="rxe-mcard-head">
+        <span className="rxe-mcard-num">{index + 1}</span>
+        <span className="rxe-mcard-name">
+          <strong>{[formLabel(line.form), line.brand].filter(Boolean).join(" ")}</strong>
+          {line.strength && <span> {line.strength}</span>}
+          {line.generic && <small>{line.generic}</small>}
+        </span>
+        <span className="rxe-mcard-tools">
+          {movable && total > 1 && (
+            <span className="rxe-mcard-move">
+              <button type="button" aria-label={`Move ${line.brand} up`} disabled={index === 0} onClick={() => doc.moveItem("rx", index, -1)}>
+                ↑
+              </button>
+              <button type="button" aria-label={`Move ${line.brand} down`} disabled={index === total - 1} onClick={() => doc.moveItem("rx", index, 1)}>
+                ↓
+              </button>
+            </span>
+          )}
+          <MedicineMenu doc={doc} index={index} />
+          <button
+            type="button"
+            className="rxe-mcard-x"
+            aria-label={`Remove ${line.brand}`}
+            title="Remove"
+            onClick={() => {
+              doc.removeItem("rx", index);
+              onRemoved?.();
+            }}
+          >
+            ✕
+          </button>
+        </span>
+      </div>
+
+      <div className="rxe-mcard-sig">
+        <DoseField line={line} set={set} />
+        {!isTopical(line.form) && (
+          <Field caption="Unit">
+            <Pill
+              label="Unit"
+              lang="bn"
+              value={line.unit}
+              options={unitChoices(line).map((u) => ({ value: u, label: UNIT_BN[u] ?? u }))}
+              onPick={(unit) => set({ unit })}
+              type={{ placeholder: "Other unit…" }}
+            />
+          </Field>
+        )}
+        <DurationField value={line.duration} onChange={(duration) => set({ duration })} />
+        <Field caption="When & remarks" grow>
+          <Remarks line={line} set={set} />
+        </Field>
+      </div>
+    </div>
+  );
+});
+
+function Field({ caption, extra, children, grow }: { caption: string; extra?: ReactNode; children: ReactNode; grow?: boolean }) {
+  return (
+    <span className={`rxe-field2${grow ? " is-grow" : ""}`}>
+      <span className="rxe-field2-cap">
+        {caption}
+        {extra}
+      </span>
+      <span className="rxe-field2-val">{children}</span>
+    </span>
+  );
+}
+
+function unitChoices(line: RxLine): string[] {
+  const list = unitsForForm(line.form);
+  return line.unit && !list.includes(line.unit) ? [...list, line.unit] : list;
+}
+
+/** Dose: one pill per time of day, and "3×" to change how many times a day. */
+const DoseField = observer(function DoseField({ line, set }: { line: RxLine; set: (p: Partial<RxLine>) => void }) {
+  const parsed = parseSlots(line.dose);
+  const custom = !!line.dose.trim() && !parsed;
+  const [count, setCount] = useState(parsed?.length ?? 3);
+
+  if (isTopical(line.form)) {
+    return (
+      <Field caption="Apply">
+        <Pill
+          label="Apply"
+          lang="bn"
+          value={line.dose}
+          options={[1, 2, 3, 4].map((c) => ({ value: timesDailyBn(c), label: timesDailyBn(c) }))}
+          onPick={(dose) => set({ dose, unit: "" })}
+          type={{ placeholder: "e.g. আক্রান্ত স্থানে" }}
+        />
+      </Field>
+    );
+  }
+
+  const slots = parsed ?? Array.from({ length: count }, () => "0");
+  const labels = slotLabels(slots.length);
+  const times = (
+    <Pill
+      className="is-mini"
+      label="Times a day"
+      value={custom ? "" : String(slots.length)}
+      display={custom ? "custom" : `${slots.length}×`}
+      options={[1, 2, 3, 4].map((c) => ({ value: String(c), label: `${c}× a day` }))}
+      onPick={(v) => {
+        const c = Number(v);
+        if (!Number.isInteger(c) || c < 1) {
+          set({ dose: v });
+          return;
+        }
+        setCount(c);
+        set({ dose: joinSlots(resizeSlots(parsed ?? slots, c)) });
+      }}
+      type={{ placeholder: "Custom dose, e.g. 10 units" }}
+    />
+  );
+  return (
+    <Field caption="Dose" extra={times}>
+      {custom ? (
+        <Pill label="Dose" value={line.dose} options={[{ value: "", label: "Clear" }]} onPick={(dose) => set({ dose })} type={{ placeholder: "e.g. 10 units" }} />
+      ) : (
+        slots.map((v, si) => (
+          <span key={si} className="rxe-slot-cell" title={`${labels[si].en} · ${labels[si].bn}`}>
+            {si > 0 && <span className="rxe-slot-plus">+</span>}
+            <Pill
+              className={v === "0" ? "is-zero" : ""}
+              label={labels[si].en}
+              value={v}
+              display={<span lang="bn">{toBn(v)}</span>}
+              options={opts(DOSE_PAGE)}
+              more={opts(DOSE_MORE)}
+              onPick={(nv) => {
+                const next = [...slots];
+                next[si] = nv;
+                set({ dose: joinSlots(next) });
+              }}
+              type={{ placeholder: "Type…", normalize: normalizeDoseValue }}
+            />
+          </span>
+        ))
+      )}
+    </Field>
+  );
+});
+
+/** For: number and unit (দিন / সপ্তাহ / মাস), or চলবে. */
+function DurationField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const d = parseDuration(value);
+  const cont = !!d && "cont" in d;
+  const num = d && "n" in d ? String(d.n) : "";
+  const unit: DurUnit = d && "n" in d ? d.unit : "d";
+  const free = !!value.trim() && !d;
+  return (
+    <Field caption="For">
+      {free ? (
+        <Pill label="Duration" value={value} options={[{ value: "", label: "Clear" }]} onPick={onChange} type={{ placeholder: "e.g. 10 days" }} align="right" />
+      ) : (
+        <>
+          {!cont && (
+            <Pill
+              label="Duration"
+              value={num}
+              placeholder="—"
+              display={num ? <span lang="bn">{toBn(num)}</span> : undefined}
+              options={opts(DUR_NUM_PAGE)}
+              more={opts(DUR_NUM_MORE)}
+              onPick={(n) => onChange(n ? `${n}${unit}` : "")}
+              type={{ placeholder: "Type…", normalize: (s) => fromBn(s).replace(/\D/g, "") }}
+              align="right"
+            />
+          )}
+          <Pill
+            label="Duration unit"
+            lang="bn"
+            value={cont ? "cont" : unit}
+            options={[...DUR_UNITS.map((u) => ({ value: u.value, label: u.labelBn })), { value: "cont", label: "চলবে" }]}
+            onPick={(u) => onChange(u === "cont" ? "cont" : `${num || 1}${u}`)}
+            align="right"
+          />
+        </>
+      )}
+    </Field>
+  );
+}
+
+type Opt = { kind: "when"; value: string; label: string } | { kind: "remark"; label: string; isNew?: boolean };
+const optKey = (o: Opt) => (o.kind === "when" ? `when:${o.value}` : `${o.isNew ? "new" : "r"}:${o.label}`);
+
+/**
+ * When and remarks in one field, on the sig line: the When (খাবার পরে…) is the
+ * first chip, remarks follow. The dropdown lists When options first (one at a
+ * time) and saved remarks after (tick several). Typing filters both; Enter adds
+ * the highlighted one or what was typed (a typed "খাওয়ার পরে" sets When);
+ * Backspace in an empty box removes the last chip.
+ */
+function Remarks({ line, set }: { line: RxLine; set: (p: Partial<RxLine>) => void }) {
+  const { index: catalog } = useCatalog();
+  const chosen = splitRemarks(line.note);
+  const [q, setQ] = useState("");
+  const [open, setOpen] = useState(false);
+  const [cursor, setCursor] = useState(0);
+  const box = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const query = q.trim();
+  const qk = remarkKey(query);
+  const when = RX_TIMING.find((t) => t.value === line.timing);
+  const whenLabel = when ? (when.labelBn ?? when.label) : line.timing;
+
+  // When options matching the box, then saved remarks that are not a When option (one per spelling).
+  const whens: Opt[] = RX_TIMING.filter((t) => !qk || remarkKey(t.labelBn ?? "").includes(qk) || t.label.toLowerCase().includes(qk)).map((t) => ({
+    kind: "when",
+    value: t.value,
+    label: t.labelBn ?? t.label,
+  }));
+  const seen = new Set<string>();
+  const remarks: Opt[] = (catalog ? catalog.search(["rxnote"], query, 40).map((t) => t.label) : [])
+    .filter((r) => {
+      const k = remarkKey(r);
+      if (timingOf(r) || seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    })
+    .map((label) => ({ kind: "remark", label }));
+  const typedIsNew = !!query && !timingOf(query) && !remarks.some((r) => remarkKey(r.label) === qk);
+  const list: Opt[] = [...(typedIsNew ? [{ kind: "remark" as const, label: query, isNew: true }] : []), ...whens, ...remarks];
+  const pop = useRef<HTMLDivElement>(null);
+  useFitPopover(pop, open && list.length > 0, [list.length]);
+  const at = Math.min(cursor, Math.max(0, list.length - 1));
+
+  const setList = (next: string[]) => set({ note: joinRemarks(next) });
+  const isOn = (o: Opt) => (o.kind === "when" ? o.value === line.timing : chosen.some((c) => remarkKey(c) === remarkKey(o.label)));
+  const choose = (o: Opt) => {
+    if (o.kind === "when") {
+      set({ timing: o.value === line.timing ? "" : o.value });
+    } else {
+      const timing = timingOf(o.label);
+      if (timing) set({ timing });
+      else {
+        const has = chosen.find((c) => remarkKey(c) === remarkKey(o.label));
+        setList(has ? chosen.filter((c) => c !== has) : [...chosen, o.label.trim()]);
+      }
+    }
+    setQ("");
+    setCursor(0);
+    input.current?.focus();
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [open]);
+
+  const chip = (key: string, text: string, onRemove: () => void, extra = "", title?: string) => (
+    <span key={key} className={`rxe-remark-chip${extra}`} lang="bn" title={title}>
+      {text}
+      <button
+        type="button"
+        aria-label={`Remove ${text}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          onRemove();
+        }}
+      >
+        ✕
+      </button>
+    </span>
+  );
+
+  return (
+    <div ref={box} className={`rxe-remarks${open ? " is-open" : ""}`} onClick={() => input.current?.focus()}>
+      {line.timing && chip("when", whenLabel, () => set({ timing: "" }), " is-when")}
+      {chosen.map((r) =>
+        timingOf(r)
+          ? chip(r, r, () => setList(chosen.filter((c) => c !== r)), " is-dup", "Repeats the before/after-food chip: remove it")
+          : chip(r, r, () => setList(chosen.filter((c) => c !== r))),
+      )}
+      <input
+        ref={input}
+        value={q}
+        lang="bn"
+        placeholder={line.timing || chosen.length ? "Add…" : "খাবার পরে, remarks…"}
+        aria-label="When and remarks"
+        aria-expanded={open}
+        role="combobox"
+        onFocus={() => setOpen(true)}
+        onChange={(e) => {
+          setQ(e.target.value);
+          setCursor(0);
+          setOpen(true);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown" && list.length) {
+            e.preventDefault();
+            setOpen(true);
+            setCursor((at + 1) % list.length);
+          } else if (e.key === "ArrowUp" && list.length) {
+            e.preventDefault();
+            setCursor((at - 1 + list.length) % list.length);
+          } else if (e.key === "Enter") {
+            e.preventDefault();
+            if (open && list[at]) choose(list[at]);
+            else if (query) choose({ kind: "remark", label: query });
+          } else if (e.key === "Backspace" && !q) {
+            if (chosen.length) setList(chosen.slice(0, -1));
+            else if (line.timing) set({ timing: "" });
+          } else if (e.key === "Escape" && (open || q)) {
+            e.stopPropagation();
+            e.nativeEvent.stopImmediatePropagation();
+            setQ("");
+            setOpen(false);
+          }
+        }}
+      />
+      <button
+        type="button"
+        className="rxe-remarks-caret"
+        aria-label={open ? "Close list" : "Show when and remarks"}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={(e) => {
+          e.stopPropagation();
+          setOpen((o) => !o);
+          input.current?.focus();
+        }}
+      >
+        ▾
+      </button>
+      {open && list.length > 0 && (
+        <div ref={pop} className="rxe-remarks-pop" role="listbox" aria-multiselectable="true">
+          {list.map((o, i) => {
+            const on = isOn(o);
+            const first = i === list.findIndex((x) => x.kind === o.kind && !(x.kind === "remark" && x.isNew));
+            const head = o.kind === "remark" && o.isNew ? null : first ? (o.kind === "when" ? "When · one" : "Remarks · tick several") : null;
+            return (
+              <div key={optKey(o)} className="rxe-remarks-item">
+                {head && <span className="rxe-remarks-head">{head}</span>}
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={on}
+                  className={`${i === at ? "is-cursor" : ""}${on ? " is-on" : ""}`}
+                  lang="bn"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onMouseEnter={() => setCursor(i)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    choose(o);
+                  }}
+                >
+                  <span className={`rxe-check${o.kind === "when" ? " is-radio" : ""}`} aria-hidden="true">
+                    {on ? "✓" : ""}
+                  </span>
+                  {o.kind === "remark" && o.isNew ? <>Add “{o.label}”</> : o.label}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}

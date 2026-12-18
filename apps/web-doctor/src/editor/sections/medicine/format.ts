@@ -1,9 +1,10 @@
 import type { RxContentV2, RxLine } from "../../content";
 import { cap, toBnDigits, type PadGroup, type PadLine } from "../shared/padFormat";
 import { RX_DURATIONS, RX_FORMS, RX_TIMING } from "./meta";
+import { durationBn } from "./dose";
 import { needsDoseCheck } from "./model";
 
-const UNIT_BN: Record<string, string> = {
+export const UNIT_BN: Record<string, string> = {
   tablet: "টি",
   capsule: "টি",
   ml: "মিলি",
@@ -11,6 +12,9 @@ const UNIT_BN: Record<string, string> = {
   spoon: "চামচ",
   puff: "পাফ",
   drop: "ফোঁটা",
+  amp: "অ্যাম্পুল",
+  vial: "ভায়াল",
+  unit: "ইউনিট",
 };
 
 /** "Tab." for "tab" or "Tab" */
@@ -25,8 +29,7 @@ export function rxSigPartsBn(line: RxLine): { dose: string; timing: string; dura
   const dose = line.dose ? `${toBnDigits(line.dose)} ${UNIT_BN[line.unit] ?? line.unit}`.trim() : "";
   const timing = RX_TIMING.find((o) => o.value === line.timing)?.labelBn ?? line.timing;
   const preset = RX_DURATIONS.find((o) => o.value === line.duration)?.labelBn;
-  const custom = line.duration.match(/^(\d+)\s*d$/i);
-  const duration = preset ?? (custom ? `${toBnDigits(custom[1])} দিন` : line.duration);
+  const duration = preset ?? durationBn(line.duration) ?? line.duration;
   return { dose, timing, duration };
 }
 
@@ -40,8 +43,9 @@ export function formatMedicine(c: RxContentV2): PadGroup[] {
   return [
     {
       lines: c.rx.map((it, index) => {
-        const sub: NonNullable<PadLine["sub"]> = [{ text: rxSigBn(it), kind: "sig" }];
-        if (it.note?.trim()) sub.push({ text: it.note.trim(), kind: "note" });
+        // Remarks read on the same line as the dose, when and how long: "১+০+১ টি, খাবার পরে, ৭ দিন, দুধের সাথে".
+        const sig = [rxSigBn(it), it.note?.trim()].filter(Boolean).join(", ");
+        const sub: NonNullable<PadLine["sub"]> = sig ? [{ text: sig, kind: "sig" }] : [];
         return {
           index,
           num: index + 1,

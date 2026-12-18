@@ -2011,3 +2011,1054 @@ body:has(.rxe-actionbar) .toast-host {
   margin: 0;
   font-size: 0.8rem;
 }
+
+/* --- Section panel as a focused popover --------------------------------------
+   A soft scrim dims the pad (the section being edited stays lit above it), the
+   panel lifts with a brand edge and a deeper shadow, and the close button is
+   always visible with its Esc hint. Outside clicks close (SectionPanel.tsx). */
+
+.rxe-panel-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 11;
+  border-radius: 8px;
+  background: rgba(15, 28, 24, 0.16);
+  backdrop-filter: blur(1px);
+  pointer-events: none;
+  animation: rxe-scrim-in 0.16s ease-out;
+}
+
+@keyframes rxe-scrim-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.rxe-stage:has(.rxe-panel) .rxe-section.is-active {
+  z-index: 12;
+  background: #f2f8f5;
+  box-shadow:
+    inset 3px 0 0 var(--brand),
+    0 0 0 2px var(--brand-soft);
+}
+
+.rxe-panel {
+  border-color: color-mix(in srgb, var(--brand) 28%, var(--line));
+  border-top: 3px solid var(--brand);
+  border-radius: 10px;
+  box-shadow:
+    0 2px 6px rgba(15, 28, 24, 0.08),
+    0 18px 48px rgba(15, 28, 24, 0.26),
+    0 0 0 4px rgba(20, 122, 97, 0.07);
+  animation: rxe-panel-pop 0.16s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes rxe-panel-pop {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rxe-panel,
+  .rxe-panel-scrim {
+    animation: none;
+  }
+}
+
+.rxe-panel-close {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  margin-bottom: 8px;
+  height: 32px;
+  padding: 0 8px 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--ink);
+  font: inherit;
+  font-size: 1.15rem;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    background 0.12s,
+    border-color 0.12s,
+    color 0.12s;
+}
+
+.rxe-panel-close kbd {
+  padding: 2px 5px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--muted);
+  font: 600 0.66rem/1 inherit;
+  font-family: inherit;
+}
+
+.rxe-panel-close:hover {
+  border-color: var(--danger);
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.rxe-panel-close:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+/* --- Medicine search: Generic toggle, picked-generic token, Load more ------- */
+
+.rxe-mode-toggle {
+  flex: none;
+  min-height: 30px;
+  padding: 0 14px;
+  border: 1px solid var(--brand);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--brand);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background 0.12s,
+    color 0.12s;
+}
+
+.rxe-mode-toggle:hover {
+  background: var(--brand);
+  color: #fff;
+}
+
+.rxe-mode-toggle:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+.rxe-addbox.is-generic-mode .rxe-addbox-field {
+  background: color-mix(in srgb, var(--surface) 92%, var(--brand-soft));
+}
+
+.rxe-addbox-token {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  max-width: 45%;
+  min-height: 28px;
+  padding: 0 8px 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--brand);
+  color: #fff;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.rxe-addbox-token:hover {
+  background: var(--brand-2);
+}
+
+/* Load more replaces the inner scroll box: the chips grow page by page. */
+.rxe-quick .rxe-chips {
+  max-height: none;
+  overflow: visible;
+}
+
+.rxe-loadmore {
+  justify-self: start;
+  margin-top: 4px;
+  min-height: 30px;
+  padding: 0 12px;
+  border: 1px dashed var(--brand);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--brand);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.rxe-loadmore:hover:not(:disabled) {
+  background: var(--brand-soft);
+}
+
+.rxe-loadmore:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.rxe-suggest-wrap {
+  display: grid;
+  gap: 6px;
+}
+
+.rxe-chip.is-generic {
+  max-width: 280px;
+}
+
+.rxe-chip.is-generic .rxe-chip-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rxe-chip.is-generic .rxe-chip-count {
+  flex: none;
+  padding: 0 6px;
+  border-radius: 9px;
+  background: var(--surface-2);
+  color: var(--muted);
+  line-height: 18px;
+}
+
+/* --- Support button vs. the open section panel -------------------------------
+   Support parks bottom-left above the action bar. When a panel opens over the
+   left column it would sit on the panel's footer (Save as group / Done), so it
+   moves to the right; on narrow screens the panel spans the width, so it hides
+   until the panel closes. */
+body:has(.rxe-panel.is-over-left) .helper-fab,
+body:has(.rxe-panel.is-over-left) .helper-dock {
+  left: auto;
+  right: 20px;
+}
+
+@media (max-width: 900px) {
+  body:has(.rxe-panel) .helper-fab {
+    display: none;
+  }
+}
+
+/* --- Rx medicine card: reads like the prescription --------------------------
+   Line 1: number, name, generic, ☰, ✕. Line 2: Dose · Unit · When · For pills
+   in print order, with small captions. Line 3: remarks as multi-select chips.
+   Used in the Rx panel (every line) and in place on the pad (RxLinePopover). */
+
+.rxe-mcards {
+  display: grid;
+  gap: 8px;
+}
+
+.rxe-mcard {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+
+.rxe-mcard:hover {
+  border-color: var(--line-strong);
+}
+
+.rxe-mcard.is-active {
+  border-color: color-mix(in srgb, var(--brand) 45%, var(--line));
+  box-shadow:
+    inset 3px 0 0 var(--brand),
+    0 4px 14px rgba(15, 28, 24, 0.08);
+}
+
+.rxe-mcard-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.rxe-mcard-num {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.rxe-mcard-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.98rem;
+}
+
+.rxe-mcard-name small {
+  margin-left: 8px;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.rxe-mcard-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.rxe-mcard-move {
+  display: inline-flex;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+.rxe-mcard:hover .rxe-mcard-move,
+.rxe-mcard:focus-within .rxe-mcard-move {
+  opacity: 1;
+}
+
+.rxe-mcard-move button,
+.rxe-mcard-x,
+.rxe-menu-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.rxe-mcard-move button:hover:not(:disabled),
+.rxe-menu-btn:hover,
+.rxe-menu-btn.is-open {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+.rxe-mcard-move button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.rxe-menu-btn {
+  color: var(--brand);
+  font-size: 1.1rem;
+}
+
+.rxe-mcard-x:hover {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+/* Line 2: the sig in print order */
+.rxe-mcard-sig {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 18px;
+  padding-left: 32px;
+}
+
+.rxe-field2 {
+  display: grid;
+  gap: 3px;
+}
+
+/* Remarks take the rest of the sig line. */
+.rxe-field2.is-grow {
+  flex: 1 1 220px;
+  min-width: 200px;
+}
+
+.rxe-field2.is-grow .rxe-field2-val {
+  display: flex;
+}
+
+.rxe-field2-cap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 18px;
+  color: var(--muted);
+  font-size: 0.66rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.rxe-field2-val {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.rxe-slot-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.rxe-slot-plus {
+  color: var(--muted);
+}
+
+/* Line 3: remarks, multi-select on one line */
+.rxe-remarks {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  flex: 1;
+  min-width: 200px;
+  min-height: 32px;
+  padding: 1px 2px 1px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-2);
+  cursor: text;
+}
+
+.rxe-remarks:hover {
+  border-color: var(--line-strong);
+}
+
+.rxe-remarks.is-open,
+.rxe-remarks:focus-within {
+  border-color: var(--brand);
+  background: var(--surface);
+  box-shadow: 0 0 0 3px var(--brand-soft);
+}
+
+.rxe-remarks-icon {
+  color: var(--muted);
+}
+
+.rxe-remarks input {
+  flex: 1;
+  min-width: 120px;
+  min-height: 26px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  outline: none;
+}
+
+.rxe-remarks-caret {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.rxe-remarks-caret:hover {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+.rxe-remark-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 26px;
+  padding: 0 3px 0 10px;
+  border-radius: 999px;
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-weight: 600;
+}
+
+.rxe-remark-chip button {
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  font-size: 0.65rem;
+  cursor: pointer;
+  opacity: 0.7;
+}
+
+.rxe-remark-chip button:hover {
+  background: var(--brand);
+  color: #fff;
+  opacity: 1;
+}
+
+.rxe-remarks-pop {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 25;
+  display: grid;
+  max-height: 230px;
+  overflow: auto;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 12px 28px rgba(15, 28, 24, 0.18);
+  cursor: default;
+}
+
+.rxe-remarks-pop button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.rxe-remarks-pop button.is-cursor {
+  background: var(--surface-2);
+}
+
+.rxe-remarks-pop button.is-on {
+  color: var(--brand);
+  font-weight: 600;
+}
+
+.rxe-check {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 4px;
+  font-size: 0.7rem;
+  line-height: 1;
+}
+
+.rxe-remarks-pop button.is-on .rxe-check {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: #fff;
+}
+
+/* In place on the pad: the card in a popover under its line. */
+.rxe-linepop {
+  position: fixed;
+  z-index: 40;
+  border-radius: 12px;
+  color: var(--ink);
+  font-size: 0.875rem;
+  box-shadow: 0 16px 44px rgba(15, 28, 24, 0.26);
+  animation: rxe-pop-in 0.12s ease-out;
+}
+
+.rxe-linepop > .rxe-mcard {
+  border-color: color-mix(in srgb, var(--brand) 40%, var(--line));
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+/* Value pill + popover */
+.rxe-pill-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.rxe-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 40px;
+  min-height: 30px;
+  padding: 0 4px 0 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    border-color 0.12s,
+    background 0.12s;
+}
+
+.rxe-pill:hover:not(:disabled),
+.rxe-pill.is-open {
+  border-color: var(--brand);
+  background: var(--surface);
+  color: var(--brand);
+}
+
+.rxe-pill.is-open {
+  box-shadow: 0 0 0 3px var(--brand-soft);
+}
+
+.rxe-pill:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.rxe-pill.is-empty .rxe-pill-val {
+  color: var(--muted);
+}
+
+.rxe-pill-caret {
+  color: var(--muted);
+  font-size: 0.7rem;
+}
+
+.rxe-pill-wrap.is-zero .rxe-pill-val {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.rxe-pill-wrap.is-set .rxe-pill {
+  border-color: color-mix(in srgb, var(--brand) 50%, #d8e0eb);
+  background: #eef7f3;
+}
+
+.rxe-pill-wrap.is-mini .rxe-pill {
+  min-width: 0;
+  min-height: 22px;
+  padding: 0 3px 0 7px;
+  font-size: 0.72rem;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.rxe-pill-wrap.is-add .rxe-pill {
+  border-style: dashed;
+  background: var(--surface);
+  color: var(--brand);
+  font-size: 0.82rem;
+}
+
+.rxe-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  z-index: 20;
+  display: grid;
+  gap: 8px;
+  width: max-content;
+  max-width: min(340px, 80vw);
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 12px 30px rgba(15, 28, 24, 0.2);
+  animation: rxe-pop-in 0.1s ease-out;
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 400;
+}
+
+.rxe-pop.is-left {
+  left: 0;
+}
+
+.rxe-pop.is-right {
+  right: 0;
+}
+
+.rxe-pop.is-panel {
+  width: 340px;
+}
+
+@keyframes rxe-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+}
+
+.rxe-pop-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.rxe-pop-grid button {
+  min-width: 36px;
+  min-height: 30px;
+  padding: 0 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.rxe-pop-grid button:hover {
+  border-color: var(--brand);
+  color: var(--brand);
+}
+
+.rxe-pop-grid button.is-on {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: #fff;
+}
+
+.rxe-pop-grid button.is-more {
+  border-style: dashed;
+  color: var(--muted);
+}
+
+.rxe-pop-type {
+  width: 100%;
+  min-height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  font: inherit;
+  font-size: 0.85rem;
+}
+
+.rxe-pop-type:focus {
+  outline: none;
+  border-color: var(--brand);
+  box-shadow: 0 0 0 3px var(--brand-soft);
+}
+
+.rxe-pop-title {
+  color: var(--muted);
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.rxe-pop-list {
+  display: grid;
+  gap: 4px;
+  max-height: 260px;
+  overflow: auto;
+}
+
+.rxe-pop-action {
+  min-height: 30px;
+  border: 1px dashed var(--brand);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--brand);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.rxe-pop-action:hover:not(:disabled) {
+  background: var(--brand-soft);
+}
+
+.rxe-pop-action:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+
+/* ☰ medicine menu: tabs, suggestions with Make / Remove Default */
+.rxe-pop.is-menu {
+  width: min(560px, 86vw);
+  max-width: none;
+  padding: 0;
+  gap: 0;
+}
+
+.rxe-menu-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 8px 12px 0;
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+}
+
+.rxe-menu-tabs button,
+.rxe-menu-subtabs button {
+  padding: 8px 10px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.rxe-menu-tabs button.is-on,
+.rxe-menu-subtabs button.is-on {
+  border-bottom-color: var(--brand);
+  color: var(--brand);
+}
+
+.rxe-menu-body {
+  display: grid;
+  gap: 8px;
+  max-height: 340px;
+  overflow: auto;
+  padding: 8px 12px 12px;
+}
+
+.rxe-menu-subtabs {
+  display: flex;
+  gap: 4px;
+}
+
+.rxe-menu-empty {
+  padding: 10px 0;
+}
+
+.rxe-sugg-list {
+  display: grid;
+}
+
+.rxe-sugg {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.rxe-sugg.is-default {
+  background: var(--brand);
+  border-bottom-color: var(--brand);
+}
+
+.rxe-sugg-main {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--brand);
+  font: inherit;
+  font-size: 0.98rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.rxe-sugg.is-default .rxe-sugg-main {
+  color: #fff;
+}
+
+.rxe-sugg:not(.is-default):hover {
+  background: var(--surface-2);
+}
+
+.rxe-sugg.is-current .rxe-sugg-dose::after {
+  content: "  ✓";
+}
+
+.rxe-sugg-btn {
+  flex: none;
+  min-height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--brand);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--brand);
+  font: inherit;
+  cursor: pointer;
+}
+
+.rxe-sugg-btn:hover {
+  background: var(--brand);
+  color: #fff;
+}
+
+.rxe-sugg-btn.is-on {
+  border-color: #fff;
+  background: transparent;
+  color: #fff;
+}
+
+.rxe-sugg-btn.is-on:hover {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.rxe-menu-list {
+  display: grid;
+  gap: 4px;
+}
+
+.rxe-menu-row {
+  display: grid;
+  gap: 1px;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.rxe-menu-row:hover:not(:disabled) {
+  border-color: var(--line);
+  background: var(--surface-2);
+}
+
+.rxe-menu-row.is-on {
+  background: var(--brand-soft);
+  cursor: default;
+}
+
+.rxe-comp {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 14px;
+}
+
+.rxe-menu-foot {
+  padding: 10px 12px;
+  border-top: 1px solid var(--line);
+}
+
+/* Popovers that would leave the screen flip sides or open upward (useFitPopover). */
+.rxe-pop {
+  overflow: auto;
+}
+
+.rxe-pop.is-left.is-flip-x {
+  left: auto;
+  right: 0;
+}
+
+.rxe-pop.is-right.is-flip-x {
+  right: auto;
+  left: 0;
+}
+
+.rxe-pop.is-up,
+.rxe-remarks-pop.is-up {
+  top: auto;
+  bottom: calc(100% + 6px);
+}
+
+.rxe-pop.is-menu {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.rxe-pop.is-menu .rxe-menu-body {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* A remark that only repeats the When field (older lines): shown, but flagged. */
+.rxe-remark-chip.is-dup {
+  background: var(--warn-bg, #fff4e0);
+  color: var(--warn, #8a5a00);
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+
+/* When & remarks share one field: the When chip leads, a section head per group. */
+.rxe-remark-chip.is-when {
+  background: var(--brand);
+  color: #fff;
+}
+
+.rxe-remark-chip.is-when button:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.rxe-remarks-item {
+  display: grid;
+}
+
+.rxe-remarks-head {
+  padding: 6px 8px 2px;
+  color: var(--muted);
+  font-size: 0.66rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.rxe-check.is-radio {
+  border-radius: 50%;
+}
+
+/* Remove button on every pad line (all sections), inside the item's row:
+   the row carries the hover / highlight, the ✕ sits at its right end. */
+.rxe-line-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: -4px;
+  padding-right: 4px;
+  border-radius: var(--radius-sm);
+}
+
+.rxe-line-row > .rxe-line {
+  flex: 1;
+  min-width: 0;
+  margin-left: 0;
+  background: none;
+}
+
+.rxe-line-row:hover {
+  background: var(--surface-2);
+}
+
+.rxe-line-row.is-highlighted {
+  background: var(--brand-soft);
+}
+
+.rxe-line-row > .rxe-line:hover,
+.rxe-line-row > .rxe-line.is-highlighted {
+  background: none;
+}
+
+.rxe-line-x {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1.5px solid transparent;
+  border-radius: 50%;
+  background: none;
+  color: var(--danger);
+  font: inherit;
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  border-color: color-mix(in srgb, var(--danger) 45%, transparent);
+  transition: background 0.12s;
+}
+
+.rxe-line-x:hover,
+.rxe-line-x:focus-visible {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: #fff;
+  outline: none;
+}
+
