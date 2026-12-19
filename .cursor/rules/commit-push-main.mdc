@@ -1,20 +1,22 @@
 ---
-description: Always commit and push product changes to main
+description: Finish work with a feature-branch commit, push, and PR into main
 alwaysApply: true
 ---
 
-# Commit + push to main (Kawsar standing order)
+# Commit on a branch, push, then PR
 
-Any feature update, bug fix, new capability, UI change, or meaningful docs/script change **must** be committed on **`main`** and **pushed to `origin/main`** in the same effort — do not leave work only in the working tree or stranded on a side branch.
+Any feature update, bug fix, new capability, UI change, or meaningful docs/script change **must** be committed and submitted as a **pull request into `main`**. Do not commit on `main` or `git push origin main` for that work.
+
+Follow [`web-part-pr-workflow.mdc`](./web-part-pr-workflow.mdc): web part only unless Kawsar asks otherwise.
 
 ## Do this after the work lands
 
 1. Stage the relevant files (exclude secrets / `.env` / credentials).
-2. Create a clear commit on `main` (follow repo commit-message style).
-3. `git push origin main` unless the user explicitly says not to push for that change.
-4. Prefer putting real product capability on **`main`**; keep only client-demo *presentation* reductions on `client-demo`.
+2. Create a clear commit on the **feature branch** (follow repo commit-message style).
+3. Push that branch.
+4. Open a pull request into **`main`**. Do not merge it yourself.
 
 ## Overrides
 
 - The generic “only commit when asked” habit does **not** apply here — this rule wins for this repo.
-- Skip commit/push only if the user says so for that specific change (e.g. WIP experiment, secrets).
+- Skip commit/push/PR only if the user says so for that specific change (e.g. WIP experiment, secrets).

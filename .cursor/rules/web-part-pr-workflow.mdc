@@ -1,0 +1,24 @@
+---
+description: Agent work is web-only; branch, push, then PR into main
+alwaysApply: true
+---
+
+# Web-only scope + pull request (Kawsar standing order)
+
+This agent works only on the **web** part of Clinical OS.
+
+- Repo: `D:\zisan\prescription-Md-Anikul-Islam` → `https://github.com/Md-Anikul-Islam/prescription-software`
+- Panels: `apps/web-admin`, `apps/web-assistant`, `apps/web-patient`, `apps/web-pharmacy`, `apps/web-doctor`, `apps/web-store`
+- Desktop/Electron work belongs in `D:\zisan\prescription`. Do not take that work unless Kawsar explicitly asks.
+- Shared API/DB only when the web change cannot work without it; otherwise ask first.
+
+When a request is web-only, keep desktop-only behavior unchanged unless asked to change desktop too.
+
+## After finishing
+
+1. Pull latest `main`.
+2. Commit on a **feature branch** (never on `main`).
+3. Push that branch.
+4. Open a **pull request into `main`**. Do not merge the PR yourself.
+
+Skip commit/push/PR only if Kawsar says not to for that change.
