@@ -3356,8 +3356,19 @@ async function renderLibrary() {
               <option value="heart">heart</option>
               <option value="coronary">coronary</option>
               <option value="lungs">lungs</option>
-              <option value="abdomen">abdomen (upper GI)</option>
+              <option value="abdomen">abdomen</option>
               <option value="brain">brain</option>
+              <option value="body">body overview</option>
+              <option value="cardiovascular">cardiovascular</option>
+              <option value="respiratory">respiratory</option>
+              <option value="digestive">digestive</option>
+              <option value="nervous">nervous</option>
+              <option value="musculoskeletal">musculoskeletal</option>
+              <option value="urinary">urinary</option>
+              <option value="endocrine">endocrine</option>
+              <option value="genital">genital</option>
+              <option value="integumentary">integumentary</option>
+              <option value="atlas">full atlas search</option>
             </select>
           </label>
           <label><span>Sort</span><input name="sortOrder" type="number" value="100" /></label>

@@ -15,6 +15,39 @@ export type AnatomyPart = {
 
 export type AnatomyKitId = "heart" | "lungs" | "abdomen" | "brain" | "coronary";
 
+export type AnatomyStudioKitId =
+  | AnatomyKitId
+  | "body"
+  | "cardiovascular"
+  | "respiratory"
+  | "digestive"
+  | "nervous"
+  | "musculoskeletal"
+  | "urinary"
+  | "endocrine"
+  | "genital"
+  | "integumentary"
+  | "atlas";
+
+export const ANATOMY_KIT_IDS: AnatomyStudioKitId[] = [
+  "heart",
+  "coronary",
+  "lungs",
+  "abdomen",
+  "brain",
+  "body",
+  "cardiovascular",
+  "respiratory",
+  "digestive",
+  "nervous",
+  "musculoskeletal",
+  "urinary",
+  "endocrine",
+  "genital",
+  "integumentary",
+  "atlas",
+];
+
 export type AnatomyKit = {
   id: AnatomyKitId;
   title: string;
@@ -420,6 +453,10 @@ export const ANATOMY_KITS: Record<AnatomyKitId, AnatomyKit> = {
   },
 };
 
-export function isAnatomyKitId(v: unknown): v is AnatomyKitId {
+export function isAnatomyKitId(v: unknown): v is AnatomyStudioKitId {
+  return typeof v === "string" && (ANATOMY_KIT_IDS as string[]).includes(v);
+}
+
+export function isPrimitiveAnatomyKitId(v: unknown): v is AnatomyKitId {
   return typeof v === "string" && v in ANATOMY_KITS;
 }

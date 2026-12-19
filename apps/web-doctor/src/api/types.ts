@@ -99,7 +99,7 @@ export type LibraryMeta = {
   specialty?: string;
   previewUrl?: string;
   downloadUrl?: string;
-  /** Interactive 3D kit id: heart | lungs | abdomen | brain | coronary */
+  /** Interactive 3D kit id, including BodyParts3D system kits and atlas. */
   modelKit?: string;
   embedUrl?: string;
   /** Magazine-style cover / hero image (path or URL). */

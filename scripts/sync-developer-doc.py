@@ -100,7 +100,7 @@ KNOWN_MODULES: list[dict[str, str]] = [
     {
         "name": "repo-scripts",
         "path": "scripts",
-        "role": "DGDA import, BN PDF, developer-doc sync",
+        "role": "DGDA import, BodyParts3D anatomy import, BN PDF, developer-doc sync",
         "maturity": "Tooling",
     },
     {

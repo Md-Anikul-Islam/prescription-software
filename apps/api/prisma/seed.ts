@@ -7,6 +7,85 @@ import { seedPresets } from "../src/presets/preset-seed";
 const prisma = new PrismaClient();
 
 /** The preset dataset folder (scripts/format-presets.ts writes it). */
+function anatomyCatalogPath(): string | null {
+  const candidates = [
+    path.resolve(__dirname, "../../../web-doctor/public/anatomy/bp3d/catalog.json"),
+    path.resolve(__dirname, "../../web-doctor/public/anatomy/bp3d/catalog.json"),
+    path.resolve(process.cwd(), "../web-doctor/public/anatomy/bp3d/catalog.json"),
+    path.resolve(process.cwd(), "apps/web-doctor/public/anatomy/bp3d/catalog.json"),
+  ];
+  return candidates.find((p) => fs.existsSync(p)) ?? null;
+}
+
+async function seedAnatomyCatalog() {
+  const catalogPath = anatomyCatalogPath();
+  if (!catalogPath) {
+    console.warn("BodyParts3D catalog.json missing — run python scripts/import-bodyparts3d.py");
+    return;
+  }
+  const catalog = JSON.parse(fs.readFileSync(catalogPath, "utf8")) as {
+    attribution: string;
+    license: string;
+    meshes: Record<
+      string,
+      {
+        id: string;
+        label: string;
+        file: string;
+        bytes: number;
+        vertices: number;
+        triangles: number;
+        centroid: [number, number, number];
+      }
+    >;
+    structures: Array<{
+      id: string;
+      tree: string;
+      conceptId: string;
+      representationId?: string | null;
+      name: string;
+      system: string;
+      elements: string[];
+      kits: string[];
+    }>;
+  };
+
+  await prisma.anatomyStructure.deleteMany();
+  await prisma.anatomyMesh.deleteMany();
+
+  const meshes = Object.values(catalog.meshes).map((m) => ({
+    id: m.id,
+    label: m.label,
+    filePath: m.file,
+    byteSize: m.bytes,
+    vertexCount: m.vertices,
+    triangleCount: m.triangles,
+    centroidX: m.centroid[0],
+    centroidY: m.centroid[1],
+    centroidZ: m.centroid[2],
+  }));
+  for (let i = 0; i < meshes.length; i += 400) {
+    await prisma.anatomyMesh.createMany({ data: meshes.slice(i, i + 400) });
+  }
+
+  const structures = catalog.structures.map((s) => ({
+    id: s.id,
+    tree: s.tree,
+    conceptId: s.conceptId,
+    representationId: s.representationId ?? null,
+    name: s.name,
+    system: s.system,
+    elementIds: s.elements,
+    kits: s.kits,
+    license: catalog.license || "CC BY 4.0",
+    attribution: catalog.attribution,
+  }));
+  for (let i = 0; i < structures.length; i += 400) {
+    await prisma.anatomyStructure.createMany({ data: structures.slice(i, i + 400) });
+  }
+  console.log(`Anatomy catalog seeded: ${meshes.length} meshes, ${structures.length} structures`);
+}
+
 function presetsDir(): string {
   const candidates = [
     process.env.PRESETS_DIR?.trim(),
@@ -1462,6 +1541,94 @@ Useful for relating focal deficits to approximate regions in OPD neuro screening
       sortOrder: 65,
     },
     {
+      kind: "ANATOMY",
+      title: "Whole body overview — BodyParts3D",
+      summary: "Major organs in anatomical position from the open BodyParts3D atlas.",
+      body: `# Whole body 3D atlas
+
+Open **Open 3D studio** for real BodyParts3D organ meshes.
+
+BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International.`,
+      tags: ["anatomy", "body", "3d", "bodyparts3d"],
+      coverAccent: "#0b5f4b",
+      meta: { modelKit: "body", specialty: "general" },
+      sortOrder: 66,
+    },
+    {
+      kind: "ANATOMY",
+      title: "Cardiovascular system — BodyParts3D",
+      summary: "Heart and named vessels from the open BodyParts3D atlas.",
+      body: `# Cardiovascular 3D studio
+
+BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International.`,
+      tags: ["anatomy", "cardiovascular", "3d", "bodyparts3d"],
+      coverAccent: "#8a2f2f",
+      meta: { modelKit: "cardiovascular", specialty: "cardiology" },
+      sortOrder: 67,
+    },
+    {
+      kind: "ANATOMY",
+      title: "Respiratory system — BodyParts3D",
+      summary: "Airways and lungs from the open BodyParts3D atlas.",
+      body: `# Respiratory 3D studio
+
+BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International.`,
+      tags: ["anatomy", "respiratory", "3d", "bodyparts3d"],
+      coverAccent: "#1f4e79",
+      meta: { modelKit: "respiratory", specialty: "pulmonology" },
+      sortOrder: 68,
+    },
+    {
+      kind: "ANATOMY",
+      title: "Alimentary system — BodyParts3D",
+      summary: "GI tract and related organs from the open BodyParts3D atlas.",
+      body: `# Digestive 3D studio
+
+BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International.`,
+      tags: ["anatomy", "digestive", "3d", "bodyparts3d"],
+      coverAccent: "#5b4b8a",
+      meta: { modelKit: "digestive", specialty: "gastroenterology" },
+      sortOrder: 69,
+    },
+    {
+      kind: "ANATOMY",
+      title: "Nervous system — BodyParts3D",
+      summary: "Brain, cord, and named neural structures from BodyParts3D.",
+      body: `# Nervous 3D studio
+
+BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International.`,
+      tags: ["anatomy", "nervous", "3d", "bodyparts3d"],
+      coverAccent: "#6b3d6e",
+      meta: { modelKit: "nervous", specialty: "neurology" },
+      sortOrder: 70,
+    },
+    {
+      kind: "ANATOMY",
+      title: "Musculoskeletal system — BodyParts3D",
+      summary: "Bones and related structures available in this BodyParts3D release.",
+      body: `# Musculoskeletal 3D studio
+
+BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International.`,
+      tags: ["anatomy", "musculoskeletal", "3d", "bodyparts3d"],
+      coverAccent: "#6a5a3a",
+      meta: { modelKit: "musculoskeletal", specialty: "orthopedics" },
+      sortOrder: 71,
+    },
+    {
+      kind: "ANATOMY",
+      title: "Full BodyParts3D atlas",
+      summary: "Search and load any of the 4,000+ named BodyParts3D structures.",
+      body: `# Full atlas
+
+Search a structure name, then load its meshes in the studio.
+
+BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International.`,
+      tags: ["anatomy", "atlas", "3d", "bodyparts3d"],
+      coverAccent: "#0b4f6c",
+      meta: { modelKit: "atlas", specialty: "general" },
+      sortOrder: 72,
+    },
+    {
       kind: "CASE_STUDY",
       title: "Chest pain in a 54-year-old smoker",
       summary: "OPD → ECG territories → when to refer. Teaching case with discussion points.",
@@ -1703,6 +1870,9 @@ Numbers are also in Helper → Contacts.`,
       await prisma.libraryItem.create({ data });
     }
   }
+
+  await seedAnatomyCatalog();
+
 
   // —— Billing: plans, demo clinic subscription, desktop release ——
   const planStarter = await prisma.subscriptionPlan.upsert({

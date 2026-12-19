@@ -9,6 +9,7 @@ import { MaintenanceInterceptor } from "./common/maintenance.interceptor";
 import { DoctorsModule } from "./doctors/doctors.module";
 import { DoctorGroupsModule } from "./doctor-groups/doctor-groups.module";
 import { DoctorItemsModule } from "./doctor-items/doctor-items.module";
+import { AnatomyModule } from "./anatomy/anatomy.module";
 import { AppointmentsModule } from "./appointments/appointments.module";
 import { HealthController } from "./health/health.controller";
 import { HelperModule } from "./helper/helper.module";
@@ -38,6 +39,7 @@ import { UsersModule } from "./users/users.module";
     DoctorGroupsModule,
     DoctorItemsModule,
     AppointmentsModule,
+    AnatomyModule,
     PrintProfilesModule,
     PresetsModule,
     MedicinesModule,

@@ -10,7 +10,14 @@ import {
   type ReactNode,
 } from "react";
 import * as THREE from "three";
-import { ANATOMY_KITS, isAnatomyKitId, type AnatomyKitId, type AnatomyPart } from "./kits";
+import {
+  ANATOMY_KITS,
+  isPrimitiveAnatomyKitId,
+  type AnatomyKitId,
+  type AnatomyPart,
+} from "./kits";
+import { loadBp3dCatalog, type Bp3dCatalog } from "./bp3d";
+import { MeshAnatomyStudio } from "./MeshAnatomyStudio";
 
 type Props = {
   kitId?: string | null;
@@ -305,8 +312,29 @@ function Scene({
   );
 }
 
-export function AnatomyStudio({ kitId, title, onClose }: Props) {
-  const initial = isAnatomyKitId(kitId) ? kitId : "heart";
+export function AnatomyStudio(props: Props) {
+  const [catalog, setCatalog] = useState<Bp3dCatalog | null | undefined>(undefined);
+  useEffect(() => {
+    let alive = true;
+    void loadBp3dCatalog().then((data) => {
+      if (alive) setCatalog(data);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  if (catalog === undefined) {
+    return <div className="anat-loading">Loading BodyParts3D atlas…</div>;
+  }
+  if (catalog) {
+    return <MeshAnatomyStudio catalog={catalog} kitId={props.kitId} title={props.title} onClose={props.onClose} />;
+  }
+  return <PrimitiveAnatomyStudio {...props} />;
+}
+
+function PrimitiveAnatomyStudio({ kitId, title, onClose }: Props) {
+  const initial = isPrimitiveAnatomyKitId(kitId) ? kitId : "heart";
   const rootRef = useRef<HTMLDivElement>(null);
   const [activeKit, setActiveKit] = useState<AnatomyKitId>(initial);
   const kit = ANATOMY_KITS[activeKit];
@@ -333,7 +361,7 @@ export function AnatomyStudio({ kitId, title, onClose }: Props) {
   const selected = kit.parts.find((p) => p.id === selectedId) || null;
 
   useEffect(() => {
-    if (!isAnatomyKitId(kitId)) return;
+    if (!isPrimitiveAnatomyKitId(kitId)) return;
     if (kitId === activeKit) return;
     switchKit(kitId);
     // eslint-disable-next-line react-hooks/exhaustive-deps

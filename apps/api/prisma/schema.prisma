@@ -657,3 +657,37 @@ model Appointment {
   @@index([doctorId, date, status])
   @@map("appointments")
 }
+
+/// BodyParts3D element mesh shipped with the doctor UI (CC BY 4.0).
+model AnatomyMesh {
+  id            String @id
+  label         String
+  filePath      String @map("file_path")
+  byteSize      Int    @map("byte_size")
+  vertexCount   Int    @map("vertex_count")
+  triangleCount Int    @map("triangle_count")
+  centroidX     Float  @map("centroid_x")
+  centroidY     Float  @map("centroid_y")
+  centroidZ     Float  @map("centroid_z")
+
+  @@map("anatomy_meshes")
+}
+
+/// Named BodyParts3D structure (ISA or PART-OF tree) mapped to element meshes.
+model AnatomyStructure {
+  id               String   @id
+  tree             String
+  conceptId        String   @map("concept_id")
+  representationId String?  @map("representation_id")
+  name             String
+  system           String
+  elementIds       String[] @map("element_ids")
+  kits             String[]
+  license          String   @default("CC BY 4.0")
+  attribution      String
+
+  @@index([name])
+  @@index([system])
+  @@index([tree])
+  @@map("anatomy_structures")
+}

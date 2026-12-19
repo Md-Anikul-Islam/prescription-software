@@ -3168,7 +3168,8 @@ kbd {
   font-size: 0.86rem;
 }
 
-.anat-field select {
+.anat-field select,
+.anat-field input {
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
   padding: 6px 8px;
