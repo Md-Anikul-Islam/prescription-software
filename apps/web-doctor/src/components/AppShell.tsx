@@ -1,4 +1,4 @@
-import { Link, NavLink, Outlet } from "react-router-dom";
+import { NavLink, Outlet } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { startCatalog } from "../catalog/catalog";
 import { startGroups } from "../groups/store";
@@ -9,8 +9,7 @@ import {
   isGeoChamberAutoEnabled,
   setGeoChamberAutoEnabled,
 } from "../lib/chamberGeo";
-import { isDesktop } from "../lib/desktop";
-import { useLocale, useT } from "../lib/i18n";
+import { useT } from "../lib/i18n";
 import { getOrgPublicCached, loadOrgPublic, type OrgPublic } from "../lib/orgControls";
 import { hydratePrefsFromServer } from "../lib/prefs";
 import { useToast } from "../lib/toast";
@@ -18,11 +17,11 @@ import { useChamberGeoAuto } from "../lib/useChamberGeoAuto";
 import {
   flush,
   getStatus,
-  labelForChip,
   start as startSync,
   subscribe,
   type SyncStatus,
 } from "../sync/engine";
+import { ChamberMenu, DoctorMenu, SyncMenu } from "./HeaderMenus";
 import { HelperDock } from "./HelperDock";
 import { RouteErrorBoundary } from "./RouteErrorBoundary";
 
@@ -30,7 +29,6 @@ export function AppShell() {
   const { session, logout, setChamber, refresh } = useAuth();
   const { toast } = useToast();
   const tr = useT();
-  const { locale, setLocale } = useLocale();
   const [sync, setSync] = useState<SyncStatus>(() => getStatus());
   const [org, setOrg] = useState<OrgPublic>(() => getOrgPublicCached());
   const [geoOn, setGeoOn] = useState(() => isGeoChamberAutoEnabled());
@@ -97,12 +95,31 @@ export function AppShell() {
 
   if (!session) return null;
 
-  const chipClass =
-    sync.state === "online" && sync.pendingOps === 0
-      ? "online"
-      : sync.state === "offline"
-        ? "offline"
-        : "";
+  const syncNow = async () => {
+    await refresh();
+    const result = await flush();
+    if (result.error) toast(result.error, "err");
+    else if (result.remaining) toast(`Still pending · ${result.remaining}`, "err");
+    else {
+      const bits = [];
+      if (result.flushed) bits.push(`pushed ${result.flushed}`);
+      if (result.pull?.merged) bits.push(`pulled ${result.pull.merged}`);
+      toast(bits.length ? `Synced · ${bits.join(", ")}` : "Already in sync", "ok");
+    }
+  };
+
+  const pickChamber = (id: string) => {
+    setChamber(id);
+    const name = session.chambers.find((c) => c.id === id)?.name || "Chamber";
+    toast(geoOn ? `${name} selected (auto will update when your location matches another chamber)` : `Chamber · ${name}`, "ok");
+  };
+
+  const setAutoChamber = (on: boolean) => {
+    setGeoChamberAutoEnabled(on);
+    setGeoOn(on);
+    clearGeoChamberManualPause();
+    window.dispatchEvent(new Event("cos:geo-chamber-pref"));
+  };
 
   const bannerText =
     org.bannerMessage ||
@@ -125,10 +142,7 @@ export function AppShell() {
           <div className="brand-mark">
             <img src={`${import.meta.env.BASE_URL}logo.svg`} alt="" width={32} height={32} />
           </div>
-          <div className="brand-text">
-            <strong>{tr("brand")}</strong>
-            <span>{isDesktop() ? tr("brandDesktop") : tr("brandWeb")}</span>
-          </div>
+          <strong className="brand-text">{tr("brand")}</strong>
         </div>
         <nav className="app-nav">
           <NavLink to="/rx-editor" className={({ isActive }) => (isActive ? "active" : "")}>
@@ -148,136 +162,19 @@ export function AppShell() {
           <NavLink to="/chambers" className={({ isActive }) => (isActive ? "active" : "")}>
             {tr("navChambers")}
           </NavLink>
-          <NavLink to="/profile" className={({ isActive }) => (isActive ? "active" : "")}>
-            {tr("navProfile")}
-          </NavLink>
         </nav>
-        <div className="header-spacer" />
-        <div className="header-meta">
-          <select
-            className="header-select"
-            aria-label={tr("language")}
-            title={tr("language")}
-            value={locale}
-            onChange={(e) => setLocale(e.target.value === "bn" ? "bn" : "en")}
-          >
-            <option value="en">{tr("langEn")}</option>
-            <option value="bn">{tr("langBn")}</option>
-          </select>
-          <span className={`sync-chip ${chipClass}`} title={sync.message}>
-            {labelForChip(sync)}
-          </span>
-          <button
-            className="btn btn-header"
-            type="button"
-            onClick={() => {
-              void (async () => {
-                toast("Syncing…", "ok");
-                await refresh();
-                const result = await flush();
-                if (result.error) toast(result.error, "err");
-                else if (result.remaining)
-                  toast(`Still pending · ${result.remaining}`, "err");
-                else {
-                  const bits = [];
-                  if (result.flushed) bits.push(`pushed ${result.flushed}`);
-                  if (result.pull?.merged) bits.push(`pulled ${result.pull.merged}`);
-                  toast(bits.length ? `Synced · ${bits.join(", ")}` : "Already in sync", "ok");
-                }
-              })();
-            }}
-          >
-            {tr("syncNow")}
-          </button>
-          {session.chambers.length > 0 && (
-            <select
-              className="header-select"
-              aria-label={tr("activeChamber")}
-              value={session.activeChamberId || ""}
-              disabled={geo.chamberSelectLocked}
-              title={
-                geo.chamberSelectLocked
-                  ? "Location has you at this chamber. Turn off auto chamber to pick a different one."
-                  : tr("activeChamber")
-              }
-              onChange={(e) => {
-                const id = e.target.value;
-                if (geo.chamberSelectLocked) {
-                  toast(
-                    "Auto chamber is on and you are at this location’s chamber. Turn auto off to choose another.",
-                    "err"
-                  );
-                  return;
-                }
-                setChamber(id);
-                const name =
-                  session.chambers.find((c) => c.id === id)?.name || "Chamber";
-                toast(
-                  geoOn
-                    ? `${name} selected (auto will update when your location matches another chamber)`
-                    : `Chamber · ${name}`,
-                  "ok"
-                );
-              }}
-            >
-              {session.chambers.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          )}
-          <button
-            className={`btn btn-header geo-chamber-chip${geoOn ? " is-on" : ""}`}
-            type="button"
-            title={
-              geoOn
-                ? "Location picks your chamber when you are inside its area. Click to turn off so you can choose freely."
-                : "Turn on automatic chamber from device location (needs internet)."
-            }
-            onClick={() => {
-              const next = !geoOn;
-              setGeoChamberAutoEnabled(next);
-              setGeoOn(next);
-              clearGeoChamberManualPause();
-              window.dispatchEvent(new Event("cos:geo-chamber-pref"));
-              toast(
-                next
-                  ? "Auto chamber on — location sets your chamber when you are on site"
-                  : "Auto chamber off — your chamber choice stays until you change it",
-                "ok"
-              );
-            }}
-          >
-            {geo.label}
-          </button>
-          <Link
-            to="/profile"
-            className="header-avatar"
-            title={`${session.doctor.name} · ${tr("navProfile")}`}
-            aria-label={tr("navProfile")}
-          >
-            {session.doctor.avatarUrl ? (
-              <img src={session.doctor.avatarUrl} alt="" />
-            ) : (
-              <span aria-hidden="true">
-                {session.doctor.name
-                  .trim()
-                  .split(/\s+/)
-                  .filter(Boolean)
-                  .slice(0, 2)
-                  .map((p) => p[0]?.toUpperCase() || "")
-                  .join("") || "?"}
-              </span>
-            )}
-          </Link>
-          <Link to="/profile" className="header-doctor" title={tr("navProfile")}>
-            {session.doctor.name}
-            <em>{session.doctor.bmdc}</em>
-          </Link>
-          <button className="btn btn-header" type="button" onClick={logout}>
-            {tr("signOut")}
-          </button>
+        <div className="hdr-tools">
+          <SyncMenu sync={sync} onSync={syncNow} />
+          <ChamberMenu
+            session={session}
+            auto={geoOn}
+            locked={geo.chamberSelectLocked}
+            here={geo.matchedChamberId}
+            locationLabel={geo.label}
+            onPick={pickChamber}
+            onAuto={setAutoChamber}
+          />
+          <DoctorMenu session={session} onSignOut={logout} />
         </div>
       </header>
       <main className="app-main">
