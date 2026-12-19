@@ -1,25 +1,13 @@
 import { observer } from "mobx-react-lite";
 import { useMemo, useState } from "react";
 import { useCatalog } from "../../../catalog/catalog";
-import type { TermSection } from "../../../catalog/search";
-import { contentForGroup, contentFromLabels, countItems, groupItems, groupStatus, type GroupContent } from "../../../groups/apply";
+import { contentForGroup, groupItems, groupStatus, type GroupContent } from "../../../groups/apply";
 import { deleteGroup, markGroupUsed, renameGroup, useDoctorGroups } from "../../../groups/store";
 import { useToast } from "../../../lib/toast";
 import { getModule, type SectionKey } from "../../sections";
 import { useEditor } from "../../store/context";
 import { GroupCard, type GroupView } from "./GroupCard";
-
-/** Editor sections that have platform preset groups in the catalogue. */
-const PRESET_SECTION: Partial<Record<SectionKey, TermSection>> = {
-  cc: "cc",
-  hx: "hx",
-  oe: "oe",
-  inv: "inv",
-  dx: "dx",
-  plan: "plan",
-  adv: "adv",
-  fu: "fu",
-};
+import { ownView, presetViews } from "./useTemplates";
 
 type Owner = "all" | "mine" | "preset";
 
@@ -40,18 +28,8 @@ export const GroupsTab = observer(function GroupsTab({ section }: { section: Sec
   const title = getModule(section).def.title;
   const lower = title.toLowerCase();
 
-  const own: GroupView[] = useMemo(
-    () => mine.filter((g) => g.section === section).map((g) => ({ id: g.id, name: g.name, owner: "mine" as const, content: g.content, useCount: g.useCount })),
-    [mine, section],
-  );
-  const presets: GroupView[] = useMemo(() => {
-    const cat = PRESET_SECTION[section];
-    if (!cat || !index) return [];
-    return index
-      .groupsFor(cat, 200)
-      .map((g) => ({ id: g.id, name: g.name, owner: "preset" as const, content: contentFromLabels(section, g.items), specialty: g.specialty || undefined }))
-      .filter((g) => countItems(g.content) > 0);
-  }, [index, section]);
+  const own = useMemo(() => mine.filter((g) => g.section === section).map(ownView), [mine, section]);
+  const presets = useMemo(() => presetViews(index, section), [index, section]);
 
   const needle = q.trim().toLowerCase();
   const matches = (g: GroupView) =>
@@ -63,7 +41,7 @@ export const GroupsTab = observer(function GroupsTab({ section }: { section: Sec
     visit.openBuilder({
       section,
       name: fromWritten ? undefined : q.trim() || undefined,
-      content: fromWritten ? contentForGroup(doc.content, section, { withExtras: true }) : undefined,
+      content: fromWritten ? contentForGroup(doc.content, section) : undefined,
     });
 
   const apply = (g: GroupView, content: GroupContent, replace: boolean) => {

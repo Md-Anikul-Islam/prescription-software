@@ -1,9 +1,11 @@
 import { useMemo, useState } from "react";
-import { groupItems, pickContent, summary, type GroupContent, type GroupStatus } from "../../../groups/apply";
+import { groupItems, pickContent, summary, type GroupContent, type GroupSection, type GroupStatus } from "../../../groups/apply";
 
 /** A group or template as the cards show it: the doctor's own, or a platform preset. */
 export type GroupView = {
   id: string;
+  /** The section it fills, or "all" for a whole prescription. */
+  section: GroupSection;
   name: string;
   owner: "mine" | "preset";
   content: GroupContent;
@@ -116,7 +118,7 @@ export function GroupCard({
             </button>
           ) : (
             <button type="button" className="rxe-btn" onClick={() => onApply(group.content, false)} title={`${addLabel} all ${items.length} items`}>
-              {someIn ? `${addLabel} the rest` : addLabel}
+              {someIn ? "Add the rest" : addLabel}
             </button>
           ))}
       </div>

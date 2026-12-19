@@ -1,0 +1,85 @@
+import { useMemo } from "react";
+import { useCatalog } from "../../../catalog/catalog";
+import type { CatalogIndex, TermSection } from "../../../catalog/search";
+import { contentFromLabels, countItems, groupStatus, type GroupContent, type GroupSection } from "../../../groups/apply";
+import { markGroupUsed, useDoctorGroups, type DoctorGroup } from "../../../groups/store";
+import { useToast } from "../../../lib/toast";
+import { CORE_SECTIONS, getModule, type SectionKey } from "../../sections";
+import { useEditor } from "../../store/context";
+import type { GroupView } from "./GroupCard";
+
+/** Editor sections that have platform preset groups in the catalogue. */
+const PRESET_SECTION: Partial<Record<SectionKey, TermSection>> = {
+  cc: "cc",
+  hx: "hx",
+  oe: "oe",
+  inv: "inv",
+  dx: "dx",
+  plan: "plan",
+  adv: "adv",
+  fu: "fu",
+};
+
+export const ownView = (g: DoctorGroup): GroupView => ({
+  id: g.id,
+  section: g.section,
+  name: g.name,
+  owner: "mine",
+  content: g.content,
+  useCount: g.useCount,
+});
+
+/** The platform's preset groups for a section, in the doctor's specialty. */
+export function presetViews(index: CatalogIndex | null, section: SectionKey): GroupView[] {
+  const cat = PRESET_SECTION[section];
+  if (!cat || !index) return [];
+  return index
+    .groupsFor(cat, 200)
+    .map((g): GroupView => ({ id: g.id, section, name: g.name, owner: "preset", content: contentFromLabels(section, g.items), specialty: g.specialty || undefined }))
+    .filter((g) => countItems(g.content) > 0);
+}
+
+/** What a template fills: "All sections", or the section's name. */
+export const sectionLabel = (s: GroupSection) => (s === "all" ? "All sections" : getModule(s).def.title);
+
+/**
+ * Every template: whole prescriptions and the groups of every section. The
+ * doctor's own come first (most used first), then the platform presets.
+ */
+export function useTemplates(): { list: GroupView[] } {
+  const { list } = useDoctorGroups();
+  const { index } = useCatalog();
+  const own = useMemo(() => list.map(ownView), [list]);
+  const presets = useMemo(() => CORE_SECTIONS.flatMap((m) => presetViews(index, m.def.key)), [index]);
+  const all = useMemo(() => [...own, ...presets], [own, presets]);
+  return { list: all };
+}
+
+/** Apply, replace and take out a template, with the confirm and the message. */
+export function useTemplateActions() {
+  const { doc } = useEditor();
+  const { toast } = useToast();
+
+  /** A section's group replaces only its section. False when the doctor cancels. */
+  const apply = (t: GroupView, content: GroupContent, replace: boolean): boolean => {
+    const whole = t.section === "all";
+    if (replace && (whole ? !doc.isEmpty : doc.count(t.section as SectionKey) > 0)) {
+      const what = whole ? `what is written now with “${t.name}”? Vitals and report values stay.` : `what is written in ${sectionLabel(t.section)} with “${t.name}”?`;
+      if (!window.confirm(`Replace ${what}`)) return false;
+    }
+    const n = doc.applyGroup(t.name, content, { replace: replace ? t.section : undefined, groupId: t.id });
+    if (t.owner === "mine") markGroupUsed(t.id);
+    toast(n ? `“${t.name}” applied: ${n} item${n === 1 ? "" : "s"}. Undo is in the bottom bar.` : `Everything in “${t.name}” is already written`, n ? "ok" : "info");
+    return true;
+  };
+
+  const takeOut = (t: GroupView) => {
+    const n = doc.removeGroup(t.name, t.content, t.id);
+    toast(`“${t.name}” removed${n ? `: ${n} item${n === 1 ? "" : "s"}` : ""}. Undo is in the bottom bar.`, "ok");
+  };
+
+  const status = (t: GroupView) => groupStatus(doc.content, t.content);
+  const isApplied = (t: GroupView) => doc.content.groupsApplied.includes(t.id);
+
+  return { apply, takeOut, status, isApplied };
+}

@@ -170,22 +170,6 @@
 
 /* --- Context strip ------------------------------------------------------- */
 
-.rxe-context {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 8px 18px;
-  font-size: 0.78rem;
-  color: var(--ink-2);
-}
-
-.rxe-context-right {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
 .rxe-preview-tag {
   padding: 2px 8px;
   border-radius: 999px;
@@ -199,6 +183,7 @@
 .rxe-stage {
   position: relative;
   flex: 1;
+  margin-top: 16px;
   padding: 0 18px 24px;
 }
 
@@ -1463,25 +1448,6 @@ body:has(.rxe-actionbar) .toast-host {
 }
 
 /* Catalogue status in the hint strip. */
-.rxe-catalog {
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--surface-2);
-  color: var(--ink-2);
-  font-size: 0.72rem;
-  font-weight: 600;
-}
-
-.rxe-catalog.is-ready {
-  background: var(--ok-bg);
-  color: var(--ok);
-}
-
-.rxe-catalog.is-warn {
-  background: var(--warn-bg);
-  color: var(--warn);
-}
-
 .rxe-quick .rxe-chips {
   max-height: 168px;
   overflow: auto;
@@ -1839,35 +1805,39 @@ body:has(.rxe-actionbar) .toast-host {
   white-space: nowrap;
 }
 
+.rxe-tplbar-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.rxe-tplbar-more {
+  padding: 8px 10px;
+  font-size: 0.8rem;
+}
+
+/* What a template fills, where several sections are listed together. */
+.rxe-tpl-section {
+  flex: none;
+  padding: 0 7px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  color: var(--ink-2);
+  font-size: 0.68rem;
+  font-weight: 600;
+  line-height: 17px;
+}
+
+.rxe-tpl-section.is-all {
+  border-color: var(--brand);
+  color: var(--brand);
+}
+
 .rxe-tplbar-acts {
   display: inline-flex;
   gap: 10px;
   font-size: 0.8rem;
-}
-
-.rxe-tplbar-applied {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.rxe-tplbar-applied .rxe-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.rxe-chip-x {
-  border: 0;
-  background: none;
-  color: inherit;
-  font-size: 1rem;
-  line-height: 1;
-  cursor: pointer;
-  padding: 0 2px;
 }
 
 .rxe-tplbar-spacer {
@@ -1921,8 +1891,15 @@ body:has(.rxe-actionbar) .toast-host {
   height: 100%;
 }
 
+.rxe-builder-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: 12px;
+}
+
 .rxe-builder-name {
-  max-width: 520px;
+  flex: 0 1 520px;
 }
 
 .rxe-builder-main {

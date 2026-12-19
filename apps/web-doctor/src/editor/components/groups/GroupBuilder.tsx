@@ -1,6 +1,6 @@
 import { observer } from "mobx-react-lite";
 import { useState } from "react";
-import { applyGroup, contentForGroup, countItems, summary, type GroupContent, type GroupSection } from "../../../groups/apply";
+import { applyGroup, contentForGroup, countItems, groupItems, summary, type GroupContent, type GroupSection } from "../../../groups/apply";
 import { deleteGroup, markGroupUsed, saveGroup, useDoctorGroups } from "../../../groups/store";
 import { useToast } from "../../../lib/toast";
 import { emptyContent } from "../../content";
@@ -8,12 +8,15 @@ import { CORE_SECTIONS, getModule, type SectionKey } from "../../sections";
 import { EditorScope, useEditor } from "../../store/context";
 import { EditorRoot } from "../../store/EditorRoot";
 import type { BuilderInit } from "../../store/VisitStore";
+import { sectionLabel } from "./useTemplates";
 import { Modal } from "../../visit/Modal";
 
 /** The sections a group of each kind is built from. */
-function builderSections(section: GroupSection): SectionKey[] {
+function builderSections(section: GroupSection, content?: GroupContent): SectionKey[] {
   if (section === "all") return CORE_SECTIONS.map((m) => m.def.key);
-  if (section === "rx") return ["rx", "adv", "fu"];
+  // A section's group holds that section only. Medicine groups saved earlier
+  // with advice or a follow-up keep them.
+  if (section === "rx") return ["rx", ...(content?.adv?.length ? (["adv"] as const) : []), ...(content?.fu ? (["fu"] as const) : [])];
   return [section];
 }
 
@@ -24,12 +27,20 @@ const kindName = (section: GroupSection) => (section === "all" ? "template" : `$
  * (FEATURE_PLAN §3.4). It runs the real section editors (search, presets,
  * dose and duration) on a scratch prescription of its own, so a group is made
  * the same way a prescription is written.
+ *
+ * Opened from a section, it builds that section's group and shows nothing
+ * else. Opened as a new template, the doctor chooses what it fills: all
+ * sections or one. A one-section template is that section's group, so it is
+ * also in the section's Groups tab.
  */
 export const GroupBuilder = observer(function GroupBuilder({ init }: { init: BuilderInit }) {
   const main = useEditor();
   const { toast } = useToast();
   const { list } = useDoctorGroups();
-  const sections = builderSections(init.section);
+  const asTemplate = init.section === "all";
+  const editing = !!init.id;
+  const [section, setSection] = useState<GroupSection>(init.section);
+  const sections = builderSections(section, asTemplate ? undefined : init.content);
   const [scratch] = useState(() => {
     const start = init.content ? applyGroup(emptyContent(), init.content).content : emptyContent();
     const root = new EditorRoot({ doctorId: main.doctorId, content: start });
@@ -39,11 +50,11 @@ export const GroupBuilder = observer(function GroupBuilder({ init }: { init: Bui
   const [tab, setTab] = useState<SectionKey>(sections[0]);
   const [name, setName] = useState(init.name ?? "");
 
-  const content: GroupContent = contentForGroup(scratch.doc.content, init.section, { withExtras: true });
+  const content: GroupContent = contentForGroup(scratch.doc.content, section, { withExtras: !asTemplate });
   const n = countItems(content);
-  const kind = kindName(init.section);
-  const clash = list.find((g) => g.section === init.section && g.id !== init.id && g.name.trim().toLowerCase() === name.trim().toLowerCase());
-  const editing = !!init.id;
+  const leftOut = asTemplate && section !== "all" ? groupItems(contentForGroup(scratch.doc.content, "all")).filter((i) => i.key !== section).length : 0;
+  const kind = asTemplate ? "template" : kindName(section);
+  const clash = list.find((g) => g.section === section && g.id !== init.id && g.name.trim().toLowerCase() === name.trim().toLowerCase());
   const canSave = !!name.trim() && n > 0;
   const Editor = getModule(tab).Editor;
 
@@ -52,24 +63,39 @@ export const GroupBuilder = observer(function GroupBuilder({ init }: { init: Bui
     scratch.ui.open(key, "list");
   };
 
+  const choose = (s: GroupSection) => {
+    setSection(s);
+    if (s !== "all") pick(s);
+  };
+
   const save = (andApply: boolean) => {
     if (!canSave) return;
     if (clash && !window.confirm(`A ${kind} named “${clash.name}” exists. Replace it?`)) return;
     const id = init.id ?? clash?.id;
     if (init.id && clash) deleteGroup(clash.id);
-    const g = saveGroup({ id, section: init.section, name, content });
+    const g = saveGroup({ id, section, name, content });
     if (andApply) {
       const added = main.doc.applyGroup(g.name, content, { groupId: g.id });
       markGroupUsed(g.id);
       toast(`“${g.name}” saved and ${added} item${added === 1 ? "" : "s"} added`, "ok");
     } else {
-      toast(`${init.section === "all" ? "Template" : "Group"} “${g.name}” ${editing ? "updated" : "saved"}`, "ok");
+      toast(
+        `${asTemplate ? "Template" : "Group"} “${g.name}” ${editing ? "updated" : "saved"}${asTemplate && section !== "all" ? `, also in ${getModule(section).def.title} groups` : ""}`,
+        "ok",
+      );
     }
     main.visit.close();
   };
 
+  const remove = () => {
+    if (!init.id || !window.confirm(`Delete the ${kind} “${init.name}”?`)) return;
+    deleteGroup(init.id);
+    toast(`“${init.name}” deleted`, "ok");
+    main.visit.close();
+  };
+
   const cancel = () => {
-    if (n > 0 && !editing && !window.confirm(`Close without saving this ${kind}?`)) return;
+    if (n + leftOut > 0 && !editing && !window.confirm(`Close without saving this ${kind}?`)) return;
     main.visit.close();
   };
 
@@ -82,6 +108,11 @@ export const GroupBuilder = observer(function GroupBuilder({ init }: { init: Bui
       footer={
         <>
           <span className="rxe-muted">{n ? `Keeps: ${summary(content)}` : `Add the items this ${kind} should hold.`}</span>
+          {editing && (
+            <button type="button" className="rxe-link is-danger" onClick={remove}>
+              Delete {asTemplate ? "template" : "group"}
+            </button>
+          )}
           <button type="button" className="rxe-btn" onClick={cancel}>
             Cancel
           </button>
@@ -91,24 +122,39 @@ export const GroupBuilder = observer(function GroupBuilder({ init }: { init: Bui
             </button>
           )}
           <button type="button" className="rxe-btn is-primary" disabled={!canSave} onClick={() => save(false)}>
-            {editing ? "Save changes" : `Save ${init.section === "all" ? "template" : "group"}`}
+            {editing ? "Save changes" : `Save ${asTemplate ? "template" : "group"}`}
           </button>
         </>
       }
     >
       <div className="rxe-builder">
-        <label className="rxe-field rxe-builder-name">
-          <span>Name</span>
-          <input
-            className="rxe-input rxe-input-lg"
-            autoFocus={!name}
-            value={name}
-            placeholder={init.section === "all" ? "e.g. Viral fever adult" : "e.g. Viral fever"}
-            onChange={(e) => setName(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && save(false)}
-          />
-          {clash && <small className="rxe-warn">A {kind} with this name exists; saving replaces it.</small>}
-        </label>
+        <div className="rxe-builder-top">
+          <label className="rxe-field rxe-builder-name">
+            <span>Name</span>
+            <input
+              className="rxe-input rxe-input-lg"
+              autoFocus={!name}
+              value={name}
+              placeholder={section === "all" ? "e.g. Viral fever adult" : "e.g. Viral fever"}
+              onChange={(e) => setName(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && save(false)}
+            />
+            {clash && <small className="rxe-warn">A {kind} with this name exists; saving replaces it.</small>}
+          </label>
+          {asTemplate && !editing && (
+            <label className="rxe-field">
+              <span>Template for</span>
+              <select className="rxe-input rxe-input-lg" value={section} onChange={(e) => choose(e.target.value as GroupSection)}>
+                <option value="all">All sections</option>
+                {CORE_SECTIONS.map((m) => (
+                  <option key={m.def.key} value={m.def.key}>
+                    {m.def.title} only
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
 
         <div className={`rxe-builder-main${sections.length > 1 ? " has-nav" : ""}`}>
           {sections.length > 1 && (
@@ -130,7 +176,12 @@ export const GroupBuilder = observer(function GroupBuilder({ init }: { init: Bui
             </EditorScope>
           </section>
         </div>
-        {init.section === "all" && <p className="rxe-muted rxe-builder-note">Vitals, report values and a follow-up date are not kept in a template: they belong to each visit.</p>}
+        {leftOut > 0 && (
+          <p className="rxe-warn rxe-builder-note">
+            Only {sectionLabel(section)} is saved. {leftOut} item{leftOut === 1 ? "" : "s"} in other sections {leftOut === 1 ? "is" : "are"} left out.
+          </p>
+        )}
+        {section === "all" && <p className="rxe-muted rxe-builder-note">Vitals, report values and a follow-up date are not kept in a template: they belong to each visit.</p>}
       </div>
     </Modal>
   );
