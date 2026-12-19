@@ -961,6 +961,7 @@ export function WorkbenchPage() {
         authoredOn: now,
         shareToken,
         verifyCode,
+        lines: api.storedLines(linePayload),
         medications: lines.map((l) => ({
           drugId: l.medicineId || l.key,
           medicineId: l.medicineId,

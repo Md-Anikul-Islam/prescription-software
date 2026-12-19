@@ -197,6 +197,18 @@ export type Appointment = {
   doctor: { id: string; fullName: string };
 };
 
+/** A medicine line as it was stored: nothing filled in when a field is missing. */
+export type StoredLine = {
+  medicineId?: string;
+  brand: string;
+  generic: string;
+  strength: string;
+  dose: string;
+  frequency: string;
+  duration: string;
+  note: string;
+};
+
 export interface Prescription {
   id: string;
   /** Only on the answer to signing. */
@@ -215,6 +227,8 @@ export interface Prescription {
   /** Structured content (schemaVersion 2) when signed from the new editor. */
   content?: Record<string, unknown>;
   patient?: { id: string; name: string; phone?: string };
+  lines: StoredLine[];
+  /** The same lines for the classic workbench, which fills in a missing frequency or duration. Use `lines`. */
   medications: Array<{
     drugId: string;
     medicineId?: string;

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { getPatientChart, type ChartPrescription, type PatientChart } from "../api/client";
 import { getDraft, type Draft } from "../doctorData/drafts";
-import { contentToRepeat, patientFacts, shortDate } from "../editor/visit/pastVisit";
+import { contentFromPast, patientFacts, shortDate } from "../editor/visit/pastVisit";
 import { handOff } from "../editor/visit/handoff";
 import { useAuth } from "../lib/auth";
 import { daysUntilFollowUp, followUpLabel } from "../lib/followUps";
@@ -64,7 +64,7 @@ function Chart({ id }: { id: string }) {
 
   const p = chart.patient;
   const write = (repeat: ChartPrescription | null) => {
-    handOff({ patient: p, repeat: repeat ? contentToRepeat(repeat) : null });
+    handOff({ patient: p, repeat: repeat ? contentFromPast(repeat) : null });
     navigate("/rx-editor");
   };
 

@@ -10,6 +10,7 @@ import type {
   MedicineHit,
   Patient,
   Prescription,
+  StoredLine,
   QueueRow,
 } from "./types";
 import { recordError } from "../lib/errorJournal";
@@ -217,6 +218,23 @@ function mapQueueRow(row: Record<string, unknown>): QueueRow {
   };
 }
 
+/** Trimmed text of a stored value, "" when there is none. */
+const text = (v: unknown) => (v == null ? "" : String(v).trim());
+
+/** Medicine lines from the server (or the offline copy), exactly as stored. */
+export function storedLines(raw: unknown): StoredLine[] {
+  return ((raw as Array<Record<string, unknown>> | undefined) ?? []).map((l) => ({
+    ...(l.medicineId ? { medicineId: String(l.medicineId) } : {}),
+    brand: text(l.brand),
+    generic: text(l.generic),
+    strength: text(l.strength),
+    dose: text(l.dose),
+    frequency: text(l.frequency),
+    duration: text(l.duration),
+    note: text(l.instructionsBn) || text(l.instructions),
+  }));
+}
+
 function mapPrescription(rx: Record<string, unknown>): Prescription {
   const lines = (rx.lines as Array<Record<string, unknown>>) || [];
   const patientRaw = rx.patient as Record<string, unknown> | undefined;
@@ -241,6 +259,7 @@ function mapPrescription(rx: Record<string, unknown>): Prescription {
           phone: patientRaw.phone != null ? String(patientRaw.phone) : undefined,
         }
       : undefined,
+    lines: storedLines(rx.lines),
     medications: lines.map((l, i) => ({
       drugId: String(l.medicineId || l.externalId || `line-${i}`),
       medicineId: l.medicineId ? String(l.medicineId) : undefined,
@@ -486,13 +505,9 @@ export async function listMyPatients(
 
 type Named = { id: string; name: string } | null;
 
-/** A medicine line as it was stored: nothing filled in when a field is missing. */
-export type StoredLine = { brand: string; generic: string; strength: string; dose: string; frequency: string; duration: string; note: string };
-
 export type ChartPrescription = Prescription & {
   doctor: { id: string; fullName: string };
   chamber: Named;
-  lines: StoredLine[];
 };
 
 export type ChartVisit = {
@@ -529,7 +544,6 @@ export async function getPatientChart(id: string): Promise<PatientChart> {
   const raw = await request<{ patient: Row; prescriptions: Row[]; visits: Row[]; labs: Row[]; followUps: ChartFollowUp[] }>(
     `/patients/${encodeURIComponent(id)}/chart`
   );
-  const text = (v: unknown) => (v == null ? "" : String(v).trim());
   return {
     patient: mapPatient(raw.patient)!,
     registeredAt: String(raw.patient.createdAt || ""),
@@ -539,15 +553,6 @@ export async function getPatientChart(id: string): Promise<PatientChart> {
       followUpDate: text(rx.followUpDate),
       doctor: rx.doctor as ChartPrescription["doctor"],
       chamber: (rx.chamber as Named) ?? null,
-      lines: ((rx.lines as Row[]) || []).map((l) => ({
-        brand: text(l.brand),
-        generic: text(l.generic),
-        strength: text(l.strength),
-        dose: text(l.dose),
-        frequency: text(l.frequency),
-        duration: text(l.duration),
-        note: text(l.instructionsBn) || text(l.instructions),
-      })),
     })),
     visits: raw.visits.map((v) => ({
       id: String(v.id),

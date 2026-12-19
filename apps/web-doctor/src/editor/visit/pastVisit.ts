@@ -1,4 +1,3 @@
-import type { StoredLine } from "../../api/client";
 import type { Patient, Prescription, QueueRow } from "../../api/types";
 import { emptyContent, type RxContentV2, type RxLine } from "../content";
 import type { VitalKey } from "../sections";
@@ -6,6 +5,7 @@ import { addDays } from "../sections/followUp/model";
 import { normalizeForm, unitForForm } from "../sections/medicine/model";
 import { RX_TIMING } from "../sections/medicine/meta";
 import { todayIso } from "../sections/shared/padFormat";
+import { doseHasUnit, pastDuration } from "./pastLine";
 
 const split = (s: string) =>
   s
@@ -22,7 +22,8 @@ function splitForm(brand: string): { form: string; brand: string } {
 /**
  * A new prescription from a past one, for "Repeat last visit". Content saved
  * by the new editor is copied as is; older prescriptions are read from their
- * text fields. The follow-up keeps its day count from today.
+ * text fields, and what they did not record stays empty for the doctor to
+ * fill. The follow-up keeps its day count from today.
  */
 export function contentFromPast(rx: Prescription, today = todayIso()): RxContentV2 {
   const c = rx.content as Partial<RxContentV2> | undefined;
@@ -45,20 +46,19 @@ export function contentFromPast(rx: Prescription, today = todayIso()): RxContent
   out.adv = en.length
     ? en.map((label, i) => ({ label, ...(bn.length === en.length ? { labelBn: bn[i] } : {}) }))
     : bn.map((label) => ({ label, labelBn: label }));
-  out.rx = rx.medications.map((m): RxLine => {
-    const { form, brand } = splitForm(m.brand);
-    const timing = RX_TIMING.find((t) => t.labelBn === m.frequency || t.label === m.frequency)?.value ?? m.frequency;
+  out.rx = rx.lines.map((l): RxLine => {
+    const { form, brand } = splitForm(l.brand);
     return {
-      ...(m.medicineId ? { medicineId: m.medicineId } : {}),
+      ...(l.medicineId ? { medicineId: l.medicineId } : {}),
       brand,
-      generic: m.generic,
+      generic: l.generic,
       form,
-      strength: m.strength,
-      dose: m.dose,
-      unit: unitForForm(form),
-      timing,
-      duration: m.durationDays ? `${m.durationDays}d` : "",
-      ...(m.instructionBn || m.instruction ? { note: m.instructionBn || m.instruction } : {}),
+      strength: l.strength,
+      dose: l.dose,
+      unit: doseHasUnit(l.dose) ? "" : unitForForm(form),
+      timing: RX_TIMING.find((t) => t.labelBn === l.frequency || t.label === l.frequency)?.value ?? l.frequency,
+      duration: pastDuration(l.duration),
+      ...(l.note ? { note: l.note } : {}),
       doseSource: "manual",
       confirmed: true,
     };
@@ -68,28 +68,16 @@ export function contentFromPast(rx: Prescription, today = todayIso()): RxContent
 
 /**
  * A past prescription as it was written, to show or print it again. Unlike
- * `contentFromPast` nothing is dropped or moved to today, and what an older
- * prescription did not record stays empty.
+ * `contentFromPast` nothing is dropped or moved to today.
  */
-export function contentAsWritten(rx: Prescription & { lines: StoredLine[] }): RxContentV2 {
+export function contentAsWritten(rx: Prescription): RxContentV2 {
   const c = rx.content as Partial<RxContentV2> | undefined;
   if (c && c.schemaVersion === 2) return { ...emptyContent(), ...(JSON.parse(JSON.stringify(c)) as RxContentV2) };
   const out = contentFromPast(rx);
-  out.rx = out.rx.map((l, i) => {
-    const line = rx.lines[i];
-    // An old dose can carry its own unit ("1 tablet", "5 ml").
-    const unit = /[a-z\u0980-\u09e5]/i.test(l.dose) ? "" : l.unit;
-    return line ? { ...l, unit, timing: line.frequency ? l.timing : "", duration: line.duration.replace(/^(\d+)\s*days?$/i, "$1d"), ...(line.note ? { note: line.note } : {}) } : l;
-  });
   const date = /^\d{4}-\d{2}-\d{2}/.exec(rx.followUpDate)?.[0];
   if (date) out.fu = { date, texts: [] };
   else if (rx.followUpDate) out.fu = { texts: [rx.followUpDate] };
   return out;
-}
-
-/** A new prescription from a chosen past one in the patient's chart. */
-export function contentToRepeat(rx: Prescription & { lines: StoredLine[] }): RxContentV2 {
-  return rx.content?.schemaVersion === 2 ? contentFromPast(rx) : { ...contentAsWritten(rx), fu: null };
 }
 
 /** Vitals to start with: the assistant's reading from the queue, then the chart's weight and height. */
