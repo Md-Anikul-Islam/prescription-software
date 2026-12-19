@@ -3,7 +3,7 @@ import * as api from "../../api/client";
 import type { Patient, QueueRow } from "../../api/types";
 import { deleteDraft, getDraft, putDraft } from "../../doctorData/drafts";
 import { useAuth } from "../../lib/auth";
-import { doctorDoesOwnIntake } from "../../lib/chamberAssistantPref";
+import { doctorDoesOwnIntake, refreshChamberDeskStatus } from "../../lib/chamberAssistantPref";
 import { getDialog } from "../../lib/dialog";
 import { useLocale } from "../../lib/i18n";
 import { getOrgPublicCached } from "../../lib/orgControls";
@@ -14,9 +14,11 @@ import { printWithProfile } from "../../print-profiles/print";
 import type { PrintProfileConfig } from "../../print-profiles/types";
 import { rememberDose } from "../sections/medicine/model";
 import { useEditor } from "../store/context";
+import type { RxContentV2 } from "../content";
 import type { SavedRx } from "../store/VisitStore";
 import { blocking, rxAlerts, warnings } from "../safety/rxSafety";
 import { printData, signPayload } from "./output";
+import type { Handoff } from "./handoff";
 import { contentFromPast, startingVitals } from "./pastVisit";
 
 const errText = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
@@ -56,6 +58,12 @@ export function useVisitActions() {
       }
     };
 
+    const replaceKeepingVitals = (content: RxContentV2) => {
+      const vitals = { ...doc.content.oe.vitals };
+      doc.replace(content);
+      for (const [k, v] of Object.entries(vitals)) if (v) doc.setVital(k as never, v);
+    };
+
     const selectPatient = (p: Patient, queueRow: QueueRow | null = null) => {
       const prev = visit.patient;
       // A saved prescription belongs to its patient: the next one starts blank.
@@ -73,6 +81,11 @@ export function useVisitActions() {
       });
       for (const [k, v] of Object.entries(startingVitals(p, queueRow))) {
         if (!doc.content.oe.vitals[k as keyof typeof doc.content.oe.vitals]) doc.setVital(k as never, v);
+      }
+      const repeat = visit.repeat?.patientId === p.id ? visit.repeat.content : null;
+      if (repeat) {
+        replaceKeepingVitals(repeat);
+        toast("Prescription copied. Change what you need.", "ok");
       }
       visit.close();
       void loadPast(p.id);
@@ -99,10 +112,28 @@ export function useVisitActions() {
     const repeatLast = () => {
       const last = visit.lastVisit;
       if (!last) return;
-      const vitals = { ...doc.content.oe.vitals };
-      doc.replace(contentFromPast(last));
-      for (const [k, v] of Object.entries(vitals)) if (v) doc.setVital(k as never, v);
+      replaceKeepingVitals(contentFromPast(last));
       toast("Last visit copied. Change what you need.", "ok");
+    };
+
+    /**
+     * Opens a patient sent from their chart, by the same rules as the drawer:
+     * today's serial when they have one, else fee and vitals first; with an
+     * assistant at the desk the serial comes from the assistant.
+     */
+    const startFromChart = async ({ patient, repeat }: Handoff) => {
+      visit.startFrom(repeat ? { patientId: patient.id, content: repeat } : null);
+      const [queue] = await Promise.all([
+        chamberId ? api.listQueue(chamberId).catch(() => [] as QueueRow[]) : [],
+        chamberId ? refreshChamberDeskStatus(chamberId) : null,
+      ]);
+      const row = queue.find((r) => r.patientId === patient.id && r.status !== "done" && r.status !== "skipped");
+      if (row) selectPatient(row.patient ?? patient, row);
+      else if (chamberId && doctorDoesOwnIntake(chamberId)) visit.openIntake(patient);
+      else {
+        visit.open("patient");
+        toast(`${patient.name} has no serial today. Ask the assistant for one, or mark the assistant absent.`, "err");
+      }
     };
 
     const isSavedNow = () => !!visit.saved && visit.saved.snapshot === JSON.stringify(doc.toContent());
@@ -255,6 +286,6 @@ export function useVisitActions() {
       visit.offerDraft(null);
     };
 
-    return { selectPatient, newPrescription, repeatLast, save, print, saveAndPrint, sendSms, sheet, isSavedNow, restoreDraft, discardDraft };
+    return { startFromChart, selectPatient, newPrescription, repeatLast, save, print, saveAndPrint, sendSms, sheet, isSavedNow, restoreDraft, discardDraft };
   }, [doc, ui, visit, doctorId, chamberId, chamber, doctor, toast, locale]);
 }

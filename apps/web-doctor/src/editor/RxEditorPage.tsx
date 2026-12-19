@@ -1,5 +1,5 @@
 import { observer } from "mobx-react-lite";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useAuth } from "../lib/auth";
 import { LayoutDrawer } from "./components/LayoutDrawer";
 import { Pad } from "./components/Pad";
@@ -10,6 +10,7 @@ import { ActionBar } from "./visit/ActionBar";
 import { DraftBanner } from "./visit/DraftBanner";
 import { TemplateBar } from "./visit/TemplateBar";
 import { useVisitActions } from "./visit/actions";
+import { takeHandoff } from "./visit/handoff";
 import { VisitDialogs } from "./visit/Dialogs";
 import { PatientBar } from "./visit/PatientBar";
 import "./editor.css";
@@ -31,12 +32,16 @@ export function RxEditorPage() {
 
 const EditorScreen = observer(function EditorScreen() {
   const { ui, visit } = useEditor();
+  const { startFromChart } = useVisitActions();
+  const [handoff] = useState(takeHandoff);
   useEditorKeys();
 
   useEffect(() => {
+    if (visit.patient) return;
+    if (handoff) void startFromChart(handoff);
     // Ask for the patient first, as a paper pad starts with the name.
-    if (!visit.patient) visit.open("patient");
-  }, [visit]);
+    else visit.open("patient");
+  }, [visit, handoff]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="rxe">

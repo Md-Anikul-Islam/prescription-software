@@ -1421,6 +1421,12 @@ ul.rxe-rows {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
+/* Inputs keep to their column instead of their own default width. */
+.rxe-field-row .rxe-input {
+  width: 100%;
+  min-width: 0;
+}
+
 @media (max-width: 720px) {
   .rxe-vitals-row {
     grid-template-columns: repeat(2, minmax(0, 1fr));

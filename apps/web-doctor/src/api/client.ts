@@ -453,6 +453,116 @@ export async function getPatient(id: string): Promise<Patient | null> {
   return mapPatient(await request<Record<string, unknown>>(`/patients/${id}`));
 }
 
+/** One of the doctor's own patients, for the Patients list. */
+export type MyPatient = Patient & {
+  /** Last prescription or serial with this doctor; null when only registered. */
+  lastSeenAt: string | null;
+  lastDiagnosis: string;
+  prescriptionCount: number;
+  /** yyyy-mm-dd */
+  nextFollowUp: string | null;
+};
+
+export async function listMyPatients(
+  q: string,
+  opts: { page?: number; take?: number } = {}
+): Promise<{ items: MyPatient[]; total: number; page: number; pageCount: number }> {
+  const params = new URLSearchParams({ page: String(opts.page || 1), take: String(opts.take || 25) });
+  if (q.trim()) params.set("q", q.trim());
+  const res = await request<{ items: Array<Record<string, unknown>>; total: number; page: number; pageCount: number }>(
+    `/patients/mine?${params}`
+  );
+  return {
+    ...res,
+    items: res.items.map((row) => ({
+      ...mapPatient(row)!,
+      lastSeenAt: row.lastSeenAt ? String(row.lastSeenAt) : null,
+      lastDiagnosis: String(row.lastDiagnosis || ""),
+      prescriptionCount: Number(row.prescriptionCount) || 0,
+      nextFollowUp: row.nextFollowUp ? String(row.nextFollowUp) : null,
+    })),
+  };
+}
+
+type Named = { id: string; name: string } | null;
+
+/** A medicine line as it was stored: nothing filled in when a field is missing. */
+export type StoredLine = { brand: string; generic: string; strength: string; dose: string; frequency: string; duration: string; note: string };
+
+export type ChartPrescription = Prescription & {
+  doctor: { id: string; fullName: string };
+  chamber: Named;
+  lines: StoredLine[];
+};
+
+export type ChartVisit = {
+  id: string;
+  serial: number;
+  status: string;
+  feeBdt: number | null;
+  vitals: Record<string, unknown> | null;
+  at: string;
+  chamber: Named;
+};
+
+export type ChartFollowUp = {
+  id: string;
+  date: string;
+  fromDay: string;
+  status: string;
+  prescriptionId: string | null;
+  chamber: Named;
+};
+
+export type PatientChart = {
+  patient: Patient;
+  registeredAt: string;
+  prescriptions: ChartPrescription[];
+  visits: ChartVisit[];
+  labs: LabObservation[];
+  followUps: ChartFollowUp[];
+};
+
+/** Everything on one of the doctor's own patients, newest first. */
+export async function getPatientChart(id: string): Promise<PatientChart> {
+  type Row = Record<string, unknown>;
+  const raw = await request<{ patient: Row; prescriptions: Row[]; visits: Row[]; labs: Row[]; followUps: ChartFollowUp[] }>(
+    `/patients/${encodeURIComponent(id)}/chart`
+  );
+  const text = (v: unknown) => (v == null ? "" : String(v).trim());
+  return {
+    patient: mapPatient(raw.patient)!,
+    registeredAt: String(raw.patient.createdAt || ""),
+    prescriptions: raw.prescriptions.map((rx) => ({
+      ...mapPrescription(rx),
+      // Older prescriptions hold words here ("in 14 days"), so it is kept whole.
+      followUpDate: text(rx.followUpDate),
+      doctor: rx.doctor as ChartPrescription["doctor"],
+      chamber: (rx.chamber as Named) ?? null,
+      lines: ((rx.lines as Row[]) || []).map((l) => ({
+        brand: text(l.brand),
+        generic: text(l.generic),
+        strength: text(l.strength),
+        dose: text(l.dose),
+        frequency: text(l.frequency),
+        duration: text(l.duration),
+        note: text(l.instructionsBn) || text(l.instructions),
+      })),
+    })),
+    visits: raw.visits.map((v) => ({
+      id: String(v.id),
+      serial: Number(v.serial),
+      status: text(v.status),
+      feeBdt: (v.feeBdt as number | null) ?? null,
+      vitals: (v.vitalsJson as Row | null) ?? null,
+      at: String(v.createdAt),
+      chamber: (v.chamber as Named) ?? null,
+    })),
+    labs: raw.labs.map(mapLab),
+    followUps: raw.followUps,
+  };
+}
+
 export type PatientUpdateFields = Partial<{
   name: string;
   nameBn: string;

@@ -1,3 +1,4 @@
+import type { StoredLine } from "../../api/client";
 import type { Patient, Prescription, QueueRow } from "../../api/types";
 import { emptyContent, type RxContentV2, type RxLine } from "../content";
 import type { VitalKey } from "../sections";
@@ -63,6 +64,32 @@ export function contentFromPast(rx: Prescription, today = todayIso()): RxContent
     };
   });
   return out;
+}
+
+/**
+ * A past prescription as it was written, to show or print it again. Unlike
+ * `contentFromPast` nothing is dropped or moved to today, and what an older
+ * prescription did not record stays empty.
+ */
+export function contentAsWritten(rx: Prescription & { lines: StoredLine[] }): RxContentV2 {
+  const c = rx.content as Partial<RxContentV2> | undefined;
+  if (c && c.schemaVersion === 2) return { ...emptyContent(), ...(JSON.parse(JSON.stringify(c)) as RxContentV2) };
+  const out = contentFromPast(rx);
+  out.rx = out.rx.map((l, i) => {
+    const line = rx.lines[i];
+    // An old dose can carry its own unit ("1 tablet", "5 ml").
+    const unit = /[a-z\u0980-\u09e5]/i.test(l.dose) ? "" : l.unit;
+    return line ? { ...l, unit, timing: line.frequency ? l.timing : "", duration: line.duration.replace(/^(\d+)\s*days?$/i, "$1d"), ...(line.note ? { note: line.note } : {}) } : l;
+  });
+  const date = /^\d{4}-\d{2}-\d{2}/.exec(rx.followUpDate)?.[0];
+  if (date) out.fu = { date, texts: [] };
+  else if (rx.followUpDate) out.fu = { texts: [rx.followUpDate] };
+  return out;
+}
+
+/** A new prescription from a chosen past one in the patient's chart. */
+export function contentToRepeat(rx: Prescription & { lines: StoredLine[] }): RxContentV2 {
+  return rx.content?.schemaVersion === 2 ? contentFromPast(rx) : { ...contentAsWritten(rx), fu: null };
 }
 
 /** Vitals to start with: the assistant's reading from the queue, then the chart's weight and height. */
