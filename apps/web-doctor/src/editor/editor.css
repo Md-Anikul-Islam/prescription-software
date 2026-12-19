@@ -2370,7 +2370,7 @@ body:has(.rxe-panel.is-over-left) .helper-dock {
   flex: 1;
   min-width: 200px;
   min-height: 32px;
-  padding: 1px 2px 1px 8px;
+  padding: 1px 32px 1px 8px;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--surface-2);
@@ -2403,7 +2403,11 @@ body:has(.rxe-panel.is-over-left) .helper-dock {
   outline: none;
 }
 
+/* Kept in the corner, so it does not take a row of its own below the chips. */
 .rxe-remarks-caret {
+  position: absolute;
+  top: 1px;
+  right: 2px;
   width: 28px;
   height: 28px;
   border: 0;

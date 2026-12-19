@@ -255,7 +255,8 @@ export function buildPayload(ctx: PadCtx) {
         form: String(m.form || ""),
         route: "Oral",
         dose: String(m.dose || ""),
-        frequency: formatFrequency(m.frequency, loc),
+        // Left empty when none was written: formatFrequency would say "Once daily".
+        frequency: String(m.frequency || "").trim() ? formatFrequency(m.frequency, loc) : "",
         duration: m.durationDays
           ? formatDurationDays(m.durationDays, loc)
           : String(m.duration || ""),

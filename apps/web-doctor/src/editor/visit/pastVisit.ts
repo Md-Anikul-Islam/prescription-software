@@ -3,7 +3,7 @@ import { emptyContent, type RxContentV2, type RxLine } from "../content";
 import type { VitalKey } from "../sections";
 import { addDays } from "../sections/followUp/model";
 import { normalizeForm, unitForForm } from "../sections/medicine/model";
-import { RX_TIMING } from "../sections/medicine/meta";
+import { timingFromWords } from "../sections/medicine/timing";
 import { todayIso } from "../sections/shared/padFormat";
 import { doseHasUnit, pastDuration } from "./pastLine";
 
@@ -56,7 +56,7 @@ export function contentFromPast(rx: Prescription, today = todayIso()): RxContent
       strength: l.strength,
       dose: l.dose,
       unit: doseHasUnit(l.dose) ? "" : unitForForm(form),
-      timing: RX_TIMING.find((t) => t.labelBn === l.frequency || t.label === l.frequency)?.value ?? l.frequency,
+      timing: timingFromWords(l.frequency),
       duration: pastDuration(l.duration),
       ...(l.note ? { note: l.note } : {}),
       doseSource: "manual",

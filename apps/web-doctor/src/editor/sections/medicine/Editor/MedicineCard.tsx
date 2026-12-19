@@ -22,6 +22,7 @@ import {
   unitsForForm,
   type DurUnit,
 } from "../dose";
+import { isFood, splitTimings, timingLabelBn, toggleTiming } from "../timing";
 import { MedicineMenu } from "./MedicineMenu";
 import { Pill, useFitPopover, type PillOption } from "./Pill";
 
@@ -259,16 +260,18 @@ function DurationField({ value, onChange }: { value: string; onChange: (v: strin
 }
 
 type Opt = { kind: "when"; value: string; label: string } | { kind: "remark"; label: string; isNew?: boolean };
+/** The heading an option is listed under. */
+const headOf = (o: Opt) => (o.kind === "when" ? (isFood(o.value) ? "Food · one" : "When · tick several") : o.isNew ? "" : "Remarks · tick several");
 const optKey = (o: Opt) => (o.kind === "when" ? `when:${o.value}` : `${o.isNew ? "new" : "r"}:${o.label}`);
 
 /**
- * When and remarks in one field, on the sig line: the When (খাবার পরে…) is the
- * first chip, remarks follow. The dropdown lists When options first (one at a
- * time) and saved remarks after (tick several). Typing filters both; Enter adds
+ * When and remarks in one field, on the sig line: the When chips (খাবার পরে,
+ * ঘুমানোর আগে…) come first, remarks follow. The dropdown lists the food choices
+ * (one of them), the other When options and saved remarks (tick several). Typing filters both; Enter adds
  * the highlighted one or what was typed (a typed "খাওয়ার পরে" sets When);
  * Backspace in an empty box removes the last chip.
  */
-function Remarks({ line, set }: { line: RxLine; set: (p: Partial<RxLine>) => void }) {
+const Remarks = observer(function Remarks({ line, set }: { line: RxLine; set: (p: Partial<RxLine>) => void }) {
   const { index: catalog } = useCatalog();
   const chosen = splitRemarks(line.note);
   const [q, setQ] = useState("");
@@ -278,8 +281,8 @@ function Remarks({ line, set }: { line: RxLine; set: (p: Partial<RxLine>) => voi
   const input = useRef<HTMLInputElement>(null);
   const query = q.trim();
   const qk = remarkKey(query);
-  const when = RX_TIMING.find((t) => t.value === line.timing);
-  const whenLabel = when ? (when.labelBn ?? when.label) : line.timing;
+  const timings = splitTimings(line.timing);
+  const toggleWhen = (value: string) => set({ timing: toggleTiming(line.timing, value) });
 
   // When options matching the box, then saved remarks that are not a When option (one per spelling).
   const whens: Opt[] = RX_TIMING.filter((t) => !qk || remarkKey(t.labelBn ?? "").includes(qk) || t.label.toLowerCase().includes(qk)).map((t) => ({
@@ -303,14 +306,15 @@ function Remarks({ line, set }: { line: RxLine; set: (p: Partial<RxLine>) => voi
   const at = Math.min(cursor, Math.max(0, list.length - 1));
 
   const setList = (next: string[]) => set({ note: joinRemarks(next) });
-  const isOn = (o: Opt) => (o.kind === "when" ? o.value === line.timing : chosen.some((c) => remarkKey(c) === remarkKey(o.label)));
+  const isOn = (o: Opt) => (o.kind === "when" ? timings.includes(o.value) : chosen.some((c) => remarkKey(c) === remarkKey(o.label)));
   const choose = (o: Opt) => {
     if (o.kind === "when") {
-      set({ timing: o.value === line.timing ? "" : o.value });
+      toggleWhen(o.value);
     } else {
       const timing = timingOf(o.label);
-      if (timing) set({ timing });
-      else {
+      if (timing) {
+        if (!timings.includes(timing)) toggleWhen(timing);
+      } else {
         const has = chosen.find((c) => remarkKey(c) === remarkKey(o.label));
         setList(has ? chosen.filter((c) => c !== has) : [...chosen, o.label.trim()]);
       }
@@ -347,7 +351,7 @@ function Remarks({ line, set }: { line: RxLine; set: (p: Partial<RxLine>) => voi
 
   return (
     <div ref={box} className={`rxe-remarks${open ? " is-open" : ""}`} onClick={() => input.current?.focus()}>
-      {line.timing && chip("when", whenLabel, () => set({ timing: "" }), " is-when")}
+      {timings.map((t) => chip(`when:${t}`, timingLabelBn(t), () => toggleWhen(t), " is-when"))}
       {chosen.map((r) =>
         timingOf(r)
           ? chip(r, r, () => setList(chosen.filter((c) => c !== r)), " is-dup", "Repeats the before/after-food chip: remove it")
@@ -381,7 +385,7 @@ function Remarks({ line, set }: { line: RxLine; set: (p: Partial<RxLine>) => voi
             else if (query) choose({ kind: "remark", label: query });
           } else if (e.key === "Backspace" && !q) {
             if (chosen.length) setList(chosen.slice(0, -1));
-            else if (line.timing) set({ timing: "" });
+            else if (timings.length) toggleWhen(timings[timings.length - 1]);
           } else if (e.key === "Escape" && (open || q)) {
             e.stopPropagation();
             e.nativeEvent.stopImmediatePropagation();
@@ -407,8 +411,8 @@ function Remarks({ line, set }: { line: RxLine; set: (p: Partial<RxLine>) => voi
         <div ref={pop} className="rxe-remarks-pop" role="listbox" aria-multiselectable="true">
           {list.map((o, i) => {
             const on = isOn(o);
-            const first = i === list.findIndex((x) => x.kind === o.kind && !(x.kind === "remark" && x.isNew));
-            const head = o.kind === "remark" && o.isNew ? null : first ? (o.kind === "when" ? "When · one" : "Remarks · tick several") : null;
+            const title = headOf(o);
+            const head = title && i === list.findIndex((x) => headOf(x) === title) ? title : null;
             return (
               <div key={optKey(o)} className="rxe-remarks-item">
                 {head && <span className="rxe-remarks-head">{head}</span>}
@@ -425,7 +429,7 @@ function Remarks({ line, set }: { line: RxLine; set: (p: Partial<RxLine>) => voi
                     choose(o);
                   }}
                 >
-                  <span className={`rxe-tick${o.kind === "when" ? " is-radio" : ""}`} aria-hidden="true">
+                  <span className={`rxe-tick${o.kind === "when" && isFood(o.value) ? " is-radio" : ""}`} aria-hidden="true">
                     {on ? "✓" : ""}
                   </span>
                   {o.kind === "remark" && o.isNew ? <>Add “{o.label}”</> : o.label}
@@ -437,4 +441,4 @@ function Remarks({ line, set }: { line: RxLine; set: (p: Partial<RxLine>) => voi
       )}
     </div>
   );
-}
+});
