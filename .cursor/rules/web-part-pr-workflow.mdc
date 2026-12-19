@@ -1,5 +1,5 @@
 ---
-description: Agent work is web-only; branch, push, then PR into main
+description: Web-only work; PR into main; merge, resolving conflicts if needed
 alwaysApply: true
 ---
 
@@ -19,6 +19,10 @@ When a request is web-only, keep desktop-only behavior unchanged unless asked to
 1. Pull latest `main`.
 2. Commit on a **feature branch** (never on `main`).
 3. Push that branch.
-4. Open a **pull request into `main`**. Do not merge the PR yourself.
+4. Open a **pull request into `main`**.
+5. If the PR has **no conflict**, merge it into `main`.
+6. If the PR **has a conflict**, resolve it, then merge into `main`.
 
-Skip commit/push/PR only if Kawsar says not to for that change.
+To resolve a conflict, read the chat history for `D:\zisan\prescription` and keep both the desktop work and this web work unless they cannot both land.
+
+Skip commit/push/PR/merge only if Kawsar says not to for that change.

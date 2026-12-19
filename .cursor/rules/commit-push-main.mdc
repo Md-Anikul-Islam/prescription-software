@@ -1,11 +1,11 @@
 ---
-description: Finish work with a feature-branch commit, push, and PR into main
+description: Finish work with a feature-branch PR into main, then merge
 alwaysApply: true
 ---
 
-# Commit on a branch, push, then PR
+# Commit on a branch, PR into main, then merge
 
-Any feature update, bug fix, new capability, UI change, or meaningful docs/script change **must** be committed and submitted as a **pull request into `main`**. Do not commit on `main` or `git push origin main` for that work.
+Any feature update, bug fix, new capability, UI change, or meaningful docs/script change **must** be committed, opened as a **pull request into `main`**, and **merged** after the work is finished. Do not commit on `main` or `git push origin main` for that work.
 
 Follow [`web-part-pr-workflow.mdc`](./web-part-pr-workflow.mdc): web part only unless Kawsar asks otherwise.
 
@@ -14,9 +14,11 @@ Follow [`web-part-pr-workflow.mdc`](./web-part-pr-workflow.mdc): web part only u
 1. Stage the relevant files (exclude secrets / `.env` / credentials).
 2. Create a clear commit on the **feature branch** (follow repo commit-message style).
 3. Push that branch.
-4. Open a pull request into **`main`**. Do not merge it yourself.
+4. Open a pull request into **`main`**.
+5. If there is **no conflict**, merge the pull request.
+6. If there is a **conflict**, resolve it (use `D:\zisan\prescription` chat history when needed), then merge.
 
 ## Overrides
 
 - The generic “only commit when asked” habit does **not** apply here — this rule wins for this repo.
-- Skip commit/push/PR only if the user says so for that specific change (e.g. WIP experiment, secrets).
+- Skip commit/push/PR/merge only if the user says so for that specific change (e.g. WIP experiment, secrets).
