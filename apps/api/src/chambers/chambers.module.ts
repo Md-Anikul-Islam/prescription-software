@@ -38,6 +38,8 @@ const ASSISTANT_PRESENCE_KEY = "clinic.assistantPresence.v1";
 
 type PresenceStore = Record<string, { date: string; present: boolean }>;
 
+type AssignedAssistant = { id: string; fullName: string };
+
 function todayKey(now = new Date()): string {
   const y = now.getFullYear();
   const m = String(now.getMonth() + 1).padStart(2, "0");
@@ -208,16 +210,34 @@ class ChambersController {
     return row.present;
   }
 
-  private async chambersWithAssistants(chamberIds: string[]): Promise<Set<string>> {
-    if (!chamberIds.length) return new Set();
+  private async assistantsByChamber(
+    chamberIds: string[]
+  ): Promise<Map<string, AssignedAssistant[]>> {
+    const map = new Map<string, AssignedAssistant[]>();
+    if (!chamberIds.length) return map;
     const links = await this.prisma.userChamber.findMany({
       where: {
         chamberId: { in: chamberIds },
         user: { role: Role.ASSISTANT, isActive: true },
       },
-      select: { chamberId: true },
+      select: {
+        chamberId: true,
+        user: { select: { id: true, fullName: true } },
+      },
+      orderBy: { user: { fullName: "asc" } },
     });
-    return new Set(links.map((l) => l.chamberId));
+    for (const link of links) {
+      const list = map.get(link.chamberId) || [];
+      const name = String(link.user.fullName || "").trim();
+      if (name) list.push({ id: link.user.id, fullName: name });
+      map.set(link.chamberId, list);
+    }
+    return map;
+  }
+
+  private async chambersWithAssistants(chamberIds: string[]): Promise<Set<string>> {
+    const byChamber = await this.assistantsByChamber(chamberIds);
+    return new Set(byChamber.keys());
   }
 
   private async enrichChambers<T extends { id: string }>(
@@ -338,11 +358,13 @@ class ChambersController {
       throw new NotFoundException("Chamber not found");
     }
     const [enriched] = await this.enrichChambers([chamber]);
+    const assistants = (await this.assistantsByChamber([id])).get(id) || [];
     return {
       chamberId: id,
       hasAssistant: enriched.hasAssistant,
       assistantPresentToday: enriched.assistantPresentToday,
       date: enriched.assistantPresenceDate,
+      assistants,
       /** Doctor should do register/find/serial when no assistant or assistant is absent. */
       doctorDoesOwnIntake: !enriched.hasAssistant || !enriched.assistantPresentToday,
     };
@@ -380,13 +402,14 @@ class ChambersController {
         meta: { present: body.present, date, byRole: req.user.role },
       },
     });
-    const hasSet = await this.chambersWithAssistants([id]);
-    const hasAssistant = hasSet.has(id);
+    const assistants = (await this.assistantsByChamber([id])).get(id) || [];
+    const hasAssistant = assistants.length > 0;
     return {
       chamberId: id,
       hasAssistant,
       assistantPresentToday: hasAssistant ? body.present : false,
       date,
+      assistants,
       doctorDoesOwnIntake: !hasAssistant || !body.present,
     };
   }

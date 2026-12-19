@@ -832,12 +832,18 @@ export async function deleteChamber(id: string): Promise<{ ok: boolean }> {
   return request(`/chambers/${encodeURIComponent(id)}`, { method: "DELETE" });
 }
 
+export type ChamberDeskAssistant = {
+  id: string;
+  fullName: string;
+};
+
 export type ChamberDeskStatusDto = {
   chamberId: string;
   hasAssistant: boolean;
   assistantPresentToday: boolean;
   date: string;
   doctorDoesOwnIntake: boolean;
+  assistants?: ChamberDeskAssistant[];
 };
 
 export async function getChamberDeskStatus(chamberId: string): Promise<ChamberDeskStatusDto> {

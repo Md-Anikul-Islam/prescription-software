@@ -5,12 +5,15 @@ import type { Patient, QueueRow } from "../../api/types";
 import {
   doctorDoesOwnIntake,
   loadAssistantPresentToday,
+  loadChamberAssistants,
   loadChamberHasAssistant,
   refreshChamberDeskStatus,
   setAssistantPresentToday,
   subscribeChamberDesk,
   type ChamberAssistantMode,
+  type ChamberDeskAssistant,
 } from "../../lib/chamberAssistantPref";
+import { isDesktop } from "../../lib/desktop";
 import { filterFollowUpsDue, followUpLabel, type FollowUpRow } from "../../lib/followUps";
 import { getOrgPublicCached } from "../../lib/orgControls";
 import { useToast } from "../../lib/toast";
@@ -29,6 +32,15 @@ const SEXES = [
 type VitalsForm = { bp: string; pulse: string; tempC: string; spo2: string };
 
 const emptyVitals = (): VitalsForm => ({ bp: "", pulse: "", tempC: "", spo2: "" });
+
+/** Desktop Patient drawer: name the assigned assistant(s). Web keeps the generic line. */
+function assignedAssistantCopy(assistants: ChamberDeskAssistant[]): string {
+  const names = assistants.map((a) => a.fullName.trim()).filter(Boolean);
+  if (!isDesktop() || !names.length) return "Assigned to this chamber";
+  if (names.length === 1) return `${names[0]} is assigned to this chamber.`;
+  if (names.length === 2) return `${names[0]} and ${names[1]} are assigned to this chamber.`;
+  return `${names.slice(0, -1).join(", ")}, and ${names[names.length - 1]} are assigned to this chamber.`;
+}
 
 function vitalsJson(v: VitalsForm): Record<string, unknown> | undefined {
   const out: Record<string, unknown> = {};
@@ -146,7 +158,7 @@ function ChamberIntakePrefs({
           {mode === "unset"
             ? "Loading desk status…"
             : mode === "yes"
-              ? "Assigned to this chamber"
+              ? assignedAssistantCopy(loadChamberAssistants(chamberId))
               : "No assistant assigned — you can register / search"}
         </p>
       </div>

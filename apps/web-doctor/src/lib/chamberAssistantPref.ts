@@ -8,13 +8,38 @@ import * as api from "../api/client";
 
 export type ChamberAssistantMode = "yes" | "no" | "unset";
 
+export type ChamberDeskAssistant = {
+  id: string;
+  fullName: string;
+};
+
 export type ChamberDeskStatus = {
   chamberId: string;
   hasAssistant: boolean;
   assistantPresentToday: boolean;
   date: string;
   doctorDoesOwnIntake: boolean;
+  assistants: ChamberDeskAssistant[];
 };
+
+function normalizeDeskStatus(status: api.ChamberDeskStatusDto): ChamberDeskStatus {
+  const assistants = Array.isArray(status.assistants)
+    ? status.assistants
+        .map((a) => ({
+          id: String(a?.id || ""),
+          fullName: String(a?.fullName || "").trim(),
+        }))
+        .filter((a) => a.id && a.fullName)
+    : [];
+  return {
+    chamberId: status.chamberId,
+    hasAssistant: status.hasAssistant,
+    assistantPresentToday: status.assistantPresentToday,
+    date: status.date,
+    doctorDoesOwnIntake: status.doctorDoesOwnIntake,
+    assistants,
+  };
+}
 
 const cache = new Map<string, ChamberDeskStatus>();
 const listeners = new Set<() => void>();
@@ -49,7 +74,7 @@ export async function refreshChamberDeskStatus(chamberId: string): Promise<Chamb
   if (!chamberId) return null;
   try {
     const status = await api.getChamberDeskStatus(chamberId);
-    return putCache(status);
+    return putCache(normalizeDeskStatus(status));
   } catch (ex) {
     console.warn("[desk-status]", chamberId, ex instanceof Error ? ex.message : ex);
     return cache.get(chamberId) || null;
@@ -62,7 +87,12 @@ export async function setAssistantPresentToday(
 ): Promise<ChamberDeskStatus | null> {
   if (!chamberId) return null;
   const status = await api.setChamberAssistantPresence(chamberId, present);
-  return putCache(status);
+  return putCache(normalizeDeskStatus(status));
+}
+
+/** Assigned assistant names for this chamber (from last desk-status refresh). */
+export function loadChamberAssistants(chamberId: string): ChamberDeskAssistant[] {
+  return getChamberDeskStatus(chamberId)?.assistants || [];
 }
 
 /** Assigned assistant for this chamber? (from last desk-status refresh). */
