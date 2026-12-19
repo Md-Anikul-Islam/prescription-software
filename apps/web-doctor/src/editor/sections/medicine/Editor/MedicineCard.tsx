@@ -425,7 +425,7 @@ function Remarks({ line, set }: { line: RxLine; set: (p: Partial<RxLine>) => voi
                     choose(o);
                   }}
                 >
-                  <span className={`rxe-check${o.kind === "when" ? " is-radio" : ""}`} aria-hidden="true">
+                  <span className={`rxe-tick${o.kind === "when" ? " is-radio" : ""}`} aria-hidden="true">
                     {on ? "✓" : ""}
                   </span>
                   {o.kind === "remark" && o.isNew ? <>Add “{o.label}”</> : o.label}

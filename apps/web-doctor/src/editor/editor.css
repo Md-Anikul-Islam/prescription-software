@@ -2538,7 +2538,9 @@ body:has(.rxe-panel.is-over-left) .helper-dock {
   font-weight: 600;
 }
 
-.rxe-check {
+/* Fake tick boxes in the remarks menu. Keep this off .rxe-check — that class
+   is the Layout drawer checkbox+label row. */
+.rxe-tick {
   display: inline-grid;
   place-items: center;
   flex: none;
@@ -2550,7 +2552,7 @@ body:has(.rxe-panel.is-over-left) .helper-dock {
   line-height: 1;
 }
 
-.rxe-remarks-pop button.is-on .rxe-check {
+.rxe-remarks-pop button.is-on .rxe-tick {
   border-color: var(--brand);
   background: var(--brand);
   color: #fff;
@@ -3000,7 +3002,7 @@ body:has(.rxe-panel.is-over-left) .helper-dock {
   letter-spacing: 0.06em;
 }
 
-.rxe-check.is-radio {
+.rxe-tick.is-radio {
   border-radius: 50%;
 }
 
