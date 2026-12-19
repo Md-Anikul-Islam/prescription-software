@@ -162,7 +162,7 @@ export function printData(opts: {
     queueRow: opts.queueRow ? { serial: opts.queueRow.serial, feeBdt: opts.queueRow.feeBdt } : null,
     rxMeta: opts.saved ?? null,
     locale: opts.locale === "en" ? "en" : "bn",
-    // Chamber paper size is set in Rx editor and stored on the chamber.
+    // Paper size stored on the chamber (set in the admin panel).
     paper: opts.chamber?.paperDefault === "a4" ? "a4" : "a5",
   });
   if (!opts.saved) {

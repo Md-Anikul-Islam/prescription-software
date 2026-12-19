@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useAuth } from "../../lib/auth";
+import { SIGNATURE_EVENT } from "../../lib/doctorSignature";
 import { useToast } from "../../lib/toast";
 import { getProfile, setDefaultProfile, updateProfile } from "../api";
 import { BandTab, PageTab, PatientTab } from "../components/tabs";
@@ -73,7 +74,14 @@ export function PrintProfileEditorPage() {
   }, []);
 
   const chamber = session?.chambers.find((c) => c.id === profile?.chamberId);
-  const sample = useMemo(() => samplePayload(session?.doctor, chamber), [session?.doctor, chamber]);
+  // The signature is uploaded from its section's drawer; show the new one at once.
+  const [signatureRev, setSignatureRev] = useState(0);
+  useEffect(() => {
+    const onChange = () => setSignatureRev((n) => n + 1);
+    window.addEventListener(SIGNATURE_EVENT, onChange);
+    return () => window.removeEventListener(SIGNATURE_EVENT, onChange);
+  }, []);
+  const sample = useMemo(() => samplePayload(session?.doctor, chamber), [session?.doctor, chamber, signatureRev]);
 
   async function save() {
     if (!profile || !cfg) return;

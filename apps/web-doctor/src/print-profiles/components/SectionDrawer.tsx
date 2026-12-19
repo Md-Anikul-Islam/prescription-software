@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useAuth } from "../../lib/auth";
+import { clearDoctorSignature, fileToSignatureDataUrl, loadDoctorSignature, saveDoctorSignature } from "../../lib/doctorSignature";
+import { useToast } from "../../lib/toast";
 import { defaultSectionStyle, MARKERS, pageSizeMm, sectionParts, SIG_LABELS } from "../defaults";
 import { columnWidthMm, sectionKindLabel } from "../layout";
 import type { BodySection, PartStyle, SectionStyle, SigPart } from "../types";
@@ -20,7 +23,8 @@ export function SectionDrawer({ cfg, update, section: s, onClose }: TabProps & {
   const [open, setOpen] = useState<string>("title");
   const st = s.style;
   const isRx = s.kind === "builtin" && s.builtin === "rx";
-  const isList = s.kind === "builtin" && !isRx && s.builtin !== "followUp";
+  const isSignature = s.kind === "builtin" && s.builtin === "signature";
+  const isList = s.kind === "builtin" && !isRx && !isSignature && s.builtin !== "followUp";
   const [, pageH] = pageSizeMm(cfg.page);
   const colMm = columnWidthMm(cfg, cfg.body.columns === 1 ? 0 : s.column);
   const parts = sectionParts(s.kind === "builtin" ? { kind: s.kind, builtin: s.builtin } : { kind: s.kind });
@@ -69,7 +73,7 @@ export function SectionDrawer({ cfg, update, section: s, onClose }: TabProps & {
         <h3 className="pp-subhead">Section</h3>
         <div className="pp-row">
           <label className="pp-field pp-grow">
-            <span>Title</span>
+            <span>{isSignature ? "Label under the signature" : "Title"}</span>
             <input className="pp-input" value={s.title} maxLength={60} onChange={(e) => edit((x) => void (x.title = e.target.value))} />
           </label>
           <Toggle label="Include in this profile" checked={s.show} onChange={(v) => edit((x) => void (x.show = v))} />
@@ -86,13 +90,19 @@ export function SectionDrawer({ cfg, update, section: s, onClose }: TabProps & {
               onChange={(v) => edit((x) => void (x.column = v))}
             />
           )}
+          {isSignature && (
+            <label className="pp-field">
+              <span>Space before</span>
+              <LenInput value={st.spaceBefore} refMm={pageH} maxMm={50} label="Space before the signature" onChange={(l) => setStyle({ spaceBefore: l ?? { v: 0, u: "mm" } })} />
+            </label>
+          )}
           <label className="pp-field">
             <span>Space after</span>
             <LenInput value={st.spaceAfter} refMm={pageH} maxMm={40} label="Space after the section" onChange={(l) => setStyle({ spaceAfter: l ?? { v: 0, u: "mm" } })} />
           </label>
-          <Toggle label="Line under the title" checked={st.titleRule} onChange={(v) => setStyle({ titleRule: v })} />
+          {!isSignature && <Toggle label="Line under the title" checked={st.titleRule} onChange={(v) => setStyle({ titleRule: v })} />}
         </div>
-        {s.kind === "builtin" && (
+        {s.kind === "builtin" && !isSignature && (
           <div className="pp-row">
             <Segmented
               legend="When the prescription has nothing here"
@@ -112,6 +122,8 @@ export function SectionDrawer({ cfg, update, section: s, onClose }: TabProps & {
           </div>
         )}
       </section>
+
+      {isSignature && <SignatureGroup image={st.parts.image} onImage={(p) => setPart("image", p)} colMm={colMm} />}
 
       {s.kind === "text" && (
         <section className="pp-group">
@@ -290,7 +302,7 @@ export function SectionDrawer({ cfg, update, section: s, onClose }: TabProps & {
                       name={pd.label}
                       value={p}
                       onChange={(np) => setPart(pd.key, np)}
-                      align={pd.key === "title" || (s.kind === "builtin" && s.builtin === "followUp")}
+                      align={(pd.key === "title" && !isSignature) || (s.kind === "builtin" && s.builtin === "followUp")}
                       width={WIDTH_PARTS.has(pd.key)}
                       refMm={colMm}
                     />
@@ -325,6 +337,78 @@ export function SectionDrawer({ cfg, update, section: s, onClose }: TabProps & {
         )}
       </div>
     </div>
+  );
+}
+
+/** Signature image: upload, where it sits and how wide it prints. Saved on this computer, not in the profile. */
+function SignatureGroup({ image, onImage, colMm }: { image: PartStyle; onImage: (p: PartStyle) => void; colMm: number }) {
+  const { session } = useAuth();
+  const { toast } = useToast();
+  const input = useRef<HTMLInputElement>(null);
+  const [src, setSrc] = useState(() => loadDoctorSignature()?.dataUrl ?? "");
+
+  const upload = async (file: File | undefined) => {
+    if (!file) return;
+    try {
+      setSrc(saveDoctorSignature(await fileToSignatureDataUrl(file), session?.doctor?.name).dataUrl);
+      toast("Signature saved", "ok");
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Signature upload failed", "err");
+    }
+  };
+
+  return (
+    <section className="pp-group">
+      <h3 className="pp-subhead">Signature</h3>
+      <div className="pp-row">
+        <input
+          ref={input}
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          hidden
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            e.target.value = "";
+            void upload(f);
+          }}
+        />
+        {src && <img className="pp-sign-thumb" src={src} alt="Your signature" />}
+        <button type="button" className="pp-btn is-small" onClick={() => input.current?.click()}>
+          {src ? "Change signature" : "Upload signature"}
+        </button>
+        {src && (
+          <button
+            type="button"
+            className="pp-link-btn"
+            onClick={() => {
+              clearDoctorSignature();
+              setSrc("");
+            }}
+          >
+            Remove
+          </button>
+        )}
+        <Toggle label="Print the image" checked={image.show} onChange={(v) => onImage({ ...image, show: v })} />
+      </div>
+      <div className="pp-row">
+        <Segmented
+          legend="Position"
+          value={image.align}
+          options={[
+            { value: "left", label: "Left" },
+            { value: "center", label: "Centre" },
+            { value: "right", label: "Right" },
+          ]}
+          onChange={(v) => onImage({ ...image, align: v })}
+          compact
+        />
+        <label className="pp-field">
+          <span>Image width</span>
+          <LenInput value={image.width} refMm={colMm} maxMm={colMm} label="Signature width" nullable onChange={(l) => onImage({ ...image, width: l })} />
+        </label>
+      </div>
+      <p className="pp-hint">Without an image, a line to sign on is printed. The image is shared by all your profiles on this computer.</p>
+    </section>
   );
 }
 

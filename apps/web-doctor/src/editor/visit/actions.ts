@@ -9,7 +9,7 @@ import { useLocale } from "../../lib/i18n";
 import { getOrgPublicCached } from "../../lib/orgControls";
 import { useToast } from "../../lib/toast";
 import { resolveDefaultProfile } from "../../print-profiles/api";
-import { defaultConfig } from "../../print-profiles/defaults";
+import { builtInConfig } from "../../print-profiles/defaults";
 import { printWithProfile } from "../../print-profiles/print";
 import type { PrintProfileConfig } from "../../print-profiles/types";
 import { rememberDose } from "../sections/medicine/model";
@@ -29,10 +29,10 @@ export function useChamber() {
   return { chamberId: id, chamber, doctor: session?.doctor };
 }
 
-/** The print profile to use: the chamber's default, else the built-in layout. */
-export async function profileConfig(chamberId: string | null): Promise<PrintProfileConfig> {
+/** The print profile to use: the chamber's default, else the built-in layout on the chamber's paper (A4 or A5). */
+export async function profileConfig(chamberId: string | null, paper?: string | null): Promise<PrintProfileConfig> {
   const p = await resolveDefaultProfile(chamberId).catch(() => null);
-  return p?.config ?? defaultConfig();
+  return p?.config ?? builtInConfig(paper);
 }
 
 /**
@@ -200,7 +200,7 @@ export function useVisitActions() {
         return;
       }
       try {
-        await printWithProfile(await profileConfig(chamberId), sheet(saved));
+        await printWithProfile(await profileConfig(chamberId, chamber?.paperDefault), sheet(saved));
       } catch (e) {
         toast(errText(e, "Print failed"), "err");
       }
