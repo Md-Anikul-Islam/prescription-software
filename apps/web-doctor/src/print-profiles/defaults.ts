@@ -159,7 +159,7 @@ export function defaultSectionStyle(kind: BodySection["kind"], builtin?: Builtin
     sigLayout: "flow",
     sigOrder: ["dose", "duration", "remarks"],
     sigSeparator: " · ",
-    remarksSameLine: false,
+    remarksSameLine: true,
     emptyLines: 0,
     titleRule: false,
     spaceAfter: len(3),

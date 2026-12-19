@@ -41,6 +41,21 @@ export const SectionPanel = observer(function SectionPanel() {
     }
   }, [sectionKey]);
 
+  // A click outside the panel closes it, like any popover. Clicks in the section
+  // being edited, in dialogs, the Support dock, toasts or on a scrollbar do not.
+  useEffect(() => {
+    if (!sectionKey) return;
+    const onDown = (e: PointerEvent) => {
+      if (visit.dialog) return;
+      const t = e.target;
+      if (!(t instanceof Element) || t === document.documentElement) return;
+      if (t.closest(OUTSIDE_IGNORE)) return;
+      ui.close();
+    };
+    document.addEventListener("pointerdown", onDown, true);
+    return () => document.removeEventListener("pointerdown", onDown, true);
+  }, [sectionKey, ui, visit]);
+
   if (!active) return null;
   const mod = getModule(active.section);
   const { Editor } = mod;
@@ -53,6 +68,8 @@ export const SectionPanel = observer(function SectionPanel() {
   const tabId = (t: string) => `rxe-tab-${active.section}-${t}`;
 
   return (
+    <>
+    <div className="rxe-panel-scrim" aria-hidden="true" />
     <aside className={`rxe-panel is-over-${over}`} aria-labelledby={titleId} data-panel={active.section}>
       <header className="rxe-panel-head">
         <h2 id={titleId} ref={head} tabIndex={-1}>
@@ -88,8 +105,16 @@ export const SectionPanel = observer(function SectionPanel() {
             <GroupCount section={active.section} />
           </button>
         </div>
-        <button type="button" className="rxe-icon-btn" aria-label={`Close ${mod.def.title}`} onClick={ui.close}>
-          ×
+        <button
+          type="button"
+          className="rxe-panel-close"
+          aria-label={`Close ${mod.def.title}`}
+          aria-keyshortcuts="Escape"
+          title="Close (Esc)"
+          onClick={ui.close}
+        >
+          <span aria-hidden="true">×</span>
+          <kbd aria-hidden="true">Esc</kbd>
         </button>
       </header>
       <div className="rxe-panel-body" role="tabpanel" id={`${tabId(tab)}-panel`} aria-labelledby={tabId(tab)}>
@@ -118,8 +143,20 @@ export const SectionPanel = observer(function SectionPanel() {
         </button>
       </footer>
     </aside>
+    </>
   );
 });
+
+/** Where a pointer-down does not count as "outside" the open section panel. */
+const OUTSIDE_IGNORE = [
+  ".rxe-panel",
+  ".rxe-section.is-active",
+  ".rxe-modal-root",
+  "[role='dialog']",
+  ".helper-dock",
+  ".helper-fab",
+  ".toast-host",
+].join(", ");
 
 /** How many of the doctor's own groups this section has. */
 function GroupCount({ section }: { section: SectionKey }) {

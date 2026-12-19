@@ -1,7 +1,9 @@
 import { observer } from "mobx-react-lite";
+import { useRef } from "react";
 import { formatSection, type PadLine } from "../format";
 import { getSection, type SectionKey } from "../sections";
 import { useEditor } from "../store/context";
+import { RxLinePopover } from "./RxLinePopover";
 
 /**
  * One pad section (FEATURE_PLAN §3.1): title, count, shortcut, the + button,
@@ -58,7 +60,14 @@ export const SectionCard = observer(function SectionCard({ sectionKey }: { secti
                   key={line.index}
                   line={line}
                   highlighted={ui.isHighlighted(sectionKey, line.index)}
-                  onOpen={() => ui.open(sectionKey, "list", line.index)}
+                  // A medicine opens in place, under its line (DigitalRx); other sections open their panel.
+                  onOpen={() => (sectionKey === "rx" && line.index >= 0 ? ui.openRxLine(line.index) : ui.open(sectionKey, "list", line.index))}
+                  inPlace={sectionKey === "rx" && ui.rxLine === line.index}
+                  onRemove={() => {
+                    doc.removePadLine(sectionKey, line.index);
+                    ui.itemRemoved(sectionKey, line.index);
+                  }}
+                  removeLabel={removeLabel(sectionKey, line)}
                 />
               ))}
             </div>
@@ -69,17 +78,34 @@ export const SectionCard = observer(function SectionCard({ sectionKey }: { secti
   );
 });
 
+/** What the remove button says for a line: the vitals line and follow-up clear, items remove. */
+function removeLabel(key: SectionKey, line: PadLine): string {
+  if (key === "oe" && line.index < 0) return "Clear vitals";
+  if (key === "fu") return "Clear follow-up";
+  return `Remove ${line.text}`;
+}
+
 function PadLineButton({
   line,
   highlighted,
   onOpen,
+  inPlace,
+  onRemove,
+  removeLabel: label,
 }: {
   line: PadLine;
   highlighted: boolean;
   onOpen: () => void;
+  /** This Rx line's card is open in a popover under it. */
+  inPlace?: boolean;
+  onRemove: () => void;
+  removeLabel: string;
 }) {
+  const ref = useRef<HTMLButtonElement>(null);
   return (
+    <div className={`rxe-line-row${highlighted ? " is-highlighted" : ""}`}>
     <button
+      ref={ref}
       type="button"
       className={`rxe-line${line.num ? " has-num" : ""}${highlighted ? " is-highlighted" : ""}`}
       onClick={onOpen}
@@ -95,5 +121,10 @@ function PadLineButton({
       </span>
       {line.aside && <span className={`rxe-aside tone-${line.aside.tone}`}>{line.aside.text}</span>}
     </button>
+    <button type="button" className="rxe-line-x" aria-label={label} title={label} onClick={onRemove}>
+      ✕
+    </button>
+    {inPlace && <RxLinePopover anchor={ref} index={line.index} />}
+    </div>
   );
 }

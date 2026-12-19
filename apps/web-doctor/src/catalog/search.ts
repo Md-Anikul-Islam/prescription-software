@@ -252,6 +252,37 @@ export class CatalogIndex {
     return this.generics.slice(0, limit);
   }
 
+  /** Generics whose name matches the query (starts-with first), most brands first. Empty query = all. */
+  findGenerics(query: string, limit = 25): { generic: string; brands: number }[] {
+    const all = this.commonGenerics(Number.MAX_SAFE_INTEGER);
+    const q = query.trim().toLowerCase();
+    if (!q) return all.slice(0, limit);
+    const starts: typeof all = [];
+    const has: typeof all = [];
+    for (const g of all) {
+      const n = g.generic.toLowerCase();
+      if (n.startsWith(q)) starts.push(g);
+      else if (n.includes(q)) has.push(g);
+    }
+    return [...starts, ...has].slice(0, limit);
+  }
+
+  /** Every medicine of one generic, best-ranked first (one row per brand + form + strength). */
+  medicinesForGeneric(generic: string, limit = 50): CatalogMedicine[] {
+    const g = generic.trim().toLowerCase();
+    const seen = new Set<string>();
+    return this.meds
+      .filter((m) => m.g === g)
+      .sort((a, b) => medScore(b) - medScore(a) || a.rank - b.rank || formOrder(a.form) - formOrder(b.form) || a.b.localeCompare(b.b))
+      .filter((m) => {
+        const k = `${m.b}|${m.form.toLowerCase()}|${m.strength.toLowerCase()}`;
+        if (seen.has(k)) return false;
+        seen.add(k);
+        return true;
+      })
+      .slice(0, limit);
+  }
+
   medicineById(id: string): CatalogMedicine | undefined {
     return this.meds.find((m) => m.id === id);
   }
