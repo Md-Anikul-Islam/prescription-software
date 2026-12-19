@@ -13,7 +13,6 @@ import {
   type ChamberAssistantMode,
   type ChamberDeskAssistant,
 } from "../../lib/chamberAssistantPref";
-import { isDesktop } from "../../lib/desktop";
 import { filterFollowUpsDue, followUpLabel, type FollowUpRow } from "../../lib/followUps";
 import { getOrgPublicCached } from "../../lib/orgControls";
 import { useToast } from "../../lib/toast";
@@ -33,10 +32,10 @@ type VitalsForm = { bp: string; pulse: string; tempC: string; spo2: string };
 
 const emptyVitals = (): VitalsForm => ({ bp: "", pulse: "", tempC: "", spo2: "" });
 
-/** Desktop Patient drawer: name the assigned assistant(s). Web keeps the generic line. */
+/** Patient drawer: name the assigned assistant(s) on web and desktop. */
 function assignedAssistantCopy(assistants: ChamberDeskAssistant[]): string {
   const names = assistants.map((a) => a.fullName.trim()).filter(Boolean);
-  if (!isDesktop() || !names.length) return "Assigned to this chamber";
+  if (!names.length) return "Assigned to this chamber";
   if (names.length === 1) return `${names[0]} is assigned to this chamber.`;
   if (names.length === 2) return `${names[0]} and ${names[1]} are assigned to this chamber.`;
   return `${names.slice(0, -1).join(", ")}, and ${names[names.length - 1]} are assigned to this chamber.`;
