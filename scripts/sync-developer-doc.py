@@ -172,7 +172,8 @@ def module_inventory_body() -> str:
             rel = pkg.parent.relative_to(REPO_ROOT).as_posix()
             if rel in known_paths:
                 continue
-            if "node_modules" in pkg.parts:
+            # Local only (git-ignored): CI does not have them, so the doc must not list them.
+            if "node_modules" in pkg.parts or ".vite" in pkg.parts:
                 continue
             # skip tabler internal packages (already covered by tabler root)
             if "/tabler/" in f"/{rel}/" and rel != "app-templates/admin/tabler":
@@ -303,7 +304,9 @@ def main() -> int:
         print("No changes needed.")
         return 0
 
-    DOC_PATH.write_text(updated, encoding="utf-8", newline="\n")
+    # open(), not write_text(newline=...): that needs Python 3.10.
+    with DOC_PATH.open("w", encoding="utf-8", newline="\n") as f:
+        f.write(updated)
     print(f"Updated {DOC_PATH.relative_to(REPO_ROOT)}")
     return 0
 
