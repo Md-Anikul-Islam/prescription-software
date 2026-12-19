@@ -1,4 +1,5 @@
 import type { Patient, RxLineDraft } from "../api/types";
+import { repeatedIngredients } from "./ingredients";
 import { summarizeLabHints, type LabLike } from "./labHints";
 
 export type CdssSeverity = "high" | "medium" | "info";
@@ -63,6 +64,15 @@ function push(
   if (seen.has(id)) return;
   seen.add(id);
   out.push({ id, severity, message });
+}
+
+/** The same active ingredient in two medicines, alone or in a combination. Needs no patient. */
+export function duplicateAlerts(lines: RxLineDraft[]): CdssAlert[] {
+  return repeatedIngredients(lines).map((r) => ({
+    id: `dup-${r.key}`,
+    severity: "medium",
+    message: `Medium · Same generic “${r.name}” in ${r.lines.map((l) => [l.brand, l.strength].filter(Boolean).join(" ")).join(" and ")}`,
+  }));
 }
 
 /** Phase 2 CDSS: allergy, duplicates, DDI, pregnancy/lactation, renal/hepatic, labs. */
@@ -202,29 +212,7 @@ export function evaluateCdss(
     );
   }
 
-  // Duplicate ingredient / brand
-  const generics = new Map<string, string[]>();
-  for (const { line, hay } of hayLines) {
-    const g = String(line.generic || "")
-      .toLowerCase()
-      .replace(/\s+/g, " ")
-      .trim();
-    if (!g) continue;
-    const key = g.split(/[+/,]/)[0]?.trim() || g;
-    if (!generics.has(key)) generics.set(key, []);
-    generics.get(key)!.push(line.brand || hay);
-  }
-  for (const [g, brands] of generics) {
-    if (brands.length > 1) {
-      push(
-        out,
-        seen,
-        "medium",
-        `dup-${g}`,
-        `Medium · Duplicate ingredient “${g}”: ${brands.join(" + ")}`
-      );
-    }
-  }
+  for (const a of duplicateAlerts(lines)) push(out, seen, a.severity, a.id, a.message);
 
   // Drug–drug interactions (curated BD-clinic set)
   const any = (re: RegExp) => hayLines.filter((h) => re.test(h.hay));

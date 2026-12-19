@@ -10,7 +10,7 @@
  */
 
 import type { Patient, RxLineDraft } from "../../api/types";
-import { evaluateCdss, type CdssSeverity } from "../../lib/cdss";
+import { duplicateAlerts, evaluateCdss, type CdssSeverity } from "../../lib/cdss";
 import type { RxContentV2 } from "../content";
 
 export type RxAlert = {
@@ -42,8 +42,10 @@ function draftLines(c: RxContentV2): RxLineDraft[] {
 }
 
 export function rxAlerts(patient: Patient | null, c: RxContentV2): RxAlert[] {
-  if (!patient || !c.rx.length) return [];
-  return evaluateCdss(patient, draftLines(c)).map((a) => {
+  if (!c.rx.length) return [];
+  const lines = draftLines(c);
+  // Before a patient is chosen, only the medicines themselves can be compared.
+  return (patient ? evaluateCdss(patient, lines) : duplicateAlerts(lines)).map((a) => {
     const m = LINE_KEY.exec(a.id);
     const line = m ? Number(m[1]) : undefined;
     const overridden = line != null && a.severity === "high" ? c.rx[line]?.allergyOverride : undefined;

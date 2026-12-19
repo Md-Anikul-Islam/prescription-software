@@ -153,6 +153,7 @@ const OUTSIDE_IGNORE = [
   ".rxe-section.is-active",
   ".rxe-modal-root",
   "[role='dialog']",
+  ".cos-dialog-root",
   ".helper-dock",
   ".helper-fab",
   ".toast-host",
