@@ -24,6 +24,7 @@ import {
   type SyncStatus,
 } from "../sync/engine";
 import { HelperDock } from "./HelperDock";
+import { RouteErrorBoundary } from "./RouteErrorBoundary";
 
 export function AppShell() {
   const { session, logout, setChamber, refresh } = useAuth();
@@ -280,7 +281,9 @@ export function AppShell() {
         </div>
       </header>
       <main className="app-main">
-        <Outlet />
+        <RouteErrorBoundary>
+          <Outlet />
+        </RouteErrorBoundary>
       </main>
       {org.features.helper ? <HelperDock /> : null}
     </div>

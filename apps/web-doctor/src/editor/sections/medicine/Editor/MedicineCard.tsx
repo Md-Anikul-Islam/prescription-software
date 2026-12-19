@@ -44,7 +44,7 @@ function timingOf(remark: string): string | null {
 }
 
 /** Remarks live in the line's note, joined with ", " (that is how they print). */
-export const splitRemarks = (note?: string) => (note ?? "").split(/\s*,\s*/).map((s) => s.trim()).filter(Boolean);
+const splitRemarks = (note?: string) => (note ?? "").split(/\s*,\s*/).map((s) => s.trim()).filter(Boolean);
 const joinRemarks = (list: string[]) => (list.length ? list.join(", ") : undefined);
 
 /**
