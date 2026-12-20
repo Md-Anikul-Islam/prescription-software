@@ -36,6 +36,11 @@ const params = new URLSearchParams(location.search);
 const preset = params.get("token");
 if (preset) document.querySelector('[name="token"]').value = preset;
 
+const desktopPanel = typeof window !== "undefined" && !!window.clinicalOSDesktop;
+if (desktopPanel) {
+  void import("./desktop.js").then(({ mountPatientDesktop }) => mountPatientDesktop(apiBase));
+}
+
 function escapeHtml(s) {
   return String(s ?? "")
     .replace(/&/g, "&amp;")
@@ -100,7 +105,7 @@ function renderRx(rx) {
   document.getElementById("btn-print").addEventListener("click", () => window.print());
 }
 
-document.getElementById("form").addEventListener("submit", async (e) => {
+if (!desktopPanel) document.getElementById("form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const token = new FormData(e.target).get("token");
   const err = document.getElementById("err");
@@ -123,6 +128,6 @@ document.getElementById("form").addEventListener("submit", async (e) => {
 });
 
 // Auto-open when token is in the query string
-if (preset) {
+if (!desktopPanel && preset) {
   document.getElementById("form").requestSubmit();
 }

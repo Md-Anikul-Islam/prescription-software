@@ -22,6 +22,18 @@ export interface PrintOptions {
   deviceName?: string;
 }
 
+export interface SavePdfOptions {
+  defaultFileName?: string;
+  pageSize?: "A4" | "A5";
+}
+
+export interface SavePdfResult {
+  ok: boolean;
+  canceled?: boolean;
+  path?: string;
+  error?: string;
+}
+
 export interface LocalDbInfo {
   path: string;
   encrypted: true;
@@ -44,6 +56,8 @@ export interface ClinicalOSDesktopApi {
   getSyncStatus: () => Promise<SyncStatus>;
   reportSyncStatus: (status: SyncStatus) => Promise<void>;
   print: (options?: PrintOptions) => Promise<boolean>;
+  /** Save the calling window as a PDF (patient desktop download). */
+  savePdf: (options?: SavePdfOptions) => Promise<SavePdfResult>;
   openExternal: (url: string) => Promise<void>;
   /** Encrypted SQLite (AES-GCM at rest) under getDataPath()/db */
   localDbGet: (key: string) => Promise<string | null>;

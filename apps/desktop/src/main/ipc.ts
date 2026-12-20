@@ -1,8 +1,15 @@
-import { BrowserWindow, ipcMain, shell, app } from "electron";
+import { BrowserWindow, dialog, ipcMain, shell, app } from "electron";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { IpcChannels } from "../shared/channels";
-import type { AppInfo, LocalOutboxItem, PrintOptions, SyncStatus } from "../shared/types";
+import type {
+  AppInfo,
+  LocalOutboxItem,
+  PrintOptions,
+  SavePdfOptions,
+  SavePdfResult,
+  SyncStatus,
+} from "../shared/types";
 import {
   localDbDelete,
   localDbGet,
@@ -66,8 +73,11 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null, entry
     };
   });
 
-  ipcMain.handle(IpcChannels.PRINT, async (_event, options?: PrintOptions): Promise<boolean> => {
-    const win = getWindow();
+  const windowForEvent = (event: Electron.IpcMainInvokeEvent): BrowserWindow | null =>
+    BrowserWindow.fromWebContents(event.sender) ?? getWindow();
+
+  ipcMain.handle(IpcChannels.PRINT, async (event, options?: PrintOptions): Promise<boolean> => {
+    const win = windowForEvent(event);
     if (!win) return false;
 
     return new Promise((resolve) => {
@@ -80,6 +90,36 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null, entry
         (success) => resolve(success)
       );
     });
+  });
+
+  ipcMain.handle(IpcChannels.SAVE_PDF, async (event, options?: SavePdfOptions): Promise<SavePdfResult> => {
+    const win = windowForEvent(event);
+    if (!win) return { ok: false, error: "No window to save" };
+
+    const rawName = String(options?.defaultFileName || "prescription.pdf");
+    const safeName = rawName.replace(/[<>:"/\\|?*\u0000-\u001f]/g, "_").slice(0, 80);
+    const fileName = safeName.toLowerCase().endsWith(".pdf") ? safeName : `${safeName}.pdf`;
+    const pageSize = options?.pageSize === "A4" ? "A4" : "A5";
+
+    const picked = await dialog.showSaveDialog(win, {
+      title: "Save prescription PDF",
+      defaultPath: path.join(app.getPath("downloads"), fileName),
+      filters: [{ name: "PDF", extensions: ["pdf"] }],
+    });
+    if (picked.canceled || !picked.filePath) return { ok: false, canceled: true };
+
+    try {
+      const pdf = await win.webContents.printToPDF({
+        printBackground: true,
+        preferCSSPageSize: true,
+        pageSize,
+        landscape: false,
+      });
+      await fs.writeFile(picked.filePath, pdf);
+      return { ok: true, path: picked.filePath };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : "PDF save failed" };
+    }
   });
 
   ipcMain.handle(IpcChannels.OPEN_EXTERNAL, async (_event, url: string) => {

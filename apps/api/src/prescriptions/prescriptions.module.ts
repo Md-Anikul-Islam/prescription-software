@@ -419,15 +419,31 @@ class PrescriptionsController {
       where: { shareToken: token },
       include: {
         lines: { orderBy: { sortOrder: "asc" } },
-        patient: { select: { name: true, ageYears: true, sex: true, phone: true } },
-        doctor: { select: { fullName: true, bmdcNumber: true } },
+        patient: {
+          select: {
+            name: true,
+            nameBn: true,
+            ageYears: true,
+            sex: true,
+            phone: true,
+            weightKg: true,
+            heightCm: true,
+            bloodGroup: true,
+            address: true,
+            allergies: true,
+            conditions: true,
+          },
+        },
+        doctor: { select: { fullName: true, bmdcNumber: true, specialty: true } },
         chamber: {
           select: {
             name: true,
             address: true,
             phone: true,
+            hours: true,
             logoUrl: true,
             padAccent: true,
+            paperDefault: true,
           },
         },
       },
@@ -445,8 +461,29 @@ class PrescriptionsController {
       where: { verifyCode: code.toUpperCase() },
       include: {
         lines: { orderBy: { sortOrder: "asc" } },
-        patient: { select: { name: true, ageYears: true, sex: true } },
-        doctor: { select: { fullName: true, bmdcNumber: true } },
+        patient: {
+          select: {
+            name: true,
+            nameBn: true,
+            ageYears: true,
+            sex: true,
+            weightKg: true,
+            bloodGroup: true,
+            allergies: true,
+            conditions: true,
+          },
+        },
+        doctor: { select: { fullName: true, bmdcNumber: true, specialty: true } },
+        chamber: {
+          select: {
+            name: true,
+            address: true,
+            phone: true,
+            hours: true,
+            logoUrl: true,
+            padAccent: true,
+          },
+        },
       },
     });
     if (!rx) throw new NotFoundException("Invalid verify code");
@@ -456,8 +493,17 @@ class PrescriptionsController {
       version: rx.version,
       status: rx.status,
       signedAt: rx.signedAt,
+      verifyCode: rx.verifyCode,
+      chiefComplaint: rx.chiefComplaint,
+      diagnosis: rx.diagnosis,
+      advice: rx.advice,
+      adviceBn: rx.adviceBn,
+      followUpDate: rx.followUpDate,
+      content: rx.content,
+      schemaVersion: rx.schemaVersion,
       doctor: rx.doctor,
       patient: rx.patient,
+      chamber: rx.chamber,
       lines: rx.lines,
     };
   }

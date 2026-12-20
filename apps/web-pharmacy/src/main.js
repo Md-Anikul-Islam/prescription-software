@@ -27,7 +27,12 @@ function apiBase() {
   setInterval(tick, 8000);
 })();
 
-document.getElementById("form").addEventListener("submit", async (e) => {
+const desktopPanel = typeof window !== "undefined" && !!window.clinicalOSDesktop;
+if (desktopPanel) {
+  void import("./desktop.js").then(({ mountPharmacyDesktop }) => mountPharmacyDesktop(apiBase));
+}
+
+if (!desktopPanel) document.getElementById("form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const code = new FormData(e.target).get("code");
   const err = document.getElementById("err");

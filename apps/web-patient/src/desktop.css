@@ -1,0 +1,306 @@
+body.cos-desktop {
+  --accent: #0b5f4b;
+  --bg: #e7eee9;
+  --line: #d3dfd8;
+  --muted: #5a6b64;
+  background:
+    radial-gradient(1200px 420px at 10% -10%, #f7fbf8 0%, transparent 60%),
+    var(--bg);
+}
+
+body.cos-desktop main {
+  max-width: 980px;
+  padding: 20px 20px 72px;
+}
+
+body.cos-desktop .desk-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  align-items: flex-end;
+  margin-bottom: 14px;
+}
+
+body.cos-desktop .desk-kicker {
+  margin: 0;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+body.cos-desktop .desk-top h1 {
+  margin: 4px 0 0;
+  font-size: 1.55rem;
+}
+
+body.cos-desktop .desk-top p {
+  margin: 6px 0 0;
+  max-width: 46ch;
+}
+
+body.cos-desktop .card.lookup {
+  box-shadow: 0 8px 24px rgba(15, 28, 24, 0.05);
+}
+
+body.cos-desktop #rx.card {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  box-shadow: none;
+}
+
+body.cos-desktop .desk-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 0 12px;
+}
+
+body.cos-desktop .desk-toolbar .hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
+body.cos-desktop .desk-actions {
+  display: flex;
+  gap: 8px;
+}
+
+body.cos-desktop .rx-sheet {
+  --pad: var(--accent);
+  background: #fff;
+  color: #122018;
+  border: 1px solid #d5e0da;
+  border-radius: 4px;
+  box-shadow: 0 16px 40px rgba(18, 32, 24, 0.1);
+  padding: 18px 20px 16px;
+}
+
+body.cos-desktop .rx-sheet.a5 {
+  max-width: 148mm;
+  margin: 0 auto;
+}
+
+body.cos-desktop .rx-head {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 12px;
+  align-items: start;
+  border-bottom: 2.5px solid var(--pad);
+  padding-bottom: 10px;
+}
+
+body.cos-desktop .rx-head.has-logo {
+  grid-template-columns: auto 1fr auto;
+}
+
+body.cos-desktop .rx-logo {
+  width: 52px;
+  height: 52px;
+  object-fit: contain;
+  border-radius: 8px;
+  background: #f4f8f6;
+}
+
+body.cos-desktop .rx-chamber {
+  margin: 0;
+  font-size: 1.28rem;
+  color: var(--pad);
+}
+
+body.cos-desktop .rx-meta,
+body.cos-desktop .rx-doc {
+  margin: 2px 0 0;
+  color: #3d4d46;
+  font-size: 0.86rem;
+}
+
+body.cos-desktop .rx-doc strong {
+  color: #122018;
+  font-size: 0.98rem;
+}
+
+body.cos-desktop .rx-stamp {
+  text-align: right;
+  font-size: 0.78rem;
+  color: #3d4d46;
+}
+
+body.cos-desktop .rx-stamp .ver {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #eef6f2;
+  color: var(--pad);
+  font-weight: 700;
+}
+
+body.cos-desktop .rx-patient {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: 8px 16px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  background: #f4f8f6;
+  border-radius: 8px;
+}
+
+body.cos-desktop .rx-patient .name {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+body.cos-desktop .rx-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+body.cos-desktop .chip {
+  border: 1px solid #d5e0da;
+  background: #fff;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+body.cos-desktop .chip.warn {
+  border-color: #f0c7c2;
+  background: #fff5f4;
+  color: #8b1e1e;
+}
+
+body.cos-desktop .rx-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+body.cos-desktop .rx-block {
+  border: 1px solid #e4ece8;
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+
+body.cos-desktop .rx-block.wide {
+  grid-column: 1 / -1;
+}
+
+body.cos-desktop .rx-label {
+  margin: 0 0 4px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #5a6b64;
+}
+
+body.cos-desktop .rx-block p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+body.cos-desktop .rx-meds {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 4px;
+  font-size: 0.9rem;
+}
+
+body.cos-desktop .rx-meds th {
+  text-align: left;
+  font-size: 0.68rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #5a6b64;
+  border-bottom: 1px solid #d5e0da;
+  padding: 6px 6px;
+}
+
+body.cos-desktop .rx-meds td {
+  vertical-align: top;
+  border-bottom: 1px solid #eef3f0;
+  padding: 8px 6px;
+}
+
+body.cos-desktop .rx-meds .brand {
+  font-weight: 700;
+}
+
+body.cos-desktop .rx-meds .generic {
+  color: #5a6b64;
+  font-size: 0.8rem;
+}
+
+body.cos-desktop .rx-foot {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 12px;
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px dashed #c9d5cf;
+}
+
+body.cos-desktop .verify-code {
+  font-family: "Noto Sans Mono", ui-monospace, Consolas, monospace;
+  font-size: 1.35rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--pad);
+}
+
+body.cos-desktop .status-line {
+  margin: 8px 0 0;
+  font-size: 0.8rem;
+  color: #3d4d46;
+}
+
+@media (max-width: 760px) {
+  body.cos-desktop .rx-head,
+  body.cos-desktop .rx-patient,
+  body.cos-desktop .rx-grid,
+  body.cos-desktop .rx-foot {
+    grid-template-columns: 1fr;
+  }
+  body.cos-desktop .rx-stamp {
+    text-align: left;
+  }
+}
+
+@media print {
+  body.cos-desktop {
+    background: #fff !important;
+  }
+  body.cos-desktop main {
+    max-width: none;
+    padding: 0;
+  }
+  body.cos-desktop .desk-top,
+  body.cos-desktop .card.lookup,
+  body.cos-desktop .desk-toolbar,
+  body.cos-desktop #err,
+  body.cos-desktop .sync-badge,
+  body.cos-desktop [style*="position:fixed"] {
+    display: none !important;
+  }
+  body.cos-desktop #rx.card {
+    margin: 0 !important;
+  }
+  body.cos-desktop .rx-sheet {
+    box-shadow: none;
+    border: 0;
+    max-width: none;
+    padding: 0;
+    border-radius: 0;
+  }
+}

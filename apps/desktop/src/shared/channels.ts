@@ -3,6 +3,7 @@ export const IpcChannels = {
   APP_INFO: "clinical-os:app-info",
   DATA_PATH: "clinical-os:data-path",
   PRINT: "clinical-os:print",
+  SAVE_PDF: "clinical-os:save-pdf",
   PRINT_ROOT: "clinical-os:print-root",
   READ_PRINT_ASSET: "clinical-os:read-print-asset",
   SYNC_STATUS: "clinical-os:sync-status",

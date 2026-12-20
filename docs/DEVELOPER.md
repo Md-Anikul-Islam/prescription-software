@@ -149,6 +149,7 @@ Full workflow: [`docs/BRANCHING.md`](./BRANCHING.md).
 - **Nav (Rx editor home):** **Patients** is back in the doctor header (`/#/patients` list from `GET /patients/mine`, `/patients/:id` chart from `GET /patients/:id/chart`). **Queue** stays in the Rx editor Patient drawer (today’s serial, search, new patient, follow-ups due). Old `/queue` still redirects to `/rx-editor`. **Classic workbench** and **Page Setting** are hidden from nav; `/workbench` → `/rx-editor`, `/page-setting` → `/print-profiles`. Print customization is **Print profiles** only (chamber-scoped). Signature prints as a body section. Clinical Mic is on CC / History / O/E / Diagnosis / Advice AddBoxes (+ medicine search Mic).
 - **Post-merge Rx / catalogue fixes:** medicine typeahead no longer treats short mid-string hits (`ace` in Paracetamol / Pharmaceuticals) as matches; catalogue `rev` BigInt is stripped from JSON; Repeat keeps follow-up day counts and phrases; chart Repeat does not lose to an older draft; doctor Assistants lists staff on the doctor’s chambers; admin medicine search ranks exact/prefix brands first. Online medicine search keeps API/pharma-bind order.
 - **Patient and assistant scope:** `GET /patients`, `GET/PATCH /patients/:id`, and doctor sign require a visible patient (doctor: own, clinic, or chamber queue; assistant: chamber patients). Doctors may lock or reassign only assistants they created or who share a chamber. Same-day follow-up dates book an appointment. Support is hidden on Patients pages so it does not cover names or Repeat.
+- **Desktop patient / pharmacy Rx views:** Electron patient and pharmacy panels (`window.clinicalOSDesktop`) render a fuller pad. Browser panels keep the compact cards. Share/verify JSON now includes extra demographics, chamber hours, specialty, allergies, and (for verify) diagnosis/advice/chamber; the browser UI ignores those extra fields. Desktop **Print** prints the calling panel window. Desktop patient **Download PDF** uses `clinical-os:save-pdf` (Chromium `printToPDF` + save dialog) so Bengali text stays intact.
 - **Classic → Rx port status** (Zaman layout primary; keep Kawsar capabilities inside Rx):
 
 | Capability | Status in Rx editor |
@@ -271,8 +272,8 @@ flowchart TB
 | _(public)_ | `apps/web-store` | Download installer, register clinic, join staff |
 | `DOCTOR` | `apps/web-doctor` (+ Desktop) | Default **Rx editor** + **Assistants** / **Chambers** in nav; patient/queue/follow-ups/signature/Mic inside editor; JWT prescribe; Library/Helper/Anatomy; **Print profiles**; classic workbench + Page Setting redirected; HTML via `CLINICAL_OS_DOCTOR_UI=html` |
 | `ASSISTANT` | `apps/web-assistant` | Queue/serial/vitals/fees; patient sex includes Others; field headset dictation (Mic / Alt+M, Chrome/Edge only) + name spelling teach; Vite `/api` proxy + dynamic `apiBase()` (desktop inject); Electron Mic uses `dictateOnce` `mode=chrome` |
-| `PATIENT` | `apps/web-patient` | Share-token Rx view |
-| `PHARMACIST` | `apps/web-pharmacy` | Verify-code check |
+| `PATIENT` | `apps/web-patient` | Share-token Rx view. Browser stays the compact card. Electron (`window.clinicalOSDesktop`) shows a chamber pad with patient details, allergies, complaint/diagnosis, medicines, advice, and the verify code; **Download PDF** saves via Chromium `printToPDF`, **Print** uses the panel window |
+| `PHARMACIST` | `apps/web-pharmacy` | Verify-code check. Browser stays the compact result. Electron shows validity, patient identity/allergies, prescriber/chamber, clinical notes, and a full dispense list |
 
 ### 6.3 How modules connect (runtime)
 
@@ -296,7 +297,8 @@ Defined in `apps/desktop/src/shared/channels.ts`:
 |---|---|
 | `clinical-os:app-info` | App name, version, platform, entry |
 | `clinical-os:data-path` | Offline store root under `userData` |
-| `clinical-os:print` | Native print dialog |
+| `clinical-os:print` | Native print dialog for the calling window (doctor shell or a panel) |
+| `clinical-os:save-pdf` | Save the calling window as PDF (desktop patient Download) |
 | `clinical-os:sync-status` | Live status from renderer sync engine |
 | `clinical-os:open-external` | Open http(s) URLs only |
 
@@ -498,7 +500,7 @@ Doctor React workbench mirrors the same L-shape (clinical left / Rx right) and f
 | Phase D local metrics (open→sign, keystrokes, reuse) | Done |
 | Real OTP + BMDC auth | Done (foundation) — SMS+email OTP, admin OTP support log, BMDC format/external |
 | Immutable Rx versions + SMS/WA | Done foundation — share gateway; buy provider credit to go live |
-| Patient PDF download (share view) | Done — jsPDF on `web-patient` |
+| Patient PDF download (share view) | Done — browser keeps jsPDF; desktop patient panel saves a Chromium PDF of the pad and prints that panel window |
 | Doctor React/Vite shell (`apps/web-doctor`) | Done — pad print, Phase A–D speed UI, EHR merge, conflicts; Electron default |
 | Sync conflict board (admin) | Done — cases + ack/close (`GET/PATCH /sync/conflicts`) |
 | Desktop auto-update | Done — API feed + quiet hourly/wake checks; toast restart / install-on-quit; Admin + publish script |
@@ -646,6 +648,7 @@ Update the **narrative** sections (not only run the script) if you:
 <!-- AUTO:CHANGELOG:START -->
 | Date | Change |
 |---|---|
+| 2026-12-20 | Desktop patient and pharmacy panels show fuller Rx pads; patient download/print uses the panel window |
 | 2026-12-20 | Post-merge QA: Patients tab restored, scoped patient search, Repeat/follow-up, catalogue ranking, assistant/admin session expiry |
 | 2026-12-19 | web-doctor: Patients tab and patient page (GET /patients/mine, GET /patients/:id/chart), one-row header, same-generic question, several When choices, old prescriptions repeat without invented dose details |
 | 2026-12-19 | Web Patient drawer shows assigned assistant names like desktop. |
@@ -899,14 +902,14 @@ Full list: [`DEFERRED_FEATURES.md`](./DEFERRED_FEATURES.md).
 <!-- AUTO:SNAPSHOT:START -->
 _Generated snapshot — regenerated by `scripts/sync-developer-doc.py`._
 
-- Snapshot time (UTC): `2026-12-20T05:59:17Z`
+- Snapshot time (UTC): `2026-12-20T09:30:43Z`
 - Desktop package name/version: `clinical-os-desktop@0.1.1`
 - Electron: `^33.2.1`
 - TypeScript: `^5.7.2`
 - electron-builder: `^25.1.8`
 - Node engines: `>=20`
 - DGDA drug rows (from meta.count): `49826`
-- IPC channels: "clinical-os:app-info", "clinical-os:data-path", "clinical-os:print", "clinical-os:print-root", "clinical-os:read-print-asset", "clinical-os:sync-status", "clinical-os:report-sync-status", "clinical-os:open-external", "clinical-os:local-db-get", "clinical-os:local-db-set", "clinical-os:local-db-delete", "clinical-os:local-db-get-outbox", "clinical-os:local-db-set-outbox", "clinical-os:local-db-info", "clinical-os:update-status", "clinical-os:update-check", "clinical-os:dictate-once", "clinical-os:dictate-stop", "clinical-os:dictate-status", "clinical-os:local-ai-status", "clinical-os:local-llm-ask"
+- IPC channels: "clinical-os:app-info", "clinical-os:data-path", "clinical-os:print", "clinical-os:save-pdf", "clinical-os:print-root", "clinical-os:read-print-asset", "clinical-os:sync-status", "clinical-os:report-sync-status", "clinical-os:open-external", "clinical-os:local-db-get", "clinical-os:local-db-set", "clinical-os:local-db-delete", "clinical-os:local-db-get-outbox", "clinical-os:local-db-set-outbox", "clinical-os:local-db-info", "clinical-os:update-status", "clinical-os:update-check", "clinical-os:dictate-once", "clinical-os:dictate-stop", "clinical-os:dictate-status", "clinical-os:local-ai-status", "clinical-os:local-llm-ask"
 - Offline dirs (created at runtime): `%APPDATA%/clinical-os-desktop/clinical-os/{db,cache,outbox}`
 - Active clinical store today: `localStorage` key `clinicalos.demo.v1`
 - Desktop package.json present: `True`
