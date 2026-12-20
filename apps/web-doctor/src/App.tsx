@@ -16,6 +16,8 @@ import { RxEditorPage } from "./editor/RxEditorPage";
 import { PatientPage } from "./patients/PatientPage";
 import { PatientsPage } from "./patients/PatientsPage";
 import { QueuePage } from "./queue/QueuePage";
+import { QueueSetupPage } from "./queue/QueueSetupPage";
+import { ScreenPage } from "./queue/ScreenPage";
 import { PrintProfilesPage } from "./print-profiles/pages/PrintProfilesPage";
 
 // The profile editor carries TipTap; load it only when opened.
@@ -49,6 +51,8 @@ export default function App() {
           <AuthProvider>
             <Routes>
               <Route path="/login" element={<LoginPage />} />
+              {/* Waiting-room TV: opened by its link, without a login. */}
+              <Route path="/screen/:key" element={<ScreenPage />} />
               <Route
                 element={
                   <RequireAuth>
@@ -62,6 +66,7 @@ export default function App() {
                 <Route path="/patients" element={<PatientsPage />} />
                 <Route path="/patients/:id" element={<PatientPage />} />
                 <Route path="/queue" element={<QueuePage />} />
+                <Route path="/queue/setup" element={<QueueSetupPage />} />
                 <Route path="/library" element={<LibraryPage />} />
                 <Route path="/assistants" element={<AssistantsPage />} />
                 <Route path="/chambers" element={<ChambersPage />} />

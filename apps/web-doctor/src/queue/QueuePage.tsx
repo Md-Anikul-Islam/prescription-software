@@ -101,6 +101,9 @@ export function QueuePage() {
               + Add patient
             </button>
           )}
+          <Link to="/queue/setup" className="btn btn-secondary">
+            Screen and voice setup
+          </Link>
         </div>
       </header>
 

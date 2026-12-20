@@ -69,6 +69,11 @@ export function createMainWindow(options: CreateWindowOptions): BrowserWindow {
   win.webContents.on("dom-ready", () => injectApiUrl(win));
   win.webContents.on("did-finish-load", () => injectApiUrl(win));
 
+  // The waiting-room screen opens as a child window and needs the API address too.
+  win.webContents.on("did-create-window", (child) => {
+    child.webContents.on("dom-ready", () => injectApiUrl(child));
+  });
+
   const load = async () => {
     if (options.remoteUrl) {
       await win.loadURL(options.remoteUrl);
