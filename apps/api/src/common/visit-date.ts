@@ -19,14 +19,7 @@ export function todayVisitDateCandidates(now = new Date()): Date[] {
   const y = now.getFullYear();
   const m = now.getMonth();
   const d = now.getDate();
-  const preferred = todayVisitDate(now);
-  const utcMidnight = new Date(Date.UTC(y, m, d, 0, 0, 0));
-  const legacy = new Date(now);
-  legacy.setHours(0, 0, 0, 0);
-  const key = (dt: Date) => dt.toISOString().slice(0, 10);
-  const out: Date[] = [preferred];
-  for (const cand of [utcMidnight, legacy]) {
-    if (!out.some((x) => key(x) === key(cand))) out.push(cand);
-  }
-  return out;
+  // DATE columns round-trip as UTC midnight. Local midnight in UTC+6 is the
+  // previous UTC date, so it must not be used as a "today" candidate.
+  return [todayVisitDate(now), new Date(Date.UTC(y, m, d, 0, 0, 0))];
 }
