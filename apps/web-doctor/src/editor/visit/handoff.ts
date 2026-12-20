@@ -1,7 +1,7 @@
 import type { Patient } from "../../api/types";
 import type { RxContentV2 } from "../content";
 
-/** "Write prescription" or "Repeat" pressed in a patient's chart, for the editor to pick up as it opens. */
+/** "Write prescription" or "Repeat" pressed in a patient's chart or the queue, for the editor to pick up as it opens. */
 export type Handoff = { patient: Patient; repeat: RxContentV2 | null };
 
 let waiting: Handoff | null = null;

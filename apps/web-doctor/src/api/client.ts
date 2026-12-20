@@ -207,7 +207,7 @@ function mapPatient(p: Record<string, unknown> | null): Patient | null {
   };
 }
 
-function mapQueueRow(row: Record<string, unknown>): QueueRow {
+export function mapQueueRow(row: Record<string, unknown>): QueueRow {
   const vitals = (row.vitalsJson || row.vitals || null) as Record<string, unknown> | null;
   return {
     id: String(row.id),
@@ -224,6 +224,10 @@ function mapQueueRow(row: Record<string, unknown>): QueueRow {
         })
       : "—",
     chamberId: String(row.chamberId || ""),
+    visitType: row.visitType === "followup" ? "followup" : "new",
+    queuedAt: row.createdAt ? String(row.createdAt) : undefined,
+    calledAt: row.calledAt ? String(row.calledAt) : null,
+    callCount: Number(row.callCount) || 0,
   };
 }
 

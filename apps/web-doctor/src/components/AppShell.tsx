@@ -22,6 +22,8 @@ import {
   type SyncStatus,
 } from "../sync/engine";
 import { ChamberMenu, DoctorMenu, SyncMenu } from "./HeaderMenus";
+import { QueueMenu } from "../queue/QueueMenu";
+import { watchQueue } from "../queue/store";
 import { HelperDock } from "./HelperDock";
 import { RouteErrorBoundary } from "./RouteErrorBoundary";
 
@@ -93,6 +95,10 @@ export function AppShell() {
     };
   }, []);
 
+  // Here, not on the queue page: calls are read aloud whatever page is open.
+  const chamberId = session?.activeChamberId || session?.chambers[0]?.id || null;
+  useEffect(() => watchQueue(chamberId), [chamberId]);
+
   if (!session) return null;
 
   const syncNow = async () => {
@@ -148,6 +154,9 @@ export function AppShell() {
           <NavLink to="/rx-editor" className={({ isActive }) => (isActive ? "active" : "")}>
             {tr("navRxEditor")}
           </NavLink>
+          <NavLink to="/queue" className={({ isActive }) => (isActive ? "active" : "")}>
+            {tr("navQueue")}
+          </NavLink>
           <NavLink to="/patients" className={({ isActive }) => (isActive ? "active" : "")}>
             {tr("navPatients")}
           </NavLink>
@@ -167,6 +176,7 @@ export function AppShell() {
           </NavLink>
         </nav>
         <div className="hdr-tools">
+          <QueueMenu />
           <SyncMenu sync={sync} onSync={syncNow} />
           <ChamberMenu
             session={session}

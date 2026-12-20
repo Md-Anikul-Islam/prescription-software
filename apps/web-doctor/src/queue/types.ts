@@ -1,0 +1,59 @@
+import type { QueueRow } from "../api/types";
+
+/** Mirrors apps/api/src/queue/queue-rules.ts. */
+export type VisitType = "new" | "followup";
+export type NameMode = "full" | "short" | "none";
+
+export type QueueSlide = {
+  id: string;
+  /** Data URL, or "" for a text-only slide. */
+  image: string;
+  title: string;
+  text: string;
+  fit: "cover" | "contain";
+  on: boolean;
+};
+
+export type QueueSetup = {
+  lang: "en" | "bn" | "both";
+  names: NameMode;
+  heading: string;
+  notice: string;
+  nextCount: number;
+  slideSeconds: number;
+  slides: QueueSlide[];
+  voice: {
+    on: boolean;
+    where: "doctor" | "screen" | "both";
+    chime: boolean;
+    repeat: number;
+    rate: number;
+    textEn: string;
+    textBn: string;
+    next: boolean;
+    nextEn: string;
+    nextBn: string;
+  };
+  autoCall: boolean;
+};
+
+export const MAX_SLIDES = 12;
+
+export type SetupResult = { screenKey: string; config: QueueSetup; version: string };
+
+export type BookedPatient = {
+  id: string;
+  patient: { id: string; name: string; nameBn?: string | null; phone?: string | null; ageYears?: number | null; sex?: string | null };
+};
+
+export type QueueBoard = { rows: QueueRow[]; booked: BookedPatient[]; setupVersion: string };
+
+/** A patient as the waiting room sees or hears them. */
+export type PublicPatient = { serial: number; name: string; nameBn: string };
+
+export type ScreenData = {
+  version: string;
+  now: (PublicPatient & { call: string }) | null;
+  next: PublicPatient[];
+  waiting: number;
+};

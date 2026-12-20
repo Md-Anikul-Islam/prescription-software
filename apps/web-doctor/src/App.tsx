@@ -15,6 +15,7 @@ import { ProfilePage } from "./pages/ProfilePage";
 import { RxEditorPage } from "./editor/RxEditorPage";
 import { PatientPage } from "./patients/PatientPage";
 import { PatientsPage } from "./patients/PatientsPage";
+import { QueuePage } from "./queue/QueuePage";
 import { PrintProfilesPage } from "./print-profiles/pages/PrintProfilesPage";
 
 // The profile editor carries TipTap; load it only when opened.
@@ -60,8 +61,7 @@ export default function App() {
                 <Route path="/page-setting" element={<Navigate to="/print-profiles" replace />} />
                 <Route path="/patients" element={<PatientsPage />} />
                 <Route path="/patients/:id" element={<PatientPage />} />
-                {/* Today's queue lives inside the Rx editor's Patient drawer. */}
-                <Route path="/queue" element={<Navigate to="/rx-editor" replace />} />
+                <Route path="/queue" element={<QueuePage />} />
                 <Route path="/library" element={<LibraryPage />} />
                 <Route path="/assistants" element={<AssistantsPage />} />
                 <Route path="/chambers" element={<ChambersPage />} />

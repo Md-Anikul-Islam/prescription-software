@@ -1,0 +1,160 @@
+import { useSyncExternalStore } from "react";
+import type { QueueRow } from "../api/types";
+import { announce } from "./announce";
+import * as api from "./api";
+import { movedOrder, publicName } from "./rules";
+import type { PublicPatient, QueueBoard, QueueSetup, VisitType } from "./types";
+
+/**
+ * Today's queue for the active chamber, shared by the header and the queue
+ * page. Checks the server every few seconds, so calls and moves made by the
+ * assistant show here too, and reads calls aloud on the doctor's computer.
+ */
+
+const EVERY_MS = 4000;
+
+type State = { chamberId: string | null; board: QueueBoard | null; error: string };
+
+let state: State = { chamberId: null, board: null, error: "" };
+let setup: { version: string; config: QueueSetup } | null = null;
+/** When the newest call already handled was made; null until the first load. */
+let heard: number | null = null;
+/** Bumped by every change: an answer asked for before it is out of date. */
+let edits = 0;
+let timer = 0;
+const listeners = new Set<() => void>();
+
+function set(next: Partial<State>) {
+  state = { ...state, ...next };
+  listeners.forEach((l) => l());
+}
+
+export const currentRow = (b: QueueBoard | null) => b?.rows.find((r) => r.status === "current") ?? null;
+export const waitingRows = (b: QueueBoard | null) => b?.rows.filter((r) => r.status === "waiting") ?? [];
+
+const toPublic = (r: QueueRow, names: QueueSetup["names"]): PublicPatient => ({
+  serial: r.serial,
+  name: publicName(r.patient?.name, names),
+  nameBn: publicName(r.patient?.nameBn, names),
+});
+
+/** With several tabs open, only the first one to see a call reads it. */
+function claim(call: string): boolean {
+  try {
+    if (localStorage.getItem("cos.queue.read") === call) return false;
+    localStorage.setItem("cos.queue.read", call);
+  } catch {
+    /* private mode: read it anyway */
+  }
+  return true;
+}
+
+async function freshSetup(chamberId: string, version: string): Promise<QueueSetup> {
+  if (!setup || setup.version !== version || !version) {
+    const s = await api.getSetup(chamberId);
+    setup = { version: s.version, config: s.config };
+  }
+  return setup.config;
+}
+
+async function hearCalls(chamberId: string, b: QueueBoard) {
+  const now = currentRow(b);
+  const at = now?.calledAt ? Date.parse(now.calledAt) : 0;
+  const first = heard === null;
+  if (at <= (heard ?? 0)) {
+    heard ??= 0;
+    return;
+  }
+  heard = at;
+  if (first || !now || !claim(`${now.id}:${now.callCount}`)) return;
+  const s = await freshSetup(chamberId, b.setupVersion).catch(() => null);
+  if (!s?.voice.on || s.voice.where === "screen") return;
+  const next = waitingRows(b)[0];
+  void announce(s.voice, s.lang, toPublic(now, s.names), next && toPublic(next, s.names));
+}
+
+export async function refreshQueue() {
+  const { chamberId } = state;
+  if (!chamberId) return;
+  const asked = edits;
+  try {
+    const board = await api.getBoard(chamberId);
+    if (asked !== edits || chamberId !== state.chamberId) return;
+    set({ board, error: "" });
+    void hearCalls(chamberId, board);
+  } catch (e) {
+    if (chamberId === state.chamberId) set({ error: e instanceof Error ? e.message : "Could not load the queue" });
+  }
+}
+
+/** Follows a chamber's queue until the returned function is called. */
+export function watchQueue(chamberId: string | null): () => void {
+  if (chamberId !== state.chamberId) {
+    heard = null;
+    setup = null;
+    edits += 1;
+    set({ chamberId, board: null, error: "" });
+  }
+  let live = true;
+  const loop = async () => {
+    await refreshQueue();
+    if (live) timer = window.setTimeout(loop, EVERY_MS);
+  };
+  void loop();
+  return () => {
+    live = false;
+    window.clearTimeout(timer);
+  };
+}
+
+/** Runs a change, then reloads, also after a failure so the page shows the truth. */
+async function change<T>(run: () => Promise<T>): Promise<T> {
+  edits += 1;
+  try {
+    return await run();
+  } finally {
+    edits += 1;
+    await refreshQueue();
+  }
+}
+
+/** Calls one patient, or the next waiting (of one type). Calls again when they are already in the room. */
+export function call(opts: { id?: string; visitType?: VisitType } = {}): Promise<QueueRow> {
+  const { chamberId, board } = state;
+  if (!chamberId) return Promise.reject(new Error("Choose a chamber first"));
+  return change(() => api.callPatient({ chamberId, ...opts, currentId: currentRow(board)?.id ?? null }));
+}
+
+export const setStatus = (id: string, status: "waiting" | "done" | "skipped") => change(() => api.patchRow(id, { status }));
+export const setVisitType = (id: string, visitType: VisitType) => change(() => api.patchRow(id, { visitType }));
+
+export function add(patientId: string, visitType?: VisitType): Promise<QueueRow> {
+  const { chamberId } = state;
+  if (!chamberId) return Promise.reject(new Error("Choose a chamber first"));
+  return change(() => api.addToQueue(chamberId, patientId, visitType));
+}
+
+/** Shows the move at once, then saves it. */
+export function move(id: string, to: { beforeId?: string; afterId?: string; visitType?: VisitType }) {
+  const { board } = state;
+  if (board) {
+    const waiting = waitingRows(board);
+    const byId = new Map(waiting.map((r) => [r.id, r]));
+    const rows = movedOrder(waiting.map((r) => r.id), id, to).map((x) => {
+      const r = byId.get(x)!;
+      return x === id && to.visitType ? { ...r, visitType: to.visitType } : r;
+    });
+    set({ board: { ...board, rows: [...board.rows.filter((r) => r.status !== "waiting"), ...rows] } });
+  }
+  return change(() => api.moveRow(id, to));
+}
+
+export function useQueue(): State {
+  return useSyncExternalStore(
+    (l) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+    () => state
+  );
+}

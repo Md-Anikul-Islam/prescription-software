@@ -67,6 +67,13 @@ export interface QueueRow {
   vitals: Record<string, unknown> | null;
   checkedInAt: string;
   chamberId: string;
+  /** New or follow-up: chosen by staff, else worked out by the API from past prescriptions. */
+  visitType?: "new" | "followup";
+  /** ISO time the patient joined the queue. */
+  queuedAt?: string;
+  /** ISO time of the last call into the room. */
+  calledAt?: string | null;
+  callCount?: number;
 }
 
 export interface MedicineHit {
