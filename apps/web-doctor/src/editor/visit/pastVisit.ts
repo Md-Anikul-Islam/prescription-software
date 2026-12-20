@@ -1,11 +1,11 @@
 import type { Patient, Prescription, QueueRow } from "../../api/types";
 import { emptyContent, type RxContentV2, type RxLine } from "../content";
 import type { VitalKey } from "../sections";
-import { addDays } from "../sections/followUp/model";
-import { normalizeForm, unitForForm } from "../sections/medicine/model";
+import { normalizeForm } from "../sections/medicine/model";
 import { timingFromWords } from "../sections/medicine/timing";
 import { todayIso } from "../sections/shared/padFormat";
-import { doseHasUnit, pastDuration } from "./pastLine";
+import { followUpFromPast } from "./pastFollowUp";
+import { pastDuration } from "./pastLine";
 
 const split = (s: string) =>
   s
@@ -34,7 +34,7 @@ export function contentFromPast(rx: Prescription, today = todayIso()): RxContent
     out.oe = { vitals: {}, findings: out.oe?.findings ?? [] };
     // Reports belong to that visit; advised tests may be repeated.
     out.inv = (out.inv ?? []).filter((i) => i.mode === "advised");
-    out.fu = out.fu?.days ? { days: out.fu.days, date: addDays(today, out.fu.days), texts: out.fu.texts ?? [] } : null;
+    out.fu = followUpFromPast(rx, out.fu, today);
     out.groupsApplied = [];
     return out;
   }
@@ -55,7 +55,8 @@ export function contentFromPast(rx: Prescription, today = todayIso()): RxContent
       form,
       strength: l.strength,
       dose: l.dose,
-      unit: doseHasUnit(l.dose) ? "" : unitForForm(form),
+      // Old lines stored the unit in the dose text, or not at all. Do not invent one.
+      unit: "",
       timing: timingFromWords(l.frequency),
       duration: pastDuration(l.duration),
       ...(l.note ? { note: l.note } : {}),
@@ -63,6 +64,7 @@ export function contentFromPast(rx: Prescription, today = todayIso()): RxContent
       confirmed: true,
     };
   });
+  out.fu = followUpFromPast(rx, null, today);
   return out;
 }
 

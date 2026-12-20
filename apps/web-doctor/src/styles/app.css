@@ -693,6 +693,10 @@ kbd {
   scrollbar-width: none;
 }
 
+.app-nav a {
+  flex: none;
+}
+
 .app-nav::-webkit-scrollbar {
   display: none;
 }
@@ -1091,6 +1095,10 @@ kbd {
 }
 
 @media (max-width: 820px) {
+  :root {
+    --header-h: 96px;
+  }
+
   .app-header {
     flex-wrap: wrap;
     justify-content: space-between;

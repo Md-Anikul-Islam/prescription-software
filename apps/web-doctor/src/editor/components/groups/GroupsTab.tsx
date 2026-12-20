@@ -4,6 +4,7 @@ import { useCatalog } from "../../../catalog/catalog";
 import { contentForGroup, groupItems, groupStatus, type GroupContent } from "../../../groups/apply";
 import { deleteGroup, markGroupUsed, renameGroup, useDoctorGroups } from "../../../groups/store";
 import { useToast } from "../../../lib/toast";
+import { confirmSameGenericAdds } from "../../sections/medicine/confirmSameGeneric";
 import { getModule, type SectionKey } from "../../sections";
 import { useEditor } from "../../store/context";
 import { GroupCard, type GroupView } from "./GroupCard";
@@ -44,8 +45,9 @@ export const GroupsTab = observer(function GroupsTab({ section }: { section: Sec
       content: fromWritten ? contentForGroup(doc.content, section) : undefined,
     });
 
-  const apply = (g: GroupView, content: GroupContent, replace: boolean) => {
+  const apply = async (g: GroupView, content: GroupContent, replace: boolean) => {
     if (replace && written > 0 && !window.confirm(`Replace the ${written} item(s) in ${title} with “${g.name}”?`)) return;
+    if (!(await confirmSameGenericAdds(replace && section === "rx" ? [] : doc.content.rx, content.rx))) return;
     const n = doc.applyGroup(g.name, content, { replace: replace ? section : undefined, groupId: g.id });
     if (g.owner === "mine") markGroupUsed(g.id);
     toast(n ? `“${g.name}”: ${n} added to ${title}` : `Everything in “${g.name}” is already written`, n ? "ok" : "info");

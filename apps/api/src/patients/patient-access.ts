@@ -1,0 +1,34 @@
+import { Prisma, Role, User } from "@prisma/client";
+
+/** Prisma filter: patients this caller may search, open, or prescribe for. Admins see all. */
+export function patientWhereFor(user: User): Prisma.PatientWhereInput {
+  if (user.role === Role.SUPER_ADMIN || user.role === Role.ADMIN) return {};
+
+  if (user.role === Role.DOCTOR) {
+    const or: Prisma.PatientWhereInput[] = [
+      { ownerDoctorId: user.id },
+      { prescriptions: { some: { doctorId: user.id } } },
+      { queueItems: { some: { chamber: { users: { some: { userId: user.id } } } } } },
+    ];
+    if (user.clinicId) {
+      or.push({ ownerDoctor: { clinicId: user.clinicId } });
+      or.push({
+        queueItems: { some: { chamber: { users: { some: { user: { clinicId: user.clinicId } } } } } },
+      });
+    }
+    return { OR: or };
+  }
+
+  if (user.role === Role.ASSISTANT) {
+    const chambers = { users: { some: { userId: user.id } } };
+    return {
+      OR: [
+        { queueItems: { some: { chamber: chambers } } },
+        { ownerDoctor: { chambers: { some: { chamber: chambers } } } },
+        { prescriptions: { some: { chamber: chambers } } },
+      ],
+    };
+  }
+
+  return { id: { in: [] } };
+}

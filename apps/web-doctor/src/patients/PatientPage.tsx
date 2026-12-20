@@ -64,6 +64,12 @@ function Chart({ id }: { id: string }) {
 
   const p = chart.patient;
   const write = (repeat: ChartPrescription | null) => {
+    if (repeat && draft) {
+      const keep = window.confirm(
+        "An unsaved prescription for this patient is kept on this computer. Repeat will replace it. Continue?"
+      );
+      if (!keep) return;
+    }
     handOff({ patient: p, repeat: repeat ? contentFromPast(repeat) : null });
     navigate("/rx-editor");
   };
@@ -320,9 +326,11 @@ function EntryCard({
         <button type="button" className="btn btn-secondary btn-sm" onClick={() => onView(rx)}>
           {mine ? "View and print" : "View"}
         </button>
-        <button type="button" className="btn btn-secondary btn-sm" title="Start a new prescription from this one" onClick={() => onRepeat(rx)}>
-          Repeat
-        </button>
+        {mine && (
+          <button type="button" className="btn btn-secondary btn-sm" title="Start a new prescription from this one" onClick={() => onRepeat(rx)}>
+            Repeat
+          </button>
+        )}
       </div>
     </article>
   );

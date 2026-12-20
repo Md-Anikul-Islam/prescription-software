@@ -4,6 +4,7 @@ import type { CatalogIndex, TermSection } from "../../../catalog/search";
 import { contentFromLabels, countItems, groupStatus, type GroupContent, type GroupSection } from "../../../groups/apply";
 import { markGroupUsed, useDoctorGroups, type DoctorGroup } from "../../../groups/store";
 import { useToast } from "../../../lib/toast";
+import { confirmSameGenericAdds } from "../../sections/medicine/confirmSameGeneric";
 import { CORE_SECTIONS, getModule, type SectionKey } from "../../sections";
 import { useEditor } from "../../store/context";
 import type { GroupView } from "./GroupCard";
@@ -61,12 +62,14 @@ export function useTemplateActions() {
   const { toast } = useToast();
 
   /** A section's group replaces only its section. False when the doctor cancels. */
-  const apply = (t: GroupView, content: GroupContent, replace: boolean): boolean => {
+  const apply = async (t: GroupView, content: GroupContent, replace: boolean): Promise<boolean> => {
     const whole = t.section === "all";
     if (replace && (whole ? !doc.isEmpty : doc.count(t.section as SectionKey) > 0)) {
       const what = whole ? `what is written now with “${t.name}”? Vitals and report values stay.` : `what is written in ${sectionLabel(t.section)} with “${t.name}”?`;
       if (!window.confirm(`Replace ${what}`)) return false;
     }
+    const existing = replace && (whole || t.section === "rx") ? [] : doc.content.rx;
+    if (!(await confirmSameGenericAdds(existing, content.rx))) return false;
     const n = doc.applyGroup(t.name, content, { replace: replace ? t.section : undefined, groupId: t.id });
     if (t.owner === "mine") markGroupUsed(t.id);
     toast(n ? `“${t.name}” applied: ${n} item${n === 1 ? "" : "s"}. Undo is in the bottom bar.` : `Everything in “${t.name}” is already written`, n ? "ok" : "info");

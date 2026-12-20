@@ -184,7 +184,8 @@
   position: relative;
   flex: 1;
   margin-top: 16px;
-  padding: 0 18px 24px;
+  /* Room for Support above the action bar so it does not cover Investigation / Diagnosis. */
+  padding: 0 18px 72px;
 }
 
 .rxe-pad {
@@ -2183,10 +2184,9 @@ body:has(.rxe-panel.is-over-left) .helper-dock {
   right: 20px;
 }
 
-@media (max-width: 900px) {
-  body:has(.rxe-panel) .helper-fab {
-    display: none;
-  }
+body:has(.rxe-panel) .helper-fab,
+body:has(.rxe-panel) .helper-dock {
+  display: none;
 }
 
 /* --- Rx medicine card: reads like the prescription --------------------------

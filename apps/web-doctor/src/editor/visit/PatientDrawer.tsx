@@ -1,5 +1,5 @@
 import { observer } from "mobx-react-lite";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import * as api from "../../api/client";
 import type { Patient, QueueRow } from "../../api/types";
 import {
@@ -297,6 +297,8 @@ function FindPatient({ solo, onNew }: { solo: boolean; onNew: () => void }) {
     };
   }, [chamberId]);
 
+  const searchSeq = useRef(0);
+
   useEffect(() => {
     if (!solo) {
       setRows([]);
@@ -304,21 +306,22 @@ function FindPatient({ solo, onNew }: { solo: boolean; onNew: () => void }) {
       setError("");
       return;
     }
+    const seq = ++searchSeq.current;
     let live = true;
     setLoading(true);
     const t = window.setTimeout(() => {
       api
         .searchPatients(q.trim(), { page: 1, take: 20 })
         .then((res) => {
-          if (!live) return;
+          if (!live || seq !== searchSeq.current) return;
           setRows(res.items);
           setPage(1);
           setPageCount(res.pageCount);
           setTotal(res.total);
           setError("");
         })
-        .catch((e) => live && (setRows([]), setError(e instanceof Error ? e.message : "Search failed")))
-        .finally(() => live && setLoading(false));
+        .catch((e) => live && seq === searchSeq.current && (setRows([]), setError(e instanceof Error ? e.message : "Search failed")))
+        .finally(() => live && seq === searchSeq.current && setLoading(false));
     }, 200);
     return () => {
       live = false;
@@ -327,15 +330,20 @@ function FindPatient({ solo, onNew }: { solo: boolean; onNew: () => void }) {
   }, [q, solo]);
 
   const more = () => {
+    const seq = searchSeq.current;
+    const query = q.trim();
     setLoading(true);
     api
-      .searchPatients(q.trim(), { page: page + 1, take: 20 })
+      .searchPatients(query, { page: page + 1, take: 20 })
       .then((res) => {
+        if (seq !== searchSeq.current) return;
         setRows((r) => [...r, ...res.items]);
         setPage(res.page);
         setPageCount(res.pageCount);
       })
-      .finally(() => setLoading(false));
+      .finally(() => {
+        if (seq === searchSeq.current) setLoading(false);
+      });
   };
 
   const startSoloVisit = async (p: Patient) => {

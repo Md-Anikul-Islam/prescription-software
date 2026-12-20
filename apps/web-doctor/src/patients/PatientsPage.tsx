@@ -35,7 +35,11 @@ export function PatientsPage() {
           setMore(res.page < res.pageCount);
           setError("");
         })
-        .catch((e) => live && setError(e instanceof Error ? e.message : "Could not load patients"))
+        .catch((e) => {
+          if (!live) return;
+          if (page === 1) setRows([]);
+          setError(e instanceof Error ? e.message : "Could not load patients");
+        })
         .finally(() => live && setLoading(false));
     }, query && page === 1 ? 200 : 0);
     return () => {

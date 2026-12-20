@@ -48,6 +48,7 @@ export function useVisitActions() {
   const { locale } = useLocale();
 
   return useMemo(() => {
+    let chartStart = 0;
     const loadPast = async (patientId: string) => {
       visit.setPastRx([], true);
       try {
@@ -66,6 +67,12 @@ export function useVisitActions() {
 
     const selectPatient = (p: Patient, queueRow: QueueRow | null = null) => {
       const prev = visit.patient;
+      // Picking the same serial again must not wipe a just-saved Rx or drop previousId.
+      if (prev?.id === p.id && !(visit.repeat?.patientId === p.id)) {
+        if (queueRow) visit.queueRow = queueRow;
+        visit.close();
+        return;
+      }
       // A saved prescription belongs to its patient: the next one starts blank.
       if (visit.saved) doc.clear();
       else if (prev && prev.id !== p.id && doc.hasWriting) {
@@ -75,14 +82,21 @@ export function useVisitActions() {
         toast(`${prev.name}'s unsaved prescription is kept. Open ${prev.name} again to continue it.`, "ok");
       }
       visit.setPatient(p, queueRow);
+      const copying = visit.repeat?.patientId === p.id;
       void getDraft(doctorId, p.id).then((d) => {
         if (visit.patient?.id !== p.id) return;
+        // Chart Repeat already filled the pad: do not offer an older draft over it.
+        if (copying) {
+          visit.offerDraft(null);
+          return;
+        }
         visit.offerDraft(d && JSON.stringify(d.content) !== JSON.stringify(doc.toContent()) ? d : null);
       });
       for (const [k, v] of Object.entries(startingVitals(p, queueRow))) {
         if (!doc.content.oe.vitals[k as keyof typeof doc.content.oe.vitals]) doc.setVital(k as never, v);
       }
-      const repeat = visit.repeat?.patientId === p.id ? visit.repeat.content : null;
+      const repeat = copying ? visit.repeat!.content : null;
+      visit.startFrom(null);
       if (repeat) {
         replaceKeepingVitals(repeat);
         toast("Prescription copied. Change what you need.", "ok");
@@ -105,6 +119,7 @@ export function useVisitActions() {
       if (visit.patient) void deleteDraft(doctorId, visit.patient.id);
       doc.clear();
       visit.setPatient(null);
+      visit.startFrom(null);
       ui.close();
       visit.open("patient");
     };
@@ -113,6 +128,7 @@ export function useVisitActions() {
       const last = visit.lastVisit;
       if (!last) return;
       replaceKeepingVitals(contentFromPast(last));
+      visit.offerDraft(null);
       toast("Last visit copied. Change what you need.", "ok");
     };
 
@@ -122,11 +138,28 @@ export function useVisitActions() {
      * assistant at the desk the serial comes from the assistant.
      */
     const startFromChart = async ({ patient, repeat }: Handoff) => {
+      const gen = ++chartStart;
       visit.startFrom(repeat ? { patientId: patient.id, content: repeat } : null);
-      const [queue] = await Promise.all([
-        chamberId ? api.listQueue(chamberId).catch(() => [] as QueueRow[]) : [],
+      let queue: QueueRow[] = [];
+      let queueFailed = false;
+      const [queueResult] = await Promise.all([
+        chamberId
+          ? api.listQueue(chamberId).then(
+              (rows) => ({ ok: true as const, rows }),
+              () => ({ ok: false as const, rows: [] as QueueRow[] })
+            )
+          : Promise.resolve({ ok: true as const, rows: [] as QueueRow[] }),
         chamberId ? refreshChamberDeskStatus(chamberId) : null,
       ]);
+      queue = queueResult.rows;
+      queueFailed = !queueResult.ok;
+      // StrictMode (and a second chart click) can start this twice; only the latest run may open the patient.
+      if (gen !== chartStart) return;
+      if (queueFailed) {
+        visit.open("patient");
+        toast("Could not load today’s serial. Try again.", "err");
+        return;
+      }
       const row = queue.find((r) => r.patientId === patient.id && r.status !== "done" && r.status !== "skipped");
       if (row) selectPatient(row.patient ?? patient, row);
       else if (chamberId && doctorDoesOwnIntake(chamberId)) visit.openIntake(patient);
@@ -139,6 +172,7 @@ export function useVisitActions() {
     const isSavedNow = () => !!visit.saved && visit.saved.snapshot === JSON.stringify(doc.toContent());
 
     const save = async (): Promise<SavedRx | null> => {
+      if (visit.busy) return null;
       if (!visit.patient) {
         toast("Select the patient first", "err");
         visit.open("patient");
@@ -149,43 +183,46 @@ export function useVisitActions() {
         return null;
       }
       if (isSavedNow()) return visit.saved;
-      const alerts = rxAlerts(visit.patient, doc.content);
-      const stop = blocking(alerts);
-      if (stop.length) {
-        toast(`${stop[0].message}. Remove the medicine or give a reason in Rx.`, "err");
-        ui.open("rx", "list");
-        return null;
-      }
-      const warn = warnings(alerts);
-      if (
-        warn.length &&
-        !(await getDialog().confirm(
-          `Check before saving:\n\n${warn.map((w) => `• ${w.message}`).join("\n")}\n\nSave anyway?`,
-          { title: "Check before saving", confirmText: "Save anyway" }
-        ))
-      ) {
-        ui.open("rx", "list");
-        return null;
-      }
-      const noDose = doc.content.rx.filter((l) => !l.dose.trim()).map((l) => l.brand);
-      if (
-        noDose.length &&
-        !(await getDialog().confirm(`No dose for ${noDose.join(", ")}. Save anyway?`, {
-          title: "Missing dose",
-          confirmText: "Save anyway",
-        }))
-      ) {
-        ui.open("rx", "list", doc.content.rx.findIndex((l) => !l.dose.trim()));
-        return null;
-      }
-      if (!getOrgPublicCached().features.prescriptionSign) {
-        toast("Saving prescriptions is locked by the administrator", "err");
-        return null;
-      }
       visit.setBusy("save");
       try {
+        const alerts = rxAlerts(visit.patient, doc.content);
+        const stop = blocking(alerts);
+        if (stop.length) {
+          toast(`${stop[0].message}. Remove the medicine or give a reason in Rx.`, "err");
+          ui.open("rx", "list");
+          return null;
+        }
+        const warn = warnings(alerts);
+        if (
+          warn.length &&
+          !(await getDialog().confirm(
+            `Check before saving:\n\n${warn.map((w) => `• ${w.message}`).join("\n")}\n\nSave anyway?`,
+            { title: "Check before saving", confirmText: "Save anyway" }
+          ))
+        ) {
+          ui.open("rx", "list");
+          return null;
+        }
+        const noDose = doc.content.rx.filter((l) => !l.dose.trim()).map((l) => l.brand);
+        if (
+          noDose.length &&
+          !(await getDialog().confirm(`No dose for ${noDose.join(", ")}. Save anyway?`, {
+            title: "Missing dose",
+            confirmText: "Save anyway",
+          }))
+        ) {
+          ui.open("rx", "list", doc.content.rx.findIndex((l) => !l.dose.trim()));
+          return null;
+        }
+        if (!getOrgPublicCached().features.prescriptionSign) {
+          toast("Saving prescriptions is locked by the administrator", "err");
+          return null;
+        }
         const content = doc.toContent();
-        const rx = await api.signPrescription(signPayload(content, visit.patient.id, chamberId));
+        const rx = await api.signPrescription({
+          ...signPayload(content, visit.patient.id, chamberId),
+          ...(visit.saved?.id ? { previousId: visit.saved.id } : {}),
+        });
         const saved: SavedRx = {
           id: rx.id,
           verifyCode: rx.verifyCode,

@@ -5,6 +5,13 @@
   gap: 14px;
   max-width: 1240px;
   margin: 0 auto;
+  padding-bottom: 72px;
+}
+
+/* Support covers list names and chart Repeat; keep it off the Patients pages. */
+body:has(.pt) .helper-fab,
+body:has(.pt) .helper-dock {
+  display: none;
 }
 
 .pt h1 {

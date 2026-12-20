@@ -91,7 +91,9 @@ export async function request<T = unknown>(path: string, options: RequestInit = 
     ...((options.headers as Record<string, string>) || {}),
   };
   const token = getToken();
-  if (token) headers.Authorization = `Bearer ${token}`;
+  // Public auth calls must not carry a stale JWT; a 401 there is a failed sign-in, not an expired session.
+  const publicAuth = /^\/auth\/(login|otp\/request|bmdc\/verify|status)\b/.test(path);
+  if (token && !publicAuth) headers.Authorization = `Bearer ${token}`;
   const method = String(options.method || "GET").toUpperCase();
 
   let res: Response;
@@ -105,6 +107,13 @@ export async function request<T = unknown>(path: string, options: RequestInit = 
   }
 
   if (res.status === 401) {
+    const err = await res.json().catch(() => ({ message: res.statusText }));
+    const apiMsg = Array.isArray(err.message) ? err.message.join(", ") : err.message;
+    if (publicAuth) {
+      const msg = apiMsg || "Sign-in failed";
+      recordError({ source: "api", message: msg, method, path, status: 401 });
+      throw new Error(msg);
+    }
     clearAuth();
     if (typeof window !== "undefined") {
       window.dispatchEvent(new CustomEvent("cos:auth-expired"));
@@ -247,7 +256,11 @@ function mapPrescription(rx: Record<string, unknown>): Prescription {
     diagnosis: String(rx.diagnosis || ""),
     advice: String(rx.advice || ""),
     adviceBn: String(rx.adviceBn || ""),
-    followUpDate: rx.followUpDate ? String(rx.followUpDate).slice(0, 10) : "",
+    followUpDate: (() => {
+      const raw = rx.followUpDate ? String(rx.followUpDate).trim() : "";
+      // ISO timestamps become yyyy-mm-dd; phrases like "in 7 days" stay whole.
+      return /^\d{4}-\d{2}-\d{2}T/.test(raw) ? raw.slice(0, 10) : raw;
+    })(),
     authoredOn: String(rx.signedAt || rx.createdAt || new Date().toISOString()),
     shareToken: rx.shareToken ? String(rx.shareToken) : undefined,
     verifyCode: rx.verifyCode ? String(rx.verifyCode) : undefined,
@@ -320,7 +333,7 @@ export async function login(credentials: {
   );
   setToken(data.accessToken);
   const me = await request<Record<string, unknown>>("/auth/me");
-  if (me.role !== "DOCTOR" && me.role !== "SUPER_ADMIN" && me.role !== "ADMIN") {
+  if (me.role !== "DOCTOR") {
     clearAuth();
     throw new Error("Doctor access required");
   }
@@ -340,6 +353,10 @@ export async function login(credentials: {
 export async function refreshSession(): Promise<DoctorSession | null> {
   if (!getToken()) return null;
   const me = await request<Record<string, unknown>>("/auth/me");
+  if (me.role !== "DOCTOR") {
+    clearAuth();
+    return null;
+  }
   const chambers = mapChambers(me);
   const prev = getSession();
   const session: DoctorSession = {

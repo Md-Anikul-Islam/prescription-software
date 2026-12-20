@@ -21,6 +21,7 @@ import { Roles } from "../auth/roles.decorator";
 import { RolesGuard } from "../auth/roles.guard";
 import { loadEffectiveOrgControls } from "../org/org.module";
 import { PrismaService } from "../prisma/prisma.service";
+import { patientWhereFor } from "./patient-access";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -87,7 +88,7 @@ class PatientsController {
     @Query("take") take?: string,
     @Query("page") page?: string
   ) {
-    const where = q
+    const text: Prisma.PatientWhereInput = q
       ? {
           OR: [
             { name: { contains: q, mode: "insensitive" as const } },
@@ -95,6 +96,8 @@ class PatientsController {
           ],
         }
       : {};
+    const visible = patientWhereFor(req.user);
+    const where: Prisma.PatientWhereInput = Object.keys(visible).length ? { AND: [text, visible] } : text;
     const clinical = req.user.role !== Role.ASSISTANT;
     const takeN = Math.min(100, Math.max(1, Number(take) || 25));
     const pageN = Math.max(1, Number(page) || 1);
@@ -273,7 +276,11 @@ class PatientsController {
 
     return {
       patient,
-      prescriptions,
+      prescriptions: prescriptions.map((rx) => {
+        if (rx.doctorId === doctorId) return rx;
+        const { shareToken: _share, verifyCode: _verify, ...rest } = rx;
+        return rest;
+      }),
       visits: visits.map((v) => ({ ...v, visitDate: v.visitDate.toISOString().slice(0, 10) })),
       labs,
       followUps: followUps.map((a) => ({
@@ -290,17 +297,25 @@ class PatientsController {
 
   @Get(":id")
   @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.DOCTOR)
-  async get(@Param("id") id: string) {
+  async get(@Req() req: { user: User }, @Param("id") id: string) {
     // Demo localStorage ids like "P-10088" are not Postgres UUIDs — reject cleanly.
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
       throw new NotFoundException("Patient not found");
     }
-    const patient = await this.prisma.patient.findUnique({ where: { id } });
+    const visible = patientWhereFor(req.user);
+    const patient = await this.prisma.patient.findFirst({
+      where: Object.keys(visible).length ? { AND: [{ id }, visible] } : { id },
+    });
     if (!patient) throw new NotFoundException("Patient not found");
 
     // Chip strip: stored chronicMeds first, then unique brands from recent signed Rx.
+    // A doctor only sees brands they themselves prescribed.
     const recentRx = await this.prisma.prescription.findMany({
-      where: { patientId: id, status: { in: ["SIGNED", "SUPERSEDED"] } },
+      where: {
+        patientId: id,
+        status: { in: ["SIGNED", "SUPERSEDED"] },
+        ...(req.user.role === Role.DOCTOR ? { doctorId: req.user.id } : {}),
+      },
       orderBy: { signedAt: "desc" },
       take: 5,
       include: { lines: { orderBy: { sortOrder: "asc" }, select: { brand: true, dose: true, frequency: true } } },
@@ -383,7 +398,10 @@ class PatientsController {
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
       throw new NotFoundException("Patient not found");
     }
-    const existing = await this.prisma.patient.findUnique({ where: { id } });
+    const visible = patientWhereFor(req.user);
+    const existing = await this.prisma.patient.findFirst({
+      where: Object.keys(visible).length ? { AND: [{ id }, visible] } : { id },
+    });
     if (!existing) throw new NotFoundException("Patient not found");
 
     const clinicalOk =

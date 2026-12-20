@@ -3,7 +3,7 @@ import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type
 import { searchMedicines } from "../../../../api/client";
 import { DictationMic } from "../../../../components/DictationMic";
 import { useCatalog } from "../../../../catalog/catalog";
-import { listUsage, onUsageChange, recordUsage, usageKey } from "../../../../catalog/medicineDb";
+import { listUsage, onUsageChange, recordUsage } from "../../../../catalog/medicineDb";
 import { getDialog } from "../../../../lib/dialog";
 import { sharedWith } from "../../../../lib/ingredients";
 import { getOrgPublicCached } from "../../../../lib/orgControls";
@@ -11,7 +11,7 @@ import { useToast } from "../../../../lib/toast";
 import type { RxLine } from "../../../content";
 import type { SectionEditorProps } from "../../types";
 import { formLabel, rxSigBn } from "../format";
-import { normalizeForm, rankMedicineHits, rxLineFromPick } from "../model";
+import { normalizeForm, rxLineFromPick } from "../model";
 
 type RecentMed = { id?: string; brand: string; generic: string; strength: string; form: string };
 type Hit = RecentMed & { id: string; company?: string; priceBdt?: number | null };
@@ -111,7 +111,15 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
       searchMedicines(q, n)
         .then((rows) => {
           if (!live) return;
-          setServerHits(rankMedicineHits(rows, q, n).map((h) => ({ ...h, id: h.medicineId })));
+          // Keep the API order so pharma-bind pins stay first; only drop duplicate brand/form/strength.
+          const seen = new Set<string>();
+          const hits = rows.filter((h) => {
+            const k = `${h.brand}|${h.form}|${h.strength}`.toLowerCase();
+            if (seen.has(k)) return false;
+            seen.add(k);
+            return true;
+          });
+          setServerHits(hits.slice(0, n).map((h) => ({ ...h, id: h.medicineId })));
           setPreferServer(true);
           setError("");
         })
@@ -133,9 +141,11 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
     const used = listUsage().map((u) => ({ ...u, used: u.count }));
     const boosted = local ? index!.topMedicines(QUICK_MAX).map((m) => ({ ...m, used: 0 })) : [];
     const seen = new Set<string>();
+    const chipKey = (m: { brand: string; strength: string; form: string }) =>
+      `${m.brand}|${m.form}|${m.strength}`.toLowerCase();
     return [...used, ...boosted]
       .filter((m) => {
-        const k = usageKey(m);
+        const k = chipKey(m);
         if (seen.has(k)) return false;
         seen.add(k);
         return true;
@@ -205,14 +215,15 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
     if (doc.content.rx.some((l) => same(l.brand, line.brand) && same(l.strength, line.strength))) {
       // Never listed twice: the one already there is shown instead.
       toast(`${[line.brand, line.strength].filter(Boolean).join(" ")} is already added`, "ok");
-    } else {
-      asking.current = true;
-      const go = await confirmGeneric(line).finally(() => (asking.current = false));
-      if (!go) {
-        // The search stays, to choose another.
-        focusBox();
-        return;
-      }
+      focusBox();
+      return;
+    }
+    asking.current = true;
+    const go = await confirmGeneric(line).finally(() => (asking.current = false));
+    if (!go) {
+      // The search stays, to choose another.
+      focusBox();
+      return;
     }
     if (h) recordUsage({ id: h.id, brand: h.brand, generic: h.generic, strength: h.strength, form: h.form });
     ui.open("rx", "list", doc.addItem("rx", line));
@@ -369,7 +380,7 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
           <div className="rxe-chips">
             {quickAll.slice(0, quickShown).map((m) => (
               <button
-                key={usageKey(m)}
+                key={`${m.brand}|${m.form}|${m.strength}`.toLowerCase()}
                 type="button"
                 className="rxe-chip"
                 title={[m.generic, m.used ? `prescribed ${m.used}×` : ""].filter(Boolean).join(" · ")}

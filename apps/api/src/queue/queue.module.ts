@@ -110,6 +110,11 @@ class QueueController {
       );
     }
     await this.assertChamberAccess(req.user, dto.chamberId);
+    const patient = await this.prisma.patient.findUnique({
+      where: { id: dto.patientId },
+      select: { id: true },
+    });
+    if (!patient) throw new NotFoundException("Patient not found");
     const visitDate = todayVisitDate();
     return withSerialRetry(() =>
       this.prisma.$transaction(async (tx) => {

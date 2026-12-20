@@ -102,7 +102,6 @@ export class VisitStore {
   close() {
     this.dialog = null;
     this.intake = null;
-    this.repeat = null;
     this.builder = null;
   }
 

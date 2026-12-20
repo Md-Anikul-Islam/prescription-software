@@ -9,6 +9,7 @@ import { EditorScope, useEditor } from "../../store/context";
 import { EditorRoot } from "../../store/EditorRoot";
 import type { BuilderInit } from "../../store/VisitStore";
 import { sectionLabel } from "./useTemplates";
+import { confirmSameGenericAdds } from "../../sections/medicine/confirmSameGeneric";
 import { Modal } from "../../visit/Modal";
 
 /** The sections a group of each kind is built from. */
@@ -68,13 +69,14 @@ export const GroupBuilder = observer(function GroupBuilder({ init }: { init: Bui
     if (s !== "all") pick(s);
   };
 
-  const save = (andApply: boolean) => {
+  const save = async (andApply: boolean) => {
     if (!canSave) return;
     if (clash && !window.confirm(`A ${kind} named “${clash.name}” exists. Replace it?`)) return;
+    const applyNow = andApply && (await confirmSameGenericAdds(main.doc.content.rx, content.rx));
     const id = init.id ?? clash?.id;
     if (init.id && clash) deleteGroup(clash.id);
     const g = saveGroup({ id, section, name, content });
-    if (andApply) {
+    if (applyNow) {
       const added = main.doc.applyGroup(g.name, content, { groupId: g.id });
       markGroupUsed(g.id);
       toast(`“${g.name}” saved and ${added} item${added === 1 ? "" : "s"} added`, "ok");

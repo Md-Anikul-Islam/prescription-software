@@ -57,10 +57,10 @@ export const TemplateBar = observer(function TemplateBar() {
   };
 
   /** Applies a template; one that is fully applied already is taken back out. */
-  const pickTemplate = (t: GroupView, replace = false) => {
+  const pickTemplate = async (t: GroupView, replace = false) => {
     const st = actions.status(t);
     if (!replace && actions.isApplied(t) && st.written === st.total) actions.takeOut(t);
-    else if (!actions.apply(t, t.content, replace)) return;
+    else if (!(await actions.apply(t, t.content, replace))) return;
     setQ("");
     close();
     inputRef.current?.blur();
