@@ -286,7 +286,7 @@ class PatientsController {
       followUps: followUps.map((a) => ({
         id: a.id,
         date: a.date.toISOString().slice(0, 10),
-        fromDay: a.fromDay.toISOString().slice(0, 10),
+        fromDay: a.fromDay?.toISOString().slice(0, 10) ?? null,
         status: a.status,
         chamber: a.chamber,
         prescriptionId: a.prescriptionId,

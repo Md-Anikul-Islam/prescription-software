@@ -141,10 +141,12 @@ export class QueueService {
           OR: [{ chamberId }, ...(user.role === Role.DOCTOR ? [{ chamberId: null }] : [])],
           ...(user.role === Role.DOCTOR ? { doctorId: user.id } : {}),
         },
-        orderBy: { createdAt: "asc" },
+        orderBy: [{ time: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }],
         select: {
           id: true,
           patientId: true,
+          time: true,
+          visitType: true,
           patient: { select: { id: true, name: true, nameBn: true, phone: true, ageYears: true, sex: true } },
         },
       }),
@@ -153,7 +155,12 @@ export class QueueService {
     const expected = booked.filter((b) => !here.has(b.patientId) && here.add(b.patientId));
     return {
       rows,
-      booked: expected.map((b) => ({ id: b.id, patient: b.patient })),
+      booked: expected.map((b) => ({
+        id: b.id,
+        time: b.time,
+        visitType: b.visitType ?? "followup",
+        patient: b.patient,
+      })),
       setupVersion: setup?.updatedAt.toISOString() ?? "",
     };
   }

@@ -654,17 +654,23 @@ model DoctorItem {
   @@map("doctor_items")
 }
 
-/// Follow-up visit booked from a prescription (A-01). One per doctor, patient
-/// and the visit day that set it, so saving the same visit again moves it
-/// instead of adding another. status: booked | cancelled | done.
+/// A booked visit: a follow-up from a prescription (A-01), or booked directly.
+/// Follow-ups are one per doctor, patient and the visit day that set them, so
+/// saving the same visit again moves it instead of adding another.
+/// status: booked | cancelled | done.
 model Appointment {
   id             String   @id @default(uuid())
   doctorId       String   @map("doctor_id")
   patientId      String   @map("patient_id")
   chamberId      String?  @map("chamber_id")
   date           DateTime @db.Date
-  /// The visit (clinic day) whose prescription set this follow-up.
-  fromDay        DateTime @map("from_day") @db.Date
+  /// The visit (clinic day) whose prescription set this follow-up. Null = booked directly.
+  fromDay        DateTime? @map("from_day") @db.Date
+  /// Clinic time "HH:MM", when one was given
+  time           String?
+  /// new | followup
+  visitType      String?  @map("visit_type")
+  note           String?
   status         String   @default("booked")
   prescriptionId String?  @map("prescription_id")
   createdAt      DateTime @default(now()) @map("created_at")
