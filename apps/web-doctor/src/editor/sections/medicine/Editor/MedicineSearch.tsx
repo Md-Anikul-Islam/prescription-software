@@ -3,11 +3,15 @@ import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type
 import { searchMedicines } from "../../../../api/client";
 import { DictationMic } from "../../../../components/DictationMic";
 import { useCatalog } from "../../../../catalog/catalog";
-import { listUsage, onUsageChange, recordUsage, usageKey } from "../../../../catalog/medicineDb";
+import { listUsage, onUsageChange, recordUsage } from "../../../../catalog/medicineDb";
+import { getDialog } from "../../../../lib/dialog";
+import { sharedWith } from "../../../../lib/ingredients";
 import { getOrgPublicCached } from "../../../../lib/orgControls";
+import { useToast } from "../../../../lib/toast";
+import type { RxLine } from "../../../content";
 import type { SectionEditorProps } from "../../types";
-import { formLabel } from "../format";
-import { normalizeForm, rankMedicineHits, rxLineFromPick } from "../model";
+import { formLabel, rxSigBn } from "../format";
+import { normalizeForm, rxLineFromPick } from "../model";
 
 type RecentMed = { id?: string; brand: string; generic: string; strength: string; form: string };
 type Hit = RecentMed & { id: string; company?: string; priceBdt?: number | null };
@@ -55,6 +59,9 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
   const [picked, setPicked] = useState<Generic | null>(null);
   const usageTick = useSyncExternalStore(subscribeUsage, getUsageVersion);
   const input = useRef<HTMLInputElement>(null);
+  /** True while the same-generic question is open, so a second Enter adds nothing. */
+  const asking = useRef(false);
+  const { toast } = useToast();
   const listId = useId();
   const q = query.trim();
   const genericMode = genericModeState && local;
@@ -104,7 +111,15 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
       searchMedicines(q, n)
         .then((rows) => {
           if (!live) return;
-          setServerHits(rankMedicineHits(rows, q, n).map((h) => ({ ...h, id: h.medicineId })));
+          // Keep the API order so pharma-bind pins stay first; only drop duplicate brand/form/strength.
+          const seen = new Set<string>();
+          const hits = rows.filter((h) => {
+            const k = `${h.brand}|${h.form}|${h.strength}`.toLowerCase();
+            if (seen.has(k)) return false;
+            seen.add(k);
+            return true;
+          });
+          setServerHits(hits.slice(0, n).map((h) => ({ ...h, id: h.medicineId })));
           setPreferServer(true);
           setError("");
         })
@@ -126,9 +141,11 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
     const used = listUsage().map((u) => ({ ...u, used: u.count }));
     const boosted = local ? index!.topMedicines(QUICK_MAX).map((m) => ({ ...m, used: 0 })) : [];
     const seen = new Set<string>();
+    const chipKey = (m: { brand: string; strength: string; form: string }) =>
+      `${m.brand}|${m.form}|${m.strength}`.toLowerCase();
     return [...used, ...boosted]
       .filter((m) => {
-        const k = usageKey(m);
+        const k = chipKey(m);
         if (seen.has(k)) return false;
         seen.add(k);
         return true;
@@ -170,20 +187,52 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
   const at = Math.min(cursor, Math.max(0, options.length - 1));
   const loadMore = () => setLimit((n) => n + (genericMode && !picked ? GENERIC_PAGE : MATCH_PAGE));
 
-  const add = (o: Option | { hit: RecentMed }) => {
+  /** A name typed by hand has no generic: the catalogue knows it when the brand is the same. */
+  const genericOf = (m: { brand: string; generic: string }) =>
+    m.generic || index?.searchMedicines(m.brand, 5).find((c) => c.b === m.brand.trim().toLowerCase())?.generic || "";
+
+  /** Asks before a second medicine with the same generic is added. True to go on. */
+  const confirmGeneric = async (line: RxLine): Promise<boolean> => {
+    const there = doc.content.rx.map((l) => ({ line: l, generic: genericOf(l) }));
+    const shared = sharedWith(genericOf(line), there);
+    if (!shared.lines.length) return true;
+    const names = shared.names.join(", ");
+    const describe = (l: RxLine) => `•  ${[formLabel(l.form), l.brand, l.strength].filter(Boolean).join(" ")}`;
+    const before = shared.lines.map(({ line: l }) => [describe(l), rxSigBn(l)].filter(Boolean).join("  —  "));
+    return getDialog().confirm(
+      `${names} is already added:\n${before.join("\n")}\n\nYou are adding:\n${describe(line)}\n\nDo you want to add it anyway?`,
+      { title: `Same generic: ${names}`, confirmText: "Add anyway", cancelText: "Don't add", focusCancel: true },
+    );
+  };
+
+  const add = async (o: Option | { hit: RecentMed }) => {
     const h = o.hit;
     const line = h
       ? rxLineFromPick({ id: h.id, brand: h.brand, generic: h.generic, form: h.form, strength: h.strength })
       : rxLineFromPick({ brand: (o as Option).typed ?? "", generic: "", form: "", strength: "" });
-    if (!line.brand.trim()) return;
+    if (!line.brand.trim() || asking.current) return;
+    const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+    if (doc.content.rx.some((l) => same(l.brand, line.brand) && same(l.strength, line.strength))) {
+      // Never listed twice: the one already there is shown instead.
+      toast(`${[line.brand, line.strength].filter(Boolean).join(" ")} is already added`, "ok");
+      focusBox();
+      return;
+    }
+    asking.current = true;
+    const go = await confirmGeneric(line).finally(() => (asking.current = false));
+    if (!go) {
+      // The search stays, to choose another.
+      focusBox();
+      return;
+    }
     if (h) recordUsage({ id: h.id, brand: h.brand, generic: h.generic, strength: h.strength, form: h.form });
     ui.open("rx", "list", doc.addItem("rx", line));
     setPicked(null);
     reset();
-    input.current?.focus();
+    focusBox();
   };
 
-  const choose = (o: Option) => (o.generic ? pickGeneric(o.generic) : add(o));
+  const choose = (o: Option) => (o.generic ? pickGeneric(o.generic) : void add(o));
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "ArrowDown" && options.length) {
@@ -331,11 +380,11 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
           <div className="rxe-chips">
             {quickAll.slice(0, quickShown).map((m) => (
               <button
-                key={usageKey(m)}
+                key={`${m.brand}|${m.form}|${m.strength}`.toLowerCase()}
                 type="button"
                 className="rxe-chip"
                 title={[m.generic, m.used ? `prescribed ${m.used}×` : ""].filter(Boolean).join(" · ")}
-                onClick={() => add({ hit: m })}
+                onClick={() => void add({ hit: m })}
               >
                 + {medName(m)} {m.strength}
               </button>

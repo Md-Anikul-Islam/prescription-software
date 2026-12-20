@@ -25,6 +25,7 @@ import { NotifyService } from "../notify/notify.service";
 import type { NotifyChannel } from "../notify/notify.types";
 import { loadEffectiveOrgControls } from "../org/org.module";
 import { PrismaService } from "../prisma/prisma.service";
+import { patientWhereFor } from "../patients/patient-access";
 import { ContentError, parseContentV2, toLegacy, type RxContentV2 } from "./content";
 
 class MedLineDto {
@@ -49,6 +50,8 @@ class SignPrescriptionDto {
   @IsOptional() @IsString() followUpDate?: string;
   /** Structured content (schemaVersion 2) from the new editor; the text fields above still carry the legacy copy. */
   @IsOptional() @IsObject() content?: Record<string, unknown>;
+  /** When the doctor saves again after a change, the earlier signed Rx is marked superseded. */
+  @IsOptional() @IsUUID() previousId?: string;
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => MedLineDto)
@@ -73,7 +76,7 @@ class PrescriptionsController {
   ) {}
 
   /** Timeline / admin overview — filter by patientId when provided.
-   * Doctors only see their own signed Rx (or the requested patient's chart). */
+   * Doctors only see their own signed Rx. Other doctors' Rx stay on the patient chart. */
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(Role.DOCTOR, Role.SUPER_ADMIN, Role.ADMIN)
   @Get()
@@ -83,8 +86,7 @@ class PrescriptionsController {
     @Query("take") take?: string
   ) {
     const limit = Math.min(Number(take) || 30, 100);
-    const doctorScope =
-      req.user.role === Role.DOCTOR && !patientId ? { doctorId: req.user.id } : {};
+    const doctorScope = req.user.role === Role.DOCTOR ? { doctorId: req.user.id } : {};
     return this.prisma.prescription.findMany({
       where: {
         ...(patientId ? { patientId } : {}),
@@ -129,6 +131,12 @@ class PrescriptionsController {
         throw e;
       }
     }
+    const patient = await this.prisma.patient.findFirst({
+      where: { AND: [{ id: dto.patientId }, patientWhereFor(req.user)] },
+      select: { id: true },
+    });
+    if (!patient) throw new NotFoundException("Patient not found");
+
     const legacy = content ? toLegacy(content, new Date().toISOString().slice(0, 10)) : null;
     const lines: MedLineDto[] = dto.lines?.length || !legacy ? dto.lines ?? [] : legacy.lines;
     if (lines.length > controls.maxRxLines) {
@@ -138,37 +146,50 @@ class PrescriptionsController {
     const shareToken = randomBytes(16).toString("hex");
     const verifyCode = randomBytes(4).toString("hex").toUpperCase();
 
-    const rx = await this.prisma.prescription.create({
-      data: {
-        patientId: dto.patientId,
-        doctorId: req.user.id,
-        chamberId: dto.chamberId,
-        chiefComplaint: dto.chiefComplaint ?? (legacy?.chiefComplaint || undefined),
-        diagnosis: dto.diagnosis ?? (legacy?.diagnosis || undefined),
-        advice: dto.advice ?? (legacy?.advice || undefined),
-        adviceBn: dto.adviceBn ?? (legacy?.adviceBn || undefined),
-        followUpDate: dto.followUpDate ?? (legacy?.followUpDate || undefined),
-        ...(content ? { content: content as unknown as Prisma.InputJsonObject, schemaVersion: 2 } : {}),
-        status: PrescriptionStatus.SIGNED,
-        signedAt: new Date(),
-        shareToken,
-        verifyCode,
-        lines: {
-          create: lines.map((line, i) => ({
-            brand: line.brand,
-            generic: line.generic,
-            strength: line.strength,
-            dose: line.dose,
-            frequency: line.frequency,
-            duration: line.duration,
-            instructions: line.instructions,
-            instructionsBn: line.instructionsBn,
-            medicineId: line.medicineId,
-            sortOrder: i,
-          })),
+    const rx = await this.prisma.$transaction(async (tx) => {
+      if (dto.previousId) {
+        await tx.prescription.updateMany({
+          where: {
+            id: dto.previousId,
+            doctorId: req.user.id,
+            patientId: dto.patientId,
+            status: PrescriptionStatus.SIGNED,
+          },
+          data: { status: PrescriptionStatus.SUPERSEDED },
+        });
+      }
+      return tx.prescription.create({
+        data: {
+          patientId: dto.patientId,
+          doctorId: req.user.id,
+          chamberId: dto.chamberId,
+          chiefComplaint: dto.chiefComplaint ?? (legacy?.chiefComplaint || undefined),
+          diagnosis: dto.diagnosis ?? (legacy?.diagnosis || undefined),
+          advice: dto.advice ?? (legacy?.advice || undefined),
+          adviceBn: dto.adviceBn ?? (legacy?.adviceBn || undefined),
+          followUpDate: dto.followUpDate ?? (legacy?.followUpDate || undefined),
+          ...(content ? { content: content as unknown as Prisma.InputJsonObject, schemaVersion: 2 } : {}),
+          status: PrescriptionStatus.SIGNED,
+          signedAt: new Date(),
+          shareToken,
+          verifyCode,
+          lines: {
+            create: lines.map((line, i) => ({
+              brand: line.brand,
+              generic: line.generic,
+              strength: line.strength,
+              dose: line.dose,
+              frequency: line.frequency,
+              duration: line.duration,
+              instructions: line.instructions,
+              instructionsBn: line.instructionsBn,
+              medicineId: line.medicineId,
+              sortOrder: i,
+            })),
+          },
         },
-      },
-      include: { lines: true, patient: true },
+        include: { lines: true, patient: true },
+      });
     });
 
     await this.prisma.auditLog.create({
@@ -202,7 +223,7 @@ class PrescriptionsController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(Role.DOCTOR, Role.SUPER_ADMIN, Role.ADMIN, Role.PHARMACIST)
   @Get(":id/fhir")
-  async fhirBundle(@Param("id") id: string) {
+  async fhirBundle(@Req() req: { user: User }, @Param("id") id: string) {
     const rx = await this.prisma.prescription.findUnique({
       where: { id },
       include: {
@@ -213,6 +234,9 @@ class PrescriptionsController {
       },
     });
     if (!rx || rx.status === PrescriptionStatus.DRAFT) {
+      throw new NotFoundException("Signed prescription not found");
+    }
+    if (req.user.role === Role.DOCTOR && rx.doctorId !== req.user.id) {
       throw new NotFoundException("Signed prescription not found");
     }
 
@@ -338,6 +362,9 @@ class PrescriptionsController {
       },
     });
     if (!rx || !rx.shareToken || rx.status !== PrescriptionStatus.SIGNED) {
+      throw new NotFoundException("Signed prescription not found");
+    }
+    if (req.user.role === Role.DOCTOR && rx.doctorId !== req.user.id) {
       throw new NotFoundException("Signed prescription not found");
     }
 

@@ -1,5 +1,5 @@
 /**
- * Print profile config, version 3 (FEATURE_PLAN §9.3).
+ * Print profile config, version 4 (FEATURE_PLAN §9.3).
  * Stored as JSON in `PrintProfile.config`. Lengths carry their own unit
  * (mm, px or %). Header/footer/custom-section HTML comes from the rich text
  * editor and is sanitised before it renders. Older versions are upgraded by
@@ -110,7 +110,9 @@ export type BuiltinSection =
   | "diagnosis"
   | "rx"
   | "advice"
-  | "followUp";
+  | "followUp"
+  /** Signature image (or a line to sign on) with its label under it. */
+  | "signature";
 
 export type ListMarker = "bullet" | "dash" | "arrow" | "number" | "none";
 
@@ -119,7 +121,7 @@ export type SigPart = "dose" | "duration" | "remarks";
 
 /** How a section prints. Fields that don't apply to a section kind are ignored. */
 export type SectionStyle = {
-  /** Keyed by part: title, entity, note (lists); title, entity, generic, dose, duration, remarks (℞). */
+  /** Keyed by part: title, entity, note (lists); title, entity, generic, dose, duration, remarks (℞); title, image (signature). */
   parts: Record<string, PartStyle>;
   marker: ListMarker;
   /** "stacked": one item per line. "inline": items run on in one paragraph. */
@@ -140,6 +142,8 @@ export type SectionStyle = {
   /** Lines to write on when the section has no data. 0 = leave the section out. */
   emptyLines: number;
   titleRule: boolean;
+  /** Signature: space above it. */
+  spaceBefore: Len;
   spaceAfter: Len;
 };
 
@@ -164,7 +168,7 @@ export type BodyConfig = {
 };
 
 export type PrintProfileConfig = {
-  version: 3;
+  version: 4;
   page: PageConfig;
   header: BandConfig;
   patient: PatientConfig;

@@ -1,7 +1,12 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { EditorRoot, type EditorRootInit } from "./EditorRoot";
 
-const EditorContext = createContext<EditorRoot | null>(null);
+/** Survive Vite HMR: a new module instance must reuse the same React context. */
+const CONTEXT_KEY = "__clinicalos_editor_context__";
+const EditorContext: ReturnType<typeof createContext<EditorRoot | null>> =
+  ((globalThis as Record<string, unknown>)[CONTEXT_KEY] as ReturnType<typeof createContext<EditorRoot | null>> | undefined) ??
+  createContext<EditorRoot | null>(null);
+(globalThis as Record<string, unknown>)[CONTEXT_KEY] = EditorContext;
 
 /**
  * Provides one editor store per prescription. Remount with a new `key`

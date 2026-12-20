@@ -1,10 +1,11 @@
 import type { Patient, Prescription, QueueRow } from "../../api/types";
 import { emptyContent, type RxContentV2, type RxLine } from "../content";
 import type { VitalKey } from "../sections";
-import { addDays } from "../sections/followUp/model";
-import { normalizeForm, unitForForm } from "../sections/medicine/model";
-import { RX_TIMING } from "../sections/medicine/meta";
+import { normalizeForm } from "../sections/medicine/model";
+import { timingFromWords } from "../sections/medicine/timing";
 import { todayIso } from "../sections/shared/padFormat";
+import { followUpFromPast } from "./pastFollowUp";
+import { pastDuration } from "./pastLine";
 
 const split = (s: string) =>
   s
@@ -21,7 +22,8 @@ function splitForm(brand: string): { form: string; brand: string } {
 /**
  * A new prescription from a past one, for "Repeat last visit". Content saved
  * by the new editor is copied as is; older prescriptions are read from their
- * text fields. The follow-up keeps its day count from today.
+ * text fields, and what they did not record stays empty for the doctor to
+ * fill. The follow-up keeps its day count from today.
  */
 export function contentFromPast(rx: Prescription, today = todayIso()): RxContentV2 {
   const c = rx.content as Partial<RxContentV2> | undefined;
@@ -32,7 +34,7 @@ export function contentFromPast(rx: Prescription, today = todayIso()): RxContent
     out.oe = { vitals: {}, findings: out.oe?.findings ?? [] };
     // Reports belong to that visit; advised tests may be repeated.
     out.inv = (out.inv ?? []).filter((i) => i.mode === "advised");
-    out.fu = out.fu?.days ? { days: out.fu.days, date: addDays(today, out.fu.days), texts: out.fu.texts ?? [] } : null;
+    out.fu = followUpFromPast(rx, out.fu, today);
     out.groupsApplied = [];
     return out;
   }
@@ -44,24 +46,39 @@ export function contentFromPast(rx: Prescription, today = todayIso()): RxContent
   out.adv = en.length
     ? en.map((label, i) => ({ label, ...(bn.length === en.length ? { labelBn: bn[i] } : {}) }))
     : bn.map((label) => ({ label, labelBn: label }));
-  out.rx = rx.medications.map((m): RxLine => {
-    const { form, brand } = splitForm(m.brand);
-    const timing = RX_TIMING.find((t) => t.labelBn === m.frequency || t.label === m.frequency)?.value ?? m.frequency;
+  out.rx = rx.lines.map((l): RxLine => {
+    const { form, brand } = splitForm(l.brand);
     return {
-      ...(m.medicineId ? { medicineId: m.medicineId } : {}),
+      ...(l.medicineId ? { medicineId: l.medicineId } : {}),
       brand,
-      generic: m.generic,
+      generic: l.generic,
       form,
-      strength: m.strength,
-      dose: m.dose,
-      unit: unitForForm(form),
-      timing,
-      duration: m.durationDays ? `${m.durationDays}d` : "",
-      ...(m.instructionBn || m.instruction ? { note: m.instructionBn || m.instruction } : {}),
+      strength: l.strength,
+      dose: l.dose,
+      // Old lines stored the unit in the dose text, or not at all. Do not invent one.
+      unit: "",
+      timing: timingFromWords(l.frequency),
+      duration: pastDuration(l.duration),
+      ...(l.note ? { note: l.note } : {}),
       doseSource: "manual",
       confirmed: true,
     };
   });
+  out.fu = followUpFromPast(rx, null, today);
+  return out;
+}
+
+/**
+ * A past prescription as it was written, to show or print it again. Unlike
+ * `contentFromPast` nothing is dropped or moved to today.
+ */
+export function contentAsWritten(rx: Prescription): RxContentV2 {
+  const c = rx.content as Partial<RxContentV2> | undefined;
+  if (c && c.schemaVersion === 2) return { ...emptyContent(), ...(JSON.parse(JSON.stringify(c)) as RxContentV2) };
+  const out = contentFromPast(rx);
+  const date = /^\d{4}-\d{2}-\d{2}/.exec(rx.followUpDate)?.[0];
+  if (date) out.fu = { date, texts: [] };
+  else if (rx.followUpDate) out.fu = { texts: [rx.followUpDate] };
   return out;
 }
 

@@ -309,7 +309,22 @@ function builtinBody(b: BuiltinSection, d: SheetData, st: SectionStyle, pageH: n
     }
     case "rx":
       return renderRx(d, st, pageH);
+    case "signature":
+      return ""; // renderSignature
   }
+}
+
+/** Signature image (or a line to sign on) with the label centred under it. */
+function renderSignature(s: BodySection, d: SheetData): string {
+  const { title, image } = s.style.parts;
+  const src = image.show ? d.prescriber.signatureDataUrl : "";
+  const w = image.width && image.width.v > 0 ? lenCss(image.width) : "";
+  const mark = src
+    ? `<img class="pp-sign-img" src="${esc(src)}" alt=""${w ? ` style="width:100%;max-height:none"` : ""}>`
+    : `<div class="pp-sign-line"></div>`;
+  // The section title is the label, so it prints even when section titles are off.
+  const label = title.show && s.title ? `<p class="pp-sign-label" style="${textCss(title)}">${esc(s.title)}</p>` : "";
+  return `<div class="pp-sign is-${image.align}"><div class="pp-sign-box"${w ? ` style="width:${w}"` : ""}>${mark}${label}</div></div>`;
 }
 
 const writingLines = (n: number) => `<div class="pp-lines" style="height:${(n * 6).toFixed(1)}mm"></div>`;
@@ -319,7 +334,9 @@ function renderSection(s: BodySection, cfg: PrintProfileConfig, d: SheetData, op
   const [, pageH] = pageSizeMm(cfg.page);
   const st = s.style;
   let body = "";
-  if (s.kind === "builtin") body = builtinBody(s.builtin, d, st, pageH);
+  const isSignature = s.kind === "builtin" && s.builtin === "signature";
+  if (isSignature) body = renderSignature(s, d);
+  else if (s.kind === "builtin") body = builtinBody(s.builtin, d, st, pageH);
   else if (s.kind === "text") body = s.html.replace(/<[^>]*>/g, "").trim() || /<img/i.test(s.html) ? `<div class="pp-rich">${fillRichText(s.html, d)}</div>` : "";
   else {
     const h = lenMm(s.height, pageH).toFixed(2);
@@ -334,11 +351,12 @@ function renderSection(s: BodySection, cfg: PrintProfileConfig, d: SheetData, op
   const t = st.parts.title;
   const isRx = s.kind === "builtin" && s.builtin === "rx";
   const title =
-    cfg.body.showTitles && t?.show && s.title
+    !isSignature && cfg.body.showTitles && t?.show && s.title
       ? `<h3 class="pp-title${isRx ? " is-rx" : ""}${st.titleRule ? " has-rule" : ""}" style="${textCss(t, { align: true })}">${esc(s.title)}</h3>`
       : "";
+  const before = lenMm(st.spaceBefore, pageH);
   const hl = opts.preview && opts.highlightId === s.id ? " is-highlight" : "";
-  return `<section class="pp-section${hl}" data-section="${esc(s.id)}" style="margin-bottom:${lenMm(st.spaceAfter, pageH).toFixed(2)}mm">${title}${body}</section>`;
+  return `<section class="pp-section${hl}" data-section="${esc(s.id)}" style="${before ? `padding-top:${before.toFixed(2)}mm;` : ""}margin-bottom:${lenMm(st.spaceAfter, pageH).toFixed(2)}mm">${title}${body}</section>`;
 }
 
 function renderBody(cfg: PrintProfileConfig, d: SheetData, opts: RenderOptions) {
@@ -417,6 +435,13 @@ export const SHEET_CSS = `
 .pp-sig.is-cols > span { min-width: 0; }
 .pp-p-remarks { font-size: 0.95em; }
 .pp-followup { margin: 0; }
+.pp-sign { display: flex; }
+.pp-sign.is-center { justify-content: center; }
+.pp-sign.is-right { justify-content: flex-end; }
+.pp-sign-box { max-width: 100%; text-align: center; }
+.pp-sign-img { display: block; margin: 0 auto; max-width: 100%; max-height: 14mm; }
+.pp-sign-line { width: 40mm; max-width: 100%; height: 8mm; margin: 0 auto; border-bottom: 0.75px solid #333; }
+.pp-sign-label { margin: 0.5mm 0 0; }
 .pp-space { border-bottom: 0.5px dashed #bbb; }
 .pp-space.is-ruled, .pp-lines { border-bottom: 0; background-image: repeating-linear-gradient(to bottom, transparent 0, transparent calc(6mm - 0.5px), #bbb calc(6mm - 0.5px), #bbb 6mm); }
 .pp-empty { margin: 0; color: #aaa; font-style: italic; font-size: 0.85em; }

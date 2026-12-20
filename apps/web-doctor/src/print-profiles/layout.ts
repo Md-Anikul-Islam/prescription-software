@@ -20,6 +20,7 @@ export function columnWidthMm(cfg: PrintProfileConfig, column: 0 | 1): number {
 }
 
 export function sectionKindLabel(s: BodySection): string {
+  if (s.kind === "builtin" && s.builtin === "signature") return "Your signature, or a line to sign on";
   if (s.kind === "builtin") return s.builtin === "rx" ? "Medicines" : `From prescription: ${BUILTIN_LABELS[s.builtin]}`;
   return s.kind === "text" ? "Your fixed text" : "Blank space to write";
 }

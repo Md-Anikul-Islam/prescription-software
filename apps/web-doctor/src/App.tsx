@@ -13,6 +13,8 @@ import { LibraryPage } from "./pages/LibraryPage";
 import { LoginPage } from "./pages/LoginPage";
 import { ProfilePage } from "./pages/ProfilePage";
 import { RxEditorPage } from "./editor/RxEditorPage";
+import { PatientPage } from "./patients/PatientPage";
+import { PatientsPage } from "./patients/PatientsPage";
 import { PrintProfilesPage } from "./print-profiles/pages/PrintProfilesPage";
 
 // The profile editor carries TipTap; load it only when opened.
@@ -56,8 +58,9 @@ export default function App() {
                 {/* Classic workbench + Page Setting retired from nav; Print profiles owns paper layout. */}
                 <Route path="/workbench" element={<Navigate to="/rx-editor" replace />} />
                 <Route path="/page-setting" element={<Navigate to="/print-profiles" replace />} />
-                {/* Patients + Queue live inside Rx editor Patient drawer. */}
-                <Route path="/patients" element={<Navigate to="/rx-editor" replace />} />
+                <Route path="/patients" element={<PatientsPage />} />
+                <Route path="/patients/:id" element={<PatientPage />} />
+                {/* Today's queue lives inside the Rx editor's Patient drawer. */}
                 <Route path="/queue" element={<Navigate to="/rx-editor" replace />} />
                 <Route path="/library" element={<LibraryPage />} />
                 <Route path="/assistants" element={<AssistantsPage />} />

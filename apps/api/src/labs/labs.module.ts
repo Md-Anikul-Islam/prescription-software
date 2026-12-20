@@ -11,11 +11,20 @@ import {
   UseGuards,
 } from "@nestjs/common";
 import { IsDateString, IsOptional, IsString } from "class-validator";
-import { Role, User } from "@prisma/client";
+import { Prisma, Role, User } from "@prisma/client";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { Roles } from "../auth/roles.decorator";
 import { RolesGuard } from "../auth/roles.guard";
 import { PrismaService } from "../prisma/prisma.service";
+
+const minePatient = (doctorId: string) => Prisma.sql`(
+  p.owner_doctor_id = ${doctorId}
+  OR EXISTS (SELECT 1 FROM prescriptions r WHERE r.patient_id = p.id AND r.doctor_id = ${doctorId})
+  OR EXISTS (
+    SELECT 1 FROM queue_items q JOIN user_chambers uc ON uc.chamber_id = q.chamber_id
+    WHERE q.patient_id = p.id AND uc.user_id = ${doctorId}
+  )
+)`;
 
 class CreateLabDto {
   @IsString() name!: string;
@@ -48,11 +57,11 @@ class LabsController {
   @Get("patients/:patientId/labs")
   @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.DOCTOR)
   async listForPatient(
+    @Req() req: { user: User },
     @Param("patientId") patientId: string,
     @Query("take") take?: string
   ) {
-    const patient = await this.prisma.patient.findUnique({ where: { id: patientId } });
-    if (!patient) throw new NotFoundException("Patient not found");
+    await this.assertPatient(req.user, patientId);
     const takeN = Math.min(100, Math.max(1, Number(take) || 30));
     return this.prisma.labObservation.findMany({
       where: { patientId },
@@ -68,8 +77,7 @@ class LabsController {
     @Param("patientId") patientId: string,
     @Body() dto: CreateLabDto
   ) {
-    const patient = await this.prisma.patient.findUnique({ where: { id: patientId } });
-    if (!patient) throw new NotFoundException("Patient not found");
+    await this.assertPatient(req.user, patientId);
     return this.prisma.labObservation.create({
       data: {
         patientId,
@@ -90,8 +98,7 @@ class LabsController {
   @Post("labs/lis-ingest")
   @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.DOCTOR)
   async lisIngest(@Req() req: { user: User }, @Body() dto: LisIngestDto) {
-    const patient = await this.prisma.patient.findUnique({ where: { id: dto.patientId } });
-    if (!patient) throw new NotFoundException("Patient not found");
+    await this.assertPatient(req.user, dto.patientId);
     return this.prisma.labObservation.create({
       data: {
         patientId: dto.patientId,
@@ -106,6 +113,17 @@ class LabsController {
         createdById: req.user.id,
       },
     });
+  }
+
+  private async assertPatient(user: User, patientId: string) {
+    if (user.role === Role.DOCTOR) {
+      const own = await this.prisma.$queryRaw<Array<{ id: string }>>`
+        SELECT p.id FROM patients p WHERE p.id = ${patientId} AND ${minePatient(user.id)}`;
+      if (!own.length) throw new NotFoundException("Patient not found");
+      return;
+    }
+    const patient = await this.prisma.patient.findUnique({ where: { id: patientId } });
+    if (!patient) throw new NotFoundException("Patient not found");
   }
 }
 

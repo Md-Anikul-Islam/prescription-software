@@ -15,6 +15,8 @@ type ConfirmOpts = {
   confirmText?: string;
   cancelText?: string;
   danger?: boolean;
+  /** Put the keyboard on Cancel, so a second Enter does not confirm. */
+  focusCancel?: boolean;
 };
 
 type PromptOpts = {
@@ -144,14 +146,16 @@ export function DialogProvider({ children }: { children: ReactNode }) {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
+        // This dialog only: the panel behind it stays open.
+        e.stopImmediatePropagation();
         if (active.kind === "confirm") active.resolve(false);
         else if (active.kind === "prompt") active.resolve(null);
         else active.resolve();
         closeCurrent();
       }
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   }, [active, closeCurrent]);
 
   const title =
@@ -206,7 +210,7 @@ export function DialogProvider({ children }: { children: ReactNode }) {
             ) : null}
             <div className="cos-dialog-actions">
               {active.kind !== "alert" ? (
-                <button type="button" className="btn btn-secondary" onClick={onCancel}>
+                <button type="button" className="btn btn-secondary" autoFocus={active.kind === "confirm" && active.opts.focusCancel} onClick={onCancel}>
                   {active.opts.cancelText || "Cancel"}
                 </button>
               ) : null}

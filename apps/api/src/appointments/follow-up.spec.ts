@@ -15,9 +15,9 @@ test("isoDay accepts only real YYYY-MM-DD days", () => {
   assert.equal(isoDay(undefined), null);
 });
 
-test("followUpDay books a date after the visit and not years away", () => {
+test("followUpDay books a date on or after the visit and not years away", () => {
   assert.equal(followUpDay("2026-12-16", "2026-12-23"), "2026-12-23");
-  assert.equal(followUpDay("2026-12-16", "2026-12-16"), null, "same day is not a follow-up");
+  assert.equal(followUpDay("2026-12-16", "2026-12-16"), "2026-12-16", "same day is allowed");
   assert.equal(followUpDay("2026-12-16", "2026-12-01"), null, "past");
   assert.equal(followUpDay("2026-12-16", "2031-01-01"), null, "too far");
 });

@@ -3,6 +3,7 @@
  * (JWT push/pull, encrypted SQLite outbox via Electron preload when present).
  */
 
+import { clearAuth } from "../api/client";
 import { applyPullToEhr, hydrateEhr } from "../lib/ehr";
 import { recordError } from "../lib/errorJournal";
 import { getOrgPublicCached } from "../lib/orgControls";
@@ -340,7 +341,13 @@ async function pull(depth = 0): Promise<{
 
   try {
     const res = await fetch(`${apiBase()}/sync/pull${qs}`, { headers: authHeaders() });
-    if (res.status === 401) throw new Error("Sync auth expired — sign in again");
+    if (res.status === 401) {
+      clearAuth();
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("cos:auth-expired"));
+      }
+      throw new Error("Sync auth expired — sign in again");
+    }
     if (!res.ok) {
       const err = await res.json().catch(() => ({ message: res.statusText }));
       throw new Error(err.message || "Sync pull failed");

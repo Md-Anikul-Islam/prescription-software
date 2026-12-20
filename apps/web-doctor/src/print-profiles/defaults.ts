@@ -15,7 +15,7 @@ import type {
   SigPart,
   TextStyle,
 } from "./types";
-import { len } from "./units";
+import { len } from "./units.ts";
 
 export const PAPER_MM: Record<Exclude<PaperSize, "custom">, [number, number]> = {
   A4: [210, 297],
@@ -42,6 +42,7 @@ export const BUILTIN_LABELS: Record<BuiltinSection, string> = {
   rx: "℞",
   advice: "Advice",
   followUp: "Follow-up",
+  signature: "Signature",
 };
 
 export const PATIENT_FIELD_LABELS: Record<PatientFieldKey, string> = {
@@ -106,6 +107,8 @@ const LIST_NOTE_LABELS: Partial<Record<BuiltinSection, [string, string, string, 
 export function sectionParts(s: Pick<BodySection, "kind"> & { builtin?: BuiltinSection }): PartDef[] {
   const title: PartDef = { key: "title", label: "Title", hint: "The section heading" };
   if (s.kind !== "builtin" || !s.builtin) return [title];
+  // The image has its own controls (position, width) in the drawer.
+  if (s.builtin === "signature") return [{ ...title, label: "Label", hint: "Printed under the signature" }];
   if (s.builtin === "rx") {
     return [
       { ...title, hint: "℞ symbol or your own heading" },
@@ -143,6 +146,10 @@ function defaultParts(kind: BodySection["kind"], builtin?: BuiltinSection): Reco
     parts.remarks = part({ italic: true });
   }
   if (builtin === "followUp") parts.entity = part({ bold: true });
+  if (builtin === "signature") {
+    parts.title = part();
+    parts.image = part({ align: "right" });
+  }
   return parts;
 }
 
@@ -162,6 +169,7 @@ export function defaultSectionStyle(kind: BodySection["kind"], builtin?: Builtin
     remarksSameLine: true,
     emptyLines: 0,
     titleRule: false,
+    spaceBefore: len(builtin === "signature" ? 8 : 0),
     spaceAfter: len(3),
   };
 }
@@ -209,7 +217,7 @@ export function customSection(kind: "text" | "space", column: 0 | 1): BodySectio
 /** The standard profile: A5, two-column header, two-column body like the primary design. */
 export function defaultConfig(): PrintProfileConfig {
   return {
-    version: 3,
+    version: 4,
     page: {
       mode: "blank",
       paper: "A5",
@@ -258,12 +266,13 @@ export function defaultConfig(): PrintProfileConfig {
         builtinSection("rx", 1),
         builtinSection("advice", 1),
         builtinSection("followUp", 1),
+        builtinSection("signature", 1),
       ],
     },
     footer: band(
       [
         "<p><strong>{{chamber.name}}</strong>, {{chamber.address}}</p><p>{{chamber.hours}}</p>",
-        '<p style="text-align: right">{{doctor.signature}}</p><p style="text-align: right">{{doctor.name}}</p><p style="text-align: right">Verify: {{rx.verifyCode}}</p>',
+        '<p style="text-align: right">{{doctor.name}}</p><p style="text-align: right">Verify: {{rx.verifyCode}}</p>',
       ],
       2,
       [65, 35, 0],
@@ -305,12 +314,18 @@ export const STARTERS: { key: string; label: string; hint: string; build: () => 
     build: () => {
       const c = defaultConfig();
       c.body.columns = 1;
-      const order: BuiltinSection[] = ["rx", "diagnosis", "chiefComplaint", "onExamination", "investigations", "advice", "followUp", "history"];
+      const order: BuiltinSection[] = ["rx", "diagnosis", "chiefComplaint", "onExamination", "investigations", "advice", "followUp", "history", "signature"];
       c.body.sections = order.map((b) => builtinSection(b, 0));
       return c;
     },
   },
 ];
+
+/** The layout for a chamber with no print profile, on the chamber's paper. */
+export function builtInConfig(paper?: string | null): PrintProfileConfig {
+  const key = paper?.toLowerCase() === "a4" ? "a4" : "standard";
+  return STARTERS.find((s) => s.key === key)!.build();
+}
 
 // ---------------------------------------------------------------------------
 // Normalise stored configs (older versions or partial JSON) against the defaults.
@@ -394,6 +409,7 @@ function normStyle(v: unknown, d: SectionStyle): SectionStyle {
     remarksSameLine: bool(s.remarksSameLine, d.remarksSameLine),
     emptyLines: num(s.emptyLines, d.emptyLines, 0, 20),
     titleRule: bool(s.titleRule, d.titleRule),
+    spaceBefore: normLen(s.spaceBefore, d.spaceBefore, 50),
     spaceAfter: normLen(s.spaceAfter, d.spaceAfter, 50),
   };
 }
@@ -446,6 +462,13 @@ function normBand(v: unknown, d: BandConfig): BandConfig {
   };
 }
 
+const SIGNATURE_TOKEN = /\{\{\s*doctor\.signature\s*\}\}/;
+
+/** Removes the signature field from a band cell, with its paragraph when nothing else is in it. */
+function stripSignature(html: string): string {
+  return html.replace(/<p\b[^>]*>(?:\s|&nbsp;)*\{\{\s*doctor\.signature\s*\}\}(?:\s|&nbsp;)*<\/p>/g, "").replace(new RegExp(SIGNATURE_TOKEN, "g"), "");
+}
+
 export function normalizeConfig(raw: unknown): PrintProfileConfig {
   const d = defaultConfig();
   const r = obj(raw);
@@ -463,21 +486,29 @@ export function normalizeConfig(raw: unknown): PrintProfileConfig {
     ...d.patient.fields.filter((f) => !seen.has(f.key)).map((f) => ({ ...f, show: false })),
   ];
 
-  // Body sections: keep stored ones, add missing builtins (hidden).
+  // Up to v3 the signature was a field in the footer; now it is a body section.
+  const footer = normBand(r.footer, d.footer);
+  let signatureMoved = false;
+  if (num(r.version, 0) < 4) {
+    signatureMoved = footer.enabled && footer.cells.slice(0, footer.columns).some((c) => SIGNATURE_TOKEN.test(c));
+    footer.cells = footer.cells.map(stripSignature);
+  }
+
+  // Body sections: keep stored ones, add missing builtins (hidden, except a signature moved from the footer).
   const storedSections = Array.isArray(bd.sections)
     ? (bd.sections as unknown[]).map(normSection).filter((s): s is BodySection => !!s)
     : d.body.sections;
   const builtinsSeen = new Set(storedSections.flatMap((s) => (s.kind === "builtin" ? [s.builtin] : [])));
   const sections = [
     ...storedSections,
-    ...d.body.sections.filter((s) => s.kind === "builtin" && !builtinsSeen.has(s.builtin)).map((s) => ({ ...s, show: false })),
+    ...d.body.sections.filter((s) => s.kind === "builtin" && !builtinsSeen.has(s.builtin)).map((s) => ({ ...s, show: signatureMoved && s.kind === "builtin" && s.builtin === "signature" })),
   ];
 
   // v2 stored the split as leftPct.
   const split = bd.split ? normLen(bd.split, d.body.split, 400) : len(num(bd.leftPct, 38, 20, 80), "pct");
 
   return {
-    version: 3,
+    version: 4,
     page: {
       mode: p.mode === "pad" ? "pad" : "blank",
       paper: oneOf(p.paper, ["A4", "A5", "Letter", "custom"] as const, d.page.paper),
@@ -511,7 +542,7 @@ export function normalizeConfig(raw: unknown): PrintProfileConfig {
       showTitles: bool(bd.showTitles, true),
       sections,
     },
-    footer: normBand(r.footer, d.footer),
+    footer,
   };
 }
 

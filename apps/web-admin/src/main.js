@@ -127,6 +127,14 @@ async function api(path, options = {}) {
   };
   if (state.token) headers.Authorization = `Bearer ${state.token}`;
   const res = await fetch(`${apiBase()}${path}`, { ...options, headers, cache: "no-store" });
+  if (res.status === 401 && !String(path).startsWith("/auth/login")) {
+    state.token = "";
+    state.user = null;
+    localStorage.removeItem("cos.admin.token");
+    if (typeof resetAdminViews === "function") resetAdminViews();
+    if (typeof showApp === "function") showApp(false);
+    throw new Error("Session expired — sign in again");
+  }
   if (!res.ok) {
     const err = await res.json().catch(() => ({ message: res.statusText }));
     const msg =
@@ -150,6 +158,14 @@ async function apiUpload(path, formData) {
   const headers = {};
   if (state.token) headers.Authorization = `Bearer ${state.token}`;
   const res = await fetch(`${apiBase()}${path}`, { method: "POST", headers, body: formData });
+  if (res.status === 401) {
+    state.token = "";
+    state.user = null;
+    localStorage.removeItem("cos.admin.token");
+    if (typeof resetAdminViews === "function") resetAdminViews();
+    if (typeof showApp === "function") showApp(false);
+    throw new Error("Session expired — sign in again");
+  }
   if (!res.ok) {
     const err = await res.json().catch(() => ({ message: res.statusText }));
     const msg =

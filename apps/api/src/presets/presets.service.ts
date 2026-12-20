@@ -20,6 +20,12 @@ import {
   type ParseResult,
 } from "./preset-parse";
 
+/** Prisma `rev` is a BigInt; JSON responses must not include it. */
+function jsonRev<T extends { rev?: bigint }>(row: T): Omit<T, "rev"> {
+  const { rev: _rev, ...rest } = row;
+  return rest;
+}
+
 export type ImportFile = {
   /** Relative path from a folder upload; specialty and section come from it. */
   path?: string;
@@ -234,7 +240,7 @@ export class PresetsService {
       this.prisma.clinicalTerm.findMany({ where, orderBy, take, skip: (page - 1) * take }),
       this.prisma.clinicalTerm.count({ where }),
     ]);
-    return { items, total, page, take, pageCount: Math.max(1, Math.ceil(total / take)) };
+    return { items: items.map(jsonRev), total, page, take, pageCount: Math.max(1, Math.ceil(total / take)) };
   }
 
   async createTerm(user: User, b: { section: string; specialty?: string; label: string; labelBn?: string; code?: string; subType?: string; score?: number }) {
@@ -257,7 +263,7 @@ export class PresetsService {
       });
       this.termsPack = null;
       await this.audit(user, "presets.term.create", row.id, { label, section: b.section });
-      return row;
+      return jsonRev(row);
     } catch (e) {
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") throw new ConflictException("This term already exists for that section and specialty");
       throw e;
@@ -282,7 +288,7 @@ export class PresetsService {
       const row = await this.prisma.clinicalTerm.update({ where: { id }, data });
       this.termsPack = null;
       await this.audit(user, "presets.term.update", id, { before: { label: prev.label, score: prev.score, isActive: prev.isActive }, after: b });
-      return row;
+      return jsonRev(row);
     } catch (e) {
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") throw new ConflictException("Another term with this label exists");
       throw e;
@@ -301,12 +307,13 @@ export class PresetsService {
     return { count: res.count };
   }
 
-  listGroups(q: { section?: string; specialty?: string }) {
-    return this.prisma.presetGroup.findMany({
+  async listGroups(q: { section?: string; specialty?: string }) {
+    const rows = await this.prisma.presetGroup.findMany({
       where: { ...(q.section ? { section: q.section } : {}), ...(q.specialty ? { specialty: normSpecialty(q.specialty) } : {}) },
       orderBy: [{ score: "desc" }, { nameKey: "asc" }],
       take: 500,
     });
+    return rows.map(jsonRev);
   }
 
   async updateGroup(user: User, id: string, b: { score?: number; isActive?: boolean; name?: string }) {
@@ -322,7 +329,7 @@ export class PresetsService {
     });
     this.termsPack = null;
     await this.audit(user, "presets.group.update", id, b);
-    return row;
+    return jsonRev(row);
   }
 
   private audit(user: User, action: string, entityId: string | null, meta: unknown) {

@@ -1,6 +1,7 @@
 import { makeAutoObservable } from "mobx";
 import type { Patient, Prescription, QueueRow } from "../../api/types";
 import type { Draft } from "../../doctorData/drafts";
+import type { RxContentV2 } from "../content";
 import type { GroupContent, GroupSection } from "../../groups/apply";
 
 /** What the group and template builder opens with. */
@@ -21,7 +22,7 @@ export type SavedRx = {
   snapshot: string;
 };
 
-export type VisitDialog = "patient" | "patientNew" | "preview" | "sms" | "templates" | "builder" | null;
+export type VisitDialog = "patient" | "patientNew" | "preview" | "sms" | "builder" | null;
 
 /**
  * The visit around the prescription: who the patient is, their past
@@ -40,6 +41,10 @@ export class VisitStore {
   draftOffer: Draft | null = null;
   /** True from picking a patient until their draft has been looked up: autosave waits. */
   draftChecking = false;
+  /** Chosen in the patient's chart: the drawer opens at this patient's fee and vitals. */
+  intake: Patient | null = null;
+  /** A past prescription to copy once its patient is selected. */
+  repeat: { patientId: string; content: RxContentV2 } | null = null;
   /** The group or template being built or edited (dialog "builder"). */
   builder: BuilderInit | null = null;
 
@@ -84,8 +89,19 @@ export class VisitStore {
     this.dialog = "builder";
   }
 
+  /** A patient sent from their chart, with the prescription to repeat if one was chosen. */
+  startFrom(repeat: VisitStore["repeat"]) {
+    this.repeat = repeat;
+  }
+
+  openIntake(patient: Patient) {
+    this.intake = patient;
+    this.dialog = "patient";
+  }
+
   close() {
     this.dialog = null;
+    this.intake = null;
     this.builder = null;
   }
 
