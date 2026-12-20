@@ -13,9 +13,10 @@
     <style>
       :root {
         --accent: #0b5f4b;
-        --bg: #f3f7f5;
+        --bg: #e8eeeb;
         --line: #d7e2dd;
         --muted: #5a6b64;
+        --ink: #122018;
         --control-h: 40px;
       }
       * { box-sizing: border-box; }
@@ -23,16 +24,16 @@
         margin: 0;
         font-family: "Noto Sans", "Noto Sans Bengali", sans-serif;
         background: var(--bg);
-        color: #0f1c18;
+        color: var(--ink);
       }
-      main { max-width: 640px; margin: 0 auto; padding: 24px 16px; }
-      .card {
+      main { max-width: 860px; margin: 0 auto; padding: 20px 16px 48px; }
+      .toolbar, .card {
         background: #fff;
         border: 1px solid var(--line);
         border-radius: 14px;
-        padding: 18px;
+        padding: 16px 18px;
       }
-      h1 { color: var(--accent); font-size: 1.35rem; margin: 0 0 8px; }
+      h1 { color: var(--accent); font-size: 1.3rem; margin: 0 0 6px; }
       .row {
         display: grid;
         grid-template-columns: 1fr auto;
@@ -40,12 +41,7 @@
         align-items: end;
         margin-top: 12px;
       }
-      label {
-        display: grid;
-        gap: 6px;
-        margin: 0;
-        min-width: 0;
-      }
+      label { display: grid; gap: 6px; margin: 0; min-width: 0; }
       label > span {
         font-size: 0.78rem;
         font-weight: 600;
@@ -60,13 +56,6 @@
         border-radius: 8px;
         font: inherit;
       }
-      input[type="checkbox"],
-      input[type="radio"] {
-        width: 16px;
-        height: 16px;
-        margin: 0;
-        accent-color: var(--accent);
-      }
       button {
         height: var(--control-h);
         background: var(--accent);
@@ -79,10 +68,13 @@
         cursor: pointer;
         white-space: nowrap;
       }
-      .field-action {
-        display: grid;
-        gap: 6px;
+      button:disabled { opacity: 0.55; cursor: wait; }
+      button.secondary {
+        background: #fff;
+        color: var(--accent);
+        border: 1px solid var(--accent);
       }
+      .field-action { display: grid; gap: 6px; }
       .field-action > span {
         font-size: 0.78rem;
         line-height: 1.2;
@@ -90,21 +82,100 @@
         visibility: hidden;
       }
       .muted { color: var(--muted); }
-      .med { border-top: 1px solid #e6eeea; padding: 10px 0; }
       .error { color: #b42318; }
       .rx-actions {
         display: flex;
         flex-wrap: wrap;
         gap: 8px;
+        margin-top: 12px;
       }
-      button.secondary {
+      .sheet {
+        --pad-accent: var(--accent);
+        display: none;
+        margin: 16px auto 0;
         background: #fff;
-        color: var(--accent);
-        border: 1px solid var(--accent);
+        color: var(--ink);
+        border: 1px solid var(--line);
+        box-shadow: 0 8px 24px rgba(18, 32, 24, 0.08);
+        padding: 18px 20px 16px;
       }
+      .sheet.open { display: block; }
+      .sheet.a5, .sheet.a4 { width: 100%; max-width: 820px; }
+      .pad-header {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 12px;
+        align-items: start;
+        border-bottom: 3px solid var(--pad-accent);
+        padding-bottom: 10px;
+      }
+      .pad-header img {
+        width: 52px;
+        height: 52px;
+        object-fit: contain;
+      }
+      .chamber-name {
+        margin: 0;
+        color: var(--pad-accent);
+        font-size: 1.25rem;
+      }
+      .doctor-line { margin: 4px 0 0; font-weight: 600; }
+      .patient-strip {
+        display: grid;
+        grid-template-columns: 1.4fr 1fr 1fr;
+        gap: 8px;
+        margin: 12px 0;
+        padding: 10px 12px;
+        background: #f4f8f6;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+      }
+      .patient-strip .k {
+        display: block;
+        font-size: 0.72rem;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+      .pad-body {
+        display: grid;
+        grid-template-columns: 0.9fr 1.3fr;
+        gap: 16px;
+      }
+      .block { margin: 0 0 12px; }
+      .block h3 {
+        margin: 0 0 6px;
+        font-size: 0.78rem;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: var(--pad-accent);
+      }
+      .block ul { margin: 0; padding-left: 18px; }
+      .block li { margin: 0 0 4px; }
+      table.rx {
+        width: 100%;
+        border-collapse: collapse;
+      }
+      table.rx th, table.rx td {
+        text-align: left;
+        vertical-align: top;
+        padding: 8px 6px;
+        border-bottom: 1px solid #e6eeea;
+      }
+      table.rx th {
+        font-size: 0.72rem;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+      table.rx .num { width: 28px; color: var(--muted); }
+      .brand { font-weight: 700; }
+      .generic, .note { color: var(--muted); font-size: 0.92em; }
+      table.rx td:nth-child(2) { width: 38%; }
+      .patient-strip > div { min-width: 0; }
       .verify-box {
-        margin-top: 16px;
-        padding: 14px;
+        margin-top: 14px;
+        padding: 12px 14px;
         border: 1px dashed #9bb8ad;
         border-radius: 10px;
         background: #f3faf6;
@@ -116,30 +187,50 @@
         text-transform: uppercase;
       }
       .verify-box .code {
-        margin-top: 6px;
-        font-size: 1.6rem;
+        margin-top: 4px;
+        font-size: 1.55rem;
         font-weight: 700;
         letter-spacing: 0.08em;
-        color: var(--accent);
+        color: var(--pad-accent);
         font-family: "Noto Sans Mono", ui-monospace, Consolas, monospace;
+      }
+      .pad-footer {
+        margin-top: 12px;
+        padding-top: 8px;
+        border-top: 1px solid var(--line);
+        color: var(--muted);
+        font-size: 0.86rem;
+      }
+      @media (max-width: 720px) {
+        .row, .patient-strip, .pad-body { grid-template-columns: 1fr; }
+        .field-action > span { display: none; }
       }
       @media print {
         body { background: #fff; }
-        .card:first-child, #err, [style*="position:fixed"] { display: none !important; }
-        .rx-actions { display: none !important; }
-        .card { border: 0; padding: 0; }
-      }
-      @media (max-width: 560px) {
-        .row { grid-template-columns: 1fr; }
-        .field-action > span { display: none; }
+        .no-print, #status-badge { display: none !important; }
+        main { max-width: none; padding: 0; }
+        .sheet {
+          display: block !important;
+          margin: 0 auto;
+          border: 0;
+          box-shadow: none;
+          padding: 0;
+        }
+        .sheet.a5 { width: 148mm; max-width: 148mm; }
+        .sheet.a4 { width: 210mm; max-width: 210mm; }
+        .pad-body { grid-template-columns: 0.85fr 1.25fr; }
+        .sheet, .verify-box, .patient-strip {
+          -webkit-print-color-adjust: exact;
+          print-color-adjust: exact;
+        }
       }
     </style>
   </head>
   <body>
     <main>
-      <div class="card">
+      <div class="toolbar no-print">
         <h1>Clinical OS</h1>
-        <p class="muted">Patient prescription view — no app install required.</p>
+        <p class="muted">Open the share link from SMS or WhatsApp, or enter the share token. You can download or print this prescription after it opens.</p>
         <form id="form" class="row">
           <label>
             <span>Share token</span>
@@ -150,9 +241,13 @@
             <button type="submit">Open prescription</button>
           </div>
         </form>
+        <div class="rx-actions">
+          <button type="button" id="btn-pdf" disabled>Download PDF</button>
+          <button type="button" id="btn-print" class="secondary" disabled>Print prescription</button>
+        </div>
         <p id="err" class="error" hidden></p>
       </div>
-      <div id="rx" class="card" hidden style="margin-top:14px"></div>
+      <article id="rx" class="sheet a5" hidden></article>
     </main>
     <script type="module" src="/src/main.js"></script>
   </body>

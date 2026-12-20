@@ -7,15 +7,16 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;500;600;700&family=Noto+Sans+Mono:wght@500;600&display=swap"
       rel="stylesheet"
     />
     <style>
       :root {
         --accent: #0b5f4b;
-        --bg: #eef4f1;
+        --bg: #e8eeeb;
         --line: #d7e2dd;
         --muted: #5a6b64;
+        --ink: #122018;
         --control-h: 40px;
       }
       * { box-sizing: border-box; }
@@ -23,16 +24,16 @@
         margin: 0;
         font-family: "Noto Sans", "Noto Sans Bengali", sans-serif;
         background: var(--bg);
-        color: #0f1c18;
+        color: var(--ink);
       }
-      main { max-width: 640px; margin: 0 auto; padding: 24px 16px; }
+      main { max-width: 860px; margin: 0 auto; padding: 20px 16px 48px; }
       .card {
         background: #fff;
         border: 1px solid var(--line);
         border-radius: 14px;
-        padding: 18px;
+        padding: 16px 18px;
       }
-      h1 { color: var(--accent); margin: 0 0 8px; font-size: 1.35rem; }
+      h1 { color: var(--accent); margin: 0 0 8px; font-size: 1.3rem; }
       .row {
         display: grid;
         grid-template-columns: 1fr auto;
@@ -40,12 +41,7 @@
         align-items: end;
         margin-top: 12px;
       }
-      label {
-        display: grid;
-        gap: 6px;
-        margin: 0;
-        min-width: 0;
-      }
+      label { display: grid; gap: 6px; margin: 0; min-width: 0; }
       label > span {
         font-size: 0.78rem;
         font-weight: 600;
@@ -61,13 +57,6 @@
         font: inherit;
         text-transform: uppercase;
       }
-      input[type="checkbox"],
-      input[type="radio"] {
-        width: 16px;
-        height: 16px;
-        margin: 0;
-        accent-color: var(--accent);
-      }
       button {
         height: var(--control-h);
         background: var(--accent);
@@ -80,10 +69,7 @@
         cursor: pointer;
         white-space: nowrap;
       }
-      .field-action {
-        display: grid;
-        gap: 6px;
-      }
+      .field-action { display: grid; gap: 6px; }
       .field-action > span {
         font-size: 0.78rem;
         line-height: 1.2;
@@ -93,9 +79,51 @@
       .ok { color: #027a48; font-weight: 700; }
       .bad { color: #b42318; font-weight: 700; }
       .muted { color: var(--muted); }
-      .med { border-top: 1px solid #e6eeea; padding: 8px 0; }
-      @media (max-width: 560px) {
-        .row { grid-template-columns: 1fr; }
+      .banner {
+        padding: 12px 14px;
+        border-radius: 10px;
+        margin-bottom: 14px;
+      }
+      .banner.ok { background: #e8f6ee; color: #027a48; }
+      .banner.bad { background: #fdecea; color: #b42318; }
+      .meta {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+        margin-bottom: 14px;
+      }
+      .meta .k {
+        display: block;
+        font-size: 0.72rem;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+      table.rx { width: 100%; border-collapse: collapse; }
+      table.rx th, table.rx td {
+        text-align: left;
+        vertical-align: top;
+        padding: 8px 6px;
+        border-bottom: 1px solid #e6eeea;
+      }
+      table.rx th {
+        font-size: 0.72rem;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+      .brand { font-weight: 700; }
+      .generic, .note { color: var(--muted); font-size: 0.92em; }
+      .block { margin-top: 14px; }
+      .block h3 {
+        margin: 0 0 6px;
+        font-size: 0.78rem;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: var(--accent);
+      }
+      @media (max-width: 640px) {
+        .row, .meta { grid-template-columns: 1fr; }
         .field-action > span { display: none; }
       }
     </style>
@@ -107,6 +135,7 @@
         <p class="muted">
           No login required. Enter the <strong>verify code</strong> printed on the pad,
           shown on the patient’s share page, or given after the doctor signs the Rx.
+          Check that the code is the latest signed version before dispensing.
           Demo code: <code>DEMO01</code>
         </p>
         <form id="form" class="row">

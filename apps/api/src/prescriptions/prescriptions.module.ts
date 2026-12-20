@@ -428,6 +428,7 @@ class PrescriptionsController {
             phone: true,
             logoUrl: true,
             padAccent: true,
+            paperDefault: true,
           },
         },
       },
@@ -445,8 +446,18 @@ class PrescriptionsController {
       where: { verifyCode: code.toUpperCase() },
       include: {
         lines: { orderBy: { sortOrder: "asc" } },
-        patient: { select: { name: true, ageYears: true, sex: true } },
+        patient: { select: { name: true, ageYears: true, sex: true, phone: true } },
         doctor: { select: { fullName: true, bmdcNumber: true } },
+        chamber: {
+          select: {
+            name: true,
+            address: true,
+            phone: true,
+            logoUrl: true,
+            padAccent: true,
+            paperDefault: true,
+          },
+        },
       },
     });
     if (!rx) throw new NotFoundException("Invalid verify code");
@@ -456,8 +467,17 @@ class PrescriptionsController {
       version: rx.version,
       status: rx.status,
       signedAt: rx.signedAt,
+      verifyCode: rx.verifyCode,
+      chiefComplaint: rx.chiefComplaint,
+      diagnosis: rx.diagnosis,
+      advice: rx.advice,
+      adviceBn: rx.adviceBn,
+      followUpDate: rx.followUpDate,
+      content: rx.content,
+      schemaVersion: rx.schemaVersion,
       doctor: rx.doctor,
       patient: rx.patient,
+      chamber: rx.chamber,
       lines: rx.lines,
     };
   }

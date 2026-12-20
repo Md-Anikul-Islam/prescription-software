@@ -64,14 +64,14 @@ KNOWN_MODULES: list[dict[str, str]] = [
     {
         "name": "web-patient",
         "path": "apps/web-patient",
-        "role": "Patient Rx share-token view",
-        "maturity": "Implemented (foundation)",
+        "role": "Patient Rx share pad with PDF download and print",
+        "maturity": "Implemented",
     },
     {
         "name": "web-pharmacy",
         "path": "apps/web-pharmacy",
-        "role": "Pharmacy verify-code panel",
-        "maturity": "Implemented (foundation)",
+        "role": "Pharmacy verify panel with full dispense view",
+        "maturity": "Implemented",
     },
     {
         "name": "web-doctor",
