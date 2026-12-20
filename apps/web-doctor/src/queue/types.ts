@@ -43,6 +43,9 @@ export type SetupResult = { screenKey: string; config: QueueSetup; version: stri
 
 export type BookedPatient = {
   id: string;
+  /** "HH:MM", when the appointment has one. */
+  time: string | null;
+  visitType: VisitType;
   patient: { id: string; name: string; nameBn?: string | null; phone?: string | null; ageYears?: number | null; sex?: string | null };
 };
 

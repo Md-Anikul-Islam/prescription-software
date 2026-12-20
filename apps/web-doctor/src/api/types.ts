@@ -192,12 +192,18 @@ export interface RxLineDraft {
 /** What saving did to the visit's follow-up appointment (A-01). */
 export type FollowUpResult = { status: "booked" | "cancelled" | "none"; date?: string };
 
-/** A booked follow-up visit (GET /appointments). */
+/** A booked visit (GET /appointments): a follow-up from a prescription, or booked directly. */
 export type Appointment = {
   id: string;
   date: string;
-  fromDay: string;
+  /** The visit that set this follow-up; null when booked directly. */
+  fromDay: string | null;
   status: string;
+  time: string | null;
+  visitType: "new" | "followup";
+  note: string;
+  /** Already has a serial on that day. */
+  arrived: boolean;
   chamberId: string | null;
   prescriptionId: string | null;
   patient: { id: string; name: string; nameBn?: string | null; phone?: string | null; ageYears?: number | null; sex?: string | null };

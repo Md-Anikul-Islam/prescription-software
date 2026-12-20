@@ -544,7 +544,7 @@ export type ChartVisit = {
 export type ChartFollowUp = {
   id: string;
   date: string;
-  fromDay: string;
+  fromDay: string | null;
   status: string;
   prescriptionId: string | null;
   chamber: Named;
@@ -761,7 +761,7 @@ export async function signPrescription(payload: Record<string, unknown>): Promis
 }
 
 /** Booked follow-ups on a day (default today), or from `from` to `to` (A-01). */
-export async function listAppointments(q: { chamberId?: string; date?: string; from?: string; to?: string } = {}): Promise<Appointment[]> {
+export async function listAppointments(q: { chamberId?: string; date?: string; from?: string; to?: string; all?: string } = {}): Promise<Appointment[]> {
   const qs = new URLSearchParams(Object.entries(q).filter(([, v]) => !!v) as [string, string][]).toString();
   return request<Appointment[]>(`/appointments${qs ? `?${qs}` : ""}`);
 }

@@ -15,6 +15,7 @@ import { ProfilePage } from "./pages/ProfilePage";
 import { RxEditorPage } from "./editor/RxEditorPage";
 import { PatientPage } from "./patients/PatientPage";
 import { PatientsPage } from "./patients/PatientsPage";
+import { AppointmentsPage } from "./appointments/AppointmentsPage";
 import { QueuePage } from "./queue/QueuePage";
 import { QueueSetupPage } from "./queue/QueueSetupPage";
 import { ScreenPage } from "./queue/ScreenPage";
@@ -66,6 +67,7 @@ export default function App() {
                 <Route path="/patients" element={<PatientsPage />} />
                 <Route path="/patients/:id" element={<PatientPage />} />
                 <Route path="/queue" element={<QueuePage />} />
+                <Route path="/appointments" element={<AppointmentsPage />} />
                 <Route path="/queue/setup" element={<QueueSetupPage />} />
                 <Route path="/library" element={<LibraryPage />} />
                 <Route path="/assistants" element={<AssistantsPage />} />

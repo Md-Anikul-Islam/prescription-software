@@ -632,3 +632,48 @@ h2.q-card-head {
     flex-basis: 100%;
   }
 }
+
+/* Appointment dialog, opened from the queue and the appointments page */
+.qd p {
+  margin: 0;
+}
+
+.ap-patient,
+.ap-type {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.ap-patient {
+  padding: 8px 6px 8px 12px;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+.ap-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ap-chip {
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.ap-chip.is-on {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-weight: 600;
+}
+
+.ap-clash {
+  color: var(--warn);
+}

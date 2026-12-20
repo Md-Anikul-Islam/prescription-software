@@ -18,6 +18,8 @@ import type { Patient, QueueRow } from "../api/types";
 import { patientFacts } from "../editor/visit/pastVisit";
 import { doctorDoesOwnIntake, refreshChamberDeskStatus, subscribeChamberDesk } from "../lib/chamberAssistantPref";
 import { useT } from "../lib/i18n";
+import { BookDialog } from "../appointments/BookDialog";
+import { clock } from "../appointments/days";
 import { AddPatientDialog } from "./AddPatientDialog";
 import { neighbours, waitedText } from "./rules";
 import { currentRow, refreshQueue, useQueue, waitingRows } from "./store";
@@ -41,6 +43,7 @@ export function QueuePage() {
   const act = useQueueActions();
   const [layout, setLayout] = useState<Layout>(savedLayout);
   const [adding, setAdding] = useState(false);
+  const [booking, setBooking] = useState(false);
   const [now, setNow] = useState(Date.now);
   const [, redraw] = useState(0);
 
@@ -101,6 +104,9 @@ export function QueuePage() {
               + Add patient
             </button>
           )}
+          <button type="button" className="btn btn-secondary" onClick={() => setBooking(true)}>
+            + New appointment
+          </button>
           <Link to="/queue/setup" className="btn btn-secondary">
             Screen and voice setup
           </Link>
@@ -169,9 +175,9 @@ export function QueuePage() {
                   <li key={b.id} className="q-row">
                     <span className="q-who">
                       <strong>{b.patient.name}</strong>
-                      <small>{[patientFacts(b.patient as Patient), b.patient.phone].filter(Boolean).join(" · ")}</small>
+                      <small>{[b.time && clock(b.time), typeLabel(b.visitType), patientFacts(b.patient as Patient), b.patient.phone].filter(Boolean).join(" · ")}</small>
                     </span>
-                    <button type="button" className="btn btn-secondary btn-sm" disabled={act.busy} onClick={() => void act.add(b.patient, "followup")}>
+                    <button type="button" className="btn btn-secondary btn-sm" disabled={act.busy} onClick={() => void act.add(b.patient, b.visitType)}>
                       Arrived
                     </button>
                   </li>
@@ -205,6 +211,16 @@ export function QueuePage() {
         </>
       )}
 
+      {booking && (
+        <BookDialog
+          chamberId={chamberId}
+          onClose={() => setBooking(false)}
+          onSaved={() => {
+            setBooking(false);
+            void refreshQueue();
+          }}
+        />
+      )}
       {adding && <AddPatientDialog chamberId={chamberId} act={act} inQueue={new Set([...waiting, ...(current ? [current] : [])].map((r) => r.patientId))} onClose={() => setAdding(false)} />}
     </div>
   );

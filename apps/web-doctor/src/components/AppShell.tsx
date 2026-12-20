@@ -157,6 +157,9 @@ export function AppShell() {
           <NavLink to="/queue" className={({ isActive }) => (isActive ? "active" : "")}>
             {tr("navQueue")}
           </NavLink>
+          <NavLink to="/appointments" className={({ isActive }) => (isActive ? "active" : "")}>
+            {tr("navAppointments")}
+          </NavLink>
           <NavLink to="/patients" className={({ isActive }) => (isActive ? "active" : "")}>
             {tr("navPatients")}
           </NavLink>
