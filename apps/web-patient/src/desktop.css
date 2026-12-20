@@ -40,15 +40,28 @@ body.cos-desktop .desk-top p {
   max-width: 46ch;
 }
 
-body.cos-desktop .card.lookup {
+body.cos-desktop .card.lookup,
+body.cos-desktop .toolbar.lookup {
   box-shadow: 0 8px 24px rgba(15, 28, 24, 0.05);
 }
 
-body.cos-desktop #rx.card {
+body.cos-desktop .rx-actions {
+  display: none;
+}
+
+body.cos-desktop #rx.card,
+body.cos-desktop #rx.sheet {
+  display: block;
   background: transparent;
   border: 0;
   padding: 0;
   box-shadow: none;
+  max-width: none;
+  width: auto;
+}
+
+body.cos-desktop #rx.sheet[hidden] {
+  display: none;
 }
 
 body.cos-desktop .desk-toolbar {
@@ -287,13 +300,15 @@ body.cos-desktop .status-line {
   }
   body.cos-desktop .desk-top,
   body.cos-desktop .card.lookup,
+  body.cos-desktop .toolbar.lookup,
   body.cos-desktop .desk-toolbar,
   body.cos-desktop #err,
   body.cos-desktop .sync-badge,
   body.cos-desktop [style*="position:fixed"] {
     display: none !important;
   }
-  body.cos-desktop #rx.card {
+  body.cos-desktop #rx.card,
+  body.cos-desktop #rx.sheet {
     margin: 0 !important;
   }
   body.cos-desktop .rx-sheet {

@@ -1,4 +1,4 @@
-/** Plain-language frequency for the desktop pharmacy verify pad. */
+/** Plain-language frequency for pharmacy verify (EN · BN). */
 
 const FREQ_OPTIONS = [
   { value: "Once daily", labelEn: "Once daily", labelBn: "দিনে ১ বার", aliases: ["OD", "od", "1x daily", "once a day", "daily"] },
@@ -11,12 +11,15 @@ const FREQ_OPTIONS = [
   { value: "Immediately (one dose)", labelEn: "Immediately (one dose)", labelBn: "এখনই (এক ডোজ)", aliases: ["STAT", "stat"] },
 ];
 
-function normalizeFrequency(raw) {
+export function normalizeFrequency(raw) {
   const t = String(raw || "").trim();
   if (!t) return "";
   const lower = t.toLowerCase();
   const hit = FREQ_OPTIONS.find(
-    (o) => o.value.toLowerCase() === lower || o.labelBn === t || o.aliases.some((a) => a.toLowerCase() === lower)
+    (o) =>
+      o.value.toLowerCase() === lower ||
+      o.labelBn === t ||
+      o.aliases.some((a) => a.toLowerCase() === lower)
   );
   return hit?.value || t;
 }
@@ -40,5 +43,6 @@ export function formatDuration(raw, locale = "both") {
   const bn = `${n} দিন`;
   if (locale === "en") return en;
   if (locale === "bn") return bn;
+  if (/দিন/.test(text) && /day/i.test(text)) return text;
   return `${en} · ${bn}`;
 }

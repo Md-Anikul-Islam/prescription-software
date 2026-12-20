@@ -177,8 +177,8 @@ function renderSheet(rx) {
     <div class="desk-toolbar">
       <p class="hint">Print or download this pad. Show the verify code at the pharmacy.</p>
       <div class="desk-actions">
-        <button type="button" id="btn-pdf">Download PDF</button>
-        <button type="button" id="btn-print" class="secondary">Print</button>
+        <button type="button" id="desk-btn-pdf">Download PDF</button>
+        <button type="button" id="desk-btn-print" class="secondary">Print</button>
       </div>
     </div>
     <article class="rx-sheet ${paper}" style="--pad:${escapeHtml(accent)}">
@@ -302,7 +302,7 @@ export function mountPatientDesktop(apiBase) {
   document.body.classList.add("cos-desktop");
   document.title = "Clinical OS — Patient prescription";
 
-  const lookup = document.querySelector("main > .card");
+  const lookup = document.querySelector("main > .toolbar, main > .card");
   if (lookup) {
     lookup.classList.add("lookup");
     const title = lookup.querySelector("h1");
@@ -347,14 +347,15 @@ export function mountPatientDesktop(apiBase) {
       document.body.classList.toggle("paper-a4", paper === "a4");
       ensurePageStyle(paper);
       box.hidden = false;
+      box.classList.add("open");
       box.innerHTML = renderSheet(rx);
-      document.getElementById("btn-print")?.addEventListener("click", () => {
+      box.querySelector("#desk-btn-print")?.addEventListener("click", () => {
         printPad().catch((ex) => {
           err.textContent = ex.message || "Print failed";
           err.hidden = false;
         });
       });
-      document.getElementById("btn-pdf")?.addEventListener("click", () => {
+      box.querySelector("#desk-btn-pdf")?.addEventListener("click", () => {
         downloadPad(currentRx).catch((ex) => {
           err.textContent = ex.message || "PDF download failed";
           err.hidden = false;
