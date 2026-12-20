@@ -1262,3 +1262,10 @@
     max-height: none;
   }
 }
+
+.pp-sign-thumb {
+  height: 32px;
+  max-width: 120px;
+  object-fit: contain;
+  background: #fff;
+}

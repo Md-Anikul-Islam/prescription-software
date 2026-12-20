@@ -64,6 +64,7 @@ export type RxLine = {
   strength: string;
   dose: string;
   unit: string;
+  /** When to take it: one or more values joined with "," (sections/medicine/timing.ts). */
   timing: string;
   duration: string;
   note?: string;

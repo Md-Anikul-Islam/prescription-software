@@ -19,8 +19,8 @@ export const RX_TIMING: Option[] = [
   { value: "after_food", label: "After food", labelBn: "খাবার পরে" },
   { value: "before_food", label: "Before food", labelBn: "খাবার আগে" },
   { value: "with_food", label: "With food", labelBn: "খাবারের সাথে" },
-  { value: "bedtime", label: "Bedtime", labelBn: "ঘুমানোর আগে" },
   { value: "empty_stomach", label: "Empty stomach", labelBn: "খালি পেটে" },
+  { value: "bedtime", label: "Bedtime", labelBn: "ঘুমানোর আগে" },
   { value: "prn", label: "As needed", labelBn: "প্রয়োজনে" },
 ];
 

@@ -170,22 +170,6 @@
 
 /* --- Context strip ------------------------------------------------------- */
 
-.rxe-context {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 8px 18px;
-  font-size: 0.78rem;
-  color: var(--ink-2);
-}
-
-.rxe-context-right {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
 .rxe-preview-tag {
   padding: 2px 8px;
   border-radius: 999px;
@@ -199,7 +183,9 @@
 .rxe-stage {
   position: relative;
   flex: 1;
-  padding: 0 18px 24px;
+  margin-top: 16px;
+  /* Room for Support above the action bar so it does not cover Investigation / Diagnosis. */
+  padding: 0 18px 72px;
 }
 
 .rxe-pad {
@@ -931,39 +917,6 @@ ul.rxe-rows {
   align-items: center;
 }
 
-.rxe-paper-field {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 0.8rem;
-}
-
-.rxe-paper-field select {
-  height: 32px;
-  border: 1px solid var(--line-strong, var(--line));
-  border-radius: 6px;
-  background: var(--surface, #fff);
-  color: inherit;
-  padding: 0 8px;
-  font: inherit;
-}
-
-.rxe-sig {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.rxe-sig-thumb {
-  height: 28px;
-  width: auto;
-  max-width: 88px;
-  object-fit: contain;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  background: #fff;
-}
-
 .rxe-serial-tag {
   padding: 2px 8px;
   border-radius: 999px;
@@ -1469,6 +1422,12 @@ ul.rxe-rows {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
+/* Inputs keep to their column instead of their own default width. */
+.rxe-field-row .rxe-input {
+  width: 100%;
+  min-width: 0;
+}
+
 @media (max-width: 720px) {
   .rxe-vitals-row {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1496,25 +1455,6 @@ body:has(.rxe-actionbar) .toast-host {
 }
 
 /* Catalogue status in the hint strip. */
-.rxe-catalog {
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--surface-2);
-  color: var(--ink-2);
-  font-size: 0.72rem;
-  font-weight: 600;
-}
-
-.rxe-catalog.is-ready {
-  background: var(--ok-bg);
-  color: var(--ok);
-}
-
-.rxe-catalog.is-warn {
-  background: var(--warn-bg);
-  color: var(--warn);
-}
-
 .rxe-quick .rxe-chips {
   max-height: 168px;
   overflow: auto;
@@ -1872,35 +1812,39 @@ body:has(.rxe-actionbar) .toast-host {
   white-space: nowrap;
 }
 
+.rxe-tplbar-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.rxe-tplbar-more {
+  padding: 8px 10px;
+  font-size: 0.8rem;
+}
+
+/* What a template fills, where several sections are listed together. */
+.rxe-tpl-section {
+  flex: none;
+  padding: 0 7px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  color: var(--ink-2);
+  font-size: 0.68rem;
+  font-weight: 600;
+  line-height: 17px;
+}
+
+.rxe-tpl-section.is-all {
+  border-color: var(--brand);
+  color: var(--brand);
+}
+
 .rxe-tplbar-acts {
   display: inline-flex;
   gap: 10px;
   font-size: 0.8rem;
-}
-
-.rxe-tplbar-applied {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.rxe-tplbar-applied .rxe-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.rxe-chip-x {
-  border: 0;
-  background: none;
-  color: inherit;
-  font-size: 1rem;
-  line-height: 1;
-  cursor: pointer;
-  padding: 0 2px;
 }
 
 .rxe-tplbar-spacer {
@@ -1954,8 +1898,15 @@ body:has(.rxe-actionbar) .toast-host {
   height: 100%;
 }
 
+.rxe-builder-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: 12px;
+}
+
 .rxe-builder-name {
-  max-width: 520px;
+  flex: 0 1 520px;
 }
 
 .rxe-builder-main {
@@ -2233,10 +2184,9 @@ body:has(.rxe-panel.is-over-left) .helper-dock {
   right: 20px;
 }
 
-@media (max-width: 900px) {
-  body:has(.rxe-panel) .helper-fab {
-    display: none;
-  }
+body:has(.rxe-panel) .helper-fab,
+body:has(.rxe-panel) .helper-dock {
+  display: none;
 }
 
 /* --- Rx medicine card: reads like the prescription --------------------------
@@ -2420,7 +2370,7 @@ body:has(.rxe-panel.is-over-left) .helper-dock {
   flex: 1;
   min-width: 200px;
   min-height: 32px;
-  padding: 1px 2px 1px 8px;
+  padding: 1px 32px 1px 8px;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--surface-2);
@@ -2453,7 +2403,11 @@ body:has(.rxe-panel.is-over-left) .helper-dock {
   outline: none;
 }
 
+/* Kept in the corner, so it does not take a row of its own below the chips. */
 .rxe-remarks-caret {
+  position: absolute;
+  top: 1px;
+  right: 2px;
   width: 28px;
   height: 28px;
   border: 0;

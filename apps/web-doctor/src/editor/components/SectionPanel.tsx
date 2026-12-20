@@ -128,7 +128,7 @@ export const SectionPanel = observer(function SectionPanel() {
           <button
             type="button"
             className="rxe-link"
-            onClick={() => visit.openBuilder({ section: active.section, content: contentForGroup(doc.content, active.section, { withExtras: true }) })}
+            onClick={() => visit.openBuilder({ section: active.section, content: contentForGroup(doc.content, active.section) })}
           >
             Save as group
           </button>
@@ -153,6 +153,7 @@ const OUTSIDE_IGNORE = [
   ".rxe-section.is-active",
   ".rxe-modal-root",
   "[role='dialog']",
+  ".cos-dialog-root",
   ".helper-dock",
   ".helper-fab",
   ".toast-host",

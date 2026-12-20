@@ -1,6 +1,5 @@
 import { observer } from "mobx-react-lite";
-import { useEffect, useRef, useState, type RefObject } from "react";
-import { updateChamber } from "../../api/client";
+import { useEffect, useState } from "react";
 import { useAuth } from "../../lib/auth";
 import {
   doctorDoesOwnIntake,
@@ -10,15 +9,10 @@ import {
 } from "../../lib/chamberAssistantPref";
 import { getDialog } from "../../lib/dialog";
 import {
-  clearDoctorSignature,
-  fileToSignatureDataUrl,
   installSampleAyeshaRahmanSignature,
   isAyeshaRahmanDoctor,
   loadDoctorSignature,
-  saveDoctorSignature,
-  type DoctorSignature,
 } from "../../lib/doctorSignature";
-import { useToast } from "../../lib/toast";
 import { useEditor } from "../store/context";
 import { useVisitActions } from "./actions";
 import { patientFacts, shortDate } from "./pastVisit";
@@ -26,25 +20,19 @@ import { patientFacts, shortDate } from "./pastVisit";
 /**
  * Top of the editor: the patient, or (before one is chosen) buttons to
  * search for one or add a new one. With a patient: allergies, conditions,
- * last visit and "Repeat last visit". Signature upload feeds print profiles.
+ * last visit and "Repeat last visit".
  */
 export const PatientBar = observer(function PatientBar() {
   const { visit, doc } = useEditor();
-  const { session, refresh, setChamber } = useAuth();
-  const { toast } = useToast();
+  const { session } = useAuth();
   const { repeatLast, newPrescription, isSavedNow } = useVisitActions();
   const p = visit.patient;
-  const sigInputRef = useRef<HTMLInputElement>(null);
-  const [signature, setSignature] = useState<DoctorSignature | null>(() => loadDoctorSignature());
   const [, setDeskTick] = useState(0);
   const activeChamber =
     session?.chambers.find((c) => c.id === session.activeChamberId) || session?.chambers[0] || null;
   const chamberId = activeChamber?.id || "";
   const solo = doctorDoesOwnIntake(chamberId);
   const hasAssistant = loadChamberHasAssistant(chamberId);
-  const [paper, setPaper] = useState<"a4" | "a5">(
-    activeChamber?.paperDefault === "a4" ? "a4" : "a5"
-  );
 
   useEffect(() => subscribeChamberDesk(() => setDeskTick((n) => n + 1)), []);
 
@@ -54,39 +42,11 @@ export const PatientBar = observer(function PatientBar() {
   }, [chamberId]);
 
   useEffect(() => {
-    setPaper(activeChamber?.paperDefault === "a4" ? "a4" : "a5");
-  }, [activeChamber?.id, activeChamber?.paperDefault]);
-
-  useEffect(() => {
     const name = session?.doctor?.name;
-    if (!isAyeshaRahmanDoctor(name)) return;
-    setSignature(installSampleAyeshaRahmanSignature());
+    // Demo doctor: sample signature, unless one was uploaded in the print profile.
+    if (!isAyeshaRahmanDoctor(name) || loadDoctorSignature()) return;
+    installSampleAyeshaRahmanSignature();
   }, [session?.doctor?.name]);
-
-  const onPaperChange = async (next: "a4" | "a5") => {
-    setPaper(next);
-    if (!activeChamber?.id) return;
-    try {
-      await updateChamber(activeChamber.id, { name: activeChamber.name, paperDefault: next });
-      const sess = await refresh();
-      if (sess?.activeChamberId) setChamber(sess.activeChamberId);
-      toast(`Paper size · ${next.toUpperCase()} for ${activeChamber.name}`, "ok");
-    } catch (ex) {
-      toast(ex instanceof Error ? ex.message : "Could not save paper size", "err");
-      setPaper(activeChamber.paperDefault === "a4" ? "a4" : "a5");
-    }
-  };
-
-  const onSignatureFile = async (file: File | null) => {
-    if (!file) return;
-    try {
-      const dataUrl = await fileToSignatureDataUrl(file);
-      setSignature(saveDoctorSignature(dataUrl, session?.doctor?.name));
-      toast("Signature saved for print", "ok");
-    } catch (ex) {
-      toast(ex instanceof Error ? ex.message : "Signature upload failed", "err");
-    }
-  };
 
   if (!p) {
     return (
@@ -114,30 +74,6 @@ export const PatientBar = observer(function PatientBar() {
             + Add patient
           </button>
         ) : null}
-        {activeChamber ? (
-          <label className="rxe-paper-field" title={`Paper for ${activeChamber.name}`}>
-            <span className="rxe-muted">Paper</span>
-            <select
-              value={paper}
-              onChange={(e) => void onPaperChange(e.target.value === "a4" ? "a4" : "a5")}
-              aria-label="Paper size for this chamber"
-            >
-              <option value="a5">A5</option>
-              <option value="a4">A4</option>
-            </select>
-          </label>
-        ) : null}
-        <SignatureControls
-          signature={signature}
-          inputRef={sigInputRef}
-          onPick={() => sigInputRef.current?.click()}
-          onFile={onSignatureFile}
-          onClear={() => {
-            clearDoctorSignature();
-            setSignature(null);
-            toast("Signature cleared", "ok");
-          }}
-        />
       </div>
     );
   }
@@ -171,30 +107,6 @@ export const PatientBar = observer(function PatientBar() {
         </div>
       </div>
       <div className="rxe-patientbar-actions">
-        {activeChamber ? (
-          <label className="rxe-paper-field" title={`Paper for ${activeChamber.name}`}>
-            <span className="rxe-muted">Paper</span>
-            <select
-              value={paper}
-              onChange={(e) => void onPaperChange(e.target.value === "a4" ? "a4" : "a5")}
-              aria-label="Paper size for this chamber"
-            >
-              <option value="a5">A5</option>
-              <option value="a4">A4</option>
-            </select>
-          </label>
-        ) : null}
-        <SignatureControls
-          signature={signature}
-          inputRef={sigInputRef}
-          onPick={() => sigInputRef.current?.click()}
-          onFile={onSignatureFile}
-          onClear={() => {
-            clearDoctorSignature();
-            setSignature(null);
-            toast("Signature cleared", "ok");
-          }}
-        />
         {last && (
           <button
             type="button"
@@ -245,42 +157,3 @@ export const PatientBar = observer(function PatientBar() {
     </div>
   );
 });
-
-function SignatureControls({
-  signature,
-  inputRef,
-  onPick,
-  onFile,
-  onClear,
-}: {
-  signature: DoctorSignature | null;
-  inputRef: RefObject<HTMLInputElement | null>;
-  onPick: () => void;
-  onFile: (file: File | null) => void;
-  onClear: () => void;
-}) {
-  return (
-    <div className="rxe-sig" title="Handwritten signature for printed pad">
-      <input
-        ref={inputRef}
-        type="file"
-        accept="image/png,image/jpeg,image/webp"
-        hidden
-        onChange={(e) => {
-          const f = e.target.files?.[0] || null;
-          e.target.value = "";
-          void onFile(f);
-        }}
-      />
-      {signature?.dataUrl ? <img className="rxe-sig-thumb" src={signature.dataUrl} alt="Your signature" /> : null}
-      <button type="button" className="rxe-btn" onClick={onPick}>
-        {signature ? "Change sign" : "Upload sign"}
-      </button>
-      {signature ? (
-        <button type="button" className="rxe-link" onClick={onClear}>
-          Clear
-        </button>
-      ) : null}
-    </div>
-  );
-}

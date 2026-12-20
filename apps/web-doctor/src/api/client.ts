@@ -10,6 +10,7 @@ import type {
   MedicineHit,
   Patient,
   Prescription,
+  StoredLine,
   QueueRow,
 } from "./types";
 import { recordError } from "../lib/errorJournal";
@@ -90,7 +91,9 @@ export async function request<T = unknown>(path: string, options: RequestInit = 
     ...((options.headers as Record<string, string>) || {}),
   };
   const token = getToken();
-  if (token) headers.Authorization = `Bearer ${token}`;
+  // Public auth calls must not carry a stale JWT; a 401 there is a failed sign-in, not an expired session.
+  const publicAuth = /^\/auth\/(login|otp\/request|bmdc\/verify|status)\b/.test(path);
+  if (token && !publicAuth) headers.Authorization = `Bearer ${token}`;
   const method = String(options.method || "GET").toUpperCase();
 
   let res: Response;
@@ -104,6 +107,13 @@ export async function request<T = unknown>(path: string, options: RequestInit = 
   }
 
   if (res.status === 401) {
+    const err = await res.json().catch(() => ({ message: res.statusText }));
+    const apiMsg = Array.isArray(err.message) ? err.message.join(", ") : err.message;
+    if (publicAuth) {
+      const msg = apiMsg || "Sign-in failed";
+      recordError({ source: "api", message: msg, method, path, status: 401 });
+      throw new Error(msg);
+    }
     clearAuth();
     if (typeof window !== "undefined") {
       window.dispatchEvent(new CustomEvent("cos:auth-expired"));
@@ -217,6 +227,23 @@ function mapQueueRow(row: Record<string, unknown>): QueueRow {
   };
 }
 
+/** Trimmed text of a stored value, "" when there is none. */
+const text = (v: unknown) => (v == null ? "" : String(v).trim());
+
+/** Medicine lines from the server (or the offline copy), exactly as stored. */
+export function storedLines(raw: unknown): StoredLine[] {
+  return ((raw as Array<Record<string, unknown>> | undefined) ?? []).map((l) => ({
+    ...(l.medicineId ? { medicineId: String(l.medicineId) } : {}),
+    brand: text(l.brand),
+    generic: text(l.generic),
+    strength: text(l.strength),
+    dose: text(l.dose),
+    frequency: text(l.frequency),
+    duration: text(l.duration),
+    note: text(l.instructionsBn) || text(l.instructions),
+  }));
+}
+
 function mapPrescription(rx: Record<string, unknown>): Prescription {
   const lines = (rx.lines as Array<Record<string, unknown>>) || [];
   const patientRaw = rx.patient as Record<string, unknown> | undefined;
@@ -229,7 +256,11 @@ function mapPrescription(rx: Record<string, unknown>): Prescription {
     diagnosis: String(rx.diagnosis || ""),
     advice: String(rx.advice || ""),
     adviceBn: String(rx.adviceBn || ""),
-    followUpDate: rx.followUpDate ? String(rx.followUpDate).slice(0, 10) : "",
+    followUpDate: (() => {
+      const raw = rx.followUpDate ? String(rx.followUpDate).trim() : "";
+      // ISO timestamps become yyyy-mm-dd; phrases like "in 7 days" stay whole.
+      return /^\d{4}-\d{2}-\d{2}T/.test(raw) ? raw.slice(0, 10) : raw;
+    })(),
     authoredOn: String(rx.signedAt || rx.createdAt || new Date().toISOString()),
     shareToken: rx.shareToken ? String(rx.shareToken) : undefined,
     verifyCode: rx.verifyCode ? String(rx.verifyCode) : undefined,
@@ -241,6 +272,7 @@ function mapPrescription(rx: Record<string, unknown>): Prescription {
           phone: patientRaw.phone != null ? String(patientRaw.phone) : undefined,
         }
       : undefined,
+    lines: storedLines(rx.lines),
     medications: lines.map((l, i) => ({
       drugId: String(l.medicineId || l.externalId || `line-${i}`),
       medicineId: l.medicineId ? String(l.medicineId) : undefined,
@@ -301,7 +333,7 @@ export async function login(credentials: {
   );
   setToken(data.accessToken);
   const me = await request<Record<string, unknown>>("/auth/me");
-  if (me.role !== "DOCTOR" && me.role !== "SUPER_ADMIN" && me.role !== "ADMIN") {
+  if (me.role !== "DOCTOR") {
     clearAuth();
     throw new Error("Doctor access required");
   }
@@ -321,6 +353,10 @@ export async function login(credentials: {
 export async function refreshSession(): Promise<DoctorSession | null> {
   if (!getToken()) return null;
   const me = await request<Record<string, unknown>>("/auth/me");
+  if (me.role !== "DOCTOR") {
+    clearAuth();
+    return null;
+  }
   const chambers = mapChambers(me);
   const prev = getSession();
   const session: DoctorSession = {
@@ -451,6 +487,102 @@ export async function searchPatients(
 
 export async function getPatient(id: string): Promise<Patient | null> {
   return mapPatient(await request<Record<string, unknown>>(`/patients/${id}`));
+}
+
+/** One of the doctor's own patients, for the Patients list. */
+export type MyPatient = Patient & {
+  /** Last prescription or serial with this doctor; null when only registered. */
+  lastSeenAt: string | null;
+  lastDiagnosis: string;
+  prescriptionCount: number;
+  /** yyyy-mm-dd */
+  nextFollowUp: string | null;
+};
+
+export async function listMyPatients(
+  q: string,
+  opts: { page?: number; take?: number } = {}
+): Promise<{ items: MyPatient[]; total: number; page: number; pageCount: number }> {
+  const params = new URLSearchParams({ page: String(opts.page || 1), take: String(opts.take || 25) });
+  if (q.trim()) params.set("q", q.trim());
+  const res = await request<{ items: Array<Record<string, unknown>>; total: number; page: number; pageCount: number }>(
+    `/patients/mine?${params}`
+  );
+  return {
+    ...res,
+    items: res.items.map((row) => ({
+      ...mapPatient(row)!,
+      lastSeenAt: row.lastSeenAt ? String(row.lastSeenAt) : null,
+      lastDiagnosis: String(row.lastDiagnosis || ""),
+      prescriptionCount: Number(row.prescriptionCount) || 0,
+      nextFollowUp: row.nextFollowUp ? String(row.nextFollowUp) : null,
+    })),
+  };
+}
+
+type Named = { id: string; name: string } | null;
+
+export type ChartPrescription = Prescription & {
+  doctor: { id: string; fullName: string };
+  chamber: Named;
+};
+
+export type ChartVisit = {
+  id: string;
+  serial: number;
+  status: string;
+  feeBdt: number | null;
+  vitals: Record<string, unknown> | null;
+  at: string;
+  chamber: Named;
+};
+
+export type ChartFollowUp = {
+  id: string;
+  date: string;
+  fromDay: string;
+  status: string;
+  prescriptionId: string | null;
+  chamber: Named;
+};
+
+export type PatientChart = {
+  patient: Patient;
+  registeredAt: string;
+  prescriptions: ChartPrescription[];
+  visits: ChartVisit[];
+  labs: LabObservation[];
+  followUps: ChartFollowUp[];
+};
+
+/** Everything on one of the doctor's own patients, newest first. */
+export async function getPatientChart(id: string): Promise<PatientChart> {
+  type Row = Record<string, unknown>;
+  const raw = await request<{ patient: Row; prescriptions: Row[]; visits: Row[]; labs: Row[]; followUps: ChartFollowUp[] }>(
+    `/patients/${encodeURIComponent(id)}/chart`
+  );
+  return {
+    patient: mapPatient(raw.patient)!,
+    registeredAt: String(raw.patient.createdAt || ""),
+    prescriptions: raw.prescriptions.map((rx) => ({
+      ...mapPrescription(rx),
+      // Older prescriptions hold words here ("in 14 days"), so it is kept whole.
+      followUpDate: text(rx.followUpDate),
+      doctor: rx.doctor as ChartPrescription["doctor"],
+      chamber: (rx.chamber as Named) ?? null,
+    })),
+    visits: raw.visits.map((v) => ({
+      id: String(v.id),
+      serial: Number(v.serial),
+      status: text(v.status),
+      feeBdt: (v.feeBdt as number | null) ?? null,
+      vitals: (v.vitalsJson as Row | null) ?? null,
+      at: String(v.createdAt),
+      chamber: (v.chamber as Named) ?? null,
+    })),
+    labs: raw.labs.map(mapLab),
+    followUps: raw.followUps,
+  };
 }
 
 export type PatientUpdateFields = Partial<{

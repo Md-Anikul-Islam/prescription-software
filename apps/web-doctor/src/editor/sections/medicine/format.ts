@@ -1,6 +1,7 @@
 import type { RxContentV2, RxLine } from "../../content";
 import { cap, toBnDigits, type PadGroup, type PadLine } from "../shared/padFormat";
-import { RX_DURATIONS, RX_FORMS, RX_TIMING } from "./meta";
+import { RX_DURATIONS, RX_FORMS } from "./meta";
+import { timingBn } from "./timing";
 import { durationBn } from "./dose";
 import { needsDoseCheck } from "./model";
 
@@ -27,7 +28,7 @@ export function formLabel(form: string): string {
 /** The three parts of the Bangla sig: dose with unit, when, how long. */
 export function rxSigPartsBn(line: RxLine): { dose: string; timing: string; duration: string } {
   const dose = line.dose ? `${toBnDigits(line.dose)} ${UNIT_BN[line.unit] ?? line.unit}`.trim() : "";
-  const timing = RX_TIMING.find((o) => o.value === line.timing)?.labelBn ?? line.timing;
+  const timing = timingBn(line.timing);
   const preset = RX_DURATIONS.find((o) => o.value === line.duration)?.labelBn;
   const duration = preset ?? durationBn(line.duration) ?? line.duration;
   return { dose, timing, duration };

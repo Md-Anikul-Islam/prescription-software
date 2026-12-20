@@ -53,8 +53,8 @@ export class UsersService {
     return actor.clinicId;
   }
 
-  /** Doctor may only manage ASSISTANT accounts in the same clinic. */
-  private assertDoctorMayTouch(actor: User, target: User) {
+  /** Doctor may only manage assistants they created or who share a chamber. */
+  private async assertDoctorMayTouch(actor: User, target: User) {
     if (actor.role !== Role.DOCTOR) return;
     const clinicId = this.assertDoctorClinic(actor);
     if (target.role !== Role.ASSISTANT) {
@@ -63,6 +63,20 @@ export class UsersService {
     if (target.clinicId !== clinicId) {
       throw new ForbiddenException("Assistant is outside your clinic");
     }
+    const created = await this.prisma.auditLog.findFirst({
+      where: { actorId: actor.id, action: "user.create", entityType: "User", entityId: target.id },
+      select: { id: true },
+    });
+    if (created) return;
+    const chamberIds = await this.actorChamberIds(actor.id);
+    if (chamberIds.length) {
+      const shared = await this.prisma.userChamber.findFirst({
+        where: { userId: target.id, chamberId: { in: chamberIds } },
+        select: { userId: true },
+      });
+      if (shared) return;
+    }
+    throw new ForbiddenException("Assistant is outside your chambers");
   }
 
   private async assertChambersAllowed(actor: User, chamberIds: string[]) {
@@ -177,7 +191,7 @@ export class UsersService {
       if (query.role && query.role !== Role.ASSISTANT) {
         throw new ForbiddenException("Doctors may only list assistants");
       }
-      // Doctor panel only shows assistants this doctor created (audit user.create).
+      // Assistants this doctor created, plus anyone assigned to a chamber they work in.
       const created = await this.prisma.auditLog.findMany({
         where: { actorId: actor.id, action: "user.create", entityType: "User" },
         select: { entityId: true },
@@ -189,24 +203,32 @@ export class UsersService {
             .filter((id): id is string => typeof id === "string" && id.length > 0)
         ),
       ];
+      const chamberIds = await this.actorChamberIds(actor.id);
+      const visible: Prisma.UserWhereInput[] = [];
+      if (createdIds.length) visible.push({ id: { in: createdIds } });
+      if (chamberIds.length) visible.push({ chambers: { some: { chamberId: { in: chamberIds } } } });
       const where: Prisma.UserWhereInput = {
         role: Role.ASSISTANT,
         clinicId,
-        id: { in: createdIds.length ? createdIds : ["__none__"] },
+        AND: [
+          visible.length ? { OR: visible } : { id: { in: ["__none__"] } },
+          ...(q
+            ? [
+                {
+                  OR: [
+                    { fullName: { contains: q, mode: "insensitive" as const } },
+                    { email: { contains: q, mode: "insensitive" as const } },
+                    { phone: { contains: q, mode: "insensitive" as const } },
+                  ],
+                },
+              ]
+            : []),
+        ],
         ...(status === "active"
           ? { isActive: true }
           : status === "locked"
             ? { isActive: false }
             : {}),
-        ...(q
-          ? {
-              OR: [
-                { fullName: { contains: q, mode: "insensitive" } },
-                { email: { contains: q, mode: "insensitive" } },
-                { phone: { contains: q, mode: "insensitive" } },
-              ],
-            }
-          : {}),
       };
       const [total, rows] = await this.prisma.$transaction([
         this.prisma.user.count({ where }),
@@ -353,7 +375,7 @@ export class UsersService {
       throw new ForbiddenException("Only SUPER_ADMIN can assign SUPER_ADMIN");
     }
 
-    this.assertDoctorMayTouch(actor, existing);
+    await this.assertDoctorMayTouch(actor, existing);
 
     if (actor.role === Role.DOCTOR) {
       // Doctors: lock/unlock, password, name/contact, chamber assign — not role changes.

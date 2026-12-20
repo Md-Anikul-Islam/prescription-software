@@ -9,7 +9,8 @@ import { Modal } from "./Modal";
 /** The prescription exactly as it will print, with the chamber's default print profile. */
 export const PrintPreviewDialog = observer(function PrintPreviewDialog() {
   const { visit, doc } = useEditor();
-  const { chamberId } = useChamber();
+  const { chamberId, chamber } = useChamber();
+  const paper = chamber?.paperDefault;
   const { sheet, saveAndPrint, print, isSavedNow } = useVisitActions();
   const [cfg, setCfg] = useState<PrintProfileConfig | null>(null);
   const savedNow = isSavedNow();
@@ -18,11 +19,11 @@ export const PrintPreviewDialog = observer(function PrintPreviewDialog() {
 
   useEffect(() => {
     let live = true;
-    void profileConfig(chamberId).then((c) => live && setCfg(c));
+    void profileConfig(chamberId, paper).then((c) => live && setCfg(c));
     return () => {
       live = false;
     };
-  }, [chamberId]);
+  }, [chamberId, paper]);
 
   return (
     <Modal

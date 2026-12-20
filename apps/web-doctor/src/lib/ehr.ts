@@ -3,6 +3,7 @@
  * Shape mirrors ClinicalOSDB subset used by the HTML prototype.
  */
 
+import { storedLines } from "../api/client";
 import type { Patient, Prescription, QueueRow } from "../api/types";
 
 const EHR_KEY = "clinicalos.react.ehr.v1";
@@ -108,6 +109,7 @@ function mapRx(rx: Record<string, unknown>): Prescription {
     authoredOn: String(rx.signedAt || rx.createdAt || new Date().toISOString()),
     shareToken: rx.shareToken ? String(rx.shareToken) : undefined,
     verifyCode: rx.verifyCode ? String(rx.verifyCode) : undefined,
+    lines: storedLines(rx.lines),
     medications: lines.map((l, i) => ({
       drugId: String(l.medicineId || `line-${i}`),
       medicineId: l.medicineId ? String(l.medicineId) : undefined,

@@ -29,15 +29,51 @@ function norm(s: string | null | undefined): string {
     .toLowerCase();
 }
 
-/** Query relates to bound brand and/or generic (prefix/contains either way). */
+/** Prisma `rev` is a BigInt; JSON responses must not include it. */
+function jsonMedicine<T extends { rev?: bigint }>(row: T): Omit<T, "rev"> {
+  const { rev: _rev, ...rest } = row;
+  return rest;
+}
+
+/** True when `q` is the field, a prefix, or the start of a word. Mid-string hits like "ace" in "Paracetamol" do not count. */
+function fieldMatchesQuery(field: string, q: string): boolean {
+  const f = norm(field);
+  const needle = norm(q);
+  if (!f || !needle) return false;
+  if (f === needle || f.startsWith(needle) || needle.startsWith(f)) return true;
+  if (f.split(/[\s+\-/]+/).some((w) => w.startsWith(needle))) return true;
+  // Longer typed fragments ("cetamol") may still sit inside a generic.
+  return needle.length >= 4 && f.includes(needle);
+}
+
+/** Query relates to bound brand and/or generic. */
 function queryRelatesToBind(q: string, bind: PharmaBind): boolean {
   const needle = norm(q);
   if (needle.length < 2) return false;
-  const brand = norm(bind.brand);
-  const generic = norm(bind.generic);
-  const hit = (field: string) =>
-    Boolean(field) && (field.includes(needle) || needle.includes(field));
-  return hit(brand) || hit(generic);
+  return fieldMatchesQuery(bind.brand, needle) || fieldMatchesQuery(bind.generic, needle);
+}
+
+/** Typeahead WHERE: brand/generic by prefix or word; company by word; DAR only when the query looks like a code. */
+function medicineSearchOr(q: string): Prisma.MedicineWhereInput[] {
+  const insensitive = "insensitive" as const;
+  const or: Prisma.MedicineWhereInput[] = [
+    { brand: { startsWith: q, mode: insensitive } },
+    { brand: { contains: ` ${q}`, mode: insensitive } },
+    { brand: { contains: `-${q}`, mode: insensitive } },
+    { generic: { startsWith: q, mode: insensitive } },
+    { generic: { contains: ` ${q}`, mode: insensitive } },
+    { generic: { contains: `+ ${q}`, mode: insensitive } },
+    { generic: { contains: `+${q}`, mode: insensitive } },
+    { company: { startsWith: q, mode: insensitive } },
+    { company: { contains: ` ${q}`, mode: insensitive } },
+  ];
+  if (q.length >= 4) {
+    or.push({ brand: { contains: q, mode: insensitive } }, { generic: { contains: q, mode: insensitive } });
+  }
+  if (/\d/.test(q) || q.length >= 6) {
+    or.push({ dar: { contains: q, mode: insensitive } }, { externalId: { contains: q, mode: insensitive } });
+  }
+  return or;
 }
 
 /** Hit shares the bound generic (e.g. Cab 5 → Amlodipine while bound to Amlodipine). */
@@ -99,23 +135,29 @@ export class MedicinesService {
     const where: Record<string, unknown> = { isActive: true };
     if (query.system) where.system = query.system;
     if (q) {
-      where.OR = [
-        { brand: { contains: q, mode: "insensitive" } },
-        { generic: { contains: q, mode: "insensitive" } },
-        { company: { contains: q, mode: "insensitive" } },
-        { dar: { contains: q, mode: "insensitive" } },
-        { externalId: { contains: q, mode: "insensitive" } },
-      ];
+      where.OR = medicineSearchOr(q);
     }
 
     const binds = doctorId ? pharmaBindsForDoctor(controls, doctorId) : [];
 
-    const take = Math.min(limit * 3, 200);
+    const take = Math.min(Math.max(limit * 5, 40), 200);
     const rows = await this.prisma.medicine.findMany({
       where,
       orderBy: [{ boostScore: "desc" }, { searchRank: "asc" }, { brand: "asc" }],
       take,
     });
+    // Exact brand hits must not fall out of the take window when many prefixes share the letters.
+    const exactBrand = q
+      ? await this.prisma.medicine.findMany({
+          where: {
+            isActive: true,
+            ...(query.system ? { system: query.system } : {}),
+            brand: { equals: q, mode: "insensitive" },
+          },
+          orderBy: [{ boostScore: "desc" }, { searchRank: "asc" }, { form: "asc" }],
+          take: Math.min(limit, 40),
+        })
+      : [];
 
     // Active binds = typed query relates to that product (never activate from incidental row generics).
     const activeBinds = binds.filter(
@@ -131,7 +173,7 @@ export class MedicinesService {
             isActive: true,
             ...(query.system ? { system: query.system } : {}),
             generic: { contains: bind.generic, mode: "insensitive" },
-            brand: { contains: q, mode: "insensitive" },
+            brand: q.length >= 4 ? { contains: q, mode: "insensitive" } : { startsWith: q, mode: "insensitive" },
           },
           select: { id: true },
         });
@@ -182,7 +224,7 @@ export class MedicinesService {
     }
 
     const byId = new Map<string, (typeof rows)[number]>();
-    for (const m of [...pinnedRows, ...rows]) byId.set(m.id, m);
+    for (const m of [...pinnedRows, ...exactBrand, ...rows]) byId.set(m.id, m);
     let filtered = [...byId.values()];
 
     if (controls.searchBlocklist.length) {
@@ -194,7 +236,20 @@ export class MedicinesService {
       });
     }
 
-    if (doctorId || pinActive) {
+    const matchTier = (brand: string | null, generic: string | null) => {
+      const b = norm(brand);
+      const g = norm(generic);
+      const needle = norm(q);
+      if (!needle) return 9;
+      if (b === needle) return 0;
+      if (b.startsWith(needle)) return 1;
+      if (g.startsWith(needle)) return 2;
+      if (b.split(/[\s+\-/]+/).some((w) => w.startsWith(needle))) return 3;
+      if (g.split(/[\s+\-/]+/).some((w) => w.startsWith(needle))) return 3;
+      return 4;
+    };
+
+    if (q || doctorId || pinActive) {
       const discipline = normalizeDiscipline(query.discipline);
       const prefs = doctorId
         ? await this.prisma.doctorMedicinePref.findUnique({
@@ -215,6 +270,10 @@ export class MedicinesService {
           const pinDelta = scoreFor(b.brand, b.generic) - scoreFor(a.brand, a.generic);
           if (pinDelta !== 0) return pinDelta;
         }
+        if (q) {
+          const tierDelta = matchTier(a.brand, a.generic) - matchTier(b.brand, b.generic);
+          if (tierDelta !== 0) return tierDelta;
+        }
         const prefScore = (id: string) =>
           (fav.has(id) ? 2 : 0) + (recent.has(id) ? 1 : 0);
         const prefDelta = prefScore(b.id) - prefScore(a.id);
@@ -225,7 +284,7 @@ export class MedicinesService {
       });
     }
 
-    return filtered.slice(0, limit);
+    return filtered.slice(0, limit).map(jsonMedicine);
   }
 
   async getPrefs(doctorId: string, disciplineRaw?: string) {
@@ -279,27 +338,63 @@ export class MedicinesService {
     const where: Record<string, unknown> = {};
     if (typeof active === "boolean") where.isActive = active;
     if (q) {
-      where.OR = [
-        { brand: { contains: q, mode: "insensitive" as const } },
-        { generic: { contains: q, mode: "insensitive" as const } },
-        { company: { contains: q, mode: "insensitive" as const } },
-      ];
+      where.OR = medicineSearchOr(q);
     }
 
-    const [total, items] = await Promise.all([
-      this.prisma.medicine.count({ where }),
-      this.prisma.medicine.findMany({
+    const total = await this.prisma.medicine.count({ where });
+    let items;
+    if (q) {
+      // Rank prefix/exact brand ahead of generic word hits such as "Acetate" for "ace".
+      // Pull exact/prefix brands separately so they are not lost outside a 2000-row window.
+      const needle = norm(q);
+      const insensitive = "insensitive" as const;
+      const [exact, prefix, windowRows] = await Promise.all([
+        this.prisma.medicine.findMany({
+          where: { ...where, brand: { equals: q, mode: insensitive } },
+          orderBy: [{ boostScore: "desc" }, { searchRank: "asc" }, { brand: "asc" }],
+          take: 50,
+        }),
+        this.prisma.medicine.findMany({
+          where: { ...where, brand: { startsWith: q, mode: insensitive } },
+          orderBy: [{ boostScore: "desc" }, { searchRank: "asc" }, { brand: "asc" }],
+          take: 200,
+        }),
+        this.prisma.medicine.findMany({
+          where,
+          orderBy: [{ boostScore: "desc" }, { searchRank: "asc" }, { brand: "asc" }],
+          take: Math.min(2000, Math.max(total, safeSkip + safeTake)),
+        }),
+      ]);
+      const seen = new Set<string>();
+      const rows = [...exact, ...prefix, ...windowRows].filter((row) => {
+        if (seen.has(row.id)) return false;
+        seen.add(row.id);
+        return true;
+      });
+      const tier = (brand: string | null, generic: string | null) => {
+        const b = norm(brand);
+        const g = norm(generic);
+        if (b === needle) return 0;
+        if (b.startsWith(needle)) return 1;
+        if (b.split(/[\s+\-/]+/).some((w) => w.startsWith(needle))) return 2;
+        if (g.startsWith(needle)) return 3;
+        return 4;
+      };
+      rows.sort((a, b) => tier(a.brand, a.generic) - tier(b.brand, b.generic) || a.brand.localeCompare(b.brand));
+      items = rows.slice(safeSkip, safeSkip + safeTake);
+    } else {
+      items = await this.prisma.medicine.findMany({
         where,
         orderBy: [{ boostScore: "desc" }, { searchRank: "asc" }, { brand: "asc" }],
         take: safeTake,
         skip: safeSkip,
-      }),
-    ]);
+      });
+    }
 
     const page = Math.floor(safeSkip / safeTake) + 1;
     return {
       total,
-      items,
+      items: items.map(jsonMedicine),
       page,
       take: safeTake,
       pageCount: Math.max(1, Math.ceil(total / safeTake)),
@@ -334,7 +429,7 @@ export class MedicinesService {
       },
     });
 
-    return updated;
+    return jsonMedicine(updated);
   }
 
   async bulkRanking(actor: User, dto: BulkRankingDto) {
@@ -347,7 +442,7 @@ export class MedicinesService {
           searchRank: item.searchRank,
         },
       });
-      results.push(updated);
+      results.push(jsonMedicine(updated));
     }
 
     await this.prisma.auditLog.create({

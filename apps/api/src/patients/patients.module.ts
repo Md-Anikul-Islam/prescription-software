@@ -14,12 +14,34 @@ import {
   UseGuards,
 } from "@nestjs/common";
 import { IsArray, IsInt, IsNumber, IsOptional, IsString } from "class-validator";
-import { Role, User } from "@prisma/client";
+import { Prisma, Role, User } from "@prisma/client";
+import { asDate, clinicDay } from "../appointments/follow-up";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { Roles } from "../auth/roles.decorator";
 import { RolesGuard } from "../auth/roles.guard";
 import { loadEffectiveOrgControls } from "../org/org.module";
 import { PrismaService } from "../prisma/prisma.service";
+import { patientWhereFor } from "./patient-access";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+/** The most prescriptions, visits, labs or follow-ups one chart answer carries. */
+const CHART_MAX = 300;
+
+const SIGNED = ["SIGNED", "SUPERSEDED"] as const;
+
+/**
+ * A doctor's own patients: registered by them, prescribed for by them, or
+ * given a serial in one of their chambers. `p` is the patients table.
+ */
+const minePatient = (doctorId: string) => Prisma.sql`(
+  p.owner_doctor_id = ${doctorId}
+  OR EXISTS (SELECT 1 FROM prescriptions r WHERE r.patient_id = p.id AND r.doctor_id = ${doctorId})
+  OR EXISTS (
+    SELECT 1 FROM queue_items q JOIN user_chambers uc ON uc.chamber_id = q.chamber_id
+    WHERE q.patient_id = p.id AND uc.user_id = ${doctorId}
+  )
+)`;
 
 class CreatePatientDto {
   @IsString() name!: string;
@@ -66,7 +88,7 @@ class PatientsController {
     @Query("take") take?: string,
     @Query("page") page?: string
   ) {
-    const where = q
+    const text: Prisma.PatientWhereInput = q
       ? {
           OR: [
             { name: { contains: q, mode: "insensitive" as const } },
@@ -74,6 +96,8 @@ class PatientsController {
           ],
         }
       : {};
+    const visible = patientWhereFor(req.user);
+    const where: Prisma.PatientWhereInput = Object.keys(visible).length ? { AND: [text, visible] } : text;
     const clinical = req.user.role !== Role.ASSISTANT;
     const takeN = Math.min(100, Math.max(1, Number(take) || 25));
     const pageN = Math.max(1, Number(page) || 1);
@@ -126,19 +150,172 @@ class PatientsController {
     };
   }
 
+  /**
+   * The doctor's own patients, last seen first, each with their last
+   * prescription, how many they have, and the next booked follow-up.
+   */
+  @Get("mine")
+  @Roles(Role.DOCTOR)
+  async mine(
+    @Req() req: { user: User },
+    @Query("q") q?: string,
+    @Query("take") take?: string,
+    @Query("page") page?: string
+  ) {
+    const doctorId = req.user.id;
+    const takeN = Math.min(100, Math.max(1, Math.trunc(Number(take)) || 25));
+    const pageN = Math.max(1, Math.trunc(Number(page)) || 1);
+    const term = (q || "").trim();
+    // % and _ are typed as themselves, not as wildcards.
+    const like = `%${term.replace(/[\\%_]/g, "\\$&")}%`;
+    const where = term
+      ? Prisma.sql`${minePatient(doctorId)} AND (p.name ILIKE ${like} OR p.name_bn ILIKE ${like} OR p.phone ILIKE ${like})`
+      : minePatient(doctorId);
+
+    const [counted, seen] = await this.prisma.$transaction([
+      this.prisma.$queryRaw<Array<{ n: number }>>`SELECT count(*)::int AS n FROM patients p WHERE ${where}`,
+      this.prisma.$queryRaw<Array<{ id: string; last_seen: Date | null }>>`
+        SELECT p.id, s.last_seen
+        FROM patients p
+        CROSS JOIN LATERAL (
+          SELECT GREATEST(
+            (SELECT max(r.signed_at) FROM prescriptions r
+              WHERE r.patient_id = p.id AND r.doctor_id = ${doctorId} AND r.status IN ('SIGNED', 'SUPERSEDED')),
+            (SELECT max(q.created_at) FROM queue_items q JOIN user_chambers uc ON uc.chamber_id = q.chamber_id
+              WHERE q.patient_id = p.id AND uc.user_id = ${doctorId})
+          ) AS last_seen
+        ) s
+        WHERE ${where}
+        ORDER BY COALESCE(s.last_seen, p.created_at) DESC, p.id
+        LIMIT ${takeN} OFFSET ${(pageN - 1) * takeN}`,
+    ]);
+
+    const rows = await this.prisma.patient.findMany({
+      where: { id: { in: seen.map((r) => r.id) } },
+      include: {
+        prescriptions: {
+          where: { doctorId, status: { in: [...SIGNED] } },
+          orderBy: { signedAt: "desc" },
+          take: 1,
+          select: { diagnosis: true },
+        },
+        appointments: {
+          where: { doctorId, status: "booked", date: { gte: asDate(clinicDay(new Date())) } },
+          orderBy: { date: "asc" },
+          take: 1,
+          select: { date: true },
+        },
+        _count: { select: { prescriptions: { where: { doctorId, status: { in: [...SIGNED] } } } } },
+      },
+    });
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    const total = counted[0]?.n ?? 0;
+    return {
+      items: seen.flatMap((s) => {
+        const row = byId.get(s.id);
+        if (!row) return [];
+        const { prescriptions, appointments, _count, ...patient } = row;
+        return [
+          {
+            ...patient,
+            lastSeenAt: s.last_seen,
+            lastDiagnosis: prescriptions[0]?.diagnosis ?? null,
+            prescriptionCount: _count.prescriptions,
+            nextFollowUp: appointments[0]?.date.toISOString().slice(0, 10) ?? null,
+          },
+        ];
+      }),
+      total,
+      page: pageN,
+      take: takeN,
+      pageCount: Math.max(1, Math.ceil(total / takeN)),
+    };
+  }
+
+  /**
+   * Everything on one of the doctor's own patients: the record as stored, all
+   * prescriptions (other doctors' too, with their names), and the serials,
+   * lab results and follow-ups this doctor may see.
+   */
+  @Get(":id/chart")
+  @Roles(Role.DOCTOR)
+  async chart(@Req() req: { user: User }, @Param("id") id: string) {
+    const doctorId = req.user.id;
+    if (!UUID.test(id)) throw new NotFoundException("Patient not found");
+    const own = await this.prisma.$queryRaw<Array<{ id: string }>>`
+      SELECT p.id FROM patients p WHERE p.id = ${id} AND ${minePatient(doctorId)}`;
+    // The same answer whether the patient is another doctor's or does not exist.
+    if (!own.length) throw new NotFoundException("Patient not found");
+
+    const [patient, prescriptions, visits, labs, followUps] = await Promise.all([
+      this.prisma.patient.findUniqueOrThrow({ where: { id } }),
+      this.prisma.prescription.findMany({
+        where: { patientId: id, status: { in: [...SIGNED] } },
+        orderBy: { signedAt: "desc" },
+        take: CHART_MAX,
+        include: {
+          lines: { orderBy: { sortOrder: "asc" } },
+          doctor: { select: { id: true, fullName: true } },
+          chamber: { select: { id: true, name: true } },
+        },
+      }),
+      this.prisma.queueItem.findMany({
+        where: { patientId: id, chamber: { users: { some: { userId: doctorId } } } },
+        orderBy: { createdAt: "desc" },
+        take: CHART_MAX,
+        include: { chamber: { select: { id: true, name: true } } },
+      }),
+      this.prisma.labObservation.findMany({ where: { patientId: id }, orderBy: { observedAt: "desc" }, take: CHART_MAX }),
+      this.prisma.appointment.findMany({
+        where: { patientId: id, doctorId },
+        orderBy: { date: "desc" },
+        take: CHART_MAX,
+        include: { chamber: { select: { id: true, name: true } } },
+      }),
+    ]);
+
+    return {
+      patient,
+      prescriptions: prescriptions.map((rx) => {
+        if (rx.doctorId === doctorId) return rx;
+        const { shareToken: _share, verifyCode: _verify, ...rest } = rx;
+        return rest;
+      }),
+      visits: visits.map((v) => ({ ...v, visitDate: v.visitDate.toISOString().slice(0, 10) })),
+      labs,
+      followUps: followUps.map((a) => ({
+        id: a.id,
+        date: a.date.toISOString().slice(0, 10),
+        fromDay: a.fromDay.toISOString().slice(0, 10),
+        status: a.status,
+        chamber: a.chamber,
+        prescriptionId: a.prescriptionId,
+        createdAt: a.createdAt,
+      })),
+    };
+  }
+
   @Get(":id")
   @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.DOCTOR)
-  async get(@Param("id") id: string) {
+  async get(@Req() req: { user: User }, @Param("id") id: string) {
     // Demo localStorage ids like "P-10088" are not Postgres UUIDs — reject cleanly.
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
       throw new NotFoundException("Patient not found");
     }
-    const patient = await this.prisma.patient.findUnique({ where: { id } });
+    const visible = patientWhereFor(req.user);
+    const patient = await this.prisma.patient.findFirst({
+      where: Object.keys(visible).length ? { AND: [{ id }, visible] } : { id },
+    });
     if (!patient) throw new NotFoundException("Patient not found");
 
     // Chip strip: stored chronicMeds first, then unique brands from recent signed Rx.
+    // A doctor only sees brands they themselves prescribed.
     const recentRx = await this.prisma.prescription.findMany({
-      where: { patientId: id, status: { in: ["SIGNED", "SUPERSEDED"] } },
+      where: {
+        patientId: id,
+        status: { in: ["SIGNED", "SUPERSEDED"] },
+        ...(req.user.role === Role.DOCTOR ? { doctorId: req.user.id } : {}),
+      },
       orderBy: { signedAt: "desc" },
       take: 5,
       include: { lines: { orderBy: { sortOrder: "asc" }, select: { brand: true, dose: true, frequency: true } } },
@@ -221,7 +398,10 @@ class PatientsController {
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
       throw new NotFoundException("Patient not found");
     }
-    const existing = await this.prisma.patient.findUnique({ where: { id } });
+    const visible = patientWhereFor(req.user);
+    const existing = await this.prisma.patient.findFirst({
+      where: Object.keys(visible).length ? { AND: [{ id }, visible] } : { id },
+    });
     if (!existing) throw new NotFoundException("Patient not found");
 
     const clinicalOk =

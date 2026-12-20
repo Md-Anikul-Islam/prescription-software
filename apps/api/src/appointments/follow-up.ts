@@ -26,15 +26,16 @@ export function isoDay(raw: unknown): string | null {
 const MAX_AHEAD_DAYS = 2 * 365;
 
 /**
- * The follow-up day to book, or null for none: a real date after the visit day
- * and not years away. The content's date (`legacy`) wins over the sent one.
+ * The follow-up day to book, or null for none: a real date on or after the visit
+ * day (the date picker allows today) and not years away. The content's date
+ * (`legacy`) wins over the sent one.
  */
 export function followUpDay(visitDay: string, ...candidates: unknown[]): string | null {
   for (const c of candidates) {
     const day = isoDay(c);
     if (!day) continue;
     const ahead = (Date.parse(day) - Date.parse(visitDay)) / 86_400_000;
-    return ahead >= 1 && ahead <= MAX_AHEAD_DAYS ? day : null;
+    return ahead >= 0 && ahead <= MAX_AHEAD_DAYS ? day : null;
   }
   return null;
 }

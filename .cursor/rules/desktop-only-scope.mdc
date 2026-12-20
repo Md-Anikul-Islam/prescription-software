@@ -1,0 +1,18 @@
+---
+description: Agent work is desktop-only; push to main after finishing
+alwaysApply: true
+---
+
+# Desktop-only scope (Kawsar standing order)
+
+This agent works only on the **desktop** part of Clinical OS.
+
+- Repo: `D:\zisan\prescription` → `https://github.com/Zis-an/prescription-software`
+- Panel: Electron desktop (`apps/desktop`), plus shared UI/API only when the change is required for desktop behavior
+- Web-panel work belongs to Anik in `D:\zisan\prescription-Md-Anikul-Islam` → `https://github.com/Md-Anikul-Islam/prescription-software`. Do not take that work unless Kawsar explicitly asks.
+
+When a request is desktop-only, keep web copy and web behavior unchanged. Example: show the assigned assistant name in the desktop Patient drawer; leave the web drawer as it was unless asked to change web too.
+
+## After finishing
+
+Commit on **`main`** and **`git push origin main`** in the same effort, following `commit-push-main.mdc`. Skip only if Kawsar says not to push that change.

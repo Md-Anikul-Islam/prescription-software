@@ -198,18 +198,21 @@ export class CatalogIndex {
     return this.groups.filter((g) => g.section === section).slice(0, limit);
   }
 
-  /** Medicines matching the query: brand exact, brand starts, generic starts, word starts, contains; then platform boost and rank. */
+  /** Medicines matching the query: brand exact, brand starts, generic starts, word starts; contains only from 4 letters so "ace" is not every Paracetamol. */
   searchMedicines(query: string, limit = 50, blocklist: string[] = []): CatalogMedicine[] {
     const q = query.trim().toLowerCase();
     if (!q || blocklist.some((b) => b && q.includes(b.toLowerCase()))) return [];
     const hits: { m: CatalogMedicine; t: number }[] = [];
+    const wordStart = (s: string) => s.split(/[\s+\-/]+/).some((w) => w.startsWith(q));
     for (const m of this.meds) {
       let t: number;
       if (m.b === q) t = 0;
       else if (m.b.startsWith(q)) t = 1;
       else if (m.g.startsWith(q)) t = 2;
-      else if (m.b.includes(q)) t = m.b.split(/[\s-]+/).some((w) => w.startsWith(q)) ? 3 : 5;
-      else if (m.g.includes(q)) t = 4;
+      else if (wordStart(m.b)) t = 3;
+      else if (wordStart(m.g)) t = 3;
+      else if (q.length >= 4 && m.b.includes(q)) t = 5;
+      else if (q.length >= 4 && m.g.includes(q)) t = 4;
       else continue;
       hits.push({ m, t });
     }
@@ -226,12 +229,21 @@ export class CatalogIndex {
     return out;
   }
 
-  /** Platform-boosted medicines (admin score), for an empty search box. */
+  /** Platform-boosted medicines (admin score), for an empty search box. One chip per brand + form + strength. */
   topMedicines(limit = 25): CatalogMedicine[] {
-    return this.meds
+    const seen = new Set<string>();
+    const out: CatalogMedicine[] = [];
+    const ranked = this.meds
       .filter((m) => medScore(m) > 0 || m.rank < 1000)
-      .sort((a, b) => medScore(b) - medScore(a) || a.rank - b.rank || formOrder(a.form) - formOrder(b.form))
-      .slice(0, limit);
+      .sort((a, b) => medScore(b) - medScore(a) || a.rank - b.rank || formOrder(a.form) - formOrder(b.form));
+    for (const m of ranked) {
+      const k = `${m.b}|${m.form.toLowerCase()}|${m.strength.toLowerCase()}`;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      out.push(m);
+      if (out.length >= limit) break;
+    }
+    return out;
   }
 
   private generics: { generic: string; brands: number }[] | null = null;

@@ -120,6 +120,10 @@ async function api(path, options = {}) {
   const headers = { "Content-Type": "application/json", ...(options.headers || {}) };
   if (token) headers.Authorization = `Bearer ${token}`;
   const res = await fetch(`${apiBase()}${path}`, { ...options, headers, cache: "no-store" });
+  if (res.status === 401 && !String(path).startsWith("/auth/login")) {
+    logout();
+    throw new Error("Session expired — sign in again");
+  }
   if (!res.ok) {
     const err = await res.json().catch(() => ({ message: res.statusText }));
     throw new Error(err.message || res.statusText);

@@ -1,6 +1,8 @@
 /** Doctor handwritten signature for Rx pad (this PC; data URL). */
 
 const KEY = "cos.doctor.signature.v1";
+/** Fired on window when the signature is saved or cleared. */
+export const SIGNATURE_EVENT = "cos:doctor-signature";
 const MAX_EDGE = 480;
 const JPEG_QUALITY = 0.82;
 
@@ -53,6 +55,7 @@ export function clearDoctorSignature(): void {
   } catch {
     /* ignore */
   }
+  window.dispatchEvent(new Event(SIGNATURE_EVENT));
 }
 
 export function saveDoctorSignature(dataUrl: string, name?: string): DoctorSignature {
@@ -62,6 +65,7 @@ export function saveDoctorSignature(dataUrl: string, name?: string): DoctorSigna
     name: name || undefined,
   };
   localStorage.setItem(KEY, JSON.stringify(next));
+  window.dispatchEvent(new Event(SIGNATURE_EVENT));
   return next;
 }
 

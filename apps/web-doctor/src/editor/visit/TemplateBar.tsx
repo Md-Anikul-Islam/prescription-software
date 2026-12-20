@@ -1,33 +1,38 @@
 import { observer } from "mobx-react-lite";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { contentForGroup, groupStatus, summary } from "../../groups/apply";
-import { markGroupUsed, useDoctorGroups, type DoctorGroup } from "../../groups/store";
-import { useToast } from "../../lib/toast";
+import { contentForGroup, summary } from "../../groups/apply";
+import { searchTemplates } from "../../groups/search";
+import type { GroupView } from "../components/groups/GroupCard";
+import { sectionLabel, useTemplateActions, useTemplates } from "../components/groups/useTemplates";
 import { useEditor } from "../store/context";
+
+/** Rows shown at once; typing narrows the rest. */
+const MAX_ROWS = 30;
 
 /**
  * Templates at the top of the editor, before the patient: search and apply a
- * whole-prescription template (Enter), see which are applied and take one
- * back out (×), or create one (from a typed name, or from what is written).
+ * template (Enter), pick an applied one again to take it back out, edit one,
+ * or create one (from a typed name, or from what is written). The groups of
+ * every section are templates too; a tag says what each one fills. The
+ * layout button is at the right end.
  * Alt+T focuses the search.
  */
 export const TemplateBar = observer(function TemplateBar() {
-  const { doc, visit } = useEditor();
-  const { toast } = useToast();
-  const { list } = useDoctorGroups();
+  const { doc, ui, visit } = useEditor();
+  const { list: templates } = useTemplates();
+  const actions = useTemplateActions();
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const templates = useMemo(() => list.filter((g) => g.section === "all"), [list]);
-  const applied = templates.filter((t) => doc.content.groupsApplied.includes(t.id));
   const needle = q.trim().toLowerCase();
-  const shown = templates.filter((t) => !needle || `${t.name} ${summary(t.content)}`.toLowerCase().includes(needle)).slice(0, 12);
-  const exact = templates.some((t) => t.name.trim().toLowerCase() === needle);
+  const matches = useMemo(() => searchTemplates(templates, q, sectionLabel), [templates, q]);
+  const shown = matches.slice(0, MAX_ROWS);
+  const exact = templates.some((t) => t.section === "all" && t.name.trim().toLowerCase() === needle);
 
   // Rows: the templates, then "create" actions.
-  type Row = { kind: "tpl"; t: DoctorGroup } | { kind: "create" } | { kind: "fromWritten" };
+  type Row = { kind: "tpl"; t: GroupView } | { kind: "create" } | { kind: "fromWritten" };
   const rows: Row[] = [
     ...shown.map((t) => ({ kind: "tpl" as const, t })),
     ...(!exact ? [{ kind: "create" as const }] : []),
@@ -51,23 +56,18 @@ export const TemplateBar = observer(function TemplateBar() {
     setActive(0);
   };
 
-  const apply = (t: DoctorGroup, replace = false) => {
-    if (replace && !doc.isEmpty && !window.confirm(`Replace what is written now with “${t.name}”? Vitals and report values stay.`)) return;
-    const n = doc.applyGroup(t.name, t.content, { replace: replace ? "all" : undefined, groupId: t.id });
-    markGroupUsed(t.id);
-    toast(n ? `“${t.name}” applied: ${n} item${n === 1 ? "" : "s"}. Undo is in the bottom bar.` : `Everything in “${t.name}” is already written`, n ? "ok" : "info");
+  /** Applies a template; one that is fully applied already is taken back out. */
+  const pickTemplate = async (t: GroupView, replace = false) => {
+    const st = actions.status(t);
+    if (!replace && actions.isApplied(t) && st.written === st.total) actions.takeOut(t);
+    else if (!(await actions.apply(t, t.content, replace))) return;
     setQ("");
     close();
     inputRef.current?.blur();
   };
 
-  const takeOut = (t: DoctorGroup) => {
-    const n = doc.removeGroup(t.name, t.content, t.id);
-    toast(`“${t.name}” removed${n ? `: ${n} item${n === 1 ? "" : "s"}` : ""}. Undo is in the bottom bar.`, "ok");
-  };
-
   const run = (r: Row) => {
-    if (r.kind === "tpl") apply(r.t);
+    if (r.kind === "tpl") pickTemplate(r.t);
     else if (r.kind === "create") visit.openBuilder({ section: "all", name: q.trim() || undefined });
     else visit.openBuilder({ section: "all", name: q.trim() || doc.content.dx[0]?.label, content: contentForGroup(doc.content, "all") });
     if (r.kind !== "tpl") {
@@ -124,15 +124,19 @@ export const TemplateBar = observer(function TemplateBar() {
                   </li>
                 );
               }
-              const st = groupStatus(doc.content, r.t.content);
-              const isApplied = doc.content.groupsApplied.includes(r.t.id);
+              const st = actions.status(r.t);
+              const isApplied = actions.isApplied(r.t);
               return (
-                <li key={r.t.id} role="option" aria-selected={on} className={`rxe-tplbar-row${on ? " is-active" : ""}`} onMouseEnter={() => setActive(i)} onClick={() => run(r)}>
+                <li key={r.t.id} role="option" aria-selected={on} className={`rxe-tplbar-row${on ? " is-active" : ""}`} onMouseEnter={() => setActive(i)} onClick={() => run(r)} title={isApplied && st.written === st.total ? "Applied: pick again to take it out" : undefined}>
                   <span className="rxe-tplbar-main">
-                    <strong>{r.t.name}</strong>
+                    <span className="rxe-tplbar-name">
+                      <strong>{r.t.name}</strong>
+                      <span className={`rxe-tpl-section${r.t.section === "all" ? " is-all" : ""}`}>{sectionLabel(r.t.section)}</span>
+                    </span>
                     <small className="rxe-muted">
                       {summary(r.t.content)}
                       {r.t.useCount ? ` · used ${r.t.useCount}×` : ""}
+                      {r.t.owner === "preset" ? " · preset" : ""}
                     </small>
                   </span>
                   {(isApplied || st.written > 0) && (
@@ -144,7 +148,7 @@ export const TemplateBar = observer(function TemplateBar() {
                       className="rxe-link"
                       onClick={(e) => {
                         e.stopPropagation();
-                        apply(r.t, true);
+                        pickTemplate(r.t, true);
                       }}
                     >
                       Replace
@@ -156,35 +160,27 @@ export const TemplateBar = observer(function TemplateBar() {
                         e.stopPropagation();
                         setQ("");
                         close();
-                        visit.openBuilder({ section: "all", id: r.t.id, name: r.t.name, content: r.t.content });
+                        visit.openBuilder({ section: r.t.section, id: r.t.owner === "mine" ? r.t.id : undefined, name: r.t.name, content: r.t.content });
                       }}
                     >
-                      Edit
+                      {r.t.owner === "mine" ? "Edit" : "Edit a copy"}
                     </button>
                   </span>
                 </li>
               );
             })}
+            {matches.length > shown.length && (
+              <li className="rxe-tplbar-more rxe-muted" role="presentation">
+                {matches.length - shown.length} more: type to narrow the list
+              </li>
+            )}
           </ul>
         )}
       </div>
 
-      {applied.length > 0 && (
-        <ul className="rxe-tplbar-applied" aria-label="Applied templates">
-          {applied.map((t) => (
-            <li key={t.id} className="rxe-chip is-on">
-              ✓ {t.name}
-              <button type="button" className="rxe-chip-x" aria-label={`Remove template ${t.name}`} title="Take this template's items out" onClick={() => takeOut(t)}>
-                ×
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-
       <span className="rxe-tplbar-spacer" />
-      <button type="button" className="rxe-btn" onClick={() => visit.open("templates")}>
-        All templates{templates.length ? ` (${templates.length})` : ""}
+      <button type="button" className={`rxe-btn${ui.layoutOpen ? " is-on" : ""}`} aria-expanded={ui.layoutOpen} onClick={() => ui.setLayoutOpen(!ui.layoutOpen)}>
+        Layout
       </button>
     </div>
   );
