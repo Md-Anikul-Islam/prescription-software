@@ -1,0 +1,383 @@
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+  ServiceUnavailableException,
+} from "@nestjs/common";
+import { Prisma, PrescriptionStatus, Role, type User } from "@prisma/client";
+import { randomBytes } from "node:crypto";
+import { asDate, clinicDay } from "../appointments/follow-up";
+import { allocateQueueSerial, withSerialRetry } from "../common/queue-serial";
+import { todayVisitDate, todayVisitDateCandidates } from "../common/visit-date";
+import { loadEffectiveOrgControls } from "../org/org.module";
+import { PrismaService } from "../prisma/prisma.service";
+import { called, callNextIfAutomatic, frontPosition, lockQueue } from "./queue-flow";
+import {
+  DEFAULT_SETUP,
+  MAX_SETUP_CHARS,
+  movedOrder,
+  normalizeSetup,
+  publicName,
+  QUEUE_ORDER,
+  type VisitType,
+} from "./queue-rules";
+
+export const QUEUE_STATUSES = ["waiting", "current", "done", "skipped"] as const;
+type QueueStatus = (typeof QUEUE_STATUSES)[number];
+
+function normalizeQueueStatus(raw: unknown): QueueStatus {
+  const s = String(raw || "").trim().toLowerCase();
+  if (s === "called" || s === "in_consult" || s === "in-consult" || s === "consult") {
+    return "current";
+  }
+  if (s === "completed" || s === "finished") return "done";
+  if ((QUEUE_STATUSES as readonly string[]).includes(s)) return s as QueueStatus;
+  throw new BadRequestException(`Invalid queue status "${String(raw)}". Use waiting|current|done|skipped`);
+}
+
+const PATIENT_QUEUE_SELECT = {
+  id: true,
+  name: true,
+  nameBn: true,
+  phone: true,
+  ageYears: true,
+  sex: true,
+  weightKg: true,
+  heightCm: true,
+  bloodGroup: true,
+  address: true,
+  chronicMeds: true,
+  allergies: true,
+  conditions: true,
+} as const;
+
+const WITH_PATIENT = { patient: { select: PATIENT_QUEUE_SELECT } } as const;
+type Row = Prisma.QueueItemGetPayload<{ include: typeof WITH_PATIENT }>;
+
+const newKey = () => randomBytes(18).toString("base64url");
+
+@Injectable()
+export class QueueService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async assertChamberAccess(user: User, chamberId: string) {
+    if (user.role === Role.SUPER_ADMIN || user.role === Role.ADMIN) return;
+    const link = await this.prisma.userChamber.findUnique({
+      where: { userId_chamberId: { userId: user.id, chamberId } },
+    });
+    if (!link) throw new ForbiddenException("You are not assigned to this chamber");
+  }
+
+  private async assertCanChange(user: User, chamberId: string) {
+    const controls = await loadEffectiveOrgControls(this.prisma, user);
+    if (!controls.queueEnabled) {
+      throw new ServiceUnavailableException("The queue is temporarily locked by Super Admin or your clinic plan");
+    }
+    await this.assertChamberAccess(user, chamberId);
+  }
+
+  private async rowFor(user: User, id: string) {
+    const row = await this.prisma.queueItem.findUnique({ where: { id } });
+    if (!row) throw new NotFoundException("Queue item not found");
+    await this.assertCanChange(user, row.chamberId);
+    return row;
+  }
+
+  /**
+   * Fills the visit type where staff did not choose one: a follow-up when a
+   * doctor of this chamber prescribed for the patient before they joined the queue.
+   */
+  private async withVisitType(chamberId: string, rows: Row[]) {
+    const unset = rows.filter((r) => !r.visitType).map((r) => r.patientId);
+    const firstRx = new Map<string, Date>();
+    if (unset.length) {
+      const seen = await this.prisma.prescription.groupBy({
+        by: ["patientId"],
+        where: {
+          patientId: { in: unset },
+          status: { not: PrescriptionStatus.DRAFT },
+          signedAt: { not: null },
+          doctor: { chambers: { some: { chamberId } } },
+        },
+        _min: { signedAt: true },
+      });
+      for (const s of seen) if (s._min.signedAt) firstRx.set(s.patientId, s._min.signedAt);
+    }
+    return rows.map((r) => {
+      const first = firstRx.get(r.patientId);
+      const guessed: VisitType = first && first < r.createdAt ? "followup" : "new";
+      return { ...r, visitType: r.visitType ?? guessed };
+    });
+  }
+
+  private async one(id: string) {
+    const row = await this.prisma.queueItem.findUniqueOrThrow({ where: { id }, include: WITH_PATIENT });
+    return (await this.withVisitType(row.chamberId, [row]))[0];
+  }
+
+  /** Today's queue in calling order. */
+  async list(user: User, chamberId: string) {
+    await this.assertChamberAccess(user, chamberId);
+    const rows = await this.prisma.queueItem.findMany({
+      where: { chamberId, visitDate: { in: todayVisitDateCandidates() } },
+      orderBy: QUEUE_ORDER,
+      include: WITH_PATIENT,
+    });
+    return this.withVisitType(chamberId, rows);
+  }
+
+  /** Everything the queue page shows: the queue, and today's booked patients who have no serial yet. */
+  async board(user: User, chamberId: string) {
+    const [rows, setup, booked] = await Promise.all([
+      this.list(user, chamberId),
+      this.prisma.queueSetup.findUnique({ where: { chamberId }, select: { updatedAt: true } }),
+      this.prisma.appointment.findMany({
+        where: {
+          status: "booked",
+          date: asDate(clinicDay(new Date())),
+          // A doctor's bookings without a chamber show wherever that doctor works today.
+          OR: [{ chamberId }, ...(user.role === Role.DOCTOR ? [{ chamberId: null }] : [])],
+          ...(user.role === Role.DOCTOR ? { doctorId: user.id } : {}),
+        },
+        orderBy: { createdAt: "asc" },
+        select: {
+          id: true,
+          patientId: true,
+          patient: { select: { id: true, name: true, nameBn: true, phone: true, ageYears: true, sex: true } },
+        },
+      }),
+    ]);
+    const here = new Set(rows.map((r) => r.patientId));
+    const expected = booked.filter((b) => !here.has(b.patientId) && here.add(b.patientId));
+    return {
+      rows,
+      booked: expected.map((b) => ({ id: b.id, patient: b.patient })),
+      setupVersion: setup?.updatedAt.toISOString() ?? "",
+    };
+  }
+
+  async create(
+    user: User,
+    dto: {
+      chamberId: string;
+      patientId: string;
+      feeBdt?: number;
+      vitalsJson?: Prisma.InputJsonObject;
+      visitType?: string;
+    }
+  ) {
+    await this.assertCanChange(user, dto.chamberId);
+    const patient = await this.prisma.patient.findUnique({ where: { id: dto.patientId }, select: { id: true } });
+    if (!patient) throw new NotFoundException("Patient not found");
+    const visitDate = todayVisitDate();
+    const row = await withSerialRetry(() =>
+      this.prisma.$transaction(async (tx) => {
+        const serial = await allocateQueueSerial(tx, dto.chamberId, visitDate);
+        return tx.queueItem.create({
+          data: {
+            chamberId: dto.chamberId,
+            patientId: dto.patientId,
+            serial,
+            feeBdt: dto.feeBdt,
+            vitalsJson: dto.vitalsJson,
+            visitType: dto.visitType,
+            visitDate,
+            status: "waiting",
+          },
+        });
+      })
+    );
+    return this.one(row.id);
+  }
+
+  async update(
+    user: User,
+    id: string,
+    body: { status?: string; feeBdt?: number; vitalsJson?: Prisma.InputJsonObject; visitType?: string }
+  ) {
+    const { chamberId } = await this.rowFor(user, id);
+    const nextStatus = body.status !== undefined ? normalizeQueueStatus(body.status) : undefined;
+
+    await this.prisma.$transaction(async (tx) => {
+      await lockQueue(tx, chamberId);
+      const existing = await tx.queueItem.findUniqueOrThrow({ where: { id } });
+      const day = { chamberId, visitDate: existing.visitDate };
+      if (nextStatus === "current") {
+        // Only one "current" per chamber/day. The one sent back waits at the front.
+        await tx.queueItem.updateMany({
+          where: { ...day, status: "current", NOT: { id } },
+          data: { status: "waiting", position: await frontPosition(tx, day) },
+        });
+      }
+      const back = nextStatus === "waiting" && existing.status !== "waiting";
+      await tx.queueItem.update({
+        where: { id },
+        data: {
+          status: nextStatus,
+          feeBdt: body.feeBdt,
+          vitalsJson: body.vitalsJson,
+          visitType: body.visitType,
+          ...(back ? { position: await frontPosition(tx, day) } : {}),
+        },
+      });
+      // Saving a prescription twice must not call two patients.
+      if (nextStatus === "done" && existing.status !== "done") await callNextIfAutomatic(tx, day);
+    });
+    return this.one(id);
+  }
+
+  /**
+   * Calls a patient: the given one, or the next waiting (of one visit type).
+   * Whoever was in the room is finished. Calling the patient in the room
+   * announces them again. `currentId` is who the caller sees in the room; when
+   * that is out of date nothing is called, so a double press cannot skip anyone.
+   */
+  async call(
+    user: User,
+    dto: { chamberId: string; id?: string; visitType?: string; currentId?: string | null }
+  ) {
+    await this.assertCanChange(user, dto.chamberId);
+    const before = await this.list(user, dto.chamberId);
+    const typeOf = new Map(before.map((r) => [r.id, r.visitType]));
+
+    const id = await this.prisma.$transaction(async (tx) => {
+      await lockQueue(tx, dto.chamberId);
+      const rows = await tx.queueItem.findMany({
+        where: {
+          chamberId: dto.chamberId,
+          visitDate: { in: todayVisitDateCandidates() },
+          status: { in: ["waiting", "current"] },
+        },
+        orderBy: QUEUE_ORDER,
+      });
+      const current = rows.find((r) => r.status === "current") ?? null;
+      if (dto.currentId !== undefined && (dto.currentId || null) !== (current?.id ?? null)) {
+        throw new ConflictException("The queue has just changed. Check it and call again.");
+      }
+      const target = dto.id
+        ? rows.find((r) => r.id === dto.id)
+        : rows.find((r) => r.status === "waiting" && (!dto.visitType || typeOf.get(r.id) === dto.visitType));
+      if (!target) {
+        throw new NotFoundException(dto.id ? "This patient is no longer waiting" : "Nobody is waiting");
+      }
+      if (current && current.id !== target.id) {
+        await tx.queueItem.updateMany({
+          where: { chamberId: dto.chamberId, visitDate: current.visitDate, status: "current" },
+          data: { status: "done" },
+        });
+      }
+      await tx.queueItem.update({ where: { id: target.id }, data: called() });
+      return target.id;
+    });
+    return this.one(id);
+  }
+
+  /** Moves a waiting patient next to another, and to the other lane when `visitType` is given. */
+  async move(
+    user: User,
+    id: string,
+    dto: { beforeId?: string; afterId?: string; visitType?: string }
+  ) {
+    const { chamberId, visitDate } = await this.rowFor(user, id);
+    await this.prisma.$transaction(async (tx) => {
+      await lockQueue(tx, chamberId);
+      const waiting = await tx.queueItem.findMany({
+        where: { chamberId, visitDate, status: "waiting" },
+        orderBy: QUEUE_ORDER,
+        select: { id: true, position: true },
+      });
+      const ids = waiting.map((r) => r.id);
+      const order = ids.includes(id) ? movedOrder(ids, id, dto) : null;
+      if (!order) throw new ConflictException("The queue has just changed. Try the move again.");
+      const was = new Map(waiting.map((r) => [r.id, r.position]));
+      for (const [i, rowId] of order.entries()) {
+        const visitType = rowId === id ? dto.visitType : undefined;
+        if (was.get(rowId) !== i + 1 || visitType) {
+          await tx.queueItem.update({ where: { id: rowId }, data: { position: i + 1, visitType } });
+        }
+      }
+    });
+    return this.list(user, chamberId);
+  }
+
+  // Setup and the waiting-room screen
+
+  private setupOut(row: { screenKey: string; config: unknown; updatedAt: Date }) {
+    return { screenKey: row.screenKey, config: normalizeSetup(row.config), version: row.updatedAt.toISOString() };
+  }
+
+  async getSetup(user: User, chamberId: string) {
+    await this.assertChamberAccess(user, chamberId);
+    const row = await this.prisma.queueSetup.upsert({
+      where: { chamberId },
+      create: { chamberId, screenKey: newKey(), config: DEFAULT_SETUP },
+      update: {},
+    });
+    return this.setupOut(row);
+  }
+
+  async saveSetup(user: User, chamberId: string, raw: unknown) {
+    await this.assertChamberAccess(user, chamberId);
+    const config = normalizeSetup(raw);
+    if (JSON.stringify(config).length > MAX_SETUP_CHARS) {
+      throw new BadRequestException("The slide images are too large together. Remove one or use smaller images.");
+    }
+    const row = await this.prisma.queueSetup.upsert({
+      where: { chamberId },
+      create: { chamberId, screenKey: newKey(), config },
+      update: { config },
+    });
+    return this.setupOut(row);
+  }
+
+  /** A new screen link; screens using the old one stop showing the queue. */
+  async renewScreenKey(user: User, chamberId: string) {
+    await this.assertChamberAccess(user, chamberId);
+    await this.getSetup(user, chamberId);
+    return this.setupOut(await this.prisma.queueSetup.update({ where: { chamberId }, data: { screenKey: newKey() } }));
+  }
+
+  private async byKey(key: string) {
+    const row = await this.prisma.queueSetup.findUnique({
+      where: { screenKey: key },
+      include: { chamber: { select: { name: true, isActive: true } } },
+    });
+    if (!row || !row.chamber.isActive) throw new NotFoundException("This screen link is no longer valid");
+    return row;
+  }
+
+  async screenSetup(key: string) {
+    const row = await this.byKey(key);
+    return { chamberName: row.chamber.name, version: row.updatedAt.toISOString(), config: normalizeSetup(row.config) };
+  }
+
+  /** What the public screen may know: serials, and names as far as the setup allows. */
+  async screen(key: string) {
+    const setup = await this.byKey(key);
+    const config = normalizeSetup(setup.config);
+    const rows = await this.prisma.queueItem.findMany({
+      where: {
+        chamberId: setup.chamberId,
+        visitDate: { in: todayVisitDateCandidates() },
+        status: { in: ["waiting", "current"] },
+      },
+      orderBy: QUEUE_ORDER,
+      select: { id: true, serial: true, status: true, callCount: true, patient: { select: { name: true, nameBn: true } } },
+    });
+    const person = (r: (typeof rows)[number]) => ({
+      serial: r.serial,
+      name: publicName(r.patient.name, config.names),
+      nameBn: publicName(r.patient.nameBn, config.names),
+    });
+    const now = rows.find((r) => r.status === "current");
+    const waiting = rows.filter((r) => r.status === "waiting");
+    return {
+      version: setup.updatedAt.toISOString(),
+      now: now ? { ...person(now), call: `${now.id}:${now.callCount}` } : null,
+      next: waiting.slice(0, config.nextCount).map(person),
+      waiting: waiting.length,
+    };
+  }
+}

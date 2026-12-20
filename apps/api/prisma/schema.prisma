@@ -187,6 +187,7 @@ model Chamber {
   users         UserChamber[]
   prescriptions Prescription[]
   queueItems    QueueItem[]
+  queueSetup    QueueSetup?
   printProfiles PrintProfile[]
   appointments  Appointment[]
 
@@ -389,6 +390,13 @@ model QueueItem {
   feeBdt      Int?     @map("fee_bdt")
   vitalsJson  Json?    @map("vitals_json")
   visitDate   DateTime @default(now()) @map("visit_date") @db.Date
+  /// Order in the queue; ties go by serial. New rows keep the default, so they join at the end.
+  position    Int      @default(1000000)
+  /// new | followup when staff chose it; null = worked out from past prescriptions.
+  visitType   String?  @map("visit_type")
+  /// Last call into the room, and how many times (a higher count = announce again).
+  calledAt    DateTime? @map("called_at")
+  callCount   Int      @default(0) @map("call_count")
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
 
@@ -398,6 +406,20 @@ model QueueItem {
   @@unique([chamberId, visitDate, serial])
   @@index([chamberId, visitDate, status])
   @@map("queue_items")
+}
+
+/// Waiting-room screen and voice for a chamber. `screenKey` opens the read-only screen without a login.
+model QueueSetup {
+  chamberId String   @id @map("chamber_id")
+  screenKey String   @unique @map("screen_key")
+  /// QueueSetupConfig, see src/queue/queue-rules.ts
+  config    Json
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  chamber Chamber @relation(fields: [chamberId], references: [id], onDelete: Cascade)
+
+  @@map("queue_setups")
 }
 
 model AuditLog {
