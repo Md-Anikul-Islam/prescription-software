@@ -5,10 +5,9 @@
  * Engine policy (assistant only): always Chrome/Edge Web Speech —
  * - Web: in-browser SpeechRecognition (Chrome/Edge tab)
  * - Desktop: IPC → real Chrome/Edge helper (Electron Web Speech is unusable)
- * Doctor clinical Mic may still use Whisper; assistant intake does not.
+ * Only doctor medicine search uses Whisper; assistant intake does not.
  */
 
-import { localDictateStop } from "./local-stt.js";
 import {
   dictateModeForControl,
   repairSpeechTranscript,
@@ -174,15 +173,7 @@ let usingLocalHttp = false;
 
 function stopActive() {
   stopRequested = true;
-  try {
-    void window.clinicalOSDesktop?.dictateStop?.();
-  } catch {
-    /* ignore */
-  }
-  if (usingLocalHttp) {
-    void localDictateStop();
-    usingLocalHttp = false;
-  }
+  usingLocalHttp = false;
   try {
     activeRec?.abort?.();
     activeRec?.stop();

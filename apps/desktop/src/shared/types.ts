@@ -79,9 +79,9 @@ export interface ClinicalOSDesktopApi {
     progress?: number;
   }>;
   /**
-   * Desktop-only dictation: prefers local Whisper sidecar, then Chrome/Edge Web
-   * Speech, then Windows SAPI. Electron's own Chromium Web Speech usually errors
-   * with "network".
+   * Desktop dictation. Only medicine search (`mode: "drug"`, English) uses
+   * Whisper + Ollama. Every other Mic uses the Chrome/Edge helper, then Windows
+   * SAPI if no Chrome/Edge binary exists. Electron Web Speech errors with "network".
    */
   dictateOnce?: (opts?: { lang?: string; seconds?: number; mode?: string }) => Promise<{
     ok: boolean;

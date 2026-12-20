@@ -1955,6 +1955,7 @@ export function WorkbenchPage() {
                       )
                     }
                     label="Dictate dose"
+                    sttMode="chrome"
                   />
                   <input
                     aria-label="Dose"

@@ -205,7 +205,7 @@ Three parts in one editor:
 ### 5.7 Advice (`adv`)
 
 - **List:** advice terms stored **in Bangla and English pairs**. Search works in English, Banglish and Bangla. Field: note.
-- **Voice to text:** a mic button in the search box and in each note, reusing `DictationMic`/`voiceDictation.ts` (Chrome/Edge STT for BN+EN on web, local Whisper on desktop). Dictated text first matches against advice terms; if none match, it's added as free text.
+- **Voice to text:** a mic button in the search box and in each note, reusing `DictationMic`/`voiceDictation.ts`. Advice and other non-medicine Mic use Chrome/Edge STT. Only medicine search uses local Whisper + Ollama. Dictated text first matches against advice terms; if none match, it's added as free text.
 - **Groups:** advice groups, e.g. "Diabetic diet".
 - **Print:** Bangla or English according to the print profile language.
 
