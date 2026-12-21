@@ -84,6 +84,7 @@ export class BillingCheckoutService {
   async clinicSnapshot(user: User) {
     if (!user.clinicId) throw new BadRequestException("No clinic on this account");
     await this.refreshLifecycle(user.clinicId);
+    await this.reconcilePaidSubscriptions();
     const clinic = await this.prisma.clinic.findUnique({
       where: { id: user.clinicId },
       select: { id: true, name: true, phone: true, inviteCode: true, ownerUserId: true },
@@ -438,7 +439,12 @@ export class BillingCheckoutService {
       include: { plan: true, subscription: true },
     });
     if (!payment) throw new NotFoundException("Payment not found");
-    if (payment.status === BillingPaymentStatus.PAID) return payment;
+    if (payment.status === BillingPaymentStatus.PAID) {
+      if (payment.subscription.status !== SubscriptionStatus.ACTIVE) {
+        await this.activateSubscriptionForPaidPayment(payment, meta);
+      }
+      return this.prisma.billingPayment.findUnique({ where: { id: payment.id } });
+    }
     if (
       payment.status !== BillingPaymentStatus.PENDING &&
       payment.status !== BillingPaymentStatus.REVIEW &&
@@ -536,6 +542,86 @@ export class BillingCheckoutService {
       });
     });
     return this.prisma.billingPayment.findUnique({ where: { id: payment.id } });
+  }
+
+  /** SSLCommerz success activates the clinic. This repairs a paid row whose subscription stayed inactive. */
+  async reconcilePaidSubscriptions() {
+    const paid = await this.prisma.billingPayment.findMany({
+      where: {
+        status: BillingPaymentStatus.PAID,
+        subscription: { status: { not: SubscriptionStatus.ACTIVE } },
+      },
+      take: 100,
+      orderBy: { paidAt: "desc" },
+    });
+    for (const payment of paid) {
+      await this.activatePaidPayment(payment.id, {
+        valId: payment.valId,
+        bankTranId: payment.bankTranId,
+        cardType: payment.cardType,
+        riskLevel: payment.riskLevel,
+      });
+    }
+    return { repaired: paid.length };
+  }
+
+  private async activateSubscriptionForPaidPayment(
+    payment: {
+      id: string;
+      clinicId: string;
+      subscriptionId: string;
+      planId: string;
+      tranId: string;
+      bankTranId: string | null;
+      plan: { intervalMonths: number; name: string };
+      subscription: {
+        status: SubscriptionStatus;
+        currentPeriodStart: Date | null;
+        currentPeriodEnd: Date | null;
+        paymentNote: string | null;
+        activatedById: string | null;
+      };
+    },
+    meta: { bankTranId?: string | null; actorId?: string | null }
+  ) {
+    const now = new Date();
+    const months = payment.plan.intervalMonths || 1;
+    const currentEnd = payment.subscription.currentPeriodEnd;
+    const base =
+      payment.subscription.status === SubscriptionStatus.ACTIVE &&
+      currentEnd &&
+      currentEnd.getTime() > now.getTime()
+        ? currentEnd
+        : now;
+    const end = new Date(base);
+    end.setMonth(end.getMonth() + months);
+    await this.prisma.$transaction(async (tx) => {
+      await tx.subscription.updateMany({
+        where: {
+          clinicId: payment.clinicId,
+          status: SubscriptionStatus.ACTIVE,
+          id: { not: payment.subscriptionId },
+        },
+        data: { status: SubscriptionStatus.CANCELLED },
+      });
+      await tx.subscription.update({
+        where: { id: payment.subscriptionId },
+        data: {
+          planId: payment.planId,
+          status: SubscriptionStatus.ACTIVE,
+          currentPeriodStart: base === now ? now : payment.subscription.currentPeriodStart || now,
+          currentPeriodEnd: end,
+          cancelAtPeriodEnd: false,
+          paymentNote: meta.bankTranId || payment.bankTranId
+            ? `SSLCommerz ${meta.bankTranId || payment.bankTranId}`
+            : payment.subscription.paymentNote,
+          activatedById: meta.actorId || payment.subscription.activatedById,
+          activatedAt: now,
+          checkoutTokenHash: null,
+          checkoutTokenExpiresAt: null,
+        },
+      });
+    });
   }
 
   async approveReviewedPayment(paymentId: string, actorId: string) {
