@@ -106,6 +106,10 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
     }
     let live = true;
     setLoading(true);
+    // Do not paint the local catalogue first: it has no pharma-bind order, so a
+    // bound brand would jump to the top only after the API answered.
+    setPreferServer(false);
+    setServerHits([]);
     const n = Math.min(limit, MATCH_MAX_SERVER);
     const t = window.setTimeout(() => {
       searchMedicines(q, n)
@@ -174,7 +178,8 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
   let options: Option[] = [];
   let more = false;
   if (brandSearch) {
-    const hits = preferServer ? serverHits : localHits;
+    // Online: keep the API order (bound brands first). Local catalogue only after the API fails.
+    const hits = preferServer ? serverHits : loading ? [] : localHits;
     options = [...hits.map((hit) => ({ hit })), { typed: q }];
     more = hits.length >= limit && limit < matchMax;
   } else if (genericMode && picked) {
