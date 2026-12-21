@@ -25,7 +25,7 @@ export const ChiefComplaintEditor = observer(function ChiefComplaintEditor(props
         placeholder="Type a complaint, e.g. fever, and press Enter"
         dictate={{
           label: "Dictate complaint",
-          sttMode: "clinical",
+          sttMode: "chrome",
           preferLang: locale === "bn" ? "bn-BD" : "en-US",
         }}
         onAdd={(s) => ui.open("cc", "list", doc.addItem("cc", newChiefComplaint(s.label)))}

@@ -26,6 +26,7 @@ export function normalizeFrequency(raw) {
 
 export function formatFrequency(raw, locale = "both") {
   const value = normalizeFrequency(raw);
+  if (!value) return "";
   const opt = FREQ_OPTIONS.find((o) => o.value === value);
   if (!opt) return String(raw || "").trim();
   if (locale === "en") return opt.labelEn;

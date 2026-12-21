@@ -3,6 +3,7 @@ export const IpcChannels = {
   APP_INFO: "clinical-os:app-info",
   DATA_PATH: "clinical-os:data-path",
   PRINT: "clinical-os:print",
+  SAVE_PDF: "clinical-os:save-pdf",
   PRINT_ROOT: "clinical-os:print-root",
   READ_PRINT_ASSET: "clinical-os:read-print-asset",
   SYNC_STATUS: "clinical-os:sync-status",
@@ -16,7 +17,7 @@ export const IpcChannels = {
   LOCAL_DB_INFO: "clinical-os:local-db-info",
   UPDATE_STATUS: "clinical-os:update-status",
   UPDATE_CHECK: "clinical-os:update-check",
-  /** Desktop dictation: local Whisper → Chrome/Edge → Windows SAPI. */
+  /** Desktop dictation: medicine search Whisper+Ollama; all other Mic Chrome/Edge. */
   DICTATE_ONCE: "clinical-os:dictate-once",
   /** End local Whisper recording early. */
   DICTATE_STOP: "clinical-os:dictate-stop",

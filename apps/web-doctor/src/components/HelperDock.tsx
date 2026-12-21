@@ -14,7 +14,6 @@ import type {
   HelperMessage,
 } from "../api/types";
 import { collectClientFindings, listErrors } from "../lib/errorJournal";
-import { dictateOnceLocal, localDictateStop, probeLocalStt } from "../lib/localStt";
 import { getOrgPublicCached } from "../lib/orgControls";
 import { getStatus } from "../sync/engine";
 import { useToast } from "../lib/toast";
@@ -365,7 +364,7 @@ export function HelperDock() {
       if (inElectron && typeof desktopDictate === "function") {
         setListening(true);
         try {
-          const result = await desktopDictate({ lang: "en-US", seconds: 12 });
+          const result = await desktopDictate({ lang: "en-US", seconds: 7, mode: "chrome" });
           if (result?.ok && String(result.transcript || "").trim()) {
             void send(String(result.transcript).trim());
           } else if (result?.error) {
@@ -383,44 +382,13 @@ export function HelperDock() {
         return;
       }
 
-      // Chrome same PC: local Whisper sidecar when Desktop/STT is running.
-      // Mic/device failures fall through to browser Web Speech (do not block).
-      let whisperHandled = false;
-      if (await probeLocalStt()) {
-        setListening(true);
-        try {
-          const result = await dictateOnceLocal({ lang: "en-US", seconds: 12 });
-          const err = String(result.error || "");
-          const micFail =
-            !!result.fallback ||
-            /microphone|device\s*-?\d+|querying device|record failed|audio.?capture|no mic/i.test(
-              err
-            );
-          if (result.ok && result.transcript.trim()) {
-            whisperHandled = true;
-            void send(result.transcript.trim());
-          } else if (!micFail && result.error) {
-            whisperHandled = true;
-            toast(result.error, "err");
-          }
-        } catch (ex) {
-          const msg = ex instanceof Error ? ex.message : "";
-          if (!/microphone|device\s*-?\d+|querying device|record failed|audio.?capture/i.test(msg)) {
-            whisperHandled = true;
-            toast("Local Whisper interrupted — try again", "err");
-          }
-        } finally {
-          setListening(false);
-        }
-        if (whisperHandled) return;
-      }
-
+      // Helper voice is Chrome/Edge Web Speech only — never Whisper or Ollama.
       const SR =
         (window as unknown as { SpeechRecognition?: new () => SpeechRecognition }).SpeechRecognition ||
         (window as unknown as { webkitSpeechRecognition?: new () => SpeechRecognition })
           .webkitSpeechRecognition;
       if (!SR) {
-        toast("Voice input needs local Whisper or a Chromium browser", "err");
+        toast("Voice input needs Chrome or Edge", "err");
         return;
       }
       setListening(true);
@@ -448,12 +416,6 @@ export function HelperDock() {
   }
 
   function stopListening() {
-    try {
-      void window.clinicalOSDesktop?.dictateStop?.();
-    } catch {
-      /* ignore */
-    }
-    void localDictateStop();
     try {
       recognitionRef.current?.stop();
     } catch {

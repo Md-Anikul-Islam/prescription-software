@@ -139,7 +139,7 @@ export function AddBox({
               input.current?.focus();
             }}
             label={dictate.label}
-            sttMode={dictate.sttMode ?? "clinical"}
+            sttMode={dictate.sttMode ?? "chrome"}
             preferLang={dictate.preferLang}
           />
         ) : null}

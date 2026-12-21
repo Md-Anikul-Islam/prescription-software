@@ -6,7 +6,7 @@ import {
 import { ConfigService } from "@nestjs/config";
 import { PassportStrategy } from "@nestjs/passport";
 import { ExtractJwt, Strategy } from "passport-jwt";
-import { assertClinicSubscriptionActive } from "../billing/billing.module";
+import { assertClinicSubscriptionAllowsLogin } from "../billing/billing.module";
 import { PrismaService } from "../prisma/prisma.service";
 
 export type JwtPayload = {
@@ -38,7 +38,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       throw new UnauthorizedException("User inactive or missing");
     }
     try {
-      await assertClinicSubscriptionActive(this.prisma, user);
+      // PENDING / PAST_DUE may sign in and pay. Clinical routes are gated by SubscriptionActiveInterceptor.
+      await assertClinicSubscriptionAllowsLogin(this.prisma, user);
     } catch (err) {
       const msg =
         err instanceof BadRequestException

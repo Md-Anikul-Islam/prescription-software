@@ -2,48 +2,30 @@ import {
   BadRequestException,
   Body,
   Controller,
-  ForbiddenException,
   Get,
   Module,
-  NotFoundException,
   Param,
   Patch,
   Post,
+  Put,
   Query,
   Req,
-  ServiceUnavailableException,
   UseGuards,
 } from "@nestjs/common";
-import { IsIn, IsInt, IsObject, IsOptional, IsUUID } from "class-validator";
 import { Prisma, Role, User } from "@prisma/client";
+import { IsIn, IsInt, IsObject, IsOptional, IsUUID } from "class-validator";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { Roles } from "../auth/roles.decorator";
 import { RolesGuard } from "../auth/roles.guard";
-import { allocateQueueSerial, withSerialRetry } from "../common/queue-serial";
-import { todayVisitDate, todayVisitDateCandidates } from "../common/visit-date";
-import { loadEffectiveOrgControls } from "../org/org.module";
-import { PrismaService } from "../prisma/prisma.service";
-
-const QUEUE_STATUSES = ["waiting", "current", "done", "skipped"] as const;
-type QueueStatus = (typeof QUEUE_STATUSES)[number];
-
-function normalizeQueueStatus(raw: unknown): QueueStatus {
-  const s = String(raw || "").trim().toLowerCase();
-  if (s === "called" || s === "in_consult" || s === "in-consult" || s === "consult") {
-    return "current";
-  }
-  if (s === "completed" || s === "finished") return "done";
-  if ((QUEUE_STATUSES as readonly string[]).includes(s)) return s as QueueStatus;
-  throw new BadRequestException(
-    `Invalid queue status "${String(raw)}". Use waiting|current|done|skipped`
-  );
-}
+import { VISIT_TYPES } from "./queue-rules";
+import { QUEUE_STATUSES, QueueService } from "./queue.service";
 
 class CreateQueueDto {
   @IsUUID() chamberId!: string;
   @IsUUID() patientId!: string;
   @IsOptional() @IsInt() feeBdt?: number;
   @IsOptional() @IsObject() vitalsJson?: Prisma.InputJsonObject;
+  @IsOptional() @IsIn([...VISIT_TYPES]) visitType?: string;
 }
 
 class UpdateQueueDto {
@@ -52,164 +34,108 @@ class UpdateQueueDto {
   status?: string;
   @IsOptional() @IsInt() feeBdt?: number;
   @IsOptional() @IsObject() vitalsJson?: Prisma.InputJsonObject;
+  @IsOptional() @IsIn([...VISIT_TYPES]) visitType?: string;
 }
 
-const PATIENT_QUEUE_SELECT = {
-  id: true,
-  name: true,
-  nameBn: true,
-  phone: true,
-  ageYears: true,
-  sex: true,
-  weightKg: true,
-  heightCm: true,
-  bloodGroup: true,
-  address: true,
-  chronicMeds: true,
-  allergies: true,
-  conditions: true,
-} as const;
+class CallQueueDto {
+  @IsUUID() chamberId!: string;
+  @IsOptional() @IsUUID() id?: string;
+  @IsOptional() @IsIn([...VISIT_TYPES]) visitType?: string;
+  /** Who the caller sees in the room (null = nobody). Leave out to skip the check. */
+  @IsOptional() @IsUUID() currentId?: string | null;
+}
+
+class MoveQueueDto {
+  @IsOptional() @IsUUID() beforeId?: string;
+  @IsOptional() @IsUUID() afterId?: string;
+  @IsOptional() @IsIn([...VISIT_TYPES]) visitType?: string;
+}
+
+class SaveSetupDto {
+  @IsUUID() chamberId!: string;
+  @IsObject() config!: Record<string, unknown>;
+}
+
+class ChamberDto {
+  @IsUUID() chamberId!: string;
+}
+
+function chamber(id?: string): string {
+  if (!id || !/^[0-9a-f-]{36}$/i.test(id)) {
+    throw new BadRequestException("chamberId query parameter is required");
+  }
+  return id;
+}
+
+type Authed = { user: User };
 
 @Controller("queue")
 @UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.DOCTOR, Role.ASSISTANT)
 class QueueController {
-  constructor(private readonly prisma: PrismaService) {}
-
-  private async assertChamberAccess(user: User, chamberId: string) {
-    if (user.role === Role.SUPER_ADMIN || user.role === Role.ADMIN) return;
-    const link = await this.prisma.userChamber.findUnique({
-      where: { userId_chamberId: { userId: user.id, chamberId } },
-    });
-    if (!link) {
-      throw new ForbiddenException("You are not assigned to this chamber");
-    }
-  }
+  constructor(private readonly queue: QueueService) {}
 
   @Get()
-  @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.DOCTOR, Role.ASSISTANT)
-  async list(@Req() req: { user: User }, @Query("chamberId") chamberId?: string) {
-    if (!chamberId || !/^[0-9a-f-]{36}$/i.test(chamberId)) {
-      throw new BadRequestException("chamberId query parameter is required");
-    }
-    await this.assertChamberAccess(req.user, chamberId);
-    const visitDates = todayVisitDateCandidates();
-    return this.prisma.queueItem.findMany({
-      where: { chamberId, visitDate: { in: visitDates } },
-      orderBy: { serial: "asc" },
-      include: { patient: { select: PATIENT_QUEUE_SELECT } },
-    });
+  list(@Req() req: Authed, @Query("chamberId") chamberId?: string) {
+    return this.queue.list(req.user, chamber(chamberId));
+  }
+
+  @Get("board")
+  board(@Req() req: Authed, @Query("chamberId") chamberId?: string) {
+    return this.queue.board(req.user, chamber(chamberId));
+  }
+
+  @Get("setup")
+  setup(@Req() req: Authed, @Query("chamberId") chamberId?: string) {
+    return this.queue.getSetup(req.user, chamber(chamberId));
+  }
+
+  @Put("setup")
+  saveSetup(@Req() req: Authed, @Body() dto: SaveSetupDto) {
+    return this.queue.saveSetup(req.user, dto.chamberId, dto.config);
+  }
+
+  @Post("setup/new-link")
+  newLink(@Req() req: Authed, @Body() dto: ChamberDto) {
+    return this.queue.renewScreenKey(req.user, dto.chamberId);
   }
 
   @Post()
-  @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.DOCTOR, Role.ASSISTANT)
-  async create(@Req() req: { user: User }, @Body() dto: CreateQueueDto) {
-    const controls = await loadEffectiveOrgControls(this.prisma, req.user);
-    if (!controls.queueEnabled) {
-      throw new ServiceUnavailableException(
-        "Queue intake is temporarily locked by Super Admin or your clinic plan"
-      );
-    }
-    await this.assertChamberAccess(req.user, dto.chamberId);
-    const patient = await this.prisma.patient.findUnique({
-      where: { id: dto.patientId },
-      select: { id: true },
-    });
-    if (!patient) throw new NotFoundException("Patient not found");
-    const visitDate = todayVisitDate();
-    return withSerialRetry(() =>
-      this.prisma.$transaction(async (tx) => {
-        const serial = await allocateQueueSerial(tx, dto.chamberId, visitDate);
-        return tx.queueItem.create({
-          data: {
-            chamberId: dto.chamberId,
-            patientId: dto.patientId,
-            serial,
-            feeBdt: dto.feeBdt,
-            vitalsJson: dto.vitalsJson,
-            visitDate,
-            status: "waiting",
-          },
-          include: { patient: { select: PATIENT_QUEUE_SELECT } },
-        });
-      })
-    );
+  create(@Req() req: Authed, @Body() dto: CreateQueueDto) {
+    return this.queue.create(req.user, dto);
+  }
+
+  @Post("call")
+  call(@Req() req: Authed, @Body() dto: CallQueueDto) {
+    return this.queue.call(req.user, dto);
+  }
+
+  @Post(":id/move")
+  move(@Req() req: Authed, @Param("id") id: string, @Body() dto: MoveQueueDto) {
+    return this.queue.move(req.user, id, dto);
   }
 
   @Patch(":id")
-  @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.DOCTOR, Role.ASSISTANT)
-  async update(
-    @Req() req: { user: User },
-    @Param("id") id: string,
-    @Body() body: UpdateQueueDto
-  ) {
-    const controls = await loadEffectiveOrgControls(this.prisma, req.user);
-    if (!controls.queueEnabled) {
-      throw new ServiceUnavailableException(
-        "Queue updates are temporarily locked by Super Admin or your clinic plan"
-      );
-    }
-    const existing = await this.prisma.queueItem.findUnique({ where: { id } });
-    if (!existing) throw new NotFoundException("Queue item not found");
-    await this.assertChamberAccess(req.user, existing.chamberId);
-
-    const nextStatus =
-      body.status !== undefined ? normalizeQueueStatus(body.status) : undefined;
-
-    return this.prisma.$transaction(async (tx) => {
-      if (nextStatus === "current") {
-        // Only one "current" per chamber/day.
-        await tx.queueItem.updateMany({
-          where: {
-            chamberId: existing.chamberId,
-            visitDate: existing.visitDate,
-            status: "current",
-            NOT: { id },
-          },
-          data: { status: "waiting" },
-        });
-      }
-
-      const updated = await tx.queueItem.update({
-        where: { id },
-        data: {
-          status: nextStatus,
-          feeBdt: body.feeBdt,
-          vitalsJson: body.vitalsJson,
-        },
-        include: { patient: { select: PATIENT_QUEUE_SELECT } },
-      });
-
-      // Marking done promotes the next waiting serial to current (local demo parity).
-      if (nextStatus === "done") {
-        const stillCurrent = await tx.queueItem.findFirst({
-          where: {
-            chamberId: existing.chamberId,
-            visitDate: existing.visitDate,
-            status: "current",
-          },
-        });
-        if (!stillCurrent) {
-          const nextWaiting = await tx.queueItem.findFirst({
-            where: {
-              chamberId: existing.chamberId,
-              visitDate: existing.visitDate,
-              status: "waiting",
-            },
-            orderBy: { serial: "asc" },
-          });
-          if (nextWaiting) {
-            await tx.queueItem.update({
-              where: { id: nextWaiting.id },
-              data: { status: "current" },
-            });
-          }
-        }
-      }
-
-      return updated;
-    });
+  update(@Req() req: Authed, @Param("id") id: string, @Body() body: UpdateQueueDto) {
+    return this.queue.update(req.user, id, body);
   }
 }
 
-@Module({ controllers: [QueueController] })
+/** The waiting-room screen. No login: the key in the link is the permission, and it only reads. */
+@Controller("queue-screen")
+class QueueScreenController {
+  constructor(private readonly queue: QueueService) {}
+
+  @Get(":key")
+  screen(@Param("key") key: string) {
+    return this.queue.screen(key);
+  }
+
+  @Get(":key/setup")
+  setup(@Param("key") key: string) {
+    return this.queue.screenSetup(key);
+  }
+}
+
+@Module({ controllers: [QueueController, QueueScreenController], providers: [QueueService] })
 export class QueueModule {}

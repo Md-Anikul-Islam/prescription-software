@@ -21,6 +21,7 @@ import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { Roles } from "../auth/roles.decorator";
 import { RolesGuard } from "../auth/roles.guard";
 import { allocateQueueSerial, withSerialRetry } from "../common/queue-serial";
+import { callNextIfAutomatic } from "../queue/queue-flow";
 import { loadEffectiveOrgControls } from "../org/org.module";
 import { PrismaService } from "../prisma/prisma.service";
 import { parseContentV2, toLegacy } from "../prescriptions/content";
@@ -541,30 +542,11 @@ class SyncController {
                   ...(vitalsJson !== undefined ? { vitalsJson } : {}),
                 },
               });
-              if (status === "done") {
-                const stillCurrent = await tx.queueItem.findFirst({
-                  where: {
-                    chamberId: existing.chamberId,
-                    visitDate: existing.visitDate,
-                    status: "current",
-                  },
+              if (status === "done" && existing.status !== "done") {
+                await callNextIfAutomatic(tx, {
+                  chamberId: existing.chamberId,
+                  visitDate: existing.visitDate,
                 });
-                if (!stillCurrent) {
-                  const nextWaiting = await tx.queueItem.findFirst({
-                    where: {
-                      chamberId: existing.chamberId,
-                      visitDate: existing.visitDate,
-                      status: "waiting",
-                    },
-                    orderBy: { serial: "asc" },
-                  });
-                  if (nextWaiting) {
-                    await tx.queueItem.update({
-                      where: { id: nextWaiting.id },
-                      data: { status: "current" },
-                    });
-                  }
-                }
               }
             });
           } else {

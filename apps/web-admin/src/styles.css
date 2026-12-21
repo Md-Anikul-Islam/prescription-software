@@ -234,6 +234,17 @@ main { padding: 24px; }
 
 /* Billing screens (Plans / Subscriptions / Releases) */
 .billing-panel { margin-top: 14px; }
+.billing-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 12px 0 4px;
+}
+.billing-kpis .card { margin-top: 0; display: grid; gap: 4px; }
+.billing-kpis strong { font-size: 1.25rem; }
+@media (max-width: 900px) {
+  .billing-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .panel-head {
   display: flex;
   flex-wrap: wrap;

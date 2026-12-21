@@ -32,7 +32,7 @@ export const OnExaminationEditor = observer(function OnExaminationEditor(props: 
         placeholder="Type a finding, e.g. anaemia, and press Enter"
         dictate={{
           label: "Dictate examination",
-          sttMode: "clinical",
+          sttMode: "chrome",
           preferLang: locale === "bn" ? "bn-BD" : "en-US",
         }}
         onAdd={(s) => ui.open("oe", "list", doc.addItem("oe", newFinding(s.label)))}

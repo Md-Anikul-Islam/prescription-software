@@ -1,0 +1,679 @@
+/* Queue page, its setup page and the header's queue menu. Uses the app tokens from styles/app.css. */
+
+.q {
+  display: grid;
+  gap: 14px;
+  max-width: 1240px;
+  margin: 0 auto;
+  padding-bottom: 40px;
+}
+
+/* Support covers the last rows and their buttons; keep it off these pages. */
+body:has(.q) .helper-fab,
+body:has(.q) .helper-dock {
+  display: none;
+}
+
+.q h1 {
+  margin: 0;
+  font-size: 1.3rem;
+  font-weight: 600;
+}
+
+.q h2,
+.qd h2 {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.q p {
+  margin: 0;
+}
+
+.q small,
+.qd small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 400;
+}
+
+.q a.btn {
+  text-decoration: none;
+}
+
+.q-muted {
+  color: var(--muted);
+}
+
+.q .q-error,
+.qd .q-error {
+  margin: 0;
+  color: var(--danger);
+}
+
+.q-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.q-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.q .hdr-seg {
+  flex-wrap: wrap;
+  background: color-mix(in srgb, var(--line) 70%, var(--surface));
+}
+
+.q-card {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.q .q-empty {
+  padding: 28px 18px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.q-input {
+  width: 100%;
+  min-height: var(--control-h);
+  padding: 6px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+textarea.q-input {
+  resize: vertical;
+}
+
+.q-input:focus-visible,
+.q-grip:focus-visible,
+.q-icon:focus-visible,
+.q .btn:focus-visible,
+.qs-image:focus-visible,
+.q-past summary:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.q-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--muted);
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.q-icon:hover {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+/* The patient in the room */
+.q-now {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 18px;
+  padding: 14px 18px;
+  border-radius: var(--radius);
+  background: var(--bg-mid);
+  color: #fff;
+}
+
+.q-now-serial {
+  min-width: 1.4em;
+  font-size: 2.6rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  text-align: center;
+}
+
+.q-now-who {
+  display: grid;
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.q-now-who small,
+.q-now-who span {
+  color: #b7d8cc;
+}
+
+.q-now-who strong {
+  overflow: hidden;
+  font-size: 1.1rem;
+  text-overflow: ellipsis;
+}
+
+.q-now-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.btn.q-on-dark {
+  border-color: rgba(255, 255, 255, 0.28);
+  background: transparent;
+  color: #fff;
+}
+
+.btn.q-on-dark:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.btn.q-call {
+  padding: 0 22px;
+  background: #fff;
+  color: var(--bg-mid);
+}
+
+.btn.q-call:hover:not(:disabled) {
+  background: var(--brand-soft);
+}
+
+/* Waiting rows */
+.q-lanes {
+  display: grid;
+  gap: 14px;
+  align-items: start;
+}
+
+@media (min-width: 900px) {
+  .q-lanes.is-two {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.q-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 12px 0 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.q-card-head span {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+h2.q-card-head {
+  justify-content: flex-start;
+}
+
+.q-lane.is-over {
+  border-color: var(--brand);
+}
+
+.q-rows {
+  min-height: 56px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.q-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 54px;
+  padding: 6px 12px 6px 6px;
+  background: var(--surface);
+}
+
+.q-row + .q-row {
+  border-top: 1px solid var(--line);
+}
+
+.q-row:last-child {
+  border-radius: 0 0 var(--radius) var(--radius);
+}
+
+.q-row > .q-who:first-child,
+.q-row > .q-serial:first-child {
+  margin-left: 8px;
+}
+
+.q-row.is-ghost {
+  opacity: 0.35;
+}
+
+.q-row.is-lifted {
+  border: 1px solid var(--brand);
+  border-radius: var(--radius);
+  box-shadow: 0 10px 28px rgba(15, 28, 24, 0.2);
+  cursor: grabbing;
+}
+
+.q-grip {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 26px;
+  height: 38px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--line-strong);
+  cursor: grab;
+  /* Lets a finger drag the row instead of scrolling the page. */
+  touch-action: none;
+}
+
+.q-grip:hover {
+  background: var(--surface-2);
+  color: var(--muted);
+}
+
+.q-serial {
+  flex: none;
+  min-width: 1.8em;
+  font-size: 1.1rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.q-who {
+  flex: 1;
+  min-width: 0;
+}
+
+.q-who strong,
+.q-who small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.q-who strong {
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.q-type {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 20px;
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: 0.75rem;
+}
+
+.q-type.is-followup {
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+
+.q-wait {
+  flex: none;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.q-drop {
+  padding: 18px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.q-menu {
+  position: relative;
+  flex: none;
+}
+
+.q-menu-pop {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 4px);
+  right: 0;
+  display: grid;
+  width: 190px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 12px 30px rgba(15, 28, 24, 0.16);
+}
+
+.q-menu-pop button {
+  min-height: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.q-menu-pop button:hover,
+.q-menu-pop button:focus-visible {
+  outline: none;
+  background: var(--surface-2);
+}
+
+.q-past summary {
+  padding: 12px 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.q-past[open] summary {
+  border-bottom: 1px solid var(--line);
+}
+
+@media (max-width: 560px) {
+  .q-row .q-wait,
+  .q-row .q-type {
+    display: none;
+  }
+}
+
+/* Add patient */
+.qd {
+  width: min(480px, calc(100vw - 24px));
+  max-height: min(640px, calc(100vh - 24px));
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--ink);
+}
+
+.qd::backdrop {
+  background: rgba(15, 28, 24, 0.4);
+}
+
+.qd-body {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+}
+
+.qd-head,
+.qd-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.qd-list {
+  max-height: 340px;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.qd-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  border-top: 1px solid var(--line);
+}
+
+.qd-form,
+.qd-form label,
+.qs-field {
+  display: grid;
+  gap: 6px;
+}
+
+.qd-form {
+  gap: 12px;
+}
+
+.qd-two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+/* Header menu */
+.qm {
+  display: grid;
+  gap: 8px;
+  padding: 6px;
+}
+
+.qm-line strong,
+.qm-line span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qm-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.qm .hdr-pop-foot {
+  margin: 0 -6px -6px;
+  padding: 6px 0 0;
+}
+
+/* Setup */
+.q-back {
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.q-back:hover {
+  color: var(--ink);
+}
+
+.qs {
+  display: grid;
+  gap: 14px;
+  align-items: start;
+}
+
+@media (min-width: 1000px) {
+  .qs {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 460px);
+  }
+
+  .qs-side {
+    position: sticky;
+    top: calc(var(--header-h) + 14px);
+  }
+}
+
+.qs-form,
+.qs-side,
+.qs-card {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+.qs-side {
+  gap: 8px;
+}
+
+.qs-card {
+  padding: 16px;
+}
+
+.qs-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.qs-row > span:first-child {
+  flex: 1 1 160px;
+}
+
+.q .qs-warn {
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+
+.qs-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.qs-preview {
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+}
+
+.qs-slides {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.qs-slide {
+  position: relative;
+  display: flex;
+  gap: 10px;
+  padding: 10px 10px 10px 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.qs-slide.is-off .qs-image,
+.qs-slide.is-off .q-input {
+  opacity: 0.5;
+}
+
+.qs-image {
+  flex: none;
+  width: 150px;
+  height: 94px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--brand);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.qs-image img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.qs-words {
+  display: grid;
+  flex: 1;
+  gap: 8px;
+  min-width: 0;
+}
+
+.qs-slide-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+}
+
+.qs-slide-foot .btn {
+  padding: 0 6px;
+}
+
+.qs-slide-foot .qs-del {
+  margin-left: auto;
+  color: var(--danger);
+}
+
+@media (max-width: 560px) {
+  .qs-slide {
+    flex-wrap: wrap;
+  }
+
+  .qs-words {
+    flex-basis: 100%;
+  }
+}
+
+/* Appointment dialog, opened from the queue and the appointments page */
+.qd p {
+  margin: 0;
+}
+
+.ap-patient,
+.ap-type {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.ap-patient {
+  padding: 8px 6px 8px 12px;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+.ap-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ap-chip {
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.ap-chip.is-on {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-weight: 600;
+}
+
+.ap-clash {
+  color: var(--warn);
+}

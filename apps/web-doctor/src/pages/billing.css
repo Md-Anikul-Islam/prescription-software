@@ -1,0 +1,82 @@
+.billing-page {
+  display: grid;
+  gap: 20px;
+  padding: 8px 4px 32px;
+}
+.billing-hero {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  align-items: stretch;
+}
+.billing-hero h1 { margin: 4px 0; }
+.billing-status {
+  min-width: 220px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  background: var(--surface);
+  display: grid;
+  gap: 4px;
+}
+.billing-status span { color: var(--muted); font-size: 0.75rem; text-transform: uppercase; }
+.billing-status.is-active { background: var(--ok-bg); }
+.billing-status.is-pending,
+.billing-status.is-past_due { background: var(--warn-bg); }
+.billing-banner {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+}
+.billing-banner.ok { background: var(--ok-bg); color: var(--ok); }
+.billing-banner.bad { background: var(--danger-bg); color: var(--danger); }
+.billing-banner:not(.ok):not(.bad) { background: var(--warn-bg); }
+.billing-section-head h2,
+.billing-tables h2 { margin: 0 0 4px; }
+.billing-plans {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+.billing-plan {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  padding: 14px;
+  display: grid;
+  gap: 8px;
+  align-content: start;
+}
+.billing-plan.is-featured { border-color: var(--brand); box-shadow: var(--shadow); }
+.billing-badge {
+  justify-self: start;
+  background: var(--brand-soft);
+  color: var(--brand);
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+.billing-price { margin: 0; font-size: 1.35rem; font-weight: 700; }
+.billing-price span { font-size: 0.8rem; color: var(--muted); font-weight: 600; }
+.billing-tables {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+.billing-tables table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+.billing-tables th,
+.billing-tables td {
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+  padding: 6px 4px;
+}
+@media (max-width: 860px) {
+  .billing-tables { grid-template-columns: 1fr; }
+}

@@ -33,7 +33,7 @@ export const DiagnosisEditor = observer(function DiagnosisEditor(props: SectionE
         placeholder="Type a diagnosis or ICD-10 code and press Enter"
         dictate={{
           label: "Dictate diagnosis",
-          sttMode: "clinical",
+          sttMode: "chrome",
           preferLang: locale === "bn" ? "bn-BD" : "en-US",
         }}
         onAdd={(s) => ui.open("dx", "list", doc.addItem("dx", newDiagnosis(s.label, s.hint)))}

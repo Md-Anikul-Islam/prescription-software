@@ -31,6 +31,16 @@ function formatWhen(iso) {
   return d.toLocaleString();
 }
 
+function medTitle(line) {
+  const brand = String(line?.brand || "Medicine").trim();
+  const strength = String(line?.strength || "").trim();
+  if (!strength) return brand;
+  if (brand.toLowerCase().includes(strength.toLowerCase())) return brand;
+  const num = strength.match(/[\d.]+/)?.[0];
+  if (num && new RegExp(`(?:^|\\s)${num.replace(".", "\\.")}(?:\\s|$)`).test(brand)) return brand;
+  return `${brand} ${strength}`;
+}
+
 (function syncBadge() {
   const el = document.createElement("div");
   el.style.cssText =
@@ -52,6 +62,11 @@ function formatWhen(iso) {
   setInterval(tick, 8000);
 })();
 
+const desktopPanel = typeof window !== "undefined" && !!window.clinicalOSDesktop;
+if (desktopPanel) {
+  void import("./desktop.js").then(({ mountPharmacyDesktop }) => mountPharmacyDesktop(apiBase));
+}
+
 function renderLines(lines) {
   return (lines || [])
     .map((line, i) => {
@@ -62,7 +77,7 @@ function renderLines(lines) {
       return `<tr>
         <td>${i + 1}</td>
         <td>
-          <div class="brand">${escapeHtml(line.brand || "Medicine")} ${escapeHtml(line.strength || "")}</div>
+          <div class="brand">${escapeHtml(medTitle(line))}</div>
           ${line.generic ? `<div class="generic">${escapeHtml(line.generic)}</div>` : ""}
         </td>
         <td>
@@ -74,28 +89,29 @@ function renderLines(lines) {
     .join("");
 }
 
-document.getElementById("form").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const code = String(new FormData(e.target).get("code") || "").trim();
-  const err = document.getElementById("err");
-  const out = document.getElementById("out");
-  err.hidden = true;
-  out.hidden = true;
-  try {
-    const data = await fetch(`${apiBase()}/prescriptions/verify/${encodeURIComponent(code)}`).then(async (r) => {
-      if (!r.ok) throw new Error((await r.json()).message || "Invalid code");
-      return r.json();
-    });
-    const latest = Boolean(data.valid && data.isLatest);
-    const patientBits = [
-      data.patient?.ageYears != null ? `${data.patient.ageYears} yrs` : "",
-      sexLabel(data.patient?.sex),
-      data.patient?.phone || "",
-    ]
-      .filter(Boolean)
-      .join(" · ");
-    out.hidden = false;
-    out.innerHTML = `
+if (!desktopPanel) {
+  document.getElementById("form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const code = String(new FormData(e.target).get("code") || "").trim();
+    const err = document.getElementById("err");
+    const out = document.getElementById("out");
+    err.hidden = true;
+    out.hidden = true;
+    try {
+      const data = await fetch(`${apiBase()}/prescriptions/verify/${encodeURIComponent(code)}`).then(async (r) => {
+        if (!r.ok) throw new Error((await r.json()).message || "Invalid code");
+        return r.json();
+      });
+      const latest = Boolean(data.valid && data.isLatest);
+      const patientBits = [
+        data.patient?.ageYears != null ? `${data.patient.ageYears} yrs` : "",
+        sexLabel(data.patient?.sex),
+        data.patient?.phone || "",
+      ]
+        .filter(Boolean)
+        .join(" · ");
+      out.hidden = false;
+      out.innerHTML = `
       <div class="banner ${latest ? "ok" : "bad"}">
         ${
           latest
@@ -129,8 +145,9 @@ document.getElementById("form").addEventListener("submit", async (e) => {
       }
       ${data.followUpDate ? `<div class="block"><h3>Follow-up</h3><p>${escapeHtml(data.followUpDate)}</p></div>` : ""}
     `;
-  } catch (ex) {
-    err.textContent = ex.message;
-    err.hidden = false;
-  }
-});
+    } catch (ex) {
+      err.textContent = ex.message;
+      err.hidden = false;
+    }
+  });
+}

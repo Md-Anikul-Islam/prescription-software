@@ -22,6 +22,18 @@ export interface PrintOptions {
   deviceName?: string;
 }
 
+export interface SavePdfOptions {
+  defaultFileName?: string;
+  pageSize?: "A4" | "A5";
+}
+
+export interface SavePdfResult {
+  ok: boolean;
+  canceled?: boolean;
+  path?: string;
+  error?: string;
+}
+
 export interface LocalDbInfo {
   path: string;
   encrypted: true;
@@ -44,6 +56,8 @@ export interface ClinicalOSDesktopApi {
   getSyncStatus: () => Promise<SyncStatus>;
   reportSyncStatus: (status: SyncStatus) => Promise<void>;
   print: (options?: PrintOptions) => Promise<boolean>;
+  /** Save the calling window as a PDF (patient desktop download). */
+  savePdf: (options?: SavePdfOptions) => Promise<SavePdfResult>;
   openExternal: (url: string) => Promise<void>;
   /** Encrypted SQLite (AES-GCM at rest) under getDataPath()/db */
   localDbGet: (key: string) => Promise<string | null>;
@@ -65,9 +79,9 @@ export interface ClinicalOSDesktopApi {
     progress?: number;
   }>;
   /**
-   * Desktop-only dictation: prefers local Whisper sidecar, then Chrome/Edge Web
-   * Speech, then Windows SAPI. Electron's own Chromium Web Speech usually errors
-   * with "network".
+   * Desktop dictation. Only medicine search (`mode: "drug"`, English) uses
+   * Whisper + Ollama. Every other Mic uses the Chrome/Edge helper, then Windows
+   * SAPI if no Chrome/Edge binary exists. Electron Web Speech errors with "network".
    */
   dictateOnce?: (opts?: { lang?: string; seconds?: number; mode?: string }) => Promise<{
     ok: boolean;

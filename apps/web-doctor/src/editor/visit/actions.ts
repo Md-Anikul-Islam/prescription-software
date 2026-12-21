@@ -20,6 +20,7 @@ import { blocking, rxAlerts, warnings } from "../safety/rxSafety";
 import { printData, signPayload } from "./output";
 import type { Handoff } from "./handoff";
 import { contentFromPast, startingVitals } from "./pastVisit";
+import { forgetOpenVisit, readOpenVisit, rememberOpenVisit } from "./visitMemory";
 
 const errText = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
 
@@ -73,15 +74,19 @@ export function useVisitActions() {
         visit.close();
         return;
       }
-      // A saved prescription belongs to its patient: the next one starts blank.
-      if (visit.saved) doc.clear();
-      else if (prev && prev.id !== p.id && doc.hasWriting) {
-        // Another patient's unsaved prescription is kept as their draft, not carried over.
-        void putDraft(doctorId, prev, doc.toContent());
+      // A new patient always starts a blank pad. Vitals from the previous
+      // patient must not stay, even when nothing else was written.
+      if (prev && prev.id !== p.id) {
+        if (!visit.saved && doc.hasWriting) {
+          void putDraft(doctorId, prev, doc.toContent());
+          toast(`${prev.name}'s unsaved prescription is kept. Open ${prev.name} again to continue it.`, "ok");
+        }
         doc.clear();
-        toast(`${prev.name}'s unsaved prescription is kept. Open ${prev.name} again to continue it.`, "ok");
+      } else if (visit.saved) {
+        doc.clear();
       }
       visit.setPatient(p, queueRow);
+      rememberOpenVisit({ doctorId, chamberId, patientId: p.id });
       const copying = visit.repeat?.patientId === p.id;
       void getDraft(doctorId, p.id).then((d) => {
         if (visit.patient?.id !== p.id) return;
@@ -119,6 +124,7 @@ export function useVisitActions() {
       if (visit.patient) void deleteDraft(doctorId, visit.patient.id);
       doc.clear();
       visit.setPatient(null);
+      forgetOpenVisit(doctorId);
       visit.startFrom(null);
       ui.close();
       visit.open("patient");
@@ -167,6 +173,45 @@ export function useVisitActions() {
         visit.open("patient");
         toast(`${patient.name} has no serial today. Ask the assistant for one, or mark the assistant absent.`, "err");
       }
+    };
+
+    /**
+     * Coming back to the Rx editor should keep the patient who was open.
+     * A finished serial still reopens, so the doctor can print again.
+     */
+    const resumeVisit = async () => {
+      const remembered = readOpenVisit(doctorId, chamberId);
+      if (!remembered) {
+        visit.open("patient");
+        return;
+      }
+      const gen = ++chartStart;
+      let patient: Patient | null = null;
+      try {
+        patient = await api.getPatient(remembered.patientId);
+      } catch {
+        patient = null;
+      }
+      if (gen !== chartStart) return;
+      if (!patient) {
+        forgetOpenVisit(doctorId);
+        visit.open("patient");
+        return;
+      }
+      let row: QueueRow | null = null;
+      if (chamberId) {
+        try {
+          const queue = await api.listQueue(chamberId);
+          row =
+            queue.find((r) => r.patientId === patient!.id && r.status !== "done" && r.status !== "skipped") ??
+            queue.find((r) => r.patientId === patient!.id) ??
+            null;
+        } catch {
+          row = null;
+        }
+      }
+      if (gen !== chartStart) return;
+      selectPatient(row?.patient ?? patient, row);
     };
 
     const isSavedNow = () => !!visit.saved && visit.saved.snapshot === JSON.stringify(doc.toContent());
@@ -323,6 +368,6 @@ export function useVisitActions() {
       visit.offerDraft(null);
     };
 
-    return { startFromChart, selectPatient, newPrescription, repeatLast, save, print, saveAndPrint, sendSms, sheet, isSavedNow, restoreDraft, discardDraft };
+    return { startFromChart, resumeVisit, selectPatient, newPrescription, repeatLast, save, print, saveAndPrint, sendSms, sheet, isSavedNow, restoreDraft, discardDraft };
   }, [doc, ui, visit, doctorId, chamberId, chamber, doctor, toast, locale]);
 }

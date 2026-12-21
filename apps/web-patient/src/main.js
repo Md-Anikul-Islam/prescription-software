@@ -47,11 +47,17 @@ const params = new URLSearchParams(location.search);
 const preset = params.get("token");
 if (preset) document.querySelector('[name="token"]').value = preset;
 
+const desktopPanel = typeof window !== "undefined" && !!window.clinicalOSDesktop;
+if (desktopPanel) {
+  void import("./desktop.js").then(({ mountPatientDesktop }) => mountPatientDesktop(apiBase));
+}
+
 const pdfBtn = document.getElementById("btn-pdf");
 const printBtn = document.getElementById("btn-print");
 const sheet = document.getElementById("rx");
 
 function setActionsEnabled(on) {
+  if (!pdfBtn || !printBtn) return;
   pdfBtn.disabled = !on;
   printBtn.disabled = !on;
 }
@@ -67,6 +73,12 @@ function setPageSize(rx) {
   style.textContent = `@page { size: ${paper === "a4" ? "A4" : "A5"} portrait; margin: 8mm; }`;
 }
 
+function safeLogo(url) {
+  const s = String(url || "").trim();
+  if (/^https?:\/\//i.test(s) || /^data:image\//i.test(s)) return s;
+  return "";
+}
+
 function renderRx(rx) {
   currentRx = rx;
   const paper = paperSize(rx);
@@ -76,9 +88,8 @@ function renderRx(rx) {
   setPageSize(rx);
 
   const followUp = followUpText(rx);
-  const logo = rx.chamber?.logoUrl
-    ? `<img src="${escapeHtml(rx.chamber.logoUrl)}" alt="" />`
-    : "";
+  const logoUrl = safeLogo(rx.chamber?.logoUrl);
+  const logo = logoUrl ? `<img src="${escapeHtml(logoUrl)}" alt="" />` : "";
 
   sheet.innerHTML = `
     <header class="pad-header">
@@ -127,51 +138,53 @@ function renderRx(rx) {
   setActionsEnabled(true);
 }
 
-pdfBtn.addEventListener("click", async () => {
-  if (!currentRx) return;
-  const err = document.getElementById("err");
-  err.hidden = true;
-  pdfBtn.disabled = true;
-  pdfBtn.textContent = "Preparing PDF…";
-  try {
-    await downloadPrescriptionPdf(currentRx, sheet);
-  } catch (ex) {
-    err.textContent = ex.message || "PDF download failed";
-    err.hidden = false;
-  } finally {
-    pdfBtn.textContent = "Download PDF";
-    pdfBtn.disabled = !currentRx;
+if (!desktopPanel) {
+  pdfBtn.addEventListener("click", async () => {
+    if (!currentRx) return;
+    const err = document.getElementById("err");
+    err.hidden = true;
+    pdfBtn.disabled = true;
+    pdfBtn.textContent = "Preparing PDF…";
+    try {
+      await downloadPrescriptionPdf(currentRx, sheet);
+    } catch (ex) {
+      err.textContent = ex.message || "PDF download failed";
+      err.hidden = false;
+    } finally {
+      pdfBtn.textContent = "Download PDF";
+      pdfBtn.disabled = !currentRx;
+    }
+  });
+
+  printBtn.addEventListener("click", () => {
+    if (!currentRx) return;
+    window.print();
+  });
+
+  document.getElementById("form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const token = new FormData(e.target).get("token");
+    const err = document.getElementById("err");
+    err.hidden = true;
+    sheet.hidden = true;
+    sheet.classList.remove("open");
+    currentRx = null;
+    setActionsEnabled(false);
+    try {
+      const rx = await fetch(`${apiBase()}/prescriptions/share/${encodeURIComponent(token)}`).then(
+        async (r) => {
+          if (!r.ok) throw new Error((await r.json()).message || "Not found");
+          return r.json();
+        }
+      );
+      renderRx(rx);
+    } catch (ex) {
+      err.textContent = ex.message;
+      err.hidden = false;
+    }
+  });
+
+  if (preset) {
+    document.getElementById("form").requestSubmit();
   }
-});
-
-printBtn.addEventListener("click", () => {
-  if (!currentRx) return;
-  window.print();
-});
-
-document.getElementById("form").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const token = new FormData(e.target).get("token");
-  const err = document.getElementById("err");
-  err.hidden = true;
-  sheet.hidden = true;
-  sheet.classList.remove("open");
-  currentRx = null;
-  setActionsEnabled(false);
-  try {
-    const rx = await fetch(`${apiBase()}/prescriptions/share/${encodeURIComponent(token)}`).then(
-      async (r) => {
-        if (!r.ok) throw new Error((await r.json()).message || "Not found");
-        return r.json();
-      }
-    );
-    renderRx(rx);
-  } catch (ex) {
-    err.textContent = ex.message;
-    err.hidden = false;
-  }
-});
-
-if (preset) {
-  document.getElementById("form").requestSubmit();
 }

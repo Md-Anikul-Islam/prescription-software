@@ -10,7 +10,7 @@ import { labelForChip, type SyncStatus } from "../sync/engine";
  */
 
 /** A button with a popover under it. Closes on Esc, an outside click, or leaving it with Tab. */
-function HeaderMenu({
+export function HeaderMenu({
   label,
   className = "",
   button,
@@ -77,7 +77,7 @@ function HeaderMenu({
   );
 }
 
-const Caret = () => (
+export const Caret = () => (
   <svg className="hdr-caret" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
     <path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
   </svg>
@@ -272,6 +272,9 @@ export function DoctorMenu({ session, onSignOut }: { session: DoctorSession; onS
           </div>
           <Link to="/profile" className="hdr-item" onClick={close}>
             {tr("myProfile")}
+          </Link>
+          <Link to="/billing" className="hdr-item" onClick={close}>
+            {tr("clinicPlan")}
           </Link>
           <div className="hdr-item is-static">
             <span>{tr("language")}</span>

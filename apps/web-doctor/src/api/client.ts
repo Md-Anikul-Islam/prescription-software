@@ -207,7 +207,7 @@ function mapPatient(p: Record<string, unknown> | null): Patient | null {
   };
 }
 
-function mapQueueRow(row: Record<string, unknown>): QueueRow {
+export function mapQueueRow(row: Record<string, unknown>): QueueRow {
   const vitals = (row.vitalsJson || row.vitals || null) as Record<string, unknown> | null;
   return {
     id: String(row.id),
@@ -224,6 +224,10 @@ function mapQueueRow(row: Record<string, unknown>): QueueRow {
         })
       : "—",
     chamberId: String(row.chamberId || ""),
+    visitType: row.visitType === "followup" ? "followup" : "new",
+    queuedAt: row.createdAt ? String(row.createdAt) : undefined,
+    calledAt: row.calledAt ? String(row.calledAt) : null,
+    callCount: Number(row.callCount) || 0,
   };
 }
 
@@ -540,7 +544,7 @@ export type ChartVisit = {
 export type ChartFollowUp = {
   id: string;
   date: string;
-  fromDay: string;
+  fromDay: string | null;
   status: string;
   prescriptionId: string | null;
   chamber: Named;
@@ -757,7 +761,7 @@ export async function signPrescription(payload: Record<string, unknown>): Promis
 }
 
 /** Booked follow-ups on a day (default today), or from `from` to `to` (A-01). */
-export async function listAppointments(q: { chamberId?: string; date?: string; from?: string; to?: string } = {}): Promise<Appointment[]> {
+export async function listAppointments(q: { chamberId?: string; date?: string; from?: string; to?: string; all?: string } = {}): Promise<Appointment[]> {
   const qs = new URLSearchParams(Object.entries(q).filter(([, v]) => !!v) as [string, string][]).toString();
   return request<Appointment[]>(`/appointments${qs ? `?${qs}` : ""}`);
 }

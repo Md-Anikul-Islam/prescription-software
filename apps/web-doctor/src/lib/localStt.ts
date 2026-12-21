@@ -110,6 +110,75 @@ export async function localDictateStop(): Promise<{ ok: boolean }> {
   return { ok: !!(res.ok && res.data?.ok !== false) };
 }
 
+/**
+ * Medicine-search only. Polish a Whisper transcript with the local Ollama/Qwen
+ * server on this PC. Returns the original text when Ollama is down or unreachable.
+ */
+export async function polishMedicineSearchLocal(transcript: string): Promise<{
+  text: string;
+  polished: boolean;
+}> {
+  const raw = String(transcript || "").trim();
+  if (!raw) return { text: raw, polished: false };
+  const ctrl = new AbortController();
+  const timer = window.setTimeout(() => ctrl.abort(), 20_000);
+  try {
+    let model = "qwen3:4b-instruct";
+    try {
+      const tags = await fetch("http://127.0.0.1:11434/api/tags", {
+        signal: ctrl.signal,
+        headers: { Accept: "application/json" },
+      });
+      if (tags.ok) {
+        const data = (await tags.json()) as { models?: Array<{ name?: string }> };
+        const named = data.models?.map((m) => String(m.name || "")).filter(Boolean) ?? [];
+        model =
+          named.find((n) => n.includes("qwen3")) ||
+          named.find((n) => n.includes("qwen")) ||
+          named[0] ||
+          model;
+      }
+    } catch {
+      /* tags optional — still try the default model */
+    }
+    const res = await fetch("http://127.0.0.1:11434/api/chat", {
+      method: "POST",
+      signal: ctrl.signal,
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({
+        model,
+        stream: false,
+        messages: [
+          {
+            role: "system",
+            content:
+              "You fix Bangladesh clinic spoken medicine search text (BD accents OK). " +
+              "Map misheard brands to common DGDA spellings (e.g. cyclo/sicklo→Seclo, faxo→Fexo, " +
+              "nappa→Napa, amodis, maxpro, losec, pantoprazole brands). " +
+              "Output ONLY the corrected brand/generic search phrase — no quotes, no extra words.",
+          },
+          { role: "user", content: raw.slice(0, 200) },
+        ],
+        options: { temperature: 0.05, num_predict: 48 },
+      }),
+    });
+    if (!res.ok) return { text: raw, polished: false };
+    const data = (await res.json()) as { message?: { content?: string } };
+    let out = String(data.message?.content || "")
+      .trim()
+      .replace(/^["'`]+|["'`]+$/g, "")
+      .replace(/^(cleaned|transcript|output|brand)\s*:\s*/i, "")
+      .trim();
+    if (!out) return { text: raw, polished: false };
+    if (out.length > Math.max(40, raw.length * 3)) return { text: raw, polished: false };
+    return { text: out, polished: true };
+  } catch {
+    return { text: raw, polished: false };
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
 export async function dictateOnceLocal(opts?: {
   lang?: string;
   seconds?: number;

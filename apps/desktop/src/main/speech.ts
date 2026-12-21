@@ -1,10 +1,9 @@
 /**
- * Desktop dictation entry (language-routed):
- * - mode=chrome | intake: Chrome/Edge for EN and BN (assistant desk + doctor chrome fields).
- * - Mic·BN (bn*): Chrome/Edge Web Speech only.
- * - Mic·EN clinical/drug: Whisper + Ollama (doctor clinical / medicine search).
- * - Mic·EN name (doctor): Whisper + Ollama demographics — assistant always sends mode=chrome instead.
- * - Sidecar missing on EN clinical/name: optional Chrome if CLINICAL_OS_STT_CHROME_FALLBACK=1, else SAPI.
+ * Desktop dictation entry:
+ * - Only mode=drug + English (medicine search) uses Whisper + Ollama.
+ * - Every other call — omitted mode, clinical, name, intake, chrome, Helper, assistant,
+ *   and Bangla including medicine — uses the real Chrome/Edge Web Speech helper.
+ * - No Chrome/Edge binary → Windows SAPI. Electron's own Chromium Web Speech is unused.
  */
 import { localLlmAsk } from "./llm-local";
 import { dictateOnceChrome } from "./speech-chrome";
@@ -35,65 +34,16 @@ function normalizeMode(mode?: string): string {
     .toLowerCase();
 }
 
-/** Chrome/Edge for both EN and BN (intake demographics + clinical chart text). */
-function isChromeFieldMode(mode?: string): boolean {
-  const m = normalizeMode(mode);
-  return m === "intake" || m === "chrome";
-}
-
-function whisperModeFor(mode?: string): string {
-  const m = normalizeMode(mode);
-  if (m === "name") return "name";
-  // drug search uses clinical Whisper + formulary repair (no name-mode skip).
-  if (m === "clinical" || m === "drug") return "clinical";
-  return "auto";
+/** Whisper + Ollama is medicine-search only, and only for English. */
+function isMedicineWhisper(mode?: string, lang?: string): boolean {
+  return normalizeMode(mode) === "drug" && !isBanglaLang(lang);
 }
 
 function chromeLang(lang?: string): string {
   return isBanglaLang(lang) ? "bn-BD" : "en-US";
 }
 
-async function polishEnglishClinical(
-  transcript: string,
-  opts?: { drugSearch?: boolean }
-): Promise<{
-  text: string;
-  polished: boolean;
-  engine?: string;
-}> {
-  const drugSearch = !!opts?.drugSearch;
-  const raw = String(transcript || "").trim();
-  if (!raw) return { text: raw, polished: false };
-  try {
-    const res = await localLlmAsk({
-      system: drugSearch
-        ? "You fix Bangladesh clinic spoken medicine search text (BD accents OK). " +
-          "Map misheard brands to common DGDA spellings (e.g. cyclo/sicklo→Seclo, faxo→Fexo, " +
-          "nappa→Napa, amodis, maxpro, losec, pantoprazole brands). " +
-          "Output ONLY the corrected brand/generic search phrase — no quotes, no extra words."
-        : "You clean English clinical dictation for a Bangladesh clinic prescription. " +
-          "Fix obvious spelling of common drug brands and medical terms. " +
-          "Keep the doctor's meaning and length. Do not add diagnoses, doses, or advice. " +
-          "Output ONLY the cleaned transcript — no quotes, no preamble.",
-      user: raw.slice(0, drugSearch ? 200 : 2000),
-      temperature: 0.05,
-      numPredict: drugSearch ? 48 : 160,
-    });
-    if (!res.ok) return { text: raw, polished: false };
-    let out = String(res.text || "")
-      .trim()
-      .replace(/^["'`]+|["'`]+$/g, "")
-      .replace(/^(cleaned|transcript|output|brand)\s*:\s*/i, "")
-      .trim();
-    if (!out) return { text: raw, polished: false };
-    if (out.length > Math.max(40, raw.length * 3)) return { text: raw, polished: false };
-    return { text: out, polished: true, engine: res.engine };
-  } catch {
-    return { text: raw, polished: false };
-  }
-}
-
-async function polishEnglishName(transcript: string): Promise<{
+async function polishMedicineSearch(transcript: string): Promise<{
   text: string;
   polished: boolean;
   engine?: string;
@@ -103,18 +53,22 @@ async function polishEnglishName(transcript: string): Promise<{
   try {
     const res = await localLlmAsk({
       system:
-        "You clean an English patient name (Bangladesh). Fix spelling only. " +
-        "Do NOT invent medicines. Output ONLY the cleaned name — no quotes.",
+        "You fix Bangladesh clinic spoken medicine search text (BD accents OK). " +
+        "Map misheard brands to common DGDA spellings (e.g. cyclo/sicklo→Seclo, faxo→Fexo, " +
+        "nappa→Napa, amodis, maxpro, losec, pantoprazole brands). " +
+        "Output ONLY the corrected brand/generic search phrase — no quotes, no extra words.",
       user: raw.slice(0, 200),
-      temperature: 0.1,
-      numPredict: 40,
+      temperature: 0.05,
+      numPredict: 48,
     });
     if (!res.ok) return { text: raw, polished: false };
     let out = String(res.text || "")
       .trim()
       .replace(/^["'`]+|["'`]+$/g, "")
+      .replace(/^(cleaned|transcript|output|brand)\s*:\s*/i, "")
       .trim();
-    if (!out || out.length > Math.max(40, raw.length * 3)) return { text: raw, polished: false };
+    if (!out) return { text: raw, polished: false };
+    if (out.length > Math.max(40, raw.length * 3)) return { text: raw, polished: false };
     return { text: out, polished: true, engine: res.engine };
   } catch {
     return { text: raw, polished: false };
@@ -147,30 +101,21 @@ export async function dictateOnceDesktop(opts?: {
   const mode = opts?.mode;
   const lang = opts?.lang;
 
-  // —— Intake + clinical chart (complaint/history/O/E/dx/advice): Chrome/Edge EN+BN ——
-  if (isChromeFieldMode(mode)) {
+  // —— Everything except English medicine search: Chrome/Edge ——
+  if (!isMedicineWhisper(mode, lang)) {
     // Short window — helper stops on first final transcript; long max felt like lag.
     return dictateChromeBothLangs(lang, Math.min(seconds, 7));
   }
 
-  // —— Bangla (clinical / name): Chrome / Edge only ——
-  if (isBanglaLang(lang)) {
-    return dictateChromeBothLangs(lang, seconds);
-  }
-
-  // —— English clinical / name: Whisper → Ollama ——
+  // —— English medicine search only: Whisper → Ollama ——
   const local = await dictateOnceLocal({
     lang: lang || "en",
     seconds,
-    mode: whisperModeFor(mode),
+    mode: "clinical",
   });
 
   if (local.ok && local.transcript.trim()) {
-    const m = normalizeMode(mode);
-    const polished =
-      m === "name"
-        ? await polishEnglishName(local.transcript)
-        : await polishEnglishClinical(local.transcript, { drugSearch: m === "drug" });
+    const polished = await polishMedicineSearch(local.transcript);
     return {
       ok: true,
       transcript: polished.text,

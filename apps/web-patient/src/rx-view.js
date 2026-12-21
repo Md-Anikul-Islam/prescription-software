@@ -131,6 +131,16 @@ export function patientMeta(patient) {
     .join(" · ");
 }
 
+function medTitle(line) {
+  const brand = String(line?.brand || "Medicine").trim();
+  const strength = String(line?.strength || "").trim();
+  if (!strength) return brand;
+  if (brand.toLowerCase().includes(strength.toLowerCase())) return brand;
+  const num = strength.match(/[\d.]+/)?.[0];
+  if (num && new RegExp(`(?:^|\\s)${num.replace(".", "\\.")}(?:\\s|$)`).test(brand)) return brand;
+  return `${brand} ${strength}`;
+}
+
 export function renderMedicineRows(lines) {
   return (lines || [])
     .map((line, i) => {
@@ -139,7 +149,7 @@ export function renderMedicineRows(lines) {
       return `<tr>
         <td class="num">${i + 1}</td>
         <td>
-          <div class="brand">${escapeHtml(line.brand || "Medicine")} ${escapeHtml(line.strength || "")}</div>
+          <div class="brand">${escapeHtml(medTitle(line))}</div>
           ${line.generic ? `<div class="generic">${escapeHtml(line.generic)}</div>` : ""}
         </td>
         <td>

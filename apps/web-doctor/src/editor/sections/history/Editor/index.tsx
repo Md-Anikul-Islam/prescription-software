@@ -44,7 +44,7 @@ export const HistoryEditor = observer(function HistoryEditor(props: SectionEdito
         placeholder={`Type ${sub?.label.toLowerCase() ?? ""} history and press Enter`}
         dictate={{
           label: "Dictate history",
-          sttMode: "clinical",
+          sttMode: "chrome",
           preferLang: locale === "bn" ? "bn-BD" : "en-US",
         }}
         onAdd={(s) => ui.open("hx", "list", doc.addItem("hx", newHistoryItem(subType, s.label)))}

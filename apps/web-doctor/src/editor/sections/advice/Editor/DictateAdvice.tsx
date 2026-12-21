@@ -37,12 +37,12 @@ export function DictateAdvice({ doc, ui }: SectionEditorProps) {
           value={text}
           onTranscript={setText}
           label="Dictate advice"
-          sttMode="clinical"
+          sttMode="chrome"
           preferLang={locale === "bn" ? "bn-BD" : "en-US"}
         />
         {!text && (
           <span className="rxe-muted">
-            Speak the advice (same Mic stack as Workbench: EN Whisper / BN Chrome). Shift+click switches Bangla / English.
+            Speak the advice with Chrome/Edge. Shift+click switches Bangla / English.
           </span>
         )}
       </div>

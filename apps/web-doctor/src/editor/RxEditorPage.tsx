@@ -1,5 +1,6 @@
 import { observer } from "mobx-react-lite";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { useAuth } from "../lib/auth";
 import { LayoutDrawer } from "./components/LayoutDrawer";
 import { Pad } from "./components/Pad";
@@ -32,16 +33,26 @@ export function RxEditorPage() {
 
 const EditorScreen = observer(function EditorScreen() {
   const { ui, visit } = useEditor();
-  const { startFromChart } = useVisitActions();
+  const { startFromChart, resumeVisit } = useVisitActions();
   const [handoff] = useState(takeHandoff);
   useEditorKeys();
 
   useEffect(() => {
     if (visit.patient) return;
     if (handoff) void startFromChart(handoff);
-    // Ask for the patient first, as a paper pad starts with the name.
-    else visit.open("patient");
+    // Keep the patient who was open. Ask only when this tab has no visit yet.
+    else void resumeVisit();
   }, [visit, handoff]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // "Open prescription" pressed in the header's queue while the editor is already open.
+  const { key } = useLocation();
+  const openedWith = useRef(key);
+  useEffect(() => {
+    if (openedWith.current === key) return;
+    openedWith.current = key;
+    const next = takeHandoff();
+    if (next) void startFromChart(next);
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="rxe">
