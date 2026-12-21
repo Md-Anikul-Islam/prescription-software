@@ -123,13 +123,9 @@ export function ChamberDayCloseControl({
       ) : null}
       <div className="accounts-dayclose-actions">
         {closed ? (
-          compact ? (
-            <span className="accounts-dayclose-chip is-closed">Day closed</span>
-          ) : (
-            <button type="button" className="accounts-close-day is-reopen" disabled={busy} onClick={() => void onReopen()}>
-              Reopen today
-            </button>
-          )
+          <button type="button" className="accounts-close-day is-reopen" disabled={busy} onClick={() => void onReopen()}>
+            Reopen today
+          </button>
         ) : (
           <button type="button" className="accounts-close-day" disabled={busy || !desk} onClick={() => void onClose()}>
             {busy ? "Closing…" : "Close today’s chamber day"}
@@ -153,8 +149,8 @@ export function ChamberDayCloseControl({
           <strong>{INFO_TITLE}</strong>
           <p>{INFO_BODY}</p>
           <p>
-            After you close, Accounts keeps the day total for income. Collection stops until you reopen the day from
-            Accounts. Chamber: {session?.chambers.find((c) => c.id === chamberId)?.name || "this chamber"}.
+            After you close, the day total is stored for income. Collection stops until you reopen the day from this
+            bar. Chamber: {session?.chambers.find((c) => c.id === chamberId)?.name || "this chamber"}.
           </p>
         </div>
       ) : null}
