@@ -194,7 +194,26 @@ body {
   padding: 20px;
   display: grid;
   gap: 10px;
+  position: relative;
 }
+.plan-card.is-featured { border-color: var(--brand); box-shadow: 0 8px 24px rgba(11, 95, 75, 0.08); }
+.plan-badge {
+  justify-self: start;
+  background: var(--brand-soft);
+  color: var(--brand-deep);
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.plan-meta { margin: 0; color: var(--muted); font-size: 0.9rem; }
+.pay-banner {
+  margin: 0 0 16px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--brand-soft);
+}
+.pay-banner.bad { background: #fdecec; color: var(--danger); }
 .plan-card h3 {
   margin: 0;
   font-family: var(--font-display);

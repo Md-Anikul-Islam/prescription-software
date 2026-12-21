@@ -27,6 +27,8 @@ import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { Roles } from "../auth/roles.decorator";
 import { RolesGuard } from "../auth/roles.guard";
 import { PrismaService } from "../prisma/prisma.service";
+import { BillingCheckoutController } from "./billing-checkout.controller";
+import { BillingCheckoutService } from "./billing-checkout.service";
 import {
   ALL_FEATURES_ON,
   asPlanFeatures,
@@ -54,6 +56,10 @@ class PlanDto {
   maxAssistants?: number | null;
   @IsOptional() @IsBoolean() isActive?: boolean;
   @IsOptional() @Type(() => Number) @IsInt() sortOrder?: number;
+  @IsOptional() @ValidateIf((_, v) => v !== null) @IsString() description?: string | null;
+  @IsOptional() @ValidateIf((_, v) => v !== null) @IsString() descriptionBn?: string | null;
+  @IsOptional() @ValidateIf((_, v) => v !== null) @IsString() badge?: string | null;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0) trialDays?: number;
 }
 
 class CreatePlanDto {
@@ -66,6 +72,10 @@ class CreatePlanDto {
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) maxAssistants?: number;
   @IsOptional() @IsBoolean() isActive?: boolean;
   @IsOptional() @Type(() => Number) @IsInt() sortOrder?: number;
+  @IsOptional() @IsString() description?: string;
+  @IsOptional() @IsString() descriptionBn?: string;
+  @IsOptional() @IsString() badge?: string;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0) trialDays?: number;
 }
 
 class ActivateDto {
@@ -84,6 +94,10 @@ function publicPlan(row: {
   maxDoctors: number | null;
   maxAssistants: number | null;
   sortOrder: number;
+  description?: string | null;
+  descriptionBn?: string | null;
+  badge?: string | null;
+  trialDays?: number;
 }) {
   return {
     id: row.id,
@@ -96,6 +110,10 @@ function publicPlan(row: {
     maxDoctors: row.maxDoctors,
     maxAssistants: row.maxAssistants,
     sortOrder: row.sortOrder,
+    description: row.description ?? null,
+    descriptionBn: row.descriptionBn ?? null,
+    badge: row.badge ?? null,
+    trialDays: row.trialDays ?? 0,
     featureKeys: [...PLAN_FEATURE_KEYS],
   };
 }
@@ -140,6 +158,10 @@ class BillingController {
         maxAssistants: dto.maxAssistants ?? null,
         isActive: dto.isActive !== false,
         sortOrder: dto.sortOrder ?? 100,
+        description: dto.description?.trim() || null,
+        descriptionBn: dto.descriptionBn?.trim() || null,
+        badge: dto.badge?.trim() || null,
+        trialDays: dto.trialDays ?? 0,
       },
     });
     return { ...publicPlan(row), isActive: row.isActive };
@@ -165,6 +187,10 @@ class BillingController {
         ...(dto.maxAssistants !== undefined ? { maxAssistants: dto.maxAssistants } : {}),
         ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
         ...(dto.sortOrder !== undefined ? { sortOrder: dto.sortOrder } : {}),
+        ...(dto.description !== undefined ? { description: dto.description?.trim() || null } : {}),
+        ...(dto.descriptionBn !== undefined ? { descriptionBn: dto.descriptionBn?.trim() || null } : {}),
+        ...(dto.badge !== undefined ? { badge: dto.badge?.trim() || null } : {}),
+        ...(dto.trialDays !== undefined ? { trialDays: dto.trialDays } : {}),
       },
     });
     return { ...publicPlan(row), isActive: row.isActive };
@@ -187,6 +213,19 @@ class BillingController {
         clinic: { select: { id: true, name: true, phone: true, inviteCode: true } },
         plan: { select: { id: true, name: true, priceBdt: true, intervalMonths: true } },
         activatedBy: { select: { id: true, fullName: true } },
+        payments: {
+          orderBy: { createdAt: "desc" },
+          take: 1,
+          select: {
+            id: true,
+            tranId: true,
+            status: true,
+            amountBdt: true,
+            gateway: true,
+            paidAt: true,
+            cardType: true,
+          },
+        },
       },
     });
     return rows;
@@ -270,11 +309,32 @@ class BillingController {
   }
 }
 
+async function expireEndedSubscriptions(prisma: PrismaService, clinicId: string) {
+  const now = new Date();
+  const ended = await prisma.subscription.findMany({
+    where: {
+      clinicId,
+      status: SubscriptionStatus.ACTIVE,
+      currentPeriodEnd: { lt: now },
+    },
+    select: { id: true, cancelAtPeriodEnd: true },
+  });
+  for (const row of ended) {
+    await prisma.subscription.update({
+      where: { id: row.id },
+      data: {
+        status: row.cancelAtPeriodEnd ? SubscriptionStatus.CANCELLED : SubscriptionStatus.PAST_DUE,
+      },
+    });
+  }
+}
+
 export async function getActiveClinicSubscription(
   prisma: PrismaService,
   clinicId: string | null | undefined
 ) {
   if (!clinicId) return null;
+  await expireEndedSubscriptions(prisma, clinicId);
   const now = new Date();
   return prisma.subscription.findFirst({
     where: {
@@ -295,16 +355,21 @@ export async function getClinicSubscriptionForLogin(
   clinicId: string | null | undefined
 ) {
   if (!clinicId) return null;
+  await expireEndedSubscriptions(prisma, clinicId);
   const now = new Date();
   // Store signup creates PENDING first — still allow doctor login to open their profile.
+  // PAST_DUE stays signed in so the clinic can renew from the billing page.
   return prisma.subscription.findFirst({
     where: {
       clinicId,
-      status: { in: [SubscriptionStatus.ACTIVE, SubscriptionStatus.PENDING] },
+      status: {
+        in: [SubscriptionStatus.ACTIVE, SubscriptionStatus.PENDING, SubscriptionStatus.PAST_DUE],
+      },
       OR: [
         { currentPeriodEnd: null },
         { currentPeriodEnd: { gte: now } },
         { status: SubscriptionStatus.PENDING },
+        { status: SubscriptionStatus.PAST_DUE },
       ],
     },
     include: { plan: true },
@@ -366,5 +431,9 @@ export async function assertClinicSubscriptionAllowsLogin(
   }
 }
 
-@Module({ controllers: [BillingController] })
+@Module({
+  controllers: [BillingController, BillingCheckoutController],
+  providers: [BillingCheckoutService],
+  exports: [BillingCheckoutService],
+})
 export class BillingModule {}

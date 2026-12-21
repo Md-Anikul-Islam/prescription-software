@@ -37,6 +37,22 @@ enum SubscriptionStatus {
   CANCELLED
 }
 
+enum BillingPaymentStatus {
+  INITIATED
+  PENDING
+  PAID
+  FAILED
+  CANCELLED
+  EXPIRED
+  REVIEW
+}
+
+enum BillingInvoiceStatus {
+  ISSUED
+  PAID
+  VOID
+}
+
 model User {
   id           String    @id @default(uuid())
   email        String?   @unique
@@ -90,9 +106,11 @@ model Clinic {
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
 
-  owner         User?          @relation("ClinicOwner", fields: [ownerUserId], references: [id])
-  staff         User[]         @relation("ClinicStaff")
+  owner         User?            @relation("ClinicOwner", fields: [ownerUserId], references: [id])
+  staff         User[]           @relation("ClinicStaff")
   subscriptions Subscription[]
+  payments      BillingPayment[]
+  invoices      BillingInvoice[]
 
   @@index([inviteCode])
   @@map("clinics")
@@ -110,12 +128,19 @@ model SubscriptionPlan {
   features       Json
   maxDoctors     Int?     @map("max_doctors")
   maxAssistants  Int?     @map("max_assistants")
+  /// Short catalog blurb shown on the store and clinic billing page.
+  description    String?
+  descriptionBn  String?  @map("description_bn")
+  /// Optional ribbon, e.g. "Most popular".
+  badge          String?
+  trialDays      Int      @default(0) @map("trial_days")
   isActive       Boolean  @default(true) @map("is_active")
   sortOrder      Int      @default(0) @map("sort_order")
   createdAt      DateTime @default(now()) @map("created_at")
   updatedAt      DateTime @updatedAt @map("updated_at")
 
   subscriptions Subscription[]
+  payments      BillingPayment[]
 
   @@index([isActive, sortOrder])
   @@map("subscription_plans")
@@ -131,16 +156,87 @@ model Subscription {
   paymentNote        String?            @map("payment_note")
   activatedById      String?            @map("activated_by_id")
   activatedAt        DateTime?          @map("activated_at")
+  /// SHA-256 of the one-time store checkout token. Plain token is returned only at registration.
+  checkoutTokenHash  String?            @map("checkout_token_hash")
+  checkoutTokenExpiresAt DateTime?      @map("checkout_token_expires_at")
+  /// When true, an ACTIVE plan stays usable until currentPeriodEnd, then becomes CANCELLED.
+  cancelAtPeriodEnd  Boolean            @default(false) @map("cancel_at_period_end")
   createdAt          DateTime           @default(now()) @map("created_at")
   updatedAt          DateTime           @updatedAt @map("updated_at")
 
   clinic      Clinic           @relation(fields: [clinicId], references: [id], onDelete: Cascade)
   plan        SubscriptionPlan @relation(fields: [planId], references: [id])
   activatedBy User?            @relation("SubscriptionActivator", fields: [activatedById], references: [id])
+  payments    BillingPayment[]
+  invoices    BillingInvoice[]
 
   @@index([clinicId, status])
   @@index([status, createdAt])
   @@map("subscriptions")
+}
+
+/// One SSLCommerz (or offline) charge against a clinic subscription.
+model BillingPayment {
+  id             String               @id @default(uuid())
+  /// SSLCommerz tran_id — max 30 characters, unique on our side and theirs.
+  tranId         String               @unique @map("tran_id")
+  clinicId       String               @map("clinic_id")
+  subscriptionId String               @map("subscription_id")
+  planId         String               @map("plan_id")
+  amountBdt      Int                  @map("amount_bdt")
+  currency       String               @default("BDT")
+  status         BillingPaymentStatus @default(INITIATED)
+  gateway        String               @default("SSLCOMMERZ")
+  sessionKey     String?              @map("session_key")
+  gatewayPageUrl String?              @map("gateway_page_url")
+  valId          String?              @map("val_id")
+  bankTranId     String?              @map("bank_tran_id")
+  cardType       String?              @map("card_type")
+  riskLevel      Int?                 @map("risk_level")
+  failureReason  String?              @map("failure_reason")
+  /// store | doctor — where the browser returns after the hosted checkout.
+  returnTarget   String               @default("store") @map("return_target")
+  paidAt         DateTime?            @map("paid_at")
+  rawInit        Json?                @map("raw_init")
+  rawValidate    Json?                @map("raw_validate")
+  createdAt      DateTime             @default(now()) @map("created_at")
+  updatedAt      DateTime             @updatedAt @map("updated_at")
+
+  clinic       Clinic           @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  subscription Subscription     @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  plan         SubscriptionPlan @relation(fields: [planId], references: [id])
+  invoice      BillingInvoice?
+
+  @@index([clinicId, createdAt])
+  @@index([subscriptionId, status])
+  @@index([status, createdAt])
+  @@map("billing_payments")
+}
+
+/// Receipt issued when a payment is confirmed. Number is unique and sequential per year.
+model BillingInvoice {
+  id             String               @id @default(uuid())
+  number         String               @unique
+  clinicId       String               @map("clinic_id")
+  subscriptionId String               @map("subscription_id")
+  paymentId      String?              @unique @map("payment_id")
+  planName       String               @map("plan_name")
+  amountBdt      Int                  @map("amount_bdt")
+  currency       String               @default("BDT")
+  status         BillingInvoiceStatus @default(ISSUED)
+  periodStart    DateTime?            @map("period_start")
+  periodEnd      DateTime?            @map("period_end")
+  issuedAt       DateTime             @default(now()) @map("issued_at")
+  paidAt         DateTime?            @map("paid_at")
+  createdAt      DateTime             @default(now()) @map("created_at")
+  updatedAt      DateTime             @updatedAt @map("updated_at")
+
+  clinic       Clinic          @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  subscription Subscription    @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  payment      BillingPayment? @relation(fields: [paymentId], references: [id])
+
+  @@index([clinicId, issuedAt])
+  @@map("billing_invoices")
 }
 
 /// Published desktop installer metadata for the public store download CTA.

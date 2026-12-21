@@ -99,6 +99,10 @@ export function buildAppMenu(getWindow: () => BrowserWindow | null): void {
           accelerator: "CmdOrCtrl+3",
           click: () => navigateDoctor("queue.html", "/queue"),
         },
+        {
+          label: "Clinic plan & billing",
+          click: () => navigateDoctor("workbench.html", "/billing"),
+        },
       ],
     },
     {

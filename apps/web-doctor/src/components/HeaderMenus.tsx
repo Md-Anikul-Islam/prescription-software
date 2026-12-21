@@ -273,6 +273,9 @@ export function DoctorMenu({ session, onSignOut }: { session: DoctorSession; onS
           <Link to="/profile" className="hdr-item" onClick={close}>
             {tr("myProfile")}
           </Link>
+          <Link to="/billing" className="hdr-item" onClick={close}>
+            {tr("clinicPlan")}
+          </Link>
           <div className="hdr-item is-static">
             <span>{tr("language")}</span>
             <span className="hdr-seg" role="radiogroup" aria-label={tr("language")}>
