@@ -31,6 +31,7 @@ import { loadEffectiveOrgControls } from "../org/org.module";
 import { PrismaService } from "../prisma/prisma.service";
 import { patientWhereFor } from "../patients/patient-access";
 import { maskPhone } from "../common/mask-phone";
+import { isUniqueViolation } from "../common/queue-serial";
 import { ContentError, parseContentV2, toLegacy, type RxContentV2 } from "./content";
 
 class MedLineDto {
@@ -157,54 +158,65 @@ class PrescriptionsController {
       throw new BadRequestException(`Prescription limited to ${controls.maxRxLines} medicine lines by Super Admin`);
     }
 
-    const shareToken = randomBytes(16).toString("hex");
-    const verifyCode = randomBytes(8).toString("hex").toUpperCase();
-
-    const rx = await this.prisma.$transaction(async (tx) => {
-      if (dto.previousId) {
-        await tx.prescription.updateMany({
-          where: {
-            id: dto.previousId,
-            doctorId: req.user.id,
-            patientId: dto.patientId,
-            status: PrescriptionStatus.SIGNED,
-          },
-          data: { status: PrescriptionStatus.SUPERSEDED },
+    let rx: Awaited<ReturnType<typeof this.prisma.prescription.create>> & {
+      lines: unknown;
+      patient: unknown;
+    } | null = null;
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const shareToken = randomBytes(16).toString("hex");
+      const verifyCode = randomBytes(8).toString("hex").toUpperCase();
+      try {
+        rx = await this.prisma.$transaction(async (tx) => {
+          if (dto.previousId) {
+            await tx.prescription.updateMany({
+              where: {
+                id: dto.previousId,
+                doctorId: req.user.id,
+                patientId: dto.patientId,
+                status: PrescriptionStatus.SIGNED,
+              },
+              data: { status: PrescriptionStatus.SUPERSEDED },
+            });
+          }
+          return tx.prescription.create({
+            data: {
+              patientId: dto.patientId,
+              doctorId: req.user.id,
+              chamberId: dto.chamberId,
+              chiefComplaint: dto.chiefComplaint ?? (legacy?.chiefComplaint || undefined),
+              diagnosis: dto.diagnosis ?? (legacy?.diagnosis || undefined),
+              advice: dto.advice ?? (legacy?.advice || undefined),
+              adviceBn: dto.adviceBn ?? (legacy?.adviceBn || undefined),
+              followUpDate: dto.followUpDate ?? (legacy?.followUpDate || undefined),
+              ...(content ? { content: content as unknown as Prisma.InputJsonObject, schemaVersion: 2 } : {}),
+              status: PrescriptionStatus.SIGNED,
+              signedAt: new Date(),
+              shareToken,
+              verifyCode,
+              lines: {
+                create: lines.map((line, i) => ({
+                  brand: line.brand,
+                  generic: line.generic,
+                  strength: line.strength,
+                  dose: line.dose,
+                  frequency: line.frequency,
+                  duration: line.duration,
+                  instructions: line.instructions,
+                  instructionsBn: line.instructionsBn,
+                  medicineId: line.medicineId,
+                  sortOrder: i,
+                })),
+              },
+            },
+            include: { lines: true, patient: true },
+          });
         });
+        break;
+      } catch (err) {
+        if (!isUniqueViolation(err) || attempt === 4) throw err;
       }
-      return tx.prescription.create({
-        data: {
-          patientId: dto.patientId,
-          doctorId: req.user.id,
-          chamberId: dto.chamberId,
-          chiefComplaint: dto.chiefComplaint ?? (legacy?.chiefComplaint || undefined),
-          diagnosis: dto.diagnosis ?? (legacy?.diagnosis || undefined),
-          advice: dto.advice ?? (legacy?.advice || undefined),
-          adviceBn: dto.adviceBn ?? (legacy?.adviceBn || undefined),
-          followUpDate: dto.followUpDate ?? (legacy?.followUpDate || undefined),
-          ...(content ? { content: content as unknown as Prisma.InputJsonObject, schemaVersion: 2 } : {}),
-          status: PrescriptionStatus.SIGNED,
-          signedAt: new Date(),
-          shareToken,
-          verifyCode,
-          lines: {
-            create: lines.map((line, i) => ({
-              brand: line.brand,
-              generic: line.generic,
-              strength: line.strength,
-              dose: line.dose,
-              frequency: line.frequency,
-              duration: line.duration,
-              instructions: line.instructions,
-              instructionsBn: line.instructionsBn,
-              medicineId: line.medicineId,
-              sortOrder: i,
-            })),
-          },
-        },
-        include: { lines: true, patient: true },
-      });
-    });
+    }
+    if (!rx) throw new BadRequestException("Could not allocate a prescription verify code");
 
     await this.prisma.auditLog.create({
       data: {

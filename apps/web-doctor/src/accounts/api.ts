@@ -95,7 +95,7 @@ export const collectFee = (body: {
 export const listReceipts = (from: string, to: string, chamberId?: string) => {
   const q = new URLSearchParams({ from, to, status: "ALL" });
   if (chamberId) q.set("chamberId", chamberId);
-  return request<{ from: string; to: string; items: VisitFeeReceipt[] }>(`/visit-fees/receipts?${q}`);
+  return request<{ from: string; to: string; items: VisitFeeReceipt[]; truncated?: boolean }>(`/visit-fees/receipts?${q}`);
 };
 
 export const voidReceipt = (id: string, reason?: string) =>

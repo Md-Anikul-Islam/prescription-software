@@ -199,17 +199,25 @@ export class AppointmentsService {
     const status = dto.status ?? was.status;
     const day = dto.date ? this.bookableDay(dto.date) : was.date.toISOString().slice(0, 10);
     if (status === "booked") await this.assertFree(was.doctorId, was.patientId, day, id);
-    const row = await this.prisma.appointment.update({
-      where: { id },
-      data: {
-        status,
-        date: asDate(day),
-        time: dto.time === undefined ? undefined : dto.time || null,
-        visitType: dto.visitType,
-        note: dto.note === undefined ? undefined : dto.note.trim() || null,
-      },
-      include: WITH_PEOPLE,
-    });
+    let row;
+    try {
+      row = await this.prisma.appointment.update({
+        where: { id },
+        data: {
+          status,
+          date: asDate(day),
+          time: dto.time === undefined ? undefined : dto.time || null,
+          visitType: dto.visitType,
+          note: dto.note === undefined ? undefined : dto.note.trim() || null,
+        },
+        include: WITH_PEOPLE,
+      });
+    } catch (err) {
+      if (typeof err === "object" && err && "code" in err && (err as { code?: string }).code === "P2002") {
+        throw new ConflictException("This patient already has an appointment on that day");
+      }
+      throw err;
+    }
     return (await this.withArrived([row]))[0];
   }
 

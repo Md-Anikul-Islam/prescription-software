@@ -361,6 +361,14 @@ class PatientsController {
       });
       ownerDoctorId = link?.userId;
     }
+    if (!ownerDoctorId && req.user.role === Role.ADMIN && req.user.clinicId) {
+      const doctor = await this.prisma.user.findFirst({
+        where: { clinicId: req.user.clinicId, role: Role.DOCTOR, isActive: true },
+        select: { id: true },
+        orderBy: { id: "asc" },
+      });
+      ownerDoctorId = doctor?.id;
+    }
     if (!ownerDoctorId && req.user.role === Role.ASSISTANT) {
       const mine = await this.prisma.userChamber.findMany({
         where: { userId: req.user.id },

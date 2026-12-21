@@ -466,6 +466,52 @@ class SyncController {
     return Number.isNaN(d.getTime()) ? new Date(0) : d;
   }
 
+  /** Doctors own their synced patients. Staff may only name a doctor they can already work with. */
+  private async ownerDoctorForSync(user: User, rawOwner: unknown): Promise<string | undefined> {
+    if (user.role === Role.DOCTOR) return user.id;
+    const requested = rawOwner ? String(rawOwner) : "";
+    if (requested) {
+      const doctor = await this.prisma.user.findFirst({
+        where: { id: requested, role: Role.DOCTOR, isActive: true },
+        select: { id: true, clinicId: true },
+      });
+      if (!doctor) throw new Error("ownerDoctorId must be an active doctor");
+      if (user.role === Role.ADMIN && user.clinicId && doctor.clinicId !== user.clinicId) {
+        throw new Error("Owner doctor is outside your clinic");
+      }
+      if (user.role === Role.ASSISTANT) {
+        const shared = await this.prisma.userChamber.findFirst({
+          where: { userId: doctor.id, chamber: { users: { some: { userId: user.id } } } },
+          select: { userId: true },
+        });
+        if (!shared) throw new Error("Owner doctor is outside your chambers");
+      }
+      return doctor.id;
+    }
+    if (user.role === Role.ASSISTANT) {
+      const link = await this.prisma.userChamber.findFirst({
+        where: { userId: user.id, chamber: { users: { some: { user: { role: Role.DOCTOR, isActive: true } } } } },
+        select: { chamberId: true },
+      });
+      if (!link) return undefined;
+      const doctor = await this.prisma.userChamber.findFirst({
+        where: { chamberId: link.chamberId, user: { role: Role.DOCTOR, isActive: true } },
+        select: { userId: true },
+        orderBy: { userId: "asc" },
+      });
+      return doctor?.userId;
+    }
+    if (user.role === Role.ADMIN && user.clinicId) {
+      const doctor = await this.prisma.user.findFirst({
+        where: { clinicId: user.clinicId, role: Role.DOCTOR, isActive: true },
+        select: { id: true },
+        orderBy: { id: "asc" },
+      });
+      return doctor?.id;
+    }
+    return undefined;
+  }
+
   private async applyOp(
     op: SyncOpDto,
     actorId: string,
@@ -475,8 +521,7 @@ class SyncController {
     switch (op.type) {
       case "patient.upsert": {
         const id = String(p.id || "");
-        const ownerDoctorId =
-          user.role === Role.DOCTOR ? actorId : p.ownerDoctorId ? String(p.ownerDoctorId) : actorId;
+        const ownerDoctorId = await this.ownerDoctorForSync(user, p.ownerDoctorId);
         // Only overwrite array fields when the client explicitly sends them —
         // a partial upsert must not wipe allergies/conditions to [].
         const allergies = Array.isArray(p.allergies) ? (p.allergies as string[]) : undefined;
@@ -492,14 +537,15 @@ class SyncController {
           heightCm: typeof p.heightCm === "number" ? p.heightCm : undefined,
           bloodGroup: p.bloodGroup ? String(p.bloodGroup) : undefined,
           address: p.address ? String(p.address) : undefined,
-          ownerDoctorId,
         };
         const createData = {
           ...base,
+          ownerDoctorId,
           allergies: allergies ?? [],
           conditions: conditions ?? [],
           chronicMeds: chronicMeds ?? [],
         };
+        // Ownership stays with the doctor already on the chart. A later sync must not reassign it.
         const updateData = {
           ...base,
           ...(allergies !== undefined ? { allergies } : {}),
@@ -602,7 +648,7 @@ class SyncController {
                   ...(vitalsJson !== undefined ? { vitalsJson } : {}),
                 },
               });
-              if (status === "done" && existing.status === "current") {
+              if ((status === "done" || status === "skipped") && existing.status === "current") {
                 await callNextIfAutomatic(tx, {
                   chamberId: existing.chamberId,
                   visitDate: existing.visitDate,
@@ -613,6 +659,22 @@ class SyncController {
             await withSerialRetry(async () => {
               await this.prisma.$transaction(async (tx) => {
                 await lockQueue(tx, chamberId);
+                const already = await tx.queueItem.findFirst({
+                  where: {
+                    chamberId,
+                    patientId,
+                    visitDate,
+                    status: { in: ["waiting", "current"] },
+                  },
+                  select: { id: true },
+                });
+                if (already) throw new Error("Patient is already in today's queue");
+                if (status === "current") {
+                  await tx.queueItem.updateMany({
+                    where: { chamberId, visitDate, status: "current" },
+                    data: { status: "waiting" },
+                  });
+                }
                 const serial =
                   clientSerial ?? (await allocateQueueSerial(tx, chamberId, visitDate));
                 try {
@@ -649,6 +711,12 @@ class SyncController {
                 select: { id: true },
               });
               if (already) throw new Error("Patient is already in today's queue");
+              if (status === "current") {
+                await tx.queueItem.updateMany({
+                  where: { chamberId, visitDate, status: "current" },
+                  data: { status: "waiting" },
+                });
+              }
               const serial =
                 clientSerial ?? (await allocateQueueSerial(tx, chamberId, visitDate));
               try {
@@ -711,45 +779,53 @@ class SyncController {
         const lines = pushed.length || !legacy ? pushed : (legacy.lines as unknown as Record<string, unknown>[]);
         if (!lines.length && !content) throw new Error("prescription.sign requires at least one line");
 
-        const shareToken =
-          (p.shareToken ? String(p.shareToken) : "") || randomBytes(16).toString("hex");
-        const verifyCode =
-          (p.verifyCode ? String(p.verifyCode) : "") ||
-          randomBytes(8).toString("hex").toUpperCase();
-
-        const signed = await this.prisma.prescription.create({
-          data: {
-            id: rxId,
-            patientId,
-            doctorId,
-            chamberId: p.chamberId ? String(p.chamberId) : undefined,
-            chiefComplaint: p.chiefComplaint ? String(p.chiefComplaint) : legacy?.chiefComplaint || undefined,
-            diagnosis: p.diagnosis ? String(p.diagnosis) : legacy?.diagnosis || undefined,
-            advice: p.advice ? String(p.advice) : legacy?.advice || undefined,
-            adviceBn: p.adviceBn ? String(p.adviceBn) : legacy?.adviceBn || undefined,
-            followUpDate: p.followUpDate ? String(p.followUpDate) : legacy?.followUpDate || undefined,
-            ...(content ? { content: content as unknown as Prisma.InputJsonObject, schemaVersion: 2 } : {}),
-            status: PrescriptionStatus.SIGNED,
-            signedAt: Number.isNaN(signedAt.getTime()) ? new Date() : signedAt,
-            shareToken,
-            verifyCode,
-            lines: {
-              create: lines.map((line, i) => ({
-                // Skip medicine FK on sync path — invalid/missing ids must not fail the whole Rx
-                medicineId: undefined,
-                brand: String(line.brand || "Medicine"),
-                generic: line.generic ? String(line.generic) : undefined,
-                strength: line.strength ? String(line.strength) : undefined,
-                dose: line.dose ? String(line.dose) : undefined,
-                frequency: line.frequency ? String(line.frequency) : undefined,
-                duration: line.duration ? String(line.duration) : undefined,
-                instructions: line.instructions ? String(line.instructions) : undefined,
-                instructionsBn: line.instructionsBn ? String(line.instructionsBn) : undefined,
-                sortOrder: i,
-              })),
-            },
-          },
-        });
+        const clientShare = p.shareToken ? String(p.shareToken) : "";
+        const clientVerify = p.verifyCode ? String(p.verifyCode) : "";
+        let signed: { id: string; chamberId: string | null; signedAt: Date | null } | undefined;
+        for (let attempt = 0; attempt < 5; attempt += 1) {
+          const shareToken = clientShare || randomBytes(16).toString("hex");
+          const verifyCode = (clientVerify || randomBytes(8).toString("hex")).toUpperCase();
+          try {
+            signed = await this.prisma.prescription.create({
+              data: {
+                id: rxId,
+                patientId,
+                doctorId,
+                chamberId: p.chamberId ? String(p.chamberId) : undefined,
+                chiefComplaint: p.chiefComplaint ? String(p.chiefComplaint) : legacy?.chiefComplaint || undefined,
+                diagnosis: p.diagnosis ? String(p.diagnosis) : legacy?.diagnosis || undefined,
+                advice: p.advice ? String(p.advice) : legacy?.advice || undefined,
+                adviceBn: p.adviceBn ? String(p.adviceBn) : legacy?.adviceBn || undefined,
+                followUpDate: p.followUpDate ? String(p.followUpDate) : legacy?.followUpDate || undefined,
+                ...(content ? { content: content as unknown as Prisma.InputJsonObject, schemaVersion: 2 } : {}),
+                status: PrescriptionStatus.SIGNED,
+                signedAt: Number.isNaN(signedAt.getTime()) ? new Date() : signedAt,
+                shareToken,
+                verifyCode,
+                lines: {
+                  create: lines.map((line, i) => ({
+                    // Skip medicine FK on sync path — invalid/missing ids must not fail the whole Rx
+                    medicineId: undefined,
+                    brand: String(line.brand || "Medicine"),
+                    generic: line.generic ? String(line.generic) : undefined,
+                    strength: line.strength ? String(line.strength) : undefined,
+                    dose: line.dose ? String(line.dose) : undefined,
+                    frequency: line.frequency ? String(line.frequency) : undefined,
+                    duration: line.duration ? String(line.duration) : undefined,
+                    instructions: line.instructions ? String(line.instructions) : undefined,
+                    instructionsBn: line.instructionsBn ? String(line.instructionsBn) : undefined,
+                    sortOrder: i,
+                  })),
+                },
+              },
+            });
+            break;
+          } catch (err) {
+            const canRetry = !clientShare && !clientVerify && isUniqueViolation(err) && attempt < 4;
+            if (!canRetry) throw err;
+          }
+        }
+        if (!signed) throw new Error("Could not allocate a prescription verify code");
         // The follow-up appointment (A-01); the prescription is saved either way.
         await this.appointments
           .fromPrescription({

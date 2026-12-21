@@ -108,7 +108,8 @@ export function AccountsPage() {
     const data = await listReceipts(from, to, chamberId || undefined);
     if (gen !== listGen.current) return;
     setInvoices(data.items);
-  }, [from, to, chamberId]);
+    if (data.truncated) toast("Showing the first 2000 invoices. Narrow the dates to see the rest.", "err");
+  }, [from, to, chamberId, toast]);
 
   const loadCloses = useCallback(async () => {
     const gen = ++listGen.current;
