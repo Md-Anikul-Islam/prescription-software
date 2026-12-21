@@ -781,43 +781,57 @@ class SyncController {
 
         const clientShare = p.shareToken ? String(p.shareToken) : "";
         const clientVerify = p.verifyCode ? String(p.verifyCode) : "";
+        const previousId = p.previousId ? String(p.previousId) : "";
         let signed: { id: string; chamberId: string | null; signedAt: Date | null } | undefined;
         for (let attempt = 0; attempt < 5; attempt += 1) {
           const shareToken = clientShare || randomBytes(16).toString("hex");
           const verifyCode = (clientVerify || randomBytes(8).toString("hex")).toUpperCase();
           try {
-            signed = await this.prisma.prescription.create({
-              data: {
-                id: rxId,
-                patientId,
-                doctorId,
-                chamberId: p.chamberId ? String(p.chamberId) : undefined,
-                chiefComplaint: p.chiefComplaint ? String(p.chiefComplaint) : legacy?.chiefComplaint || undefined,
-                diagnosis: p.diagnosis ? String(p.diagnosis) : legacy?.diagnosis || undefined,
-                advice: p.advice ? String(p.advice) : legacy?.advice || undefined,
-                adviceBn: p.adviceBn ? String(p.adviceBn) : legacy?.adviceBn || undefined,
-                followUpDate: p.followUpDate ? String(p.followUpDate) : legacy?.followUpDate || undefined,
-                ...(content ? { content: content as unknown as Prisma.InputJsonObject, schemaVersion: 2 } : {}),
-                status: PrescriptionStatus.SIGNED,
-                signedAt: Number.isNaN(signedAt.getTime()) ? new Date() : signedAt,
-                shareToken,
-                verifyCode,
-                lines: {
-                  create: lines.map((line, i) => ({
-                    // Skip medicine FK on sync path — invalid/missing ids must not fail the whole Rx
-                    medicineId: undefined,
-                    brand: String(line.brand || "Medicine"),
-                    generic: line.generic ? String(line.generic) : undefined,
-                    strength: line.strength ? String(line.strength) : undefined,
-                    dose: line.dose ? String(line.dose) : undefined,
-                    frequency: line.frequency ? String(line.frequency) : undefined,
-                    duration: line.duration ? String(line.duration) : undefined,
-                    instructions: line.instructions ? String(line.instructions) : undefined,
-                    instructionsBn: line.instructionsBn ? String(line.instructionsBn) : undefined,
-                    sortOrder: i,
-                  })),
+            signed = await this.prisma.$transaction(async (tx) => {
+              if (previousId) {
+                await tx.prescription.updateMany({
+                  where: {
+                    id: previousId,
+                    doctorId,
+                    patientId,
+                    status: PrescriptionStatus.SIGNED,
+                  },
+                  data: { status: PrescriptionStatus.SUPERSEDED },
+                });
+              }
+              return tx.prescription.create({
+                data: {
+                  id: rxId,
+                  patientId,
+                  doctorId,
+                  chamberId: p.chamberId ? String(p.chamberId) : undefined,
+                  chiefComplaint: p.chiefComplaint ? String(p.chiefComplaint) : legacy?.chiefComplaint || undefined,
+                  diagnosis: p.diagnosis ? String(p.diagnosis) : legacy?.diagnosis || undefined,
+                  advice: p.advice ? String(p.advice) : legacy?.advice || undefined,
+                  adviceBn: p.adviceBn ? String(p.adviceBn) : legacy?.adviceBn || undefined,
+                  followUpDate: p.followUpDate ? String(p.followUpDate) : legacy?.followUpDate || undefined,
+                  ...(content ? { content: content as unknown as Prisma.InputJsonObject, schemaVersion: 2 } : {}),
+                  status: PrescriptionStatus.SIGNED,
+                  signedAt: Number.isNaN(signedAt.getTime()) ? new Date() : signedAt,
+                  shareToken,
+                  verifyCode,
+                  lines: {
+                    create: lines.map((line, i) => ({
+                      // Skip medicine FK on sync path — invalid/missing ids must not fail the whole Rx
+                      medicineId: undefined,
+                      brand: String(line.brand || "Medicine"),
+                      generic: line.generic ? String(line.generic) : undefined,
+                      strength: line.strength ? String(line.strength) : undefined,
+                      dose: line.dose ? String(line.dose) : undefined,
+                      frequency: line.frequency ? String(line.frequency) : undefined,
+                      duration: line.duration ? String(line.duration) : undefined,
+                      instructions: line.instructions ? String(line.instructions) : undefined,
+                      instructionsBn: line.instructionsBn ? String(line.instructionsBn) : undefined,
+                      sortOrder: i,
+                    })),
+                  },
                 },
-              },
+              });
             });
             break;
           } catch (err) {

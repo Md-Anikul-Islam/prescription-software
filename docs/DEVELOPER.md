@@ -167,12 +167,14 @@ Full workflow: [`docs/BRANCHING.md`](./BRANCHING.md).
 | Handwritten signature | Done — Patient bar → `padPrint` / profiles |
 | Groups / templates / drafts / RxContentV2 | Done — Zaman editor |
 | Print profiles (chamber paper) | Done — primary print path |
+| Offline save / print / later sync | Done — same outbox as classic workbench |
 | CDSS / allergy override | Partial — editor `rxSafety` (align further with classic `cdss` later) |
 | WhatsApp / next-patient after sign | Later — still classic-oriented product flags |
 | Solo intake form | Later — Patient drawer “+ New” covers create+queue |
 | Visit presets digit strip / ped-dose / Clinical tools dock | Deferred (classic-only until requested) |
 | Page Setting / PadLayoutV1 | Legacy — redirected; files kept for reference |
 | Classic `WorkbenchPage` | Legacy — redirected; file kept for port reference |
+- **Rx editor offline save (web + desktop):** The rest of the web doctor panel still needs the network to open patients, queue, and Accounts. There is no service worker. **Save** and **Save & Print** in the Rx editor follow the classic workbench: `POST /prescriptions/sign` first; on a network error the editor keeps the signed Rx on this computer, prints with a local verify code and share token, and queues `prescription.sign` (RxContentV2 `content`, client id, and `previousId` when the doctor saved a change) plus `queue.upsert` done. Drafts are cleared after that local save. The sync engine flushes the outbox when the connection returns. Sync sign marks the earlier Rx superseded when `previousId` is set. SMS still needs the server, so it waits until that Rx has synced. Reloading the page while offline is out of scope.
 - **Solo doctor intake (no assistant / absent today)**: Desk status via Nest `GET /chambers/desk-status?chamberId=` + `PUT /chambers/assistant-presence` `{ chamberId, present }` (OrgSetting `clinic.assistantPresence.v1`, calendar-day). `hasAssistant` = any active ASSISTANT on `UserChamber`; desk-status also returns `assistants: [{ id, fullName }]`. The Rx Patient drawer (web and desktop) shows each assigned name (one name: “Zaman is assigned to this chamber.”; several names are listed). If the desk-status name list is empty, the line falls back to “Assigned to this chamber”. **Doctor** marks Present / Absent today (Patient section + Rx Patient drawer + PatientBar gates +Add). When assistant is present, PatientBar hides **+ Add patient** and labels the open action **Today’s serial**. Leaving Rx editor for Patients and coming back keeps the open patient for that browser tab; **Next patient** clears it. Switching the header chamber while an Rx is open keeps any unsaved writing as a draft, then reopens the visit flow for the new chamber so sign/print/queue stay on that chamber. Switching patients clears the previous pad, including vitals, so one patient’s BP cannot stay on the next patient. Today’s queue uses the Bangladesh clinic calendar day (`clinicDay`, UTC+6) via `todayVisitDate` / `todayVisitDateCandidates`, including when the API process is not in Asia/Dhaka. Empty queue shows one-click switch buttons when another assigned chamber holds today’s patients. Assistant **Create patient** also assigns today’s queue serial; doctor polls ~8s + focus. Intake Mic (`sttMode=intake`) still Chrome/Edge for EN/BN on classic solo forms.
 - **Assistant management (doctor + admin)**: `GET/POST/PATCH /users` allows **DOCTOR** for **ASSISTANT** accounts in the same `clinicId` only — create, lock/unlock (`isActive`), set password, assign chambers. Chamber assign from the doctor panel is limited to chambers that doctor works in (other clinic chambers on the assistant are preserved); assigning a chamber that already has assistants confirms with their names first. Duplicate phone/email returns **409** with an explicit message (not a generic 500). Admin **Users** keeps full directory management and adds **Change password** + clearer Lock (block login) copy. Doctor UI: **Assistants** nav → `/#/assistants`.
 - **Doctor chambers**: `POST/PATCH/DELETE /chambers` allows **DOCTOR** (requires `clinicId` on create); new chamber is auto-linked via `UserChamber`. Doctors may edit/delete only chambers assigned to them (`DELETE` soft-deactivates + unlinks). Doctor UI: **Chambers** nav → `/#/chambers` (add / edit / delete / switch; no pad-colour control on this tab). Session refresh on focus / Sync now / Chambers page keeps the header switcher aligned across web + desktop. Clinic **ADMIN** (has `clinicId`) is limited to that clinic’s chambers, patients, prescriptions, users, audit, OTP logs, and appointments. Platform ADMIN / SUPER_ADMIN still see the full directory. Only SUPER_ADMIN can create or assign ADMIN.
@@ -489,7 +491,7 @@ Doctor React workbench mirrors the same L-shape (clinical left / Rx right) and f
 | Optional Compose + Nginx scale profile | Available (optional) |
 | k6 load-test harness | Done |
 | Offline `db/cache/outbox` folders | Done — encrypted SQLite under `userData/clinical-os/db` (+ localStorage fallback) |
-| Online/offline sync engine | Done — JWT push/pull, LWW + idempotent Rx, offline API-sign fallback, flush lock, dead-letter, encrypted outbox (`scripts/smoke-sync.ps1`) |
+| Online/offline sync engine | Done — JWT push/pull, LWW + idempotent Rx, Rx editor and classic offline API-sign fallback, flush lock, dead-letter, encrypted outbox (`scripts/smoke-sync.ps1`) |
 | Encrypted SQLite local store | Done — sql.js + AES-256-GCM (`ehr.sqlite.enc`) |
 | Workbench → PadRender print | Done (foundation) — `pad-print.js` + IPC read asset; strip shows short `displayId` (8-char) |
 | Chamber pad branding (logo / accent / A4·A5) | Done — chamber fields + admin edit + pad header |
@@ -652,6 +654,7 @@ Update the **narrative** sections (not only run the script) if you:
 <!-- AUTO:CHANGELOG:START -->
 | Date | Change |
 |---|---|
+| 2026-12-21 | Rx editor offline save, print, and outbox sync like classic workbench |
 | 2026-12-21 | Hardened sync queue, patient ownership, appointment reschedule, and Rx code retries |
 | 2026-12-21 | Clear open Rx on header chamber switch and separate collect reload errors |
 | 2026-12-21 | Closed remaining auth, tenant, queue, and Accounts defects |
@@ -923,7 +926,7 @@ Full list: [`DEFERRED_FEATURES.md`](./DEFERRED_FEATURES.md).
 <!-- AUTO:SNAPSHOT:START -->
 _Generated snapshot — regenerated by `scripts/sync-developer-doc.py`._
 
-- Snapshot time (UTC): `2026-12-21T13:12:26Z`
+- Snapshot time (UTC): `2026-12-21T13:29:08Z`
 - Desktop package name/version: `clinical-os-desktop@0.1.1`
 - Electron: `^33.2.1`
 - TypeScript: `^5.7.2`

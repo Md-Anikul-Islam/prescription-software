@@ -251,6 +251,12 @@ export function subscribe(fn: Listener): () => void {
   return () => listeners.delete(fn);
 }
 
+/** True when this prescription is still waiting in the outbox to reach the server. */
+export function pendingPrescriptionSign(id: string): boolean {
+  if (!id) return false;
+  return loadOutbox().some((op) => op.type === "prescription.sign" && String(op.payload?.id || "") === id);
+}
+
 export function enqueue(type: string, payload: Record<string, unknown>): string {
   const op: SyncOp = {
     id: uuid(),
