@@ -2,16 +2,12 @@ import { observer } from "mobx-react-lite";
 import type { CcItem } from "../../../content";
 import { Chips } from "../../shared/Chips";
 import { NoteInput } from "../../shared/NoteInput";
+import { TeethPicker } from "../../specialties/dentistry/TeethPicker";
+import { SIDES } from "../../specialties/SidePicker";
 import type { SectionEditorProps } from "../../types";
 import { CC_DURATIONS } from "../suggestions";
 
-const SIDES = [
-  { value: "L", label: "Left" },
-  { value: "R", label: "Right" },
-  { value: "B", label: "Both" },
-] as const;
-
-/** Fields of the selected complaint: how long, side, note. */
+/** Fields of the selected complaint: teeth (dentist), how long, side, note. */
 export const ItemEditor = observer(function ItemEditor({ doc, ui }: SectionEditorProps) {
   const i = ui.active?.itemIndex;
   const item = i != null && i >= 0 ? doc.content.cc[i] : undefined;
@@ -23,6 +19,7 @@ export const ItemEditor = observer(function ItemEditor({ doc, ui }: SectionEdito
       <div className="rxe-line-editor-head">
         <strong>{item.label}</strong>
       </div>
+      <TeethPicker key={i} ui={ui} value={item.teeth} onChange={(teeth) => set({ teeth })} />
       <div className="rxe-field">
         <span>For how long</span>
         <Chips
@@ -36,7 +33,7 @@ export const ItemEditor = observer(function ItemEditor({ doc, ui }: SectionEdito
       </div>
       <div className="rxe-field">
         <span>Side</span>
-        <Chips options={[...SIDES]} value={item.side} onPick={(v) => set({ side: v })} />
+        <Chips options={SIDES} value={item.side} onPick={(v) => set({ side: v })} />
       </div>
       <NoteInput value={item.note} onSave={(note) => set({ note: note || undefined })} />
     </div>

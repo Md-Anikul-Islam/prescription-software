@@ -15,6 +15,8 @@
 
 import type { AdvItem, CcItem, DxItem, FuContent, HxItem, InvItem, OeFinding, PlanItem, RxContentV2, RxLine } from "../editor/content";
 
+import { SPECIALTY_FORMS } from "../editor/sections/specialties/forms/index.ts";
+
 export type SectionKey = "cc" | "hx" | "oe" | "inv" | "dx" | "rx" | "plan" | "adv" | "fu";
 export type GroupSection = SectionKey | "all";
 export type GroupContent = Partial<Omit<RxContentV2, "schemaVersion" | "groupsApplied">>;
@@ -138,11 +140,28 @@ export function countItems(content: GroupContent): number {
 // ---------------------------------------------------------------------------
 
 /**
+ * The prescription without what belongs to one patient: the specialty forms
+ * (LMP, ENT findings…), chosen teeth and planned dates. A group applied to
+ * the next patient must not carry them (the server drops them too).
+ */
+function withoutPatientData(c: RxContentV2): RxContentV2 {
+  const out = clone(c);
+  for (const it of [...out.cc, ...out.oe.findings, ...out.inv, ...out.dx, ...out.plan]) delete it.teeth;
+  for (const p of out.plan) {
+    delete p.date;
+    delete p.nextDate;
+  }
+  for (const f of SPECIALTY_FORMS) delete out.specialty?.[f.id];
+  return out;
+}
+
+/**
  * What "Save as group" keeps from the prescription. A section group takes its
  * section (a medicine group optionally advice and follow-up too); a template
  * takes everything but this visit's vitals, report values and calendar date.
  */
-export function contentForGroup(c: RxContentV2, section: GroupSection, opts: { withExtras?: boolean } = {}): GroupContent {
+export function contentForGroup(rx: RxContentV2, section: GroupSection, opts: { withExtras?: boolean } = {}): GroupContent {
+  const c = withoutPatientData(rx);
   const keys = section === "all" ? TEMPLATE_KEYS : section === "rx" && !opts.withExtras ? (["rx"] as const) : FILLS[section];
   const out: GroupContent = {};
   for (const k of keys) {

@@ -6,6 +6,8 @@ import { Chips } from "../../shared/Chips";
 import { ItemRows } from "../../shared/ItemRows";
 import { NoteInput } from "../../shared/NoteInput";
 import { todayIso } from "../../shared/padFormat";
+import { TeethPicker } from "../../specialties/dentistry/TeethPicker";
+import { SidePicker } from "../../specialties/SidePicker";
 import type { SectionEditorProps } from "../../types";
 import { formatInvestigation } from "../format";
 import { newInvestigation } from "../model";
@@ -70,6 +72,8 @@ export const InvestigationEditor = observer(function InvestigationEditor(props: 
               </div>
             </>
           )}
+          <TeethPicker key={i} ui={ui} value={item.teeth} onChange={(teeth) => set({ teeth })} />
+          <SidePicker ui={ui} value={item.side} onChange={(side) => set({ side })} />
           <NoteInput value={item.note} onSave={(note) => set({ note: note || undefined })} />
         </div>
       )}

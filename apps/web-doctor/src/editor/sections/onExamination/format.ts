@@ -1,5 +1,7 @@
 import type { RxContentV2 } from "../../content";
 import { cap, note, type PadGroup, type PadLine } from "../shared/padFormat";
+import { placed } from "../shared/place";
+import { sectionFormLines } from "../specialties/forms";
 import type { VitalKey } from "../types";
 import { VITALS_LINE_INDEX } from "./model";
 import { computeBmi, vitalFlags } from "./vitals";
@@ -17,7 +19,7 @@ const VITAL_LINE: { key: VitalKey; label: string; unit: string }[] = [
 ];
 
 /** Vitals on one line with flags, then findings "Pallor: absent" (FEATURE_PLAN §5.4). */
-export function formatOnExamination(c: RxContentV2): PadGroup[] {
+export function formatOnExamination(c: RxContentV2, today: string): PadGroup[] {
   const vitals = { ...c.oe.vitals };
   if (!vitals.bmi) vitals.bmi = computeBmi(vitals.height, vitals.weight) || undefined;
   const parts = VITAL_LINE.filter((v) => vitals[v.key]).map(
@@ -34,7 +36,9 @@ export function formatOnExamination(c: RxContentV2): PadGroup[] {
     });
   }
   c.oe.findings.forEach((f, index) => {
-    lines.push({ index, text: f.value ? `${f.label}: ${f.value}` : f.label, sub: note(f.note) });
+    lines.push({ index, text: f.value ? `${placed(f)}: ${f.value}` : placed(f), sub: note(f.note) });
   });
+  // Specialty examination (ENT, gynae): one line per filled part.
+  for (const l of sectionFormLines("oe", c, today)) lines.push({ index: l.index, text: l.text });
   return [{ lines }];
 }

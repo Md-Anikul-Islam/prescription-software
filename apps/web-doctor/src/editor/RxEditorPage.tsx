@@ -25,7 +25,7 @@ export function RxEditorPage() {
   const { session } = useAuth();
   const doctorId = session?.doctor?.id || "anon";
   return (
-    <EditorProvider key={doctorId} init={{ doctorId }}>
+    <EditorProvider key={doctorId} init={{ doctorId, specialty: session?.doctor?.specialty }}>
       <EditorScreen />
     </EditorProvider>
   );
@@ -113,6 +113,12 @@ function useEditorKeys() {
         if (def) {
           e.preventDefault();
           ui.open(def.key);
+          return;
+        }
+        // Alt+E: the specialty examination.
+        if (ui.active?.section === "oe" && e.code === "KeyE") {
+          e.preventDefault();
+          ui.setTab("exam");
           return;
         }
         // Alt+L / Alt+G: the open section's own tab and its groups.

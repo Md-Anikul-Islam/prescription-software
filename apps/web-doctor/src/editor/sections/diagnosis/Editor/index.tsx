@@ -5,6 +5,8 @@ import { AddBox } from "../../shared/AddBox";
 import { Chips } from "../../shared/Chips";
 import { ItemRows } from "../../shared/ItemRows";
 import { NoteInput } from "../../shared/NoteInput";
+import { TeethPicker } from "../../specialties/dentistry/TeethPicker";
+import { SidePicker } from "../../specialties/SidePicker";
 import type { SectionEditorProps } from "../../types";
 import { formatDiagnosis } from "../format";
 import { newDiagnosis } from "../model";
@@ -49,6 +51,8 @@ export const DiagnosisEditor = observer(function DiagnosisEditor(props: SectionE
             <span>Status</span>
             <Chips options={[...STATUS]} value={item.status} onPick={(v) => doc.updateItem("dx", i, { status: v ?? "confirmed" })} />
           </div>
+          <TeethPicker key={i} ui={ui} value={item.teeth} onChange={(teeth) => doc.updateItem("dx", i, { teeth })} />
+          <SidePicker ui={ui} value={item.side} onChange={(side) => doc.updateItem("dx", i, { side })} />
           <NoteInput value={item.note} onSave={(note) => doc.updateItem("dx", i, { note: note || undefined })} />
         </div>
       )}

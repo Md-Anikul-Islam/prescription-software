@@ -10,11 +10,18 @@ import type { DurationUnit, HxSubType, VitalKey } from "./sections";
 
 export type Dur = { value: number; unit: DurationUnit };
 
+/** Left, right or both sides. */
+export type Side = "L" | "R" | "B";
+
+/** Selected teeth, e.g. ["UR6", "LLC"] (sections/specialties/dentistry/teeth.ts). */
+export type Teeth = string[];
+
 export type CcItem = {
   termId?: string;
   label: string;
   duration?: Dur;
-  side?: "L" | "R" | "B";
+  side?: Side;
+  teeth?: Teeth;
   note?: string;
 };
 
@@ -27,7 +34,7 @@ export type HxItem = {
   note?: string;
 };
 
-export type OeFinding = { termId?: string; label: string; value?: string; note?: string };
+export type OeFinding = { termId?: string; label: string; value?: string; teeth?: Teeth; note?: string };
 
 export type OeContent = {
   vitals: Partial<Record<VitalKey, string>>;
@@ -43,6 +50,8 @@ export type InvItem = {
   unit?: string;
   ref?: [number, number];
   flag?: "H" | "L" | "N";
+  side?: Side;
+  teeth?: Teeth;
   note?: string;
 };
 
@@ -51,6 +60,8 @@ export type DxItem = {
   label: string;
   code?: string;
   status: "provisional" | "confirmed";
+  side?: Side;
+  teeth?: Teeth;
   note?: string;
 };
 
@@ -73,7 +84,19 @@ export type RxLine = {
   allergyOverride?: string;
 };
 
-export type PlanItem = { termId?: string; label: string; note?: string };
+export type PlanItem = {
+  termId?: string;
+  label: string;
+  /** Physiotherapy items are listed apart and carry how long. */
+  kind?: "physio";
+  duration?: Dur;
+  date?: string;
+  teeth?: Teeth;
+  note?: string;
+  /** What comes after this plan, and when (orthopaedics). */
+  nextPlan?: string;
+  nextDate?: string;
+};
 
 export type AdvItem = { termId?: string; label: string; labelBn?: string; note?: string };
 

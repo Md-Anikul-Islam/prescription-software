@@ -1,4 +1,4 @@
-import { dateDmy, daysBetween, parseIsoDate } from "../../shared/padFormat";
+import { dateDmy, daysBetween, parseIsoDate } from "../../shared/padFormat.ts";
 
 /** Naegele's rule: EDD = LMP + 280 days. LMP must be yyyy-mm-dd. */
 export function eddFromLmp(lmpIso: string): string {

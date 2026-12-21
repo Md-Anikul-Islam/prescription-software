@@ -5,6 +5,7 @@ import { AddBox } from "../../shared/AddBox";
 import { Chips } from "../../shared/Chips";
 import { ItemRows } from "../../shared/ItemRows";
 import { NoteInput } from "../../shared/NoteInput";
+import { TeethPicker } from "../../specialties/dentistry/TeethPicker";
 import type { SectionEditorProps } from "../../types";
 import { formatOnExamination } from "../format";
 import { newFinding } from "../model";
@@ -47,6 +48,7 @@ export const OnExaminationEditor = observer(function OnExaminationEditor(props: 
             <span>Value</span>
             <Chips options={OE_VALUES.map((v) => ({ value: v, label: v }))} value={item.value} onPick={(v) => doc.updateItem("oe", i, { value: v })} />
           </div>
+          <TeethPicker key={i} ui={ui} value={item.teeth} onChange={(teeth) => doc.updateItem("oe", i, { teeth })} />
           <NoteInput value={item.note} onSave={(note) => doc.updateItem("oe", i, { note: note || undefined })} />
         </div>
       )}

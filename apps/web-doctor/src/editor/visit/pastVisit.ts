@@ -2,6 +2,7 @@ import type { Patient, Prescription, QueueRow } from "../../api/types";
 import { emptyContent, type RxContentV2, type RxLine } from "../content";
 import type { VitalKey } from "../sections";
 import { normalizeForm } from "../sections/medicine/model";
+import { EXAM_FORM_IDS } from "../sections/specialties/forms";
 import { timingFromWords } from "../sections/medicine/timing";
 import { todayIso } from "../sections/shared/padFormat";
 import { followUpFromPast } from "./pastFollowUp";
@@ -32,6 +33,8 @@ export function contentFromPast(rx: Prescription, today = todayIso()): RxContent
     // JSON copy: the stored content may be a MobX observable, which structuredClone rejects.
     const out: RxContentV2 = { ...base, ...(JSON.parse(JSON.stringify(c)) as Partial<RxContentV2>) } as RxContentV2;
     out.oe = { vitals: {}, findings: out.oe?.findings ?? [] };
+    // A specialty examination is that day's finding, like the vitals. The gynae history carries over.
+    for (const id of EXAM_FORM_IDS) delete out.specialty?.[id];
     // Reports belong to that visit; advised tests may be repeated.
     out.inv = (out.inv ?? []).filter((i) => i.mode === "advised");
     out.fu = followUpFromPast(rx, out.fu, today);

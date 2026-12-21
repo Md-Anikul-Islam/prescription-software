@@ -3,6 +3,7 @@ import { applyGroup, removeGroup, type GroupContent, type GroupSection } from ".
 import { emptyContent, type FuContent, type OeFinding, type RxContentV2 } from "../content";
 import { CORE_SECTIONS, getModule, type SectionKey, type VitalKey } from "../sections";
 import { VITALS_LINE_INDEX } from "../sections/onExamination/model";
+import { blockAt, formAtLine } from "../sections/specialties/forms";
 
 /** Sections whose items are a plain list in content (O/E edits its findings). */
 export type ListKey = Exclude<SectionKey, "fu">;
@@ -68,10 +69,13 @@ export class RxDocument {
 
   /**
    * Removes one pad line of a section: a list item, the O/E vitals line
-   * (clears the vitals) or the follow-up line (clears the follow-up).
+   * (clears the vitals), the follow-up line (clears the follow-up) or a line
+   * of a specialty form (clears that part of the form).
    */
   removePadLine(key: SectionKey, index: number) {
-    if (key === "fu") this.content.fu = null;
+    const form = formAtLine(key, index);
+    if (form) blockAt(form, index)?.fields.forEach((f) => this.setSpecialtyField(form.id, f.id, ""));
+    else if (key === "fu") this.content.fu = null;
     else if (key === "oe" && index === VITALS_LINE_INDEX) this.content.oe.vitals = {};
     else this.removeItem(key, index);
   }
@@ -122,6 +126,8 @@ export class RxDocument {
     const sheet = this.content.specialty[specialtyId];
     if (value) sheet[fieldId] = value;
     else delete sheet[fieldId];
+    // An emptied sheet goes away, so the prescription does not count as written.
+    if (!Object.keys(sheet).length) delete this.content.specialty[specialtyId];
   }
 
   replace(content: RxContentV2) {

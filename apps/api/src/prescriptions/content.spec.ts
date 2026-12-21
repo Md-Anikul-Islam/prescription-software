@@ -52,6 +52,23 @@ describe("parseContentV2", () => {
     assert.deepEqual(parseContentV2(full()), full());
   });
 
+  it("keeps teeth, sides and the next plan, and drops teeth that do not exist", () => {
+    const c = empty();
+    c.cc = [{ label: "Toothache", teeth: ["UR6", "LLC"] }];
+    c.dx = [{ label: "Fracture", status: "confirmed", side: "L" }];
+    c.inv = [{ label: "X-ray knee", mode: "advised", side: "B" }];
+    c.plan = [
+      { label: "Plaster", date: "2026-12-21", note: "6 weeks", nextPlan: "Remove", nextDate: "2027-02-01" },
+      { label: "SWD", kind: "physio", duration: { value: 2, unit: "w" } },
+    ];
+    assert.deepEqual(parseContentV2(c), c);
+    assert.equal(parseContentV2({ ...c, cc: [{ label: "x", teeth: ["UR9", 6, "<b>"] }] }).cc[0].teeth, undefined);
+    const t = toLegacy(c, "2026-12-21");
+    assert.equal(t.chiefComplaint, "Toothache (UR6 LLC)");
+    assert.equal(t.diagnosis, "Fracture (left)");
+    assert.equal(t.advice, "Plaster, 21/12/2026 (6 weeks; Next: Remove, 01/02/2027)\nSWD, 2 weeks");
+  });
+
   it("keeps an empty prescription as it is", () => {
     assert.deepEqual(parseContentV2(empty()), empty());
   });

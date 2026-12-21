@@ -1,7 +1,9 @@
 import { observer } from "mobx-react-lite";
 import { useRef } from "react";
-import { formatSection, type PadLine } from "../format";
+import { formatSection, VITALS_LINE_INDEX, type PadLine } from "../format";
 import { getSection, type SectionKey } from "../sections";
+import { TeethText } from "../sections/specialties/dentistry/TeethText";
+import { formAtLine } from "../sections/specialties/forms";
 import { useEditor } from "../store/context";
 import { RxLinePopover } from "./RxLinePopover";
 
@@ -61,7 +63,7 @@ export const SectionCard = observer(function SectionCard({ sectionKey }: { secti
                   line={line}
                   highlighted={ui.isHighlighted(sectionKey, line.index)}
                   // A medicine opens in place, under its line (DigitalRx); other sections open their panel.
-                  onOpen={() => (sectionKey === "rx" && line.index >= 0 ? ui.openRxLine(line.index) : ui.open(sectionKey, "list", line.index))}
+                  onOpen={() => (sectionKey === "rx" && line.index >= 0 ? ui.openRxLine(line.index) : ui.open(sectionKey, sectionKey === "oe" && formAtLine("oe", line.index) ? "exam" : "list", line.index))}
                   inPlace={sectionKey === "rx" && ui.rxLine === line.index}
                   onRemove={() => {
                     doc.removePadLine(sectionKey, line.index);
@@ -80,7 +82,7 @@ export const SectionCard = observer(function SectionCard({ sectionKey }: { secti
 
 /** What the remove button says for a line: the vitals line and follow-up clear, items remove. */
 function removeLabel(key: SectionKey, line: PadLine): string {
-  if (key === "oe" && line.index < 0) return "Clear vitals";
+  if (key === "oe" && line.index === VITALS_LINE_INDEX) return "Clear vitals";
   if (key === "fu") return "Clear follow-up";
   return `Remove ${line.text}`;
 }
@@ -112,7 +114,7 @@ function PadLineButton({
     >
       {line.num != null && <span className="rxe-line-num">{line.num}</span>}
       <span className="rxe-line-main">
-        <span className={`rxe-line-text${line.num ? " is-strong" : ""}`}>{line.text}</span>
+        <span className={`rxe-line-text${line.num ? " is-strong" : ""}`}><TeethText text={line.text} /></span>
         {line.sub?.map((s, i) => (
           <span key={i} className={`rxe-line-sub is-${s.kind}`} lang={s.kind === "sig" ? "bn" : undefined}>
             {s.text}

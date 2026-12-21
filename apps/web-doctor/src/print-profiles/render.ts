@@ -5,6 +5,8 @@
  */
 
 import DOMPurify from "dompurify";
+import { splitTeeth, teethCross } from "../editor/sections/specialties/dentistry/teeth";
+import { ENT_DIAGRAMS } from "../editor/sections/specialties/ent/diagrams";
 import type { buildPayload } from "../lib/padPrint";
 import { pageSizeMm } from "./defaults";
 import type {
@@ -231,16 +233,30 @@ function renderPatient(cfg: PrintProfileConfig, d: SheetData) {
   return `<div class="pp-patient is-${pt.layout}${pt.divider ? " has-divider" : ""}" style="${style}">${items}</div>`;
 }
 
+/** Escaped text, with a tooth selection drawn as the quadrant cross. */
+function escTeeth(s: string): string {
+  const t = splitTeeth(s);
+  if (!t) return esc(s);
+  const c = teethCross(t.teeth);
+  return `${esc(t.before)}<span class="pp-teeth"><span>${c.UR}</span><span>${c.UL}</span><span>${c.LR}</span><span>${c.LL}</span></span>${esc(t.after)}`;
+}
+
+/** Diagrams the doctor chose, in rows under the findings. */
+function renderDiagrams(d: SheetData): string {
+  const figs = d.rx.diagrams.filter((id) => id in ENT_DIAGRAMS).map((id) => `<figure class="${id === "drumBoth" ? "is-wide" : ""}">${ENT_DIAGRAMS[id].svg}<figcaption>${esc(ENT_DIAGRAMS[id].title)}</figcaption></figure>`);
+  return figs.length ? `<div class="pp-diagrams">${figs.join("")}</div>` : "";
+}
+
 /** A list section (complaints, history, findings…): entity + optional note per line. */
 function listItems(raw: string[], st: SectionStyle): string[] {
   const e = st.parts.entity;
   const n = st.parts.note;
   return raw.map((line) => {
     const [entity, note] = n ? splitNote(line) : [line, ""];
-    const ent = e && e.show ? span("pp-p-entity", partCss(e), esc(entity)) : "";
-    if (!note || !n || !n.show) return ent || esc(entity);
-    if (st.notePlacement === "below") return `${ent}<div class="pp-p-note" style="${textCss(n)}">${esc(note)}</div>`;
-    return `${ent}${ent ? `<span class="pp-sep">${esc(st.noteSeparator)}</span>` : ""}${span("pp-p-note", partCss(n), esc(note))}`;
+    const ent = e && e.show ? span("pp-p-entity", partCss(e), escTeeth(entity)) : "";
+    if (!note || !n || !n.show) return ent || escTeeth(entity);
+    if (st.notePlacement === "below") return `${ent}<div class="pp-p-note" style="${textCss(n)}">${escTeeth(note)}</div>`;
+    return `${ent}${ent ? `<span class="pp-sep">${esc(st.noteSeparator)}</span>` : ""}${span("pp-p-note", partCss(n), escTeeth(note))}`;
   });
 }
 
@@ -295,7 +311,7 @@ function builtinBody(b: BuiltinSection, d: SheetData, st: SectionStyle, pageH: n
     case "history":
       return list(lines(rx.clinicalHistory));
     case "onExamination":
-      return list([...(d.visit.vitalsSummary ? [d.visit.vitalsSummary] : []), ...lines(rx.onExamination)]);
+      return list([...(d.visit.vitalsSummary ? [d.visit.vitalsSummary] : []), ...lines(rx.onExamination)]) + renderDiagrams(d);
     case "investigations":
       return list(rx.investigations);
     case "diagnosis":
@@ -429,6 +445,14 @@ export const SHEET_CSS = `
 .pp-list { margin: 0; padding-left: 1.2em; }
 .pp-list li:last-child { margin-bottom: 0 !important; }
 .pp-runon { margin: 0; }
+.pp-teeth { display: inline-grid; grid-template-columns: auto auto; vertical-align: middle; margin: 0.5mm 1mm; font-size: 0.85em; line-height: 1.2; white-space: nowrap; }
+.pp-teeth > span { min-width: 2.5mm; min-height: 1.2em; padding: 0 0.8mm; }
+.pp-teeth > span:nth-child(odd) { border-right: 0.75px solid currentColor; text-align: right; }
+.pp-teeth > span:nth-child(-n+2) { border-bottom: 0.75px solid currentColor; }
+.pp-diagrams { display: flex; flex-wrap: wrap; gap: 1.5mm 3mm; margin-top: 1mm; }
+.pp-diagrams figure { width: 20mm; margin: 0; text-align: center; font-size: 0.7em; line-height: 1.15; break-inside: avoid; }
+.pp-diagrams figure.is-wide { width: 40mm; }
+.pp-diagrams svg { display: block; width: 100%; height: auto; }
 .pp-p-generic { font-size: 0.85em; color: #444; }
 .pp-sig { font-size: 0.95em; }
 .pp-sig.is-cols { display: flex; gap: 2mm; }

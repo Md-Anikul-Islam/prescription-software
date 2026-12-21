@@ -91,6 +91,22 @@ describe("picking items", () => {
 });
 
 describe("contentForGroup", () => {
+  it("leaves out what belongs to one patient: teeth, planned dates, specialty forms", () => {
+    const c: RxContentV2 = {
+      ...empty(),
+      dx: [{ label: "Dental caries", status: "confirmed", teeth: ["UR6"], side: "L" }],
+      plan: [{ label: "Root canal", date: "2026-12-24", nextPlan: "Crown", nextDate: "2027-01-02", teeth: ["UR6"] }],
+      specialty: { "gyne-history": { lmp: "2026-12-01" }, cardiology: { nyha: "II" } },
+    };
+    const before = structuredClone(c);
+    assert.deepEqual(contentForGroup(c, "all"), {
+      dx: [{ label: "Dental caries", status: "confirmed", side: "L" }],
+      plan: [{ label: "Root canal", nextPlan: "Crown" }],
+      specialty: { cardiology: { nyha: "II" } },
+    });
+    assert.deepEqual(c, before);
+  });
+
   const c: RxContentV2 = {
     ...empty(),
     cc: [{ label: "Fever" }],

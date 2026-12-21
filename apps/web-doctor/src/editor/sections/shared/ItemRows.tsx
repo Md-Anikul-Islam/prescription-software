@@ -1,4 +1,5 @@
 import { observer } from "mobx-react-lite";
+import { TeethText } from "../specialties/dentistry/TeethText";
 import type { SectionEditorProps, SectionModule } from "../types";
 import { todayIso } from "./padFormat";
 
@@ -39,7 +40,7 @@ export const ItemRows = observer(function ItemRows({
                   >
                     <span>
                       {line.num != null && <span className="rxe-line-num">{line.num}</span>}
-                      {line.text}
+                      <TeethText text={line.text} />
                     </span>
                     {line.sub?.map((s, i) => (
                       <small key={i} className={`is-${s.kind}`} lang={s.kind === "sig" ? "bn" : undefined}>

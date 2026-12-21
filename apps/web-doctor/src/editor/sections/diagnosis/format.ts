@@ -1,5 +1,6 @@
 import type { RxContentV2 } from "../../content";
 import { note, type PadGroup } from "../shared/padFormat";
+import { placed } from "../shared/place";
 
 /** "Essential hypertension" with the ICD code aside; provisional is marked (FEATURE_PLAN §5.2). */
 export function formatDiagnosis(c: RxContentV2): PadGroup[] {
@@ -7,7 +8,7 @@ export function formatDiagnosis(c: RxContentV2): PadGroup[] {
     {
       lines: c.dx.map((it, index) => ({
         index,
-        text: it.status === "provisional" ? `${it.label} (provisional)` : it.label,
+        text: it.status === "provisional" ? `${placed(it)} (provisional)` : placed(it),
         sub: note(it.note),
         aside: it.code ? { text: it.code, tone: "muted" as const } : undefined,
       })),

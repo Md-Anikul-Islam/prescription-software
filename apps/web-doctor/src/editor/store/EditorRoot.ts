@@ -12,6 +12,10 @@ configure({ enforceActions: "observed" });
 export type EditorRootInit = {
   doctorId: string;
   content?: RxContentV2;
+  /** Specialty from the doctor's profile; picks the special editors. */
+  specialty?: string;
+  /** A scratch editor for building a group or template. */
+  forGroup?: boolean;
 };
 
 /**
@@ -20,14 +24,16 @@ export type EditorRootInit = {
  */
 export class EditorRoot {
   readonly doctorId: string;
+  readonly specialty: string | undefined;
   readonly doc: RxDocument;
   readonly ui: EditorUi;
   readonly visit = new VisitStore();
 
   constructor(init: EditorRootInit) {
     this.doctorId = init.doctorId;
+    this.specialty = init.specialty;
     this.doc = new RxDocument(init.content);
-    this.ui = new EditorUi(loadPrefs(init.doctorId));
+    this.ui = new EditorUi(loadPrefs(init.doctorId), init);
   }
 
   /** Starts side effects: prefs persistence and draft autosave (O-05). */

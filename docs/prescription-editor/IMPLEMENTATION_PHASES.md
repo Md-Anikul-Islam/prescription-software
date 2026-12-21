@@ -178,6 +178,16 @@ Dependencies that block others: **F-02 (content types) and F-03 (migration) on d
   - Checked on a throwaway Postgres over HTTP: item ops (replay, stale edit, tombstone) and follow-up book, move, cancel, rebook and done, including through the offline op.
 - **Still open:** server drafts (C-05 PATCH), an appointments screen, and H-01/H-02. The new screens have not been tried in a browser yet.
 
+**Status 2026-12-21 (branch `feat/specialty-editors`): special editors for dental, ENT, orthopaedic and gynae doctors.** They follow DigitalRx (`new-print`) and are picked from the free-text `User.specialty` (`sections/specialties/doctorSpecialty.ts`). Other doctors see no change.
+
+- **Dental:** a tooth chart (1–8 and A–E per quadrant) on complaints, findings, investigations, diagnoses and plan items. It is stored as `teeth: ["UR6"]`, reads "(UR6 LL7)" in text, and is drawn as the quadrant cross on the pad and in print profiles. Plan items also get a date.
+- **ENT:** a third O/E tab (Alt+E) with larynx, eardrum, tonsils, septum and thyroid: a note each, and line diagrams that print under O/E. Side on investigations and diagnoses.
+- **Orthopaedics:** side on investigations and diagnoses, a Physiotherapy list in Treatment plan with how long, and the plan date, next plan and next date.
+- **Gynae:** an O/E tab, and a "Gynae & obstetric" chip in History. The EDD is shown only when the doctor asks for it, from the LMP or the USG report.
+- **Forms** are declared as data (`specialties/forms/`) and stored in `content.specialty["ent-exam" | "gyne-exam" | "gyne-history"]`. A new specialty adds one form file and lists it in `forms/index.ts`.
+- **One patient's data stays with the patient:** groups and templates never keep teeth, plan dates or these forms (client and server). "Repeat last visit" drops the examination forms and keeps the gynae history.
+- **Not done yet:** breast examination, eye, oncology, cardiology (systemic), diabetes, endocrine, paediatrics, rheumatology, vascular and surgery editors. The classic pad prints teeth as text and has no diagrams.
+
 ### Phase 4: Save, preview, print (Tier 1 part)
 
 | ID | Task | Owner | Est. | Depends | Done when |

@@ -1,6 +1,7 @@
 import type { RxContentV2 } from "../../content";
 import { fieldsOf } from "../shared/fields";
 import { dateDmy, durShort, note, type PadGroup, type PadLine } from "../shared/padFormat";
+import { sectionFormLines } from "../specialties/forms";
 import { HX_SUBTYPES, historyDef } from "./meta";
 
 function fieldText(subType: string, key: string, raw: string): string {
@@ -15,8 +16,9 @@ function fieldText(subType: string, key: string, raw: string): string {
 }
 
 /** One group per sub-type: "Hypertension, 6 y, uncontrolled" (FEATURE_PLAN §5.3). */
-export function formatHistory(c: RxContentV2): PadGroup[] {
-  const groups: PadGroup[] = [];
+export function formatHistory(c: RxContentV2, today: string): PadGroup[] {
+  // Specialty history (gynae) first, one group per part: "Menstrual", "Obstetric".
+  const groups: PadGroup[] = sectionFormLines("hx", c, today).map((l) => ({ label: l.title, lines: [{ index: l.index, text: l.text }] }));
   for (const sub of HX_SUBTYPES) {
     const lines: PadLine[] = [];
     c.hx.forEach((it, index) => {

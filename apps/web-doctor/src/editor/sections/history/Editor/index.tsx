@@ -6,6 +6,8 @@ import { AddBox } from "../../shared/AddBox";
 import { FieldInputs } from "../../shared/FieldInputs";
 import { ItemRows } from "../../shared/ItemRows";
 import { NoteInput } from "../../shared/NoteInput";
+import { formAtLine, formFor, hasSheet } from "../../specialties/forms";
+import { FormEditor } from "../../specialties/forms/FormEditor";
 import type { HxSubType, SectionEditorProps } from "../../types";
 import { formatHistory } from "../format";
 import { HX_SUBTYPES } from "../meta";
@@ -16,27 +18,34 @@ import { SubTypeChips } from "./SubTypeChips";
 /** Catalogue sections suggested here (presets from the platform admin). */
 const CATALOG = { sections: ["hx"] as TermSection[] };
 
-/** History: pick the type (medical, drug, family…), type or pick an entry, fill its fields. */
+/**
+ * History: pick the type (medical, drug, family…), type or pick an entry, fill
+ * its fields. A gynae doctor also gets the menstrual and obstetric form.
+ */
 export const HistoryEditor = observer(function HistoryEditor(props: SectionEditorProps) {
   const { doc, ui } = props;
   const { locale } = useLocale();
   const i = ui.active?.itemIndex;
   const item = i != null && i >= 0 ? doc.content.hx[i] : undefined;
-  const [picked, setSubType] = useState<HxSubType>(item?.subType ?? "medical");
-  // The open item's type wins, so clicking an item shows its own fields.
-  const subType = item?.subType ?? picked;
+  const form = ui.forGroup ? undefined : formFor("hx", ui.specialty, doc.content);
+  const [picked, setSubType] = useState<HxSubType | "form">(item?.subType ?? (form && form.specialty === ui.specialty ? "form" : "medical"));
+  // The open line's type wins, so clicking an item shows its own fields.
+  const wanted = item?.subType ?? (formAtLine("hx", i) ? "form" : picked);
+  const showForm = !!form && wanted === "form";
+  const subType: HxSubType = wanted === "form" ? "medical" : wanted;
   const sub = HX_SUBTYPES.find((s) => s.key === subType);
   return (
     <div className="rxe-panel-stack">
       <SubTypeChips
-        value={subType}
+        value={showForm ? "form" : subType}
+        form={form && { label: form.title, filled: hasSheet(doc.content, form) }}
         counts={historyCounts(doc.content)}
         onChange={(t) => {
           setSubType(t);
           ui.open("hx", "list");
         }}
       />
-      <AddBox
+      {showForm ? <FormEditor {...props} form={form} /> : <AddBox
         key={subType}
         recentKey={`hx.${subType}`}
         catalog={CATALOG}
@@ -48,8 +57,8 @@ export const HistoryEditor = observer(function HistoryEditor(props: SectionEdito
           preferLang: locale === "bn" ? "bn-BD" : "en-US",
         }}
         onAdd={(s) => ui.open("hx", "list", doc.addItem("hx", newHistoryItem(subType, s.label)))}
-      />
-      <ItemRows format={formatHistory} listKey="hx" {...props} />
+      />}
+      {!showForm && <ItemRows format={formatHistory} listKey="hx" {...props} />}
       {item && i != null && (
         <div className="rxe-line-editor">
           <div className="rxe-line-editor-head">
