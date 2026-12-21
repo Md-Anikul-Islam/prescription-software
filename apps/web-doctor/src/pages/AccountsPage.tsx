@@ -145,9 +145,18 @@ export function AccountsPage() {
       } catch (printErr) {
         toast(printErr instanceof Error ? `Invoice saved. Print failed: ${printErr.message}` : "Invoice saved. Print failed", "err");
       }
-      await loadDesk();
+      try {
+        await loadDesk();
+      } catch (reloadErr) {
+        toast(reloadErr instanceof Error ? `Invoice saved. Till refresh failed: ${reloadErr.message}` : "Invoice saved. Till refresh failed", "err");
+      }
     } catch (err) {
       toast(err instanceof Error ? err.message : "Could not collect fee", "err");
+      try {
+        await loadDesk();
+      } catch {
+        /* keep the collect error */
+      }
     } finally {
       setBusy("");
     }

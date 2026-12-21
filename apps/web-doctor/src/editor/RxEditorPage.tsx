@@ -35,7 +35,7 @@ export function RxEditorPage() {
 const EditorScreen = observer(function EditorScreen() {
   const { ui, visit } = useEditor();
   const { session } = useAuth();
-  const { startFromChart, resumeVisit } = useVisitActions();
+  const { startFromChart, resumeVisit, leaveOpenVisit } = useVisitActions();
   const chamberId = session?.activeChamberId || session?.chambers[0]?.id || "";
   const [handoff] = useState(takeHandoff);
   useEditorKeys();
@@ -46,6 +46,16 @@ const EditorScreen = observer(function EditorScreen() {
     // Keep the patient who was open. Ask only when this tab has no visit yet.
     else void resumeVisit();
   }, [visit, handoff]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const boundChamber = useRef(chamberId);
+  useEffect(() => {
+    if (boundChamber.current === chamberId) return;
+    boundChamber.current = chamberId;
+    // An open Rx belongs to the chamber it was opened in. Switching the header
+    // must not keep that serial while the till and pad follow the new chamber.
+    if (visit.patient) leaveOpenVisit();
+    void resumeVisit();
+  }, [chamberId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // "Open prescription" pressed in the header's queue while the editor is already open.
   const { key } = useLocation();

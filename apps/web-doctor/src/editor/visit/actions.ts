@@ -122,6 +122,18 @@ export function useVisitActions() {
       }
     };
 
+    /** Header chamber changed: keep any unsaved writing, then drop the open visit. */
+    const leaveOpenVisit = () => {
+      if (!visit.patient) return;
+      if (!visit.saved && doc.hasWriting) {
+        void putDraft(doctorId, visit.patient, doc.toContent());
+      }
+      doc.clear();
+      visit.setPatient(null);
+      forgetOpenVisit(doctorId);
+      ui.close();
+    };
+
     const newPrescription = () => {
       if (visit.patient) void deleteDraft(doctorId, visit.patient.id);
       doc.clear();
@@ -373,6 +385,6 @@ export function useVisitActions() {
       visit.offerDraft(null);
     };
 
-    return { startFromChart, resumeVisit, selectPatient, newPrescription, repeatLast, save, print, saveAndPrint, sendSms, sheet, isSavedNow, restoreDraft, discardDraft };
+    return { startFromChart, resumeVisit, leaveOpenVisit, selectPatient, newPrescription, repeatLast, save, print, saveAndPrint, sendSms, sheet, isSavedNow, restoreDraft, discardDraft };
   }, [doc, ui, visit, doctorId, chamberId, chamber, doctor, session, toast, locale]);
 }
