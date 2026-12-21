@@ -1,33 +1,55 @@
 .accounts-page {
   display: grid;
-  gap: 16px;
-  padding: 8px 4px 32px;
+  gap: 18px;
+  padding: 10px 6px 36px;
 }
 .accounts-head {
   display: flex;
   justify-content: space-between;
-  gap: 12px;
+  gap: 16px;
   flex-wrap: wrap;
   align-items: flex-end;
+  padding: 18px 20px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background:
+    radial-gradient(1200px 180px at 0% 0%, color-mix(in srgb, var(--brand-soft) 80%, #fff), transparent 60%),
+    linear-gradient(180deg, #fff, var(--surface-2));
+  box-shadow: var(--shadow);
 }
-.accounts-head h1 { margin: 0; }
+.accounts-kicker {
+  margin: 0 0 4px;
+  color: var(--brand);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.accounts-head h1 { margin: 0; font-size: 1.55rem; }
 .accounts-tabs {
   display: flex;
   gap: 6px;
   flex-wrap: wrap;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 88%, var(--brand-soft));
 }
 .accounts-tabs button {
-  height: var(--control-h);
-  border: 1px solid var(--line-strong);
-  background: var(--surface);
-  color: var(--ink);
-  border-radius: var(--radius);
-  padding: 0 12px;
+  height: 36px;
+  border: 0;
+  background: transparent;
+  color: var(--ink-2);
+  border-radius: 999px;
+  padding: 0 14px;
+  font-weight: 600;
+  cursor: pointer;
 }
+.accounts-tabs button:hover { background: #fff; }
 .accounts-tabs button.is-on {
   background: var(--brand);
   color: #fff;
-  border-color: var(--brand);
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--brand) 28%, transparent);
 }
 .accounts-grid {
   display: grid;
@@ -37,10 +59,13 @@
 .accounts-card {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: var(--radius);
-  padding: 14px;
+  border-radius: 16px;
+  padding: 18px;
+  box-shadow: var(--shadow);
 }
-.accounts-card h2 { margin: 0 0 10px; font-size: 1rem; }
+.accounts-card h2 { margin: 0 0 6px; font-size: 1.08rem; }
+.accounts-card-lead { margin: 0 0 14px; color: var(--muted); }
+.accounts-day-total { margin: 0 0 12px; font-weight: 700; }
 .accounts-queue {
   list-style: none;
   margin: 0;
@@ -58,7 +83,8 @@
   background: var(--surface-2);
   color: var(--ink);
   border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
+  border-radius: 10px;
+  cursor: pointer;
 }
 .accounts-queue button.is-on {
   border-color: var(--brand);
@@ -75,12 +101,20 @@
   font-size: 0.8rem;
   color: var(--muted);
 }
-.accounts-form input {
+.accounts-form input,
+.accounts-form button {
   height: var(--control-h);
   border: 1px solid var(--line-strong);
-  border-radius: var(--radius-sm);
+  border-radius: 10px;
   padding: 0 10px;
   font: inherit;
+}
+.accounts-form button {
+  border: 0;
+  background: var(--brand);
+  color: #fff;
+  font-weight: 700;
+  cursor: pointer;
 }
 .accounts-change {
   font-size: 1.4rem;
@@ -91,30 +125,277 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
   gap: 10px;
+  margin-bottom: 14px;
 }
 .accounts-kpi {
-  background: var(--surface);
+  background: linear-gradient(180deg, #fff, var(--surface-2));
   border: 1px solid var(--line);
-  border-radius: var(--radius);
-  padding: 12px;
+  border-radius: 14px;
+  padding: 12px 14px;
 }
-.accounts-kpi span { display: block; color: var(--muted); font-size: 0.75rem; text-transform: uppercase; }
-.accounts-kpi strong { font-size: 1.2rem; }
+.accounts-kpi span { display: block; color: var(--muted); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em; }
+.accounts-kpi strong { font-size: 1.25rem; }
 .accounts-table { width: 100%; border-collapse: collapse; }
 .accounts-table th, .accounts-table td {
   text-align: left;
-  padding: 8px 6px;
+  padding: 10px 8px;
   border-bottom: 1px solid var(--line);
   font-size: 0.88rem;
 }
+.accounts-table th { color: var(--muted); font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.04em; }
 .accounts-banner {
   margin: 0;
   padding: 10px 12px;
-  border-radius: var(--radius);
+  border-radius: 12px;
   background: var(--warn-bg);
   color: var(--warn);
 }
 .accounts-banner.ok { background: var(--ok-bg); color: var(--ok); }
+
+.accounts-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 0 16px;
+}
+.accounts-seg {
+  display: inline-flex;
+  padding: 4px;
+  gap: 2px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+.accounts-seg button {
+  min-width: 68px;
+  height: 36px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-2);
+  font-weight: 700;
+  text-transform: capitalize;
+  cursor: pointer;
+}
+.accounts-seg button:hover { background: #fff; }
+.accounts-seg button.is-on {
+  background: var(--brand);
+  color: #fff;
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--brand) 26%, transparent);
+}
+.accounts-date,
+.accounts-range {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.accounts-date {
+  position: relative;
+  height: 42px;
+  padding: 0 12px 0 38px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.8), 0 1px 2px rgba(15, 28, 24, 0.04);
+}
+.accounts-date::before {
+  content: "";
+  position: absolute;
+  left: 12px;
+  width: 16px;
+  height: 16px;
+  background:
+    linear-gradient(var(--brand), var(--brand)) 0 4px / 16px 2px no-repeat,
+    linear-gradient(var(--brand), var(--brand)) 4px 0 / 2px 6px no-repeat,
+    linear-gradient(var(--brand), var(--brand)) 10px 0 / 2px 6px no-repeat,
+    linear-gradient(transparent, transparent) 0 0 / 16px 16px no-repeat;
+  border: 1.5px solid var(--brand);
+  border-radius: 3px;
+  box-sizing: border-box;
+  pointer-events: none;
+}
+.accounts-date span {
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.accounts-date input[type="date"] {
+  height: 40px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  padding: 0;
+  min-width: 132px;
+}
+.accounts-date input[type="date"]::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  opacity: 0.7;
+}
+.accounts-date input[type="date"]:focus { outline: none; }
+.accounts-date:focus-within {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 16%, transparent);
+}
+.accounts-range-sep {
+  color: var(--muted);
+  font-weight: 700;
+}
+.accounts-load {
+  height: 42px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--brand);
+  color: #fff;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 8px 18px color-mix(in srgb, var(--brand) 24%, transparent);
+}
+.accounts-load:hover { background: var(--brand-2); }
+.accounts-table button {
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: #fff;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.accounts-dayclose {
+  position: relative;
+  display: grid;
+  gap: 12px;
+}
+.accounts-dayclose.is-compact {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px 16px;
+  margin: 0;
+  padding: 10px 18px;
+  background: linear-gradient(90deg, #f7fbf9, #fff);
+  border-bottom: 1px solid var(--line);
+}
+.accounts-dayclose-copy {
+  display: grid;
+  gap: 2px;
+}
+.accounts-dayclose-copy strong { font-size: 0.86rem; }
+.accounts-dayclose-copy span { color: var(--muted); font-size: 0.78rem; }
+.accounts-dayclose-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.accounts-close-day {
+  height: 42px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #147a61, var(--brand));
+  color: #fff;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 10px 20px color-mix(in srgb, var(--brand) 26%, transparent);
+}
+.accounts-close-day:hover:not(:disabled) { filter: brightness(1.05); }
+.accounts-close-day:disabled { opacity: 0.55; cursor: not-allowed; }
+.accounts-close-day.is-reopen {
+  background: #fff;
+  color: var(--brand);
+  border: 1px solid var(--brand);
+  box-shadow: none;
+}
+.accounts-dayclose.is-compact .accounts-close-day { height: 36px; padding: 0 14px; border-radius: 999px; }
+.accounts-dayclose-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font-weight: 700;
+}
+.accounts-dayclose-chip.is-closed { background: var(--ok-bg); color: var(--ok); }
+.accounts-info-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1.5px solid var(--brand);
+  background: #fff;
+  color: var(--brand);
+  font-family: Georgia, "Noto Serif", serif;
+  font-style: italic;
+  font-weight: 700;
+  font-size: 0.95rem;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.accounts-info-btn:hover,
+.accounts-info-btn[aria-expanded="true"] {
+  background: var(--brand);
+  color: #fff;
+}
+.accounts-info-pop {
+  position: absolute;
+  left: 18px;
+  top: calc(100% + 8px);
+  z-index: 20;
+  width: min(360px, calc(100vw - 48px));
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 16px 40px rgba(15, 28, 24, 0.14);
+}
+.accounts-info-pop strong { display: block; margin-bottom: 6px; }
+.accounts-info-pop p { margin: 0 0 8px; color: var(--ink-2); font-size: 0.82rem; }
+.accounts-info-pop p:last-child { margin: 0; }
+.accounts-dayclose:not(.is-compact) .accounts-info-pop { right: 0; }
+
+.accounts-choice-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.accounts-choice {
+  text-align: left;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: linear-gradient(180deg, #fff, var(--surface-2));
+  cursor: pointer;
+  display: grid;
+  gap: 6px;
+  min-height: 132px;
+}
+.accounts-choice:hover { border-color: var(--brand); }
+.accounts-choice.is-on {
+  border-color: var(--brand);
+  background: linear-gradient(180deg, var(--brand-soft), #fff);
+  box-shadow: 0 10px 24px color-mix(in srgb, var(--brand) 14%, transparent);
+}
+.accounts-choice-kicker {
+  color: var(--brand);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.accounts-choice strong { font-size: 1.05rem; }
+.accounts-choice span:last-child { color: var(--muted); font-size: 0.84rem; }
+
 @media (max-width: 860px) {
-  .accounts-grid { grid-template-columns: 1fr; }
+  .accounts-grid,
+  .accounts-choice-grid { grid-template-columns: 1fr; }
+  .accounts-tabs { border-radius: 16px; }
 }

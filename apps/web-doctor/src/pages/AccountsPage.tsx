@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { ChamberDayCloseControl } from "../accounts/ChamberDayCloseControl";
 import {
-  closeDay,
   collectFee,
   getAccountsSettings,
   getDesk,
   getIncome,
   listDayCloses,
   listReceipts,
-  reopenDay,
   saveAccountsSettings,
   voidReceipt,
   type AccountsManager,
@@ -33,11 +32,19 @@ function todayIso() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
+const PERIODS = [
+  { id: "day", label: "Day" },
+  { id: "week", label: "Week" },
+  { id: "month", label: "Month" },
+  { id: "year", label: "Year" },
+] as const;
+
 export function AccountsPage() {
   const { session } = useAuth();
   const { toast } = useToast();
   const dialog = useDialog();
   const chamberId = session?.activeChamberId || session?.chambers[0]?.id || "";
+  const chamberName = session?.chambers.find((c) => c.id === chamberId)?.name || "this chamber";
   const [tab, setTab] = useState<Tab>("collect");
   const [manager, setManager] = useState<AccountsManager>("DOCTOR");
   const [desk, setDesk] = useState<DeskSnapshot | null>(null);
@@ -124,34 +131,6 @@ export function AccountsPage() {
     }
   };
 
-  const onCloseDay = async () => {
-    if (!chamberId) return;
-    const ok = await dialog.confirm(`Close today's till for this chamber? Total ${money(desk?.totals.feeTotalBdt || 0)} will be stored.`, {
-      title: "Close chamber day",
-      confirmText: "Close day",
-    });
-    if (!ok) return;
-    try {
-      await closeDay(chamberId, desk?.day);
-      toast("Chamber day closed", "ok");
-      await loadDesk();
-      await loadCloses();
-    } catch (err) {
-      toast(err instanceof Error ? err.message : "Could not close day", "err");
-    }
-  };
-
-  const onReopen = async () => {
-    if (!chamberId) return;
-    try {
-      await reopenDay(chamberId, desk?.day);
-      toast("Chamber day reopened", "ok");
-      await loadDesk();
-    } catch (err) {
-      toast(err instanceof Error ? err.message : "Could not reopen", "err");
-    }
-  };
-
   const onManager = async (next: AccountsManager) => {
     try {
       const saved = await saveAccountsSettings(next);
@@ -169,8 +148,9 @@ export function AccountsPage() {
     <div className="accounts-page">
       <div className="accounts-head">
         <div>
+          <p className="accounts-kicker">Visit-fee accounts</p>
           <h1>Accounts</h1>
-          <p className="muted">Visit-fee till, invoices, and income for {session?.chambers.find((c) => c.id === chamberId)?.name || "this chamber"}.</p>
+          <p className="muted">Visit-fee till, invoices, and income for {chamberName}.</p>
         </div>
         <div className="accounts-tabs">
           {(["collect", "income", "invoices", "day", "settings"] as Tab[]).map((id) => (
@@ -243,11 +223,19 @@ export function AccountsPage() {
       {tab === "income" ? (
         <section className="accounts-card">
           <h2>Income</h2>
-          <div className="accounts-tabs" style={{ marginBottom: 12 }}>
-            {(["day", "week", "month", "year"] as const).map((p) => (
-              <button key={p} type="button" className={period === p ? "is-on" : ""} onClick={() => setPeriod(p)}>{p}</button>
-            ))}
-            <input type="date" value={on} onChange={(e) => setOn(e.target.value)} />
+          <p className="accounts-card-lead">See visit-fee income for a day, week, month, or year.</p>
+          <div className="accounts-toolbar">
+            <div className="accounts-seg" role="tablist" aria-label="Income period">
+              {PERIODS.map((p) => (
+                <button key={p.id} type="button" className={period === p.id ? "is-on" : ""} onClick={() => setPeriod(p.id)}>
+                  {p.label}
+                </button>
+              ))}
+            </div>
+            <label className="accounts-date">
+              <span>On</span>
+              <input type="date" value={on} onChange={(e) => setOn(e.target.value)} />
+            </label>
           </div>
           {income ? (
             <>
@@ -272,11 +260,21 @@ export function AccountsPage() {
       {tab === "invoices" ? (
         <section className="accounts-card">
           <h2>Invoice records</h2>
-          <p>
-            <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />{" "}
-            <input type="date" value={to} onChange={(e) => setTo(e.target.value)} />{" "}
-            <button type="button" onClick={() => void loadInvoices()}>Load</button>
-          </p>
+          <p className="accounts-card-lead">Load issued and voided visit-fee invoices for a date range.</p>
+          <div className="accounts-toolbar">
+            <div className="accounts-range">
+              <label className="accounts-date">
+                <span>From</span>
+                <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+              </label>
+              <span className="accounts-range-sep">to</span>
+              <label className="accounts-date">
+                <span>To</span>
+                <input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+              </label>
+            </div>
+            <button type="button" className="accounts-load" onClick={() => void loadInvoices()}>Load invoices</button>
+          </div>
           <table className="accounts-table">
             <thead><tr><th>Invoice</th><th>Patient</th><th>Fee</th><th>Received</th><th>Change</th><th>Status</th><th></th></tr></thead>
             <tbody>
@@ -315,14 +313,17 @@ export function AccountsPage() {
       {tab === "day" ? (
         <section className="accounts-card">
           <h2>Chamber day close</h2>
-          <p className="muted">At the end of the chamber day, store today’s visit-fee total in Accounts.</p>
-          <p>Today: {desk ? `${desk.totals.receiptCount} receipts · ${money(desk.totals.feeTotalBdt)}` : "—"}</p>
-          {desk?.dayClosed ? (
-            <button type="button" onClick={() => void onReopen()}>Reopen today</button>
-          ) : (
-            <button type="button" onClick={() => void onCloseDay()}>Close today’s chamber day</button>
-          )}
-          <table className="accounts-table" style={{ marginTop: 16 }}>
+          <p className="accounts-card-lead">At the end of the chamber day, store today’s visit-fee total in Accounts.</p>
+          <p className="accounts-day-total">Today: {desk ? `${desk.totals.receiptCount} receipt${desk.totals.receiptCount === 1 ? "" : "s"} · ${money(desk.totals.feeTotalBdt)}` : "—"}</p>
+          <ChamberDayCloseControl
+            chamberId={chamberId}
+            desk={desk}
+            onChanged={async () => {
+              await loadDesk();
+              await loadCloses();
+            }}
+          />
+          <table className="accounts-table" style={{ marginTop: 18 }}>
             <thead><tr><th>Date</th><th>Chamber</th><th>Receipts</th><th>Total</th></tr></thead>
             <tbody>
               {closes.map((c) => (
@@ -336,10 +337,18 @@ export function AccountsPage() {
       {tab === "settings" ? (
         <section className="accounts-card">
           <h2>Who manages accounts</h2>
-          <p className="muted">Whoever collects receives cash from the patient, enters the amount, and the system works out change after the visit fee.</p>
-          <div className="accounts-tabs">
-            <button type="button" className={manager === "DOCTOR" ? "is-on" : ""} onClick={() => void onManager("DOCTOR")}>Doctor collects</button>
-            <button type="button" className={manager === "ASSISTANT" ? "is-on" : ""} onClick={() => void onManager("ASSISTANT")}>Assistant collects</button>
+          <p className="accounts-card-lead">Whoever collects receives cash from the patient, enters the amount, and the system works out change after the visit fee.</p>
+          <div className="accounts-choice-grid">
+            <button type="button" className={`accounts-choice${manager === "DOCTOR" ? " is-on" : ""}`} onClick={() => void onManager("DOCTOR")}>
+              <span className="accounts-choice-kicker">Doctor desk</span>
+              <strong>Doctor collects</strong>
+              <span>You take cash at the prescription desk, enter the amount received, and print the visit-fee invoice.</span>
+            </button>
+            <button type="button" className={`accounts-choice${manager === "ASSISTANT" ? " is-on" : ""}`} onClick={() => void onManager("ASSISTANT")}>
+              <span className="accounts-choice-kicker">Front desk</span>
+              <strong>Assistant collects</strong>
+              <span>The assistant till takes cash, calculates change, and prints the invoice. You still review income here.</span>
+            </button>
           </div>
         </section>
       ) : null}

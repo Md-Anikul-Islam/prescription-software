@@ -29,6 +29,10 @@ const PrintProfileEditorPage = lazy(() =>
   import("./print-profiles/pages/PrintProfileEditorPage").then((m) => ({ default: m.PrintProfileEditorPage })),
 );
 
+function DesktopOnly({ children }: { children: ReactNode }) {
+  return isDesktop() ? children : <Navigate to="/rx-editor" replace />;
+}
+
 function RequireAuth({ children }: { children: ReactNode }) {
   const { session, loading } = useAuth();
   const tr = useT();
@@ -79,7 +83,11 @@ export default function App() {
                 <Route path="/billing" element={<BillingPage />} />
                 <Route
                   path="/accounts"
-                  element={isDesktop() ? <AccountsPage /> : <Navigate to="/rx-editor" replace />}
+                  element={
+                    <DesktopOnly>
+                      <AccountsPage />
+                    </DesktopOnly>
+                  }
                 />
                 <Route path="/rx-editor" element={<RxEditorPage />} />
                 <Route path="/print-profiles" element={<PrintProfilesPage />} />

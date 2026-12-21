@@ -1,7 +1,9 @@
 import { observer } from "mobx-react-lite";
 import { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
+import { ChamberDayCloseControl } from "../accounts/ChamberDayCloseControl";
 import { useAuth } from "../lib/auth";
+import { isDesktop } from "../lib/desktop";
 import { LayoutDrawer } from "./components/LayoutDrawer";
 import { Pad } from "./components/Pad";
 import { SectionPanel } from "./components/SectionPanel";
@@ -33,7 +35,9 @@ export function RxEditorPage() {
 
 const EditorScreen = observer(function EditorScreen() {
   const { ui, visit } = useEditor();
+  const { session } = useAuth();
   const { startFromChart, resumeVisit } = useVisitActions();
+  const chamberId = session?.activeChamberId || session?.chambers[0]?.id || "";
   const [handoff] = useState(takeHandoff);
   useEditorKeys();
 
@@ -61,6 +65,9 @@ const EditorScreen = observer(function EditorScreen() {
         <PatientBar />
       </header>
       <DraftBanner />
+      {isDesktop() && chamberId ? (
+        <ChamberDayCloseControl chamberId={chamberId} showInfo compact />
+      ) : null}
 
       <div className="rxe-stage">
         <Pad />
