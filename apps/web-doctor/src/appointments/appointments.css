@@ -1,0 +1,96 @@
+/* Appointments page. Shares cards, rows and dialogs with queue.css. */
+
+.ap-date {
+  width: 150px;
+}
+
+.ap-week {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px;
+}
+
+.ap-day {
+  display: grid;
+  flex: 1;
+  justify-items: center;
+  min-width: 0;
+  padding: 8px 2px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  line-height: 1.3;
+  cursor: pointer;
+}
+
+.ap-day:hover {
+  background: var(--surface-2);
+}
+
+.ap-day strong {
+  font-size: 1.15rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.ap-day span {
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.ap-day.is-today small {
+  color: var(--brand);
+  font-weight: 600;
+}
+
+.ap-day.is-on {
+  background: var(--brand);
+  color: #fff;
+}
+
+.ap-day.is-on small,
+.ap-day.is-on span {
+  color: #cfe9df;
+}
+
+.ap-day:focus-visible,
+.ap-chip:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.ap-time {
+  flex: none;
+  width: 78px;
+  margin-left: 8px;
+  color: var(--ink-2);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.q-who a {
+  color: var(--ink);
+  font-size: 0.88rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.q-who a:hover {
+  color: var(--brand);
+  text-decoration: underline;
+}
+
+.q .ap-note {
+  color: var(--ink-2);
+}
+
+.ap-state {
+  flex: none;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.ap-cancel {
+  color: var(--danger);
+}

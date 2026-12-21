@@ -187,6 +187,7 @@ model Chamber {
   users         UserChamber[]
   prescriptions Prescription[]
   queueItems    QueueItem[]
+  queueSetup    QueueSetup?
   printProfiles PrintProfile[]
   appointments  Appointment[]
 
@@ -389,6 +390,13 @@ model QueueItem {
   feeBdt      Int?     @map("fee_bdt")
   vitalsJson  Json?    @map("vitals_json")
   visitDate   DateTime @default(now()) @map("visit_date") @db.Date
+  /// Order in the queue; ties go by serial. New rows keep the default, so they join at the end.
+  position    Int      @default(1000000)
+  /// new | followup when staff chose it; null = worked out from past prescriptions.
+  visitType   String?  @map("visit_type")
+  /// Last call into the room, and how many times (a higher count = announce again).
+  calledAt    DateTime? @map("called_at")
+  callCount   Int      @default(0) @map("call_count")
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
 
@@ -398,6 +406,20 @@ model QueueItem {
   @@unique([chamberId, visitDate, serial])
   @@index([chamberId, visitDate, status])
   @@map("queue_items")
+}
+
+/// Waiting-room screen and voice for a chamber. `screenKey` opens the read-only screen without a login.
+model QueueSetup {
+  chamberId String   @id @map("chamber_id")
+  screenKey String   @unique @map("screen_key")
+  /// QueueSetupConfig, see src/queue/queue-rules.ts
+  config    Json
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  chamber Chamber @relation(fields: [chamberId], references: [id], onDelete: Cascade)
+
+  @@map("queue_setups")
 }
 
 model AuditLog {
@@ -632,17 +654,23 @@ model DoctorItem {
   @@map("doctor_items")
 }
 
-/// Follow-up visit booked from a prescription (A-01). One per doctor, patient
-/// and the visit day that set it, so saving the same visit again moves it
-/// instead of adding another. status: booked | cancelled | done.
+/// A booked visit: a follow-up from a prescription (A-01), or booked directly.
+/// Follow-ups are one per doctor, patient and the visit day that set them, so
+/// saving the same visit again moves it instead of adding another.
+/// status: booked | cancelled | done.
 model Appointment {
   id             String   @id @default(uuid())
   doctorId       String   @map("doctor_id")
   patientId      String   @map("patient_id")
   chamberId      String?  @map("chamber_id")
   date           DateTime @db.Date
-  /// The visit (clinic day) whose prescription set this follow-up.
-  fromDay        DateTime @map("from_day") @db.Date
+  /// The visit (clinic day) whose prescription set this follow-up. Null = booked directly.
+  fromDay        DateTime? @map("from_day") @db.Date
+  /// Clinic time "HH:MM", when one was given
+  time           String?
+  /// new | followup
+  visitType      String?  @map("visit_type")
+  note           String?
   status         String   @default("booked")
   prescriptionId String?  @map("prescription_id")
   createdAt      DateTime @default(now()) @map("created_at")

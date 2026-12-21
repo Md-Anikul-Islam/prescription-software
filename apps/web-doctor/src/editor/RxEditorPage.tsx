@@ -1,5 +1,6 @@
 import { observer } from "mobx-react-lite";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { useAuth } from "../lib/auth";
 import { LayoutDrawer } from "./components/LayoutDrawer";
 import { Pad } from "./components/Pad";
@@ -42,6 +43,16 @@ const EditorScreen = observer(function EditorScreen() {
     // Keep the patient who was open. Ask only when this tab has no visit yet.
     else void resumeVisit();
   }, [visit, handoff]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // "Open prescription" pressed in the header's queue while the editor is already open.
+  const { key } = useLocation();
+  const openedWith = useRef(key);
+  useEffect(() => {
+    if (openedWith.current === key) return;
+    openedWith.current = key;
+    const next = takeHandoff();
+    if (next) void startFromChart(next);
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="rxe">
