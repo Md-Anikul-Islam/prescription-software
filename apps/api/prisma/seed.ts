@@ -1327,6 +1327,22 @@ async function main() {
         sponsorDoctorIds: [doctor.id],
         sponsorCompany: "Square",
         searchBlocklist: [],
+        // Demo search pin: Ayesha sees Amodis first for Amlodipine and rival brands.
+        pharmaBindEnabled: true,
+        pharmaBindBrand: "Amodis",
+        pharmaBindGeneric: "Amlodipine",
+        pharmaBindCompany: "Square",
+        pharmaBindTargetMode: "selected",
+        pharmaBindDoctorIds: [doctor.id],
+        pharmaBindRules: [
+          {
+            brand: "Amodis",
+            generic: "Amlodipine",
+            company: "Square",
+            targetMode: "selected",
+            doctorIds: [doctor.id],
+          },
+        ],
       },
     },
     update: {
@@ -1359,6 +1375,21 @@ async function main() {
         sponsorDoctorIds: [doctor.id],
         sponsorCompany: "Square",
         searchBlocklist: [],
+        pharmaBindEnabled: true,
+        pharmaBindBrand: "Amodis",
+        pharmaBindGeneric: "Amlodipine",
+        pharmaBindCompany: "Square",
+        pharmaBindTargetMode: "selected",
+        pharmaBindDoctorIds: [doctor.id],
+        pharmaBindRules: [
+          {
+            brand: "Amodis",
+            generic: "Amlodipine",
+            company: "Square",
+            targetMode: "selected",
+            doctorIds: [doctor.id],
+          },
+        ],
       },
     },
   });
