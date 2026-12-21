@@ -120,7 +120,10 @@ function publicPlan(row: {
 
 @Controller("billing")
 class BillingController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly checkout: BillingCheckoutService
+  ) {}
 
   /** Public catalog of active plans. */
   @Get("plans")
@@ -200,6 +203,7 @@ class BillingController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(Role.SUPER_ADMIN)
   async listSubscriptions(@Query("status") status?: string) {
+    await this.checkout.reconcilePaidSubscriptions();
     const st = status?.toUpperCase();
     const where =
       st && ["PENDING", "ACTIVE", "PAST_DUE", "CANCELLED"].includes(st)
@@ -399,7 +403,7 @@ export async function assertClinicSubscriptionActive(
   const sub = await getActiveClinicSubscription(prisma, user.clinicId);
   if (!sub) {
     throw new BadRequestException(
-      "Clinic subscription is inactive — Super Admin must mark payment as paid"
+      "Clinic subscription is inactive — pay with SSLCommerz to activate the clinic"
     );
   }
 }
@@ -426,7 +430,7 @@ export async function assertClinicSubscriptionAllowsLogin(
   const sub = await getClinicSubscriptionForLogin(prisma, user.clinicId);
   if (!sub) {
     throw new BadRequestException(
-      "Clinic subscription is inactive — Super Admin must mark payment as paid"
+      "Clinic subscription is inactive — pay with SSLCommerz to activate the clinic"
     );
   }
 }

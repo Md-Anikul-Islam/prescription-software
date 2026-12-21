@@ -185,7 +185,7 @@ export function BillingPage() {
                 {plan.trialDays ? ` · ${plan.trialDays}-day trial` : ""}
               </p>
               {data.canPay ? (
-                <button type="button" disabled={!!busy || !data.gateway.enabled} onClick={() => void pay(plan.id)}>
+                <button type="button" className="billing-pay" disabled={!!busy || !data.gateway.enabled} onClick={() => void pay(plan.id)}>
                   {busy === plan.id
                     ? "Starting…"
                     : sub?.plan?.id === plan.id && sub.status === "ACTIVE"
@@ -206,7 +206,7 @@ export function BillingPage() {
 
       {data.canPay && sub?.status === "ACTIVE" && !sub.cancelAtPeriodEnd ? (
         <p>
-          <button type="button" className="ghost" disabled={!!busy} onClick={() => void cancel()}>
+          <button type="button" className="billing-cancel" disabled={!!busy} onClick={() => void cancel()}>
             Cancel at period end
           </button>
         </p>

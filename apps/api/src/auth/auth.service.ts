@@ -288,7 +288,7 @@ export class AuthService {
     const active = await getActiveClinicSubscription(this.prisma, clinic.id);
     if (!active) {
       throw new BadRequestException(
-        "Clinic subscription is not active yet — complete SSLCommerz payment or ask Super Admin to mark it paid"
+        "Clinic subscription is not active yet — complete SSLCommerz payment to activate the clinic"
       );
     }
 

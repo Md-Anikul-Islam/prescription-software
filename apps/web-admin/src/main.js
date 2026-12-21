@@ -773,6 +773,25 @@ function safeHttpUrl(raw) {
   return "";
 }
 
+function gatewayPaymentOpen(sub) {
+  const status = sub.payments?.[0]?.status;
+  return status === "INITIATED" || status === "PENDING" || status === "REVIEW" || status === "PAID";
+}
+
+function subscriptionPayHint(sub) {
+  const pay = sub.payments?.[0];
+  if (sub.status === "ACTIVE" && pay?.status === "PAID") {
+    return "Activated automatically by SSLCommerz.";
+  }
+  if (pay?.status === "PAID") return "Payment confirmed. Clinic activation is applied automatically.";
+  if (pay?.status === "REVIEW") return "Payment is held for risk review. Approve it in the gateway list to activate the clinic.";
+  if (pay?.status === "PENDING" || pay?.status === "INITIATED") {
+    return "Waiting for the clinic to finish SSLCommerz checkout. Activation happens automatically after payment.";
+  }
+  if (sub.status === "ACTIVE") return "Clinic plan is active.";
+  return "No completed SSLCommerz payment yet. The clinic activates automatically after gateway payment.";
+}
+
 async function renderSubscriptions() {
   const el = document.getElementById("view-subscriptions");
   if (state.user.role !== "SUPER_ADMIN") {
@@ -806,7 +825,7 @@ async function renderSubscriptions() {
         </select>
       </label>
     </div>
-    <p class="lede muted">SSLCommerz ${gateway?.sandbox ? "sandbox" : "live"} activates a clinic after a validated payment. Manual Mark paid stays available for offline bank or cash. One subscription covers all clinic staff.</p>
+    <p class="lede muted">SSLCommerz ${gateway?.sandbox ? "sandbox" : "live"} activates a clinic automatically after a validated payment. No Super Admin click is required. One subscription covers all clinic staff.</p>
     <div class="billing-kpis">
       <div class="card"><span class="muted small">Active</span><strong>${counts.ACTIVE || 0}</strong></div>
       <div class="card"><span class="muted small">Pending</span><strong>${counts.PENDING || 0}</strong></div>
@@ -846,11 +865,13 @@ async function renderSubscriptions() {
             </div>
           </div>
           <div class="sub-card-actions">
-            <label><span>Payment note</span>
-              <input class="sub-note" value="${escapeAttr(s.paymentNote || "")}" placeholder="Txn id / bank ref" />
-            </label>
+            <p class="muted small">${subscriptionPayHint(s)}</p>
             <div class="btn-row">
-              <button type="button" class="sub-activate" ${s.status === "ACTIVE" ? "disabled" : ""}>Mark paid / Activate</button>
+              ${
+                s.status !== "ACTIVE" && !gatewayPaymentOpen(s)
+                  ? `<button type="button" class="secondary sub-activate">Record offline payment</button>`
+                  : ""
+              }
               <button type="button" class="ghost sub-cancel" ${s.status === "CANCELLED" ? "disabled" : ""}>Cancel</button>
             </div>
           </div>
@@ -907,7 +928,7 @@ async function renderSubscriptions() {
         await api(`/billing/subscriptions/${card.dataset.subId}/activate`, {
           method: "POST",
           body: JSON.stringify({
-            paymentNote: card.querySelector(".sub-note").value.trim() || undefined,
+            paymentNote: "Offline payment recorded by Super Admin",
           }),
         });
         await renderSubscriptions();
