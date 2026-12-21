@@ -14,7 +14,6 @@ import { LoginPage } from "./pages/LoginPage";
 import { BillingPage } from "./pages/BillingPage";
 import { AccountsPage } from "./pages/AccountsPage";
 import { ProfilePage } from "./pages/ProfilePage";
-import { isDesktop } from "./lib/desktop";
 import { RxEditorPage } from "./editor/RxEditorPage";
 import { PatientPage } from "./patients/PatientPage";
 import { PatientsPage } from "./patients/PatientsPage";
@@ -28,10 +27,6 @@ import { PrintProfilesPage } from "./print-profiles/pages/PrintProfilesPage";
 const PrintProfileEditorPage = lazy(() =>
   import("./print-profiles/pages/PrintProfileEditorPage").then((m) => ({ default: m.PrintProfileEditorPage })),
 );
-
-function DesktopOnly({ children }: { children: ReactNode }) {
-  return isDesktop() ? children : <Navigate to="/rx-editor" replace />;
-}
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const { session, loading } = useAuth();
@@ -81,14 +76,7 @@ export default function App() {
                 <Route path="/chambers" element={<ChambersPage />} />
                 <Route path="/profile" element={<ProfilePage />} />
                 <Route path="/billing" element={<BillingPage />} />
-                <Route
-                  path="/accounts"
-                  element={
-                    <DesktopOnly>
-                      <AccountsPage />
-                    </DesktopOnly>
-                  }
-                />
+                <Route path="/accounts" element={<AccountsPage />} />
                 <Route path="/rx-editor" element={<RxEditorPage />} />
                 <Route path="/print-profiles" element={<PrintProfilesPage />} />
                 <Route

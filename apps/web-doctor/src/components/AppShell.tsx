@@ -26,7 +26,6 @@ import { QueueMenu } from "../queue/QueueMenu";
 import { watchQueue } from "../queue/store";
 import { HelperDock } from "./HelperDock";
 import { RouteErrorBoundary } from "./RouteErrorBoundary";
-import { isDesktop } from "../lib/desktop";
 
 export function AppShell() {
   const { session, logout, setChamber, refresh } = useAuth();
@@ -178,11 +177,9 @@ export function AppShell() {
           <NavLink to="/chambers" className={({ isActive }) => (isActive ? "active" : "")}>
             {tr("navChambers")}
           </NavLink>
-          {isDesktop() ? (
-            <NavLink to="/accounts" className={({ isActive }) => (isActive ? "active" : "")}>
-              {tr("navAccounts")}
-            </NavLink>
-          ) : null}
+          <NavLink to="/accounts" className={({ isActive }) => (isActive ? "active" : "")}>
+            {tr("navAccounts")}
+          </NavLink>
         </nav>
         <div className="hdr-tools">
           <QueueMenu />
