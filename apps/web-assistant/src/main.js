@@ -1,6 +1,7 @@
 import { applyUiLocale, loadLocale, saveLocale, t } from "./i18n.js";
 import { mountSectionTips } from "./section-tip.js";
 import { enableVoiceFields, teachNameFix } from "./voice-field.js";
+import { mountAssistantAccounts } from "./accounts-pos.js";
 
 let uiLocale = loadLocale();
 
@@ -138,6 +139,13 @@ async function api(path, options = {}) {
   }
 }
 
+const accountsPos = mountAssistantAccounts({
+  api,
+  getChamberId: () => document.getElementById("chamber")?.value || "",
+  getLocale: () => uiLocale,
+  t,
+});
+
 function showLoggedOut() {
   me = null;
   token = "";
@@ -174,6 +182,7 @@ async function boot() {
     await refreshChambers();
     await loadOrgPublic();
     await refreshQueue();
+    await accountsPos.refresh();
     enableVoiceFields(document);
     applyOrgLocks();
     // Prefill seeded Karim for the clinic-day demo loop
@@ -251,6 +260,7 @@ async function refreshQueue() {
         body: JSON.stringify({ status: btn.dataset.status }),
       });
       await refreshQueue();
+      await accountsPos.refresh();
     });
   });
 }
@@ -259,10 +269,11 @@ document.getElementById("refresh").addEventListener("click", () => {
   void (async () => {
     await refreshChambers().catch(() => {});
     await refreshQueue();
+    await accountsPos.refresh();
   })();
 });
 document.getElementById("chamber").addEventListener("change", () => {
-  void refreshQueue();
+  void refreshQueue().then(() => accountsPos.refresh());
 });
 
 // Keep chamber list fresh when doctor assigns/de-assigns (web + Electron).
@@ -358,6 +369,7 @@ document.getElementById("create-patient").addEventListener("submit", async (e) =
     await fillPatients(created.name);
     e.target.reset();
     await refreshQueue();
+    await accountsPos.refresh();
   } catch (ex) {
     msg.textContent = ex.message;
   }
@@ -387,6 +399,7 @@ document.getElementById("add-form").addEventListener("submit", async (e) => {
     });
     e.target.reset();
     await refreshQueue();
+    await accountsPos.refresh();
   } catch (ex) {
     alert(ex instanceof Error ? ex.message : "Could not add to queue");
   }

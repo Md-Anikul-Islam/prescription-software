@@ -58,7 +58,7 @@ KNOWN_MODULES: list[dict[str, str]] = [
     {
         "name": "web-assistant",
         "path": "apps/web-assistant",
-        "role": "Assistant queue/serial/vitals/fees panel",
+        "role": "Assistant queue/serial/vitals/fees panel (desktop visit-fee POS till)",
         "maturity": "Implemented (foundation)",
     },
     {
@@ -76,7 +76,7 @@ KNOWN_MODULES: list[dict[str, str]] = [
     {
         "name": "web-doctor",
         "path": "apps/web-doctor",
-        "role": "Doctor React/Vite shell (Rx editor, assistants mgmt, print profiles, Mic, library, helper)",
+        "role": "Doctor React/Vite shell (Rx editor, assistants mgmt, print profiles, Mic, library, helper, desktop Accounts POS)",
         "maturity": "Implemented (foundation port + v4 editor)",
     },
     {

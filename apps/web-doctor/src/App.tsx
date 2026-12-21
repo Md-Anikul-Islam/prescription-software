@@ -12,7 +12,9 @@ import { ChambersPage } from "./pages/ChambersPage";
 import { LibraryPage } from "./pages/LibraryPage";
 import { LoginPage } from "./pages/LoginPage";
 import { BillingPage } from "./pages/BillingPage";
+import { AccountsPage } from "./pages/AccountsPage";
 import { ProfilePage } from "./pages/ProfilePage";
+import { isDesktop } from "./lib/desktop";
 import { RxEditorPage } from "./editor/RxEditorPage";
 import { PatientPage } from "./patients/PatientPage";
 import { PatientsPage } from "./patients/PatientsPage";
@@ -75,6 +77,10 @@ export default function App() {
                 <Route path="/chambers" element={<ChambersPage />} />
                 <Route path="/profile" element={<ProfilePage />} />
                 <Route path="/billing" element={<BillingPage />} />
+                <Route
+                  path="/accounts"
+                  element={isDesktop() ? <AccountsPage /> : <Navigate to="/rx-editor" replace />}
+                />
                 <Route path="/rx-editor" element={<RxEditorPage />} />
                 <Route path="/print-profiles" element={<PrintProfilesPage />} />
                 <Route

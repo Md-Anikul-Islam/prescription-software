@@ -53,6 +53,17 @@ enum BillingInvoiceStatus {
   VOID
 }
 
+/// Who collects visit fees at the chamber desk.
+enum AccountsManager {
+  DOCTOR
+  ASSISTANT
+}
+
+enum VisitFeeReceiptStatus {
+  ISSUED
+  VOID
+}
+
 model User {
   id           String    @id @default(uuid())
   email        String?   @unique
@@ -89,6 +100,12 @@ model User {
   doctorItems            DoctorItem[]
   appointments           Appointment[]       @relation("DoctorAppointments")
   subscriptionsActivated Subscription[]      @relation("SubscriptionActivator")
+  accountsSetting        DoctorAccountsSetting?
+  visitFeesAsDoctor      VisitFeeReceipt[]   @relation("VisitFeeDoctor")
+  visitFeesCollected     VisitFeeReceipt[]   @relation("VisitFeeCollector")
+  visitFeeDayCloses      ChamberDayClose[]   @relation("DayCloseDoctor")
+  visitFeeDayClosesMade  ChamberDayClose[]   @relation("DayCloseActor")
+  visitFeeInvoiceSeq     VisitFeeInvoiceSeq?
 
   @@index([role])
   @@index([clinicId])
@@ -283,9 +300,11 @@ model Chamber {
   users         UserChamber[]
   prescriptions Prescription[]
   queueItems    QueueItem[]
-  queueSetup    QueueSetup?
-  printProfiles PrintProfile[]
-  appointments  Appointment[]
+  queueSetup         QueueSetup?
+  printProfiles      PrintProfile[]
+  appointments       Appointment[]
+  visitFeeReceipts   VisitFeeReceipt[]
+  visitFeeDayCloses  ChamberDayClose[]
 
   @@map("chambers")
 }
@@ -344,8 +363,9 @@ model Patient {
   ownerDoctor   User?          @relation("PatientOwnerDoctor", fields: [ownerDoctorId], references: [id])
   prescriptions Prescription[]
   queueItems    QueueItem[]
-  labResults    LabObservation[]
-  appointments  Appointment[]
+  labResults         LabObservation[]
+  appointments       Appointment[]
+  visitFeeReceipts   VisitFeeReceipt[]
 
   @@index([phone])
   @@index([name])
@@ -496,12 +516,91 @@ model QueueItem {
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
 
-  chamber Chamber @relation(fields: [chamberId], references: [id])
-  patient Patient @relation(fields: [patientId], references: [id])
+  chamber          Chamber            @relation(fields: [chamberId], references: [id])
+  patient          Patient            @relation(fields: [patientId], references: [id])
+  visitFeeReceipts VisitFeeReceipt[]
 
   @@unique([chamberId, visitDate, serial])
   @@index([chamberId, visitDate, status])
   @@map("queue_items")
+}
+
+/// Doctor choice: who runs the visit-fee till (doctor or assistant).
+model DoctorAccountsSetting {
+  doctorId  String          @id @map("doctor_id")
+  manager   AccountsManager @default(DOCTOR)
+  updatedAt DateTime        @updatedAt @map("updated_at")
+
+  doctor User @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+
+  @@map("doctor_accounts_settings")
+}
+
+/// Sequential invoice numbers for visit-fee receipts, per doctor.
+model VisitFeeInvoiceSeq {
+  doctorId String @id @map("doctor_id")
+  lastNo   Int    @default(0) @map("last_no")
+
+  doctor User @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+
+  @@map("visit_fee_invoice_seq")
+}
+
+/// One visit-fee collection: cash in, change out, invoice kept for the doctor.
+model VisitFeeReceipt {
+  id             String                 @id @default(uuid())
+  invoiceNo      String                 @unique @map("invoice_no")
+  doctorId       String                 @map("doctor_id")
+  chamberId      String                 @map("chamber_id")
+  patientId      String                 @map("patient_id")
+  queueItemId    String?                @map("queue_item_id")
+  visitDate      DateTime               @map("visit_date") @db.Date
+  feeBdt         Int                    @map("fee_bdt")
+  tenderedBdt    Int                    @map("tendered_bdt")
+  changeBdt      Int                    @map("change_bdt")
+  method         String                 @default("cash")
+  note           String?
+  collectedById  String                 @map("collected_by_id")
+  status         VisitFeeReceiptStatus  @default(ISSUED)
+  voidReason     String?                @map("void_reason")
+  paidAt         DateTime               @default(now()) @map("paid_at")
+  createdAt      DateTime               @default(now()) @map("created_at")
+  updatedAt      DateTime               @updatedAt @map("updated_at")
+
+  doctor      User       @relation("VisitFeeDoctor", fields: [doctorId], references: [id])
+  chamber     Chamber    @relation(fields: [chamberId], references: [id])
+  patient     Patient    @relation(fields: [patientId], references: [id])
+  queueItem   QueueItem? @relation(fields: [queueItemId], references: [id], onDelete: SetNull)
+  collectedBy User       @relation("VisitFeeCollector", fields: [collectedById], references: [id])
+
+  @@index([doctorId, visitDate, status])
+  @@index([chamberId, visitDate, status])
+  @@index([queueItemId])
+  @@index([patientId, visitDate])
+  @@map("visit_fee_receipts")
+}
+
+/// End-of-chamber-day till snapshot stored for the doctor's accounts panel.
+model ChamberDayClose {
+  id               String   @id @default(uuid())
+  doctorId         String   @map("doctor_id")
+  chamberId        String   @map("chamber_id")
+  visitDate        DateTime @map("visit_date") @db.Date
+  receiptCount     Int      @map("receipt_count")
+  feeTotalBdt      Int      @map("fee_total_bdt")
+  tenderedTotalBdt Int      @map("tendered_total_bdt")
+  changeTotalBdt   Int      @map("change_total_bdt")
+  closedById       String   @map("closed_by_id")
+  closedAt         DateTime @default(now()) @map("closed_at")
+  note             String?
+
+  doctor   User    @relation("DayCloseDoctor", fields: [doctorId], references: [id])
+  chamber  Chamber @relation(fields: [chamberId], references: [id])
+  closedBy User    @relation("DayCloseActor", fields: [closedById], references: [id])
+
+  @@unique([doctorId, chamberId, visitDate])
+  @@index([doctorId, visitDate])
+  @@map("chamber_day_closes")
 }
 
 /// Waiting-room screen and voice for a chamber. `screenKey` opens the read-only screen without a login.
