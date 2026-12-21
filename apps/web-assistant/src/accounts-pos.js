@@ -8,33 +8,53 @@ function money(n) {
   return `৳${Number(n || 0).toLocaleString("en-BD")}`;
 }
 
+function esc(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
 function receiptHtml(row) {
   const paid = new Date(row.paidAt);
-  return `<!DOCTYPE html><html><head><meta charset="UTF-8" /><title>${row.invoiceNo}</title>
-    <style>body{font-family:sans-serif;margin:16px} td{padding:6px 0;border-bottom:1px solid #ddd} table{width:100%}</style>
+  const voided = row.status === "VOID";
+  return `<!DOCTYPE html><html><head><meta charset="UTF-8" /><title>${esc(row.invoiceNo)}</title>
+    <style>body{font-family:sans-serif;margin:16px} td{padding:6px 0;border-bottom:1px solid #ddd} table{width:100%} .void{color:#9b1c1c;font-weight:700}</style>
     </head><body>
-    <h1>${row.chamber?.name || "Chamber"}</h1>
-    <p>Visit fee invoice · ${row.invoiceNo}</p>
-    <p>${row.doctor?.fullName || ""}</p>
+    <h1>${esc(row.chamber?.name || "Chamber")}</h1>
+    <p>Visit fee invoice · ${esc(row.invoiceNo)}</p>
+    ${voided ? `<p class="void">VOID${row.voidReason ? " · " + esc(row.voidReason) : ""}</p>` : ""}
+    <p>${esc(row.doctor?.fullName || "")}</p>
     <table>
-      <tr><td>Patient</td><td>${row.patient?.name || ""}</td></tr>
-      <tr><td>Serial</td><td>${row.serial ?? "—"}</td></tr>
+      <tr><td>Patient</td><td>${esc(row.patient?.name || "")}</td></tr>
+      <tr><td>Serial</td><td>${esc(row.serial ?? "—")}</td></tr>
       <tr><td>Visit fee</td><td>${money(row.feeBdt)}</td></tr>
       <tr><td>Cash received</td><td>${money(row.tenderedBdt)}</td></tr>
       <tr><td>Change returned</td><td>${money(row.changeBdt)}</td></tr>
-      <tr><td>Collected by</td><td>${row.collectedBy?.fullName || ""}</td></tr>
-      <tr><td>Time</td><td>${paid.toLocaleString()}</td></tr>
+      <tr><td>Collected by</td><td>${esc(row.collectedBy?.fullName || "")}</td></tr>
+      <tr><td>Time</td><td>${esc(paid.toLocaleString())}</td></tr>
     </table>
     </body></html>`;
 }
 
 function printReceipt(row) {
-  const w = window.open("", "_blank", "noopener,noreferrer,width=420,height=640");
-  if (!w) return;
-  w.document.write(receiptHtml(row));
-  w.document.close();
-  w.focus();
-  w.print();
+  const frame = document.createElement("iframe");
+  frame.setAttribute("aria-hidden", "true");
+  frame.style.cssText =
+    "position:fixed;right:0;bottom:0;width:420px;height:640px;border:0;opacity:0;pointer-events:none";
+  document.body.appendChild(frame);
+  const doc = frame.contentDocument;
+  if (!doc) {
+    frame.remove();
+    throw new Error("Could not open invoice print view");
+  }
+  doc.open();
+  doc.write(receiptHtml(row));
+  doc.close();
+  frame.contentWindow?.focus();
+  frame.contentWindow?.print();
+  window.setTimeout(() => frame.remove(), 1500);
 }
 
 export function mountAssistantAccounts({ api, getChamberId, getLocale, t }) {
@@ -45,7 +65,7 @@ export function mountAssistantAccounts({ api, getChamberId, getLocale, t }) {
     return { refresh: async () => {} };
   }
 
-  const state = { desk: null, doctorId: "", picked: null };
+  const state = { desk: null, doctorId: "", picked: null, busy: false };
 
   const els = {
     banner: document.getElementById("pos-banner"),
@@ -77,8 +97,11 @@ export function mountAssistantAccounts({ api, getChamberId, getLocale, t }) {
     if (els.fee) els.fee.value = String(row?.feeBdt ?? 0);
     if (els.tendered) els.tendered.value = row && !row.paid ? String(row.feeBdt ?? 0) : "";
     if (els.collect) {
-      els.collect.disabled = !state.desk?.canCollect || !row || row.paid;
-      els.collect.textContent = row?.paid ? t(getLocale(), "posPaid") : t(getLocale(), "posCollect");
+      const skipped = row?.status === "skipped";
+      els.collect.disabled = state.busy || !state.desk?.canCollect || !row || row.paid || skipped;
+      els.collect.textContent = row?.paid
+        ? t(getLocale(), "posPaid")
+        : t(getLocale(), "posCollect");
     }
     paintChange();
     renderQueue();
@@ -89,11 +112,12 @@ export function mountAssistantAccounts({ api, getChamberId, getLocale, t }) {
     els.queue.innerHTML = state.desk.queue
       .map(
         (r) => `<tr class="${state.picked?.queueItemId === r.queueItemId ? "is-on" : ""}">
-        <td>${r.serial}</td>
-        <td>${r.patient.name}</td>
+        <td>${esc(r.serial)}</td>
+        <td>${esc(r.patient.name)}</td>
         <td>${money(r.feeBdt)}</td>
-        <td>${r.paid ? r.invoiceNo : t(getLocale(), "posUnpaid")}</td>
-        <td><button type="button" class="secondary" data-qid="${r.queueItemId}">${t(getLocale(), "posOpen")}</button></td>
+        <td>${r.paid ? esc(r.invoiceNo) : esc(t(getLocale(), "posUnpaid"))}</td>
+        <td><button type="button" class="secondary" data-qid="${esc(r.queueItemId)}">${esc(t(getLocale(), "posOpen"))}</button>
+        ${r.paid && r.receiptId ? `<button type="button" class="secondary" data-reprint="${esc(r.receiptId)}">Print</button>` : ""}</td>
       </tr>`,
       )
       .join("");
@@ -101,6 +125,16 @@ export function mountAssistantAccounts({ api, getChamberId, getLocale, t }) {
       btn.addEventListener("click", () => {
         const row = state.desk.queue.find((q) => q.queueItemId === btn.dataset.qid);
         if (row) pick(row);
+      });
+    });
+    els.queue.querySelectorAll("button[data-reprint]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        try {
+          const rec = await api(`/visit-fees/receipts/${encodeURIComponent(btn.dataset.reprint)}`);
+          printReceipt(rec);
+        } catch (ex) {
+          alert(ex instanceof Error ? ex.message : "Could not print invoice");
+        }
       });
     });
   }
@@ -114,7 +148,7 @@ export function mountAssistantAccounts({ api, getChamberId, getLocale, t }) {
       const doctors = settings.doctors || [];
       if (els.doctor) {
         els.doctor.innerHTML = doctors
-          .map((d) => `<option value="${d.doctorId}">${d.doctorName}</option>`)
+          .map((d) => `<option value="${esc(d.doctorId)}">${esc(d.doctorName)}</option>`)
           .join("");
         if (state.doctorId && doctors.some((d) => d.doctorId === state.doctorId)) {
           els.doctor.value = state.doctorId;
@@ -139,7 +173,7 @@ export function mountAssistantAccounts({ api, getChamberId, getLocale, t }) {
       if (els.totals) {
         els.totals.textContent = `${state.desk.totals.receiptCount} · ${money(state.desk.totals.feeTotalBdt)}`;
       }
-      if (els.close) els.close.disabled = !!state.desk.dayClosed || manager !== "ASSISTANT";
+      if (els.close) els.close.disabled = state.busy || !!state.desk.dayClosed || manager !== "ASSISTANT";
       const keep = state.picked && state.desk.queue.find((r) => r.queueItemId === state.picked.queueItemId);
       pick(keep || state.desk.queue.find((r) => !r.paid) || state.desk.queue[0] || null);
     } catch (ex) {
@@ -155,7 +189,9 @@ export function mountAssistantAccounts({ api, getChamberId, getLocale, t }) {
   });
   els.collect?.addEventListener("click", async () => {
     const chamberId = getChamberId();
-    if (!chamberId || !state.picked) return;
+    if (!chamberId || !state.picked || state.busy) return;
+    state.busy = true;
+    if (els.collect) els.collect.disabled = true;
     try {
       const receipt = await api("/visit-fees/collect", {
         method: "POST",
@@ -167,16 +203,28 @@ export function mountAssistantAccounts({ api, getChamberId, getLocale, t }) {
           tenderedBdt: Number(els.tendered.value),
         }),
       });
-      printReceipt(receipt);
+      try {
+        printReceipt(receipt);
+      } catch (printErr) {
+        alert(
+          `Invoice ${receipt.invoiceNo} saved. Print failed: ${
+            printErr instanceof Error ? printErr.message : "unknown error"
+          }`,
+        );
+      }
       await refresh();
     } catch (ex) {
       alert(ex instanceof Error ? ex.message : "Could not collect fee");
+    } finally {
+      state.busy = false;
+      if (els.collect) els.collect.disabled = !state.desk?.canCollect || !state.picked || state.picked.paid;
     }
   });
   els.close?.addEventListener("click", async () => {
     const chamberId = getChamberId();
-    if (!chamberId) return;
+    if (!chamberId || state.busy) return;
     if (!confirm(t(getLocale(), "posCloseConfirm"))) return;
+    state.busy = true;
     try {
       await api("/visit-fees/day-close", {
         method: "POST",
@@ -185,6 +233,8 @@ export function mountAssistantAccounts({ api, getChamberId, getLocale, t }) {
       await refresh();
     } catch (ex) {
       alert(ex instanceof Error ? ex.message : "Could not close day");
+    } finally {
+      state.busy = false;
     }
   });
 

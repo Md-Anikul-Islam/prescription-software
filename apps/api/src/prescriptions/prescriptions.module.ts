@@ -11,6 +11,8 @@ import {
   Req,
   ServiceUnavailableException,
   UseGuards,
+  HttpException,
+  HttpStatus,
 } from "@nestjs/common";
 import { IsArray, IsIn, IsObject, IsOptional, IsString, IsUUID, ValidateNested } from "class-validator";
 import { Type } from "class-transformer";
@@ -23,9 +25,12 @@ import { RolesGuard } from "../auth/roles.guard";
 import { NotifyModule } from "../notify/notify.module";
 import { NotifyService } from "../notify/notify.service";
 import type { NotifyChannel } from "../notify/notify.types";
+import { clinicDay } from "../appointments/follow-up";
+import { takeToken } from "../common/rate-limit";
 import { loadEffectiveOrgControls } from "../org/org.module";
 import { PrismaService } from "../prisma/prisma.service";
 import { patientWhereFor } from "../patients/patient-access";
+import { maskPhone } from "../common/mask-phone";
 import { ContentError, parseContentV2, toLegacy, type RxContentV2 } from "./content";
 
 class MedLineDto {
@@ -87,10 +92,13 @@ class PrescriptionsController {
   ) {
     const limit = Math.min(Number(take) || 30, 100);
     const doctorScope = req.user.role === Role.DOCTOR ? { doctorId: req.user.id } : {};
+    const clinicScope =
+      req.user.role === Role.ADMIN && req.user.clinicId ? { doctor: { clinicId: req.user.clinicId } } : {};
     return this.prisma.prescription.findMany({
       where: {
         ...(patientId ? { patientId } : {}),
         ...doctorScope,
+        ...clinicScope,
         status: { in: [PrescriptionStatus.SIGNED, PrescriptionStatus.SUPERSEDED] },
       },
       orderBy: { signedAt: "desc" },
@@ -136,15 +144,21 @@ class PrescriptionsController {
       select: { id: true },
     });
     if (!patient) throw new NotFoundException("Patient not found");
+    if (dto.chamberId) {
+      const member = await this.prisma.userChamber.findUnique({
+        where: { userId_chamberId: { userId: req.user.id, chamberId: dto.chamberId } },
+      });
+      if (!member) throw new BadRequestException("You are not assigned to this chamber");
+    }
 
-    const legacy = content ? toLegacy(content, new Date().toISOString().slice(0, 10)) : null;
+    const legacy = content ? toLegacy(content, clinicDay(new Date())) : null;
     const lines: MedLineDto[] = dto.lines?.length || !legacy ? dto.lines ?? [] : legacy.lines;
     if (lines.length > controls.maxRxLines) {
       throw new BadRequestException(`Prescription limited to ${controls.maxRxLines} medicine lines by Super Admin`);
     }
 
     const shareToken = randomBytes(16).toString("hex");
-    const verifyCode = randomBytes(4).toString("hex").toUpperCase();
+    const verifyCode = randomBytes(8).toString("hex").toUpperCase();
 
     const rx = await this.prisma.$transaction(async (tx) => {
       if (dto.previousId) {
@@ -223,7 +237,11 @@ class PrescriptionsController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(Role.DOCTOR, Role.SUPER_ADMIN, Role.ADMIN, Role.PHARMACIST)
   @Get(":id/fhir")
-  async fhirBundle(@Req() req: { user: User }, @Param("id") id: string) {
+  async fhirBundle(
+    @Req() req: { user: User },
+    @Param("id") id: string,
+    @Query("verifyCode") verifyCode?: string,
+  ) {
     const rx = await this.prisma.prescription.findUnique({
       where: { id },
       include: {
@@ -238,6 +256,16 @@ class PrescriptionsController {
     }
     if (req.user.role === Role.DOCTOR && rx.doctorId !== req.user.id) {
       throw new NotFoundException("Signed prescription not found");
+    }
+    if (req.user.role === Role.ADMIN && req.user.clinicId) {
+      const doctor = await this.prisma.user.findUnique({ where: { id: rx.doctorId }, select: { clinicId: true } });
+      if (doctor?.clinicId !== req.user.clinicId) throw new NotFoundException("Signed prescription not found");
+    }
+    if (req.user.role === Role.PHARMACIST) {
+      const presented = String(verifyCode || "").trim().toUpperCase();
+      if (!presented || presented !== String(rx.verifyCode || "").toUpperCase()) {
+        throw new NotFoundException("Signed prescription not found");
+      }
     }
 
     const patientRef = `Patient/${rx.patientId}`;
@@ -367,6 +395,10 @@ class PrescriptionsController {
     if (req.user.role === Role.DOCTOR && rx.doctorId !== req.user.id) {
       throw new NotFoundException("Signed prescription not found");
     }
+    if (req.user.role === Role.ADMIN && req.user.clinicId) {
+      const doctor = await this.prisma.user.findUnique({ where: { id: rx.doctorId }, select: { clinicId: true } });
+      if (doctor?.clinicId !== req.user.clinicId) throw new NotFoundException("Signed prescription not found");
+    }
 
     const to = (dto.phone || rx.patient.phone || "").trim();
     if (!to) {
@@ -456,7 +488,12 @@ class PrescriptionsController {
 
   /** Pharmacy verify */
   @Get("verify/:code")
-  async verify(@Param("code") code: string) {
+  async verify(@Param("code") code: string, @Req() req: { ip?: string; headers?: Record<string, unknown> }) {
+    const ip = String(req.ip || req.headers?.["x-forwarded-for"] || "unknown");
+    const gate = takeToken(`rx-verify:${ip}`, 30, 60_000);
+    if (!gate.ok) {
+      throw new HttpException("Too many verify attempts", HttpStatus.TOO_MANY_REQUESTS);
+    }
     const rx = await this.prisma.prescription.findUnique({
       where: { verifyCode: code.toUpperCase() },
       include: {
@@ -488,7 +525,9 @@ class PrescriptionsController {
         },
       },
     });
-    if (!rx) throw new NotFoundException("Invalid verify code");
+    if (!rx || (rx.status !== PrescriptionStatus.SIGNED && rx.status !== PrescriptionStatus.SUPERSEDED)) {
+      throw new NotFoundException("Invalid verify code");
+    }
     return {
       valid: true,
       isLatest: rx.status === PrescriptionStatus.SIGNED,
@@ -504,7 +543,7 @@ class PrescriptionsController {
       content: rx.content,
       schemaVersion: rx.schemaVersion,
       doctor: rx.doctor,
-      patient: rx.patient,
+      patient: { ...rx.patient, phone: maskPhone(rx.patient.phone) },
       chamber: rx.chamber,
       lines: rx.lines,
     };

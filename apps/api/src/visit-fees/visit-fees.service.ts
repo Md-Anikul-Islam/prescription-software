@@ -12,6 +12,8 @@ import {
   User,
   VisitFeeReceiptStatus,
 } from "@prisma/client";
+import { assertChamberAccess as assertClinicChamberAccess } from "../common/clinic-scope";
+import { isUniqueViolation } from "../common/queue-serial";
 import { PrismaService } from "../prisma/prisma.service";
 import {
   asDate,
@@ -49,11 +51,12 @@ export class VisitFeesService {
   }
 
   private async assertChamberAccess(user: User, chamberId: string) {
-    if (user.role === Role.SUPER_ADMIN || user.role === Role.ADMIN) return;
-    const link = await this.prisma.userChamber.findUnique({
-      where: { userId_chamberId: { userId: user.id, chamberId } },
-    });
-    if (!link) throw new ForbiddenException("You are not assigned to this chamber");
+    await assertClinicChamberAccess(this.prisma, user, chamberId);
+  }
+
+  private async lockDay(tx: Prisma.TransactionClient, doctorId: string, chamberId: string, day: string) {
+    const key = `vf:${doctorId}:${chamberId}:${day}`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`;
   }
 
   private async chamberDoctors(chamberId: string) {
@@ -180,8 +183,17 @@ export class VisitFeesService {
       include: RECEIPT_INCLUDE,
       orderBy: { paidAt: "asc" },
     });
+    const issuedForVisits = queue.length
+      ? await this.prisma.visitFeeReceipt.findMany({
+          where: {
+            queueItemId: { in: queue.map((q) => q.id) },
+            status: VisitFeeReceiptStatus.ISSUED,
+          },
+          include: RECEIPT_INCLUDE,
+        })
+      : [];
     const paidByQueue = new Map(
-      receipts.filter((r) => r.status === VisitFeeReceiptStatus.ISSUED && r.queueItemId).map((r) => [r.queueItemId as string, r]),
+      issuedForVisits.filter((r) => r.queueItemId).map((r) => [r.queueItemId as string, r]),
     );
     const close = await this.prisma.chamberDayClose.findUnique({
       where: { doctorId_chamberId_visitDate: { doctorId, chamberId, visitDate: asDate(day) } },
@@ -223,7 +235,10 @@ export class VisitFeesService {
           invoiceNo: paid?.invoiceNo ?? null,
         };
       }),
-      receipts: receipts.map((r) => this.present(r)),
+      receipts: [
+        ...receipts,
+        ...issuedForVisits.filter((r) => !receipts.some((own) => own.id === r.id)),
+      ].map((r) => this.present(r)),
     };
   }
 
@@ -265,17 +280,10 @@ export class VisitFeesService {
           : "The assistant collects visit fees for this chamber",
       );
     }
+    if (queue.status === "skipped") {
+      throw new BadRequestException("A skipped visit cannot take a visit fee");
+    }
     const day = isoFromDate(queue.visitDate);
-    const closed = await this.prisma.chamberDayClose.findUnique({
-      where: { doctorId_chamberId_visitDate: { doctorId, chamberId: body.chamberId, visitDate: asDate(day) } },
-    });
-    if (closed) throw new ConflictException("This chamber day is already closed");
-
-    const existing = await this.prisma.visitFeeReceipt.findFirst({
-      where: { queueItemId: queue.id, doctorId, status: VisitFeeReceiptStatus.ISSUED },
-    });
-    if (existing) throw new ConflictException(`Visit fee already collected · ${existing.invoiceNo}`);
-
     const feeBdt = body.feeBdt ?? queue.feeBdt ?? queue.chamber.feeBdt ?? 0;
     let money: { feeBdt: number; tenderedBdt: number; changeBdt: number };
     try {
@@ -284,30 +292,48 @@ export class VisitFeesService {
       throw new BadRequestException(err instanceof Error ? err.message : "Invalid amounts");
     }
 
-    const receipt = await this.prisma.$transaction(async (tx) => {
-      const seq = await tx.visitFeeInvoiceSeq.upsert({
-        where: { doctorId },
-        create: { doctorId, lastNo: 1 },
-        update: { lastNo: { increment: 1 } },
+    let receipt: ReceiptRow;
+    try {
+      receipt = await this.prisma.$transaction(async (tx) => {
+        await this.lockDay(tx, doctorId, body.chamberId, day);
+        const closed = await tx.chamberDayClose.findUnique({
+          where: { doctorId_chamberId_visitDate: { doctorId, chamberId: body.chamberId, visitDate: asDate(day) } },
+        });
+        if (closed) throw new ConflictException("This chamber day is already closed");
+        const existing = await tx.visitFeeReceipt.findFirst({
+          where: { queueItemId: queue.id, status: VisitFeeReceiptStatus.ISSUED },
+        });
+        if (existing) throw new ConflictException(`Visit fee already collected · ${existing.invoiceNo}`);
+        const seq = await tx.visitFeeInvoiceSeq.upsert({
+          where: { doctorId },
+          create: { doctorId, lastNo: 1 },
+          update: { lastNo: { increment: 1 } },
+        });
+        return tx.visitFeeReceipt.create({
+          data: {
+            invoiceNo: invoiceNo(seq.lastNo, day, doctorId),
+            doctorId,
+            chamberId: body.chamberId,
+            patientId: queue.patientId,
+            queueItemId: queue.id,
+            visitDate: asDate(day),
+            feeBdt: money.feeBdt,
+            tenderedBdt: money.tenderedBdt,
+            changeBdt: money.changeBdt,
+            method: "cash",
+            note: body.note?.trim() || null,
+            collectedById: user.id,
+          },
+          include: RECEIPT_INCLUDE,
+        });
       });
-      return tx.visitFeeReceipt.create({
-        data: {
-          invoiceNo: invoiceNo(seq.lastNo, day, doctorId),
-          doctorId,
-          chamberId: body.chamberId,
-          patientId: queue.patientId,
-          queueItemId: queue.id,
-          visitDate: asDate(day),
-          feeBdt: money.feeBdt,
-          tenderedBdt: money.tenderedBdt,
-          changeBdt: money.changeBdt,
-          method: "cash",
-          note: body.note?.trim() || null,
-          collectedById: user.id,
-        },
-        include: RECEIPT_INCLUDE,
-      });
-    });
+    } catch (err) {
+      if (err instanceof ConflictException) throw err;
+      if (isUniqueViolation(err)) {
+        throw new ConflictException("Visit fee already collected for this visit");
+      }
+      throw err;
+    }
 
     await this.prisma.auditLog.create({
       data: {
@@ -333,18 +359,31 @@ export class VisitFeesService {
         : query.status === "ALL"
           ? undefined
           : VisitFeeReceiptStatus.ISSUED;
-    const rows = await this.prisma.visitFeeReceipt.findMany({
-      where: {
-        doctorId: user.id,
-        visitDate: { gte: asDate(from), lte: asDate(to) },
-        ...(query.chamberId ? { chamberId: query.chamberId } : {}),
-        ...(status ? { status } : {}),
-      },
-      include: RECEIPT_INCLUDE,
-      orderBy: { paidAt: "desc" },
-      take: 500,
-    });
-    return { from, to, items: rows.map((r) => this.present(r)), totals: this.sum(rows.filter((r) => r.status === "ISSUED")) };
+    const where = {
+      doctorId: user.id,
+      visitDate: { gte: asDate(from), lte: asDate(to) },
+      ...(query.chamberId ? { chamberId: query.chamberId } : {}),
+      ...(status ? { status } : {}),
+    };
+    const [rows, issued] = await Promise.all([
+      this.prisma.visitFeeReceipt.findMany({
+        where,
+        include: RECEIPT_INCLUDE,
+        orderBy: { paidAt: "desc" },
+        take: 2000,
+      }),
+      this.prisma.visitFeeReceipt.findMany({
+        where: { ...where, status: VisitFeeReceiptStatus.ISSUED },
+        select: { feeBdt: true, tenderedBdt: true, changeBdt: true, status: true },
+      }),
+    ]);
+    return {
+      from,
+      to,
+      items: rows.map((r) => this.present(r)),
+      totals: this.sum(issued),
+      truncated: rows.length >= 2000,
+    };
   }
 
   async getReceipt(user: User, id: string) {
@@ -363,17 +402,33 @@ export class VisitFeesService {
     const row = await this.prisma.visitFeeReceipt.findUnique({ where: { id } });
     if (!row || row.doctorId !== user.id) throw new NotFoundException("Invoice not found");
     if (row.status === VisitFeeReceiptStatus.VOID) return this.getReceipt(user, id);
-    await this.prisma.visitFeeReceipt.update({
-      where: { id },
-      data: { status: VisitFeeReceiptStatus.VOID, voidReason: reason?.trim() || "Voided by doctor" },
-    });
     const day = isoFromDate(row.visitDate);
-    const close = await this.prisma.chamberDayClose.findUnique({
-      where: {
-        doctorId_chamberId_visitDate: { doctorId: row.doctorId, chamberId: row.chamberId, visitDate: asDate(day) },
-      },
+    await this.prisma.$transaction(async (tx) => {
+      await this.lockDay(tx, row.doctorId, row.chamberId, day);
+      await tx.visitFeeReceipt.update({
+        where: { id },
+        data: { status: VisitFeeReceiptStatus.VOID, voidReason: reason?.trim() || "Voided by doctor" },
+      });
+      const close = await tx.chamberDayClose.findUnique({
+        where: {
+          doctorId_chamberId_visitDate: { doctorId: row.doctorId, chamberId: row.chamberId, visitDate: asDate(day) },
+        },
+      });
+      if (close) {
+        const issued = await tx.visitFeeReceipt.findMany({
+          where: {
+            doctorId: row.doctorId,
+            chamberId: row.chamberId,
+            visitDate: asDate(day),
+            status: VisitFeeReceiptStatus.ISSUED,
+          },
+        });
+        await tx.chamberDayClose.update({
+          where: { id: close.id },
+          data: this.sum(issued),
+        });
+      }
     });
-    if (close) await this.refreshClose(row.doctorId, row.chamberId, day);
     await this.prisma.auditLog.create({
       data: {
         actorId: user.id,
@@ -386,26 +441,6 @@ export class VisitFeesService {
     return this.getReceipt(user, id);
   }
 
-  private async issuedForDay(doctorId: string, chamberId: string, day: string) {
-    return this.prisma.visitFeeReceipt.findMany({
-      where: {
-        doctorId,
-        chamberId,
-        visitDate: asDate(day),
-        status: VisitFeeReceiptStatus.ISSUED,
-      },
-    });
-  }
-
-  private async refreshClose(doctorId: string, chamberId: string, day: string) {
-    const issued = await this.issuedForDay(doctorId, chamberId, day);
-    const totals = this.sum(issued);
-    await this.prisma.chamberDayClose.update({
-      where: { doctorId_chamberId_visitDate: { doctorId, chamberId, visitDate: asDate(day) } },
-      data: totals,
-    });
-  }
-
   async closeDay(user: User, body: { chamberId: string; doctorId?: string; day?: string; note?: string }) {
     await this.assertChamberAccess(user, body.chamberId);
     const doctorId = await this.resolveDoctorId(user, body.chamberId, body.doctorId);
@@ -415,26 +450,42 @@ export class VisitFeesService {
       throw new ForbiddenException("Only the accounts manager or the doctor can close the chamber day");
     }
     const day = this.dayOrToday(body.day);
-    const existing = await this.prisma.chamberDayClose.findUnique({
-      where: { doctorId_chamberId_visitDate: { doctorId, chamberId: body.chamberId, visitDate: asDate(day) } },
-    });
-    if (existing) throw new ConflictException("This chamber day is already closed");
-    const issued = await this.issuedForDay(doctorId, body.chamberId, day);
-    const totals = this.sum(issued);
-    const close = await this.prisma.chamberDayClose.create({
-      data: {
-        doctorId,
-        chamberId: body.chamberId,
-        visitDate: asDate(day),
-        ...totals,
-        closedById: user.id,
-        note: body.note?.trim() || null,
-      },
-      include: {
-        chamber: { select: { id: true, name: true } },
-        closedBy: { select: { id: true, fullName: true, role: true } },
-      },
-    });
+    let close;
+    try {
+      close = await this.prisma.$transaction(async (tx) => {
+        await this.lockDay(tx, doctorId, body.chamberId, day);
+        const existing = await tx.chamberDayClose.findUnique({
+          where: { doctorId_chamberId_visitDate: { doctorId, chamberId: body.chamberId, visitDate: asDate(day) } },
+        });
+        if (existing) throw new ConflictException("This chamber day is already closed");
+        const issued = await tx.visitFeeReceipt.findMany({
+          where: {
+            doctorId,
+            chamberId: body.chamberId,
+            visitDate: asDate(day),
+            status: VisitFeeReceiptStatus.ISSUED,
+          },
+        });
+        return tx.chamberDayClose.create({
+          data: {
+            doctorId,
+            chamberId: body.chamberId,
+            visitDate: asDate(day),
+            ...this.sum(issued),
+            closedById: user.id,
+            note: body.note?.trim() || null,
+          },
+          include: {
+            chamber: { select: { id: true, name: true } },
+            closedBy: { select: { id: true, fullName: true, role: true } },
+          },
+        });
+      });
+    } catch (err) {
+      if (err instanceof ConflictException) throw err;
+      if (isUniqueViolation(err)) throw new ConflictException("This chamber day is already closed");
+      throw err;
+    }
     await this.prisma.auditLog.create({
       data: {
         actorId: user.id,
@@ -464,13 +515,16 @@ export class VisitFeesService {
     if (user.role !== Role.DOCTOR) throw new ForbiddenException("Only the doctor can reopen a closed chamber day");
     await this.assertChamberAccess(user, body.chamberId);
     const day = this.dayOrToday(body.day);
-    const existing = await this.prisma.chamberDayClose.findUnique({
-      where: {
-        doctorId_chamberId_visitDate: { doctorId: user.id, chamberId: body.chamberId, visitDate: asDate(day) },
-      },
+    await this.prisma.$transaction(async (tx) => {
+      await this.lockDay(tx, user.id, body.chamberId, day);
+      const existing = await tx.chamberDayClose.findUnique({
+        where: {
+          doctorId_chamberId_visitDate: { doctorId: user.id, chamberId: body.chamberId, visitDate: asDate(day) },
+        },
+      });
+      if (!existing) throw new NotFoundException("That chamber day is not closed");
+      await tx.chamberDayClose.delete({ where: { id: existing.id } });
     });
-    if (!existing) throw new NotFoundException("That chamber day is not closed");
-    await this.prisma.chamberDayClose.delete({ where: { id: existing.id } });
     return { reopened: true, day, chamberId: body.chamberId };
   }
 

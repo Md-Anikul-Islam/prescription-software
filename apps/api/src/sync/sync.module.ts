@@ -20,8 +20,13 @@ import { AuthModule } from "../auth/auth.module";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { Roles } from "../auth/roles.decorator";
 import { RolesGuard } from "../auth/roles.guard";
-import { allocateQueueSerial, withSerialRetry } from "../common/queue-serial";
-import { callNextIfAutomatic } from "../queue/queue-flow";
+import { allocateQueueSerial, isUniqueViolation, withSerialRetry } from "../common/queue-serial";
+import { assertChamberAccess } from "../common/clinic-scope";
+import { conflictScopeFor } from "../common/conflict-scope";
+import { clinicDay } from "../appointments/follow-up";
+import { visitDateFromClient } from "../common/visit-date";
+import { patientWhereFor } from "../patients/patient-access";
+import { callNextIfAutomatic, lockQueue } from "../queue/queue-flow";
 import { loadEffectiveOrgControls } from "../org/org.module";
 import { PrismaService } from "../prisma/prisma.service";
 import { parseContentV2, toLegacy } from "../prescriptions/content";
@@ -110,6 +115,7 @@ class SyncController {
   @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.DOCTOR)
   @Get("conflicts")
   async conflicts(
+    @Req() req: { user: User },
     @Query("take") take?: string,
     @Query("page") page?: string,
     @Query("status") status?: string
@@ -118,10 +124,12 @@ class SyncController {
     const pageN = Math.max(1, Number(page) || 1);
     const skip = (pageN - 1) * limit;
     const st = (status || "open").toLowerCase();
-    const where =
+    const statusWhere =
       st === "all"
         ? {}
         : { status: st === "acknowledged" || st === "closed" ? st : "open" };
+    const scope = await conflictScopeFor(this.prisma, req.user);
+    const where = { ...statusWhere, ...scope };
 
     const [total, cases] = await this.prisma.$transaction([
       this.prisma.syncConflictCase.count({ where }),
@@ -170,6 +178,11 @@ class SyncController {
   ) {
     const existing = await this.prisma.syncConflictCase.findUnique({ where: { id } });
     if (!existing) throw new NotFoundException("Conflict case not found");
+    const visible = await this.prisma.syncConflictCase.findFirst({
+      where: { id, ...(await conflictScopeFor(this.prisma, req.user)) },
+      select: { id: true },
+    });
+    if (!visible) throw new NotFoundException("Conflict case not found");
 
     const nextStatus = dto.status || "acknowledged";
     const updated = await this.prisma.syncConflictCase.update({
@@ -300,6 +313,7 @@ class SyncController {
     const doctorId = req.user.role === Role.DOCTOR ? req.user.id : null;
     const isClinician =
       req.user.role === Role.DOCTOR || req.user.role === Role.ASSISTANT;
+    const clinicAdmin = req.user.role === Role.ADMIN && Boolean(req.user.clinicId);
     const chamberIds = isClinician
       ? (
           await this.prisma.userChamber.findMany({
@@ -307,7 +321,14 @@ class SyncController {
             select: { chamberId: true },
           })
         ).map((c) => c.chamberId)
-      : [];
+      : clinicAdmin
+        ? (
+            await this.prisma.chamber.findMany({
+              where: { users: { some: { user: { clinicId: req.user.clinicId as string } } } },
+              select: { id: true },
+            })
+          ).map((c) => c.id)
+        : [];
 
     // Assistants must not pull the whole patient table — scope to chamber doctors / queue.
     let patientWhere: Record<string, unknown> = {
@@ -315,6 +336,14 @@ class SyncController {
     };
     if (doctorId) {
       patientWhere = { ...patientWhere, ownerDoctorId: doctorId };
+    } else if (clinicAdmin) {
+      patientWhere = {
+        ...patientWhere,
+        OR: [
+          { ownerDoctor: { clinicId: req.user.clinicId } },
+          ...(chamberIds.length ? [{ queueItems: { some: { chamberId: { in: chamberIds } } } }] : []),
+        ],
+      };
     } else if (req.user.role === Role.ASSISTANT) {
       if (!chamberIds.length) {
         patientWhere = { ...patientWhere, id: { in: [] } };
@@ -336,7 +365,7 @@ class SyncController {
 
     // Clinicians with zero chamber memberships must not pull the whole org queue.
     const queueWhere =
-      isClinician && chamberIds.length === 0
+      (isClinician || clinicAdmin) && chamberIds.length === 0
         ? null
         : {
             updatedAt: { gte: sinceDate },
@@ -354,6 +383,10 @@ class SyncController {
           updatedAt: { gte: sinceDate },
           status: { in: [PrescriptionStatus.SIGNED, PrescriptionStatus.SUPERSEDED] },
           ...(doctorId ? { doctorId } : {}),
+          ...(clinicAdmin ? { doctor: { clinicId: req.user.clinicId } } : {}),
+          ...(req.user.role === Role.ASSISTANT
+            ? { chamberId: { in: chamberIds.length ? chamberIds : ["__none__"] } }
+            : {}),
         },
         orderBy: { updatedAt: "asc" },
         take: limit,
@@ -397,10 +430,19 @@ class SyncController {
     ];
     const hitLimit =
       patients.length >= limit || prescriptions.length >= limit || queue.length >= limit;
+    // When one collection hits `take`, advance only to the earliest truncated
+    // tail so the other collections are not skipped on the next pull.
+    const truncatedTails = [
+      patients.length >= limit ? patients[patients.length - 1]?.updatedAt.getTime() : null,
+      prescriptions.length >= limit ? prescriptions[prescriptions.length - 1]?.updatedAt.getTime() : null,
+      queue.length >= limit ? queue[queue.length - 1]?.updatedAt.getTime() : null,
+    ].filter((n): n is number => typeof n === "number");
     const cursor =
-      stamps.length > 0
-        ? new Date(Math.max(...stamps)).toISOString()
-        : sinceDate.toISOString();
+      truncatedTails.length > 0
+        ? new Date(Math.min(...truncatedTails)).toISOString()
+        : stamps.length > 0
+          ? new Date(Math.max(...stamps)).toISOString()
+          : sinceDate.toISOString();
 
     return {
       serverTime: new Date().toISOString(),
@@ -466,6 +508,13 @@ class SyncController {
         };
         if (id) {
           const existing = await this.prisma.patient.findUnique({ where: { id } });
+          if (existing) {
+            const visible = await this.prisma.patient.findFirst({
+              where: { AND: [{ id }, patientWhereFor(user)] },
+              select: { id: true },
+            });
+            if (!visible) throw new Error("Patient is outside your access");
+          }
           if (existing && existing.updatedAt > this.clientStamp(op, p)) {
             return {
               conflict: {
@@ -493,10 +542,19 @@ class SyncController {
         const chamberId = String(p.chamberId || "");
         const patientId = String(p.patientId || "");
         if (!chamberId || !patientId) throw new Error("queue.upsert requires chamberId + patientId");
-        const visitDate = p.visitDate ? new Date(String(p.visitDate)) : new Date();
-        visitDate.setHours(0, 0, 0, 0);
+        await assertChamberAccess(this.prisma, user, chamberId);
+        const visiblePatient = await this.prisma.patient.findFirst({
+          where: { AND: [{ id: patientId }, patientWhereFor(user)] },
+          select: { id: true },
+        });
+        if (!visiblePatient) throw new Error("Patient is outside your access");
+        const visitDate = visitDateFromClient(p.visitDate);
         const status = normalizeQueueStatus(p.status);
-        const clientSerial = typeof p.serial === "number" ? p.serial : null;
+        if (typeof p.feeBdt === "number" && (!Number.isInteger(p.feeBdt) || p.feeBdt < 0)) {
+          throw new Error("feeBdt must be a whole taka amount of 0 or more");
+        }
+        const feeBdt = typeof p.feeBdt === "number" ? p.feeBdt : undefined;
+        let clientSerial = typeof p.serial === "number" ? p.serial : null;
         const existingId = p.id ? String(p.id) : null;
         const vitalsJson =
           p.vitalsJson && typeof p.vitalsJson === "object"
@@ -506,6 +564,7 @@ class SyncController {
               : undefined;
         if (existingId) {
           const existing = await this.prisma.queueItem.findUnique({ where: { id: existingId } });
+          if (existing) await assertChamberAccess(this.prisma, user, existing.chamberId);
           if (existing && existing.updatedAt > this.clientStamp(op, p)) {
             if (!(status === "done" && existing.status !== "done")) {
               return {
@@ -523,6 +582,7 @@ class SyncController {
           }
           if (existing) {
             await this.prisma.$transaction(async (tx) => {
+              await lockQueue(tx, existing.chamberId);
               if (status === "current") {
                 await tx.queueItem.updateMany({
                   where: {
@@ -538,11 +598,11 @@ class SyncController {
                 where: { id: existingId },
                 data: {
                   status,
-                  feeBdt: typeof p.feeBdt === "number" ? p.feeBdt : undefined,
+                  feeBdt,
                   ...(vitalsJson !== undefined ? { vitalsJson } : {}),
                 },
               });
-              if (status === "done" && existing.status !== "done") {
+              if (status === "done" && existing.status === "current") {
                 await callNextIfAutomatic(tx, {
                   chamberId: existing.chamberId,
                   visitDate: existing.visitDate,
@@ -551,36 +611,62 @@ class SyncController {
             });
           } else {
             await withSerialRetry(async () => {
-              const serial =
-                clientSerial ?? (await allocateQueueSerial(this.prisma, chamberId, visitDate));
-              await this.prisma.queueItem.create({
-                data: {
-                  id: existingId,
-                  chamberId,
-                  patientId,
-                  serial,
-                  status,
-                  feeBdt: typeof p.feeBdt === "number" ? p.feeBdt : undefined,
-                  vitalsJson,
-                  visitDate,
-                },
+              await this.prisma.$transaction(async (tx) => {
+                await lockQueue(tx, chamberId);
+                const serial =
+                  clientSerial ?? (await allocateQueueSerial(tx, chamberId, visitDate));
+                try {
+                  await tx.queueItem.create({
+                    data: {
+                      id: existingId,
+                      chamberId,
+                      patientId,
+                      serial,
+                      status,
+                      feeBdt,
+                      vitalsJson,
+                      visitDate,
+                    },
+                  });
+                } catch (err) {
+                  if (isUniqueViolation(err) && clientSerial != null) clientSerial = null;
+                  throw err;
+                }
               });
             });
           }
         } else {
           await withSerialRetry(async () => {
-            const serial =
-              clientSerial ?? (await allocateQueueSerial(this.prisma, chamberId, visitDate));
-            await this.prisma.queueItem.create({
-              data: {
-                chamberId,
-                patientId,
-                serial,
-                status,
-                feeBdt: typeof p.feeBdt === "number" ? p.feeBdt : undefined,
-                vitalsJson,
-                visitDate,
-              },
+            await this.prisma.$transaction(async (tx) => {
+              await lockQueue(tx, chamberId);
+              const already = await tx.queueItem.findFirst({
+                where: {
+                  chamberId,
+                  patientId,
+                  visitDate,
+                  status: { in: ["waiting", "current"] },
+                },
+                select: { id: true },
+              });
+              if (already) throw new Error("Patient is already in today's queue");
+              const serial =
+                clientSerial ?? (await allocateQueueSerial(tx, chamberId, visitDate));
+              try {
+                await tx.queueItem.create({
+                  data: {
+                    chamberId,
+                    patientId,
+                    serial,
+                    status,
+                    feeBdt,
+                    vitalsJson,
+                    visitDate,
+                  },
+                });
+              } catch (err) {
+                if (isUniqueViolation(err) && clientSerial != null) clientSerial = null;
+                throw err;
+              }
             });
           });
         }
@@ -611,12 +697,16 @@ class SyncController {
             };
           }
         }
-        const patient = await this.prisma.patient.findUnique({ where: { id: patientId } });
+        const patient = await this.prisma.patient.findFirst({
+          where: { AND: [{ id: patientId }, patientWhereFor(user)] },
+        });
         if (!patient) throw new Error(`Unknown patient ${patientId} — sync patient.upsert first`);
+        if (p.chamberId) await assertChamberAccess(this.prisma, user, String(p.chamberId));
 
+        const signedAt = p.signedAt ? new Date(String(p.signedAt)) : new Date();
         // v2 content from the new editor: checked like POST /prescriptions/sign (throws on a bad shape).
         const content = p.content ? parseContentV2(p.content) : null;
-        const legacy = content ? toLegacy(content, new Date().toISOString().slice(0, 10)) : null;
+        const legacy = content ? toLegacy(content, clinicDay(Number.isNaN(signedAt.getTime()) ? new Date() : signedAt)) : null;
         const pushed = Array.isArray(p.lines) ? (p.lines as Record<string, unknown>[]) : [];
         const lines = pushed.length || !legacy ? pushed : (legacy.lines as unknown as Record<string, unknown>[]);
         if (!lines.length && !content) throw new Error("prescription.sign requires at least one line");
@@ -625,7 +715,7 @@ class SyncController {
           (p.shareToken ? String(p.shareToken) : "") || randomBytes(16).toString("hex");
         const verifyCode =
           (p.verifyCode ? String(p.verifyCode) : "") ||
-          randomBytes(4).toString("hex").toUpperCase();
+          randomBytes(8).toString("hex").toUpperCase();
 
         const signed = await this.prisma.prescription.create({
           data: {
@@ -640,7 +730,7 @@ class SyncController {
             followUpDate: p.followUpDate ? String(p.followUpDate) : legacy?.followUpDate || undefined,
             ...(content ? { content: content as unknown as Prisma.InputJsonObject, schemaVersion: 2 } : {}),
             status: PrescriptionStatus.SIGNED,
-            signedAt: p.signedAt ? new Date(String(p.signedAt)) : new Date(),
+            signedAt: Number.isNaN(signedAt.getTime()) ? new Date() : signedAt,
             shareToken,
             verifyCode,
             lines: {

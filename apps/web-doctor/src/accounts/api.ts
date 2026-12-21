@@ -107,8 +107,10 @@ export const closeDay = (chamberId: string, day?: string, note?: string) =>
 export const reopenDay = (chamberId: string, day?: string) =>
   request("/visit-fees/day-close/reopen", post({ chamberId, day }));
 
-export const listDayCloses = (from: string, to: string) =>
-  request<{ items: Array<{
+export const listDayCloses = (from: string, to: string, chamberId?: string) => {
+  const q = new URLSearchParams({ from, to });
+  if (chamberId) q.set("chamberId", chamberId);
+  return request<{ items: Array<{
     id: string;
     chamberName: string;
     visitDate: string;
@@ -117,7 +119,8 @@ export const listDayCloses = (from: string, to: string) =>
     tenderedTotalBdt: number;
     changeTotalBdt: number;
     closedAt: string;
-  }> }>(`/visit-fees/day-closes?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`);
+  }> }>(`/visit-fees/day-closes?${q}`);
+};
 
 export const getIncome = (period: IncomeSnapshot["period"], on: string, chamberId?: string) => {
   const q = new URLSearchParams({ period, on });

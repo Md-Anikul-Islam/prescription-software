@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { assertCollection, changeDue, invoiceNo, periodBounds, weekStart } from "./visit-fees-math";
+import { assertCollection, changeDue, invoiceNo, periodBounds, todayIso, weekStart } from "./visit-fees-math";
 
 test("changeDue subtracts the visit fee from cash received", () => {
   assert.equal(changeDue(800, 1000), 200);
@@ -23,4 +23,9 @@ test("periodBounds covers day, Monday week, month, and year", () => {
 
 test("invoiceNo is unique-looking and padded", () => {
   assert.equal(invoiceNo(7, "2026-12-21", "abcd1234-xxxx"), "VF-20261221-ABCD-0007");
+});
+
+test("todayIso is the Bangladesh clinic day", () => {
+  assert.equal(todayIso(new Date("2026-12-16T17:59:00Z")), "2026-12-16");
+  assert.equal(todayIso(new Date("2026-12-16T18:00:00Z")), "2026-12-17");
 });

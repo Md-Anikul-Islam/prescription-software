@@ -18,6 +18,14 @@ function apiBase() {
   return "http://127.0.0.1:3001";
 }
 
+function esc(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
 let token = localStorage.getItem("cos.assistant.token") || "";
 let me = null;
 let orgPublic = {
@@ -200,12 +208,13 @@ async function refreshChambers() {
   const prev = sel.value;
   const chambers = await api("/chambers");
   const list = Array.isArray(chambers) ? chambers : Array.isArray(chambers?.items) ? chambers.items : [];
-  sel.innerHTML = list.map((c) => `<option value="${c.id}">${c.name}</option>`).join("");
+  sel.innerHTML = list.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("");
   if (prev && list.some((c) => c.id === prev)) {
     sel.value = prev;
   } else if (list[0]?.id) {
     sel.value = list[0].id;
   }
+  if (sel.value !== prev) sel.dispatchEvent(new Event("change"));
 }
 
 document.getElementById("logout")?.addEventListener("click", () => logout());
@@ -238,15 +247,15 @@ async function refreshQueue() {
   document.getElementById("queue-body").innerHTML = rows
     .map(
       (r) => `<tr>
-      <td>${r.serial}</td>
-      <td>${r.patient.name}</td>
-      <td>${r.patient.phone || "—"}</td>
-      <td>${r.feeBdt ?? "—"}</td>
-      <td>${r.status}</td>
+      <td>${esc(r.serial)}</td>
+      <td>${esc(r.patient.name)}</td>
+      <td>${esc(r.patient.phone || "—")}</td>
+      <td>${esc(r.feeBdt ?? "—")}</td>
+      <td>${esc(r.status)}</td>
       <td>
         <div class="actions">
-          <button type="button" class="secondary" data-id="${r.id}" data-status="current">${currentLabel}</button>
-          <button type="button" data-id="${r.id}" data-status="done">${doneLabel}</button>
+          <button type="button" class="secondary" data-id="${esc(r.id)}" data-status="current">${esc(currentLabel)}</button>
+          ${r.status === "current" ? `<button type="button" data-id="${esc(r.id)}" data-status="done">${esc(doneLabel)}</button>` : ""}
         </div>
       </td>
     </tr>`
@@ -286,6 +295,7 @@ document.getElementById("chamber").addEventListener("change", () => {
     last = now;
     void refreshChambers()
       .then(() => refreshQueue())
+      .then(() => accountsPos.refresh())
       .catch(() => {});
   };
   window.addEventListener("focus", pull);
@@ -312,7 +322,7 @@ async function fillPatients(q) {
   const raw = await api(`/patients?q=${encodeURIComponent(query)}&take=40&page=1`);
   const patients = Array.isArray(raw) ? raw : Array.isArray(raw?.items) ? raw.items : [];
   document.getElementById("patient").innerHTML = patients
-    .map((p) => `<option value="${p.id}">${p.name} · ${p.phone || "no phone"}</option>`)
+    .map((p) => `<option value="${esc(p.id)}">${esc(p.name)} · ${esc(p.phone || "no phone")}</option>`)
     .join("");
 }
 
@@ -390,7 +400,12 @@ document.getElementById("add-form").addEventListener("submit", async (e) => {
       body: JSON.stringify({
         chamberId,
         patientId,
-        feeBdt: Number(fd.get("feeBdt")) || undefined,
+        feeBdt: (() => {
+          const raw = String(fd.get("feeBdt") ?? "").trim();
+          if (raw === "") return undefined;
+          const n = Number(raw);
+          return Number.isFinite(n) ? n : undefined;
+        })(),
         vitalsJson: {
           bp: fd.get("bp") || undefined,
           pulse: fd.get("pulse") || undefined,

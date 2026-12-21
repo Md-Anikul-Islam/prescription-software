@@ -376,11 +376,7 @@ async function pull(depth = 0): Promise<{
     if (applied.conflicts.length) rememberConflicts(applied.conflicts);
 
     const merged = applied.merged;
-    let now = body.cursor || body.serverTime || new Date().toISOString();
-    if (body.hasMore) {
-      const t = new Date(now).getTime();
-      if (!Number.isNaN(t)) now = new Date(t + 1).toISOString();
-    }
+    const now = body.cursor || body.serverTime || new Date().toISOString();
     saveMeta({
       ...meta,
       lastPullAt: now,

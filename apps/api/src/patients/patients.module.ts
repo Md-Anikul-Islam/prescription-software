@@ -19,6 +19,7 @@ import { asDate, clinicDay } from "../appointments/follow-up";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { Roles } from "../auth/roles.decorator";
 import { RolesGuard } from "../auth/roles.guard";
+import { assertChamberAccess } from "../common/clinic-scope";
 import { loadEffectiveOrgControls } from "../org/org.module";
 import { PrismaService } from "../prisma/prisma.service";
 import { patientWhereFor } from "./patient-access";
@@ -242,10 +243,12 @@ class PatientsController {
   async chart(@Req() req: { user: User }, @Param("id") id: string) {
     const doctorId = req.user.id;
     if (!UUID.test(id)) throw new NotFoundException("Patient not found");
-    const own = await this.prisma.$queryRaw<Array<{ id: string }>>`
-      SELECT p.id FROM patients p WHERE p.id = ${id} AND ${minePatient(doctorId)}`;
+    const own = await this.prisma.patient.findFirst({
+      where: { AND: [{ id }, patientWhereFor(req.user)] },
+      select: { id: true },
+    });
     // The same answer whether the patient is another doctor's or does not exist.
-    if (!own.length) throw new NotFoundException("Patient not found");
+    if (!own) throw new NotFoundException("Patient not found");
 
     const [patient, prescriptions, visits, labs, followUps] = await Promise.all([
       this.prisma.patient.findUniqueOrThrow({ where: { id } }),
@@ -347,6 +350,7 @@ class PatientsController {
       );
     }
     const { chamberId, ...fields } = dto;
+    if (chamberId) await assertChamberAccess(this.prisma, req.user, chamberId);
     let ownerDoctorId: string | undefined =
       req.user.role === Role.DOCTOR ? req.user.id : undefined;
     if (!ownerDoctorId && chamberId) {

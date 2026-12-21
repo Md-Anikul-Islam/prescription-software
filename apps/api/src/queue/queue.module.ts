@@ -13,7 +13,7 @@ import {
   UseGuards,
 } from "@nestjs/common";
 import { Prisma, Role, User } from "@prisma/client";
-import { IsIn, IsInt, IsObject, IsOptional, IsUUID } from "class-validator";
+import { IsIn, IsInt, IsObject, IsOptional, IsUUID, Min } from "class-validator";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { Roles } from "../auth/roles.decorator";
 import { RolesGuard } from "../auth/roles.guard";
@@ -23,7 +23,7 @@ import { QUEUE_STATUSES, QueueService } from "./queue.service";
 class CreateQueueDto {
   @IsUUID() chamberId!: string;
   @IsUUID() patientId!: string;
-  @IsOptional() @IsInt() feeBdt?: number;
+  @IsOptional() @IsInt() @Min(0) feeBdt?: number;
   @IsOptional() @IsObject() vitalsJson?: Prisma.InputJsonObject;
   @IsOptional() @IsIn([...VISIT_TYPES]) visitType?: string;
 }
@@ -32,7 +32,7 @@ class UpdateQueueDto {
   @IsOptional()
   @IsIn([...QUEUE_STATUSES, "called", "in_consult", "completed", "finished"])
   status?: string;
-  @IsOptional() @IsInt() feeBdt?: number;
+  @IsOptional() @IsInt() @Min(0) feeBdt?: number;
   @IsOptional() @IsObject() vitalsJson?: Prisma.InputJsonObject;
   @IsOptional() @IsIn([...VISIT_TYPES]) visitType?: string;
 }

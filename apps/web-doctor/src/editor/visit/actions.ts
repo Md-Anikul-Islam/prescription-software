@@ -44,6 +44,7 @@ export async function profileConfig(chamberId: string | null, paper?: string | n
  */
 export function useVisitActions() {
   const { doc, ui, visit, doctorId } = useEditor();
+  const { session } = useAuth();
   const { chamberId, chamber, doctor } = useChamber();
   const { toast } = useToast();
   const { locale } = useLocale();
@@ -71,6 +72,7 @@ export function useVisitActions() {
       // Picking the same serial again must not wipe a just-saved Rx or drop previousId.
       if (prev?.id === p.id && !(visit.repeat?.patientId === p.id)) {
         if (queueRow) visit.queueRow = queueRow;
+        if (chamberId) visit.chamberId = chamberId;
         visit.close();
         return;
       }
@@ -85,7 +87,7 @@ export function useVisitActions() {
       } else if (visit.saved) {
         doc.clear();
       }
-      visit.setPatient(p, queueRow);
+      visit.setPatient(p, queueRow, chamberId);
       rememberOpenVisit({ doctorId, chamberId, patientId: p.id });
       const copying = visit.repeat?.patientId === p.id;
       void getDraft(doctorId, p.id).then((d) => {
@@ -264,8 +266,9 @@ export function useVisitActions() {
           return null;
         }
         const content = doc.toContent();
+        const signChamberId = visit.chamberId || chamberId;
         const rx = await api.signPrescription({
-          ...signPayload(content, visit.patient.id, chamberId),
+          ...signPayload(content, visit.patient.id, signChamberId),
           ...(visit.saved?.id ? { previousId: visit.saved.id } : {}),
         });
         const saved: SavedRx = {
@@ -296,12 +299,14 @@ export function useVisitActions() {
       }
     };
 
+    const printChamberId = visit.chamberId || chamberId;
+    const printChamber = session?.chambers.find((c) => c.id === printChamberId) ?? chamber;
     const sheet = (saved: SavedRx | null) =>
       printData({
         content: doc.toContent(),
         patient: visit.patient,
         doctor,
-        chamber,
+        chamber: printChamber,
         queueRow: visit.queueRow,
         saved,
         locale,
@@ -313,7 +318,7 @@ export function useVisitActions() {
         return;
       }
       try {
-        await printWithProfile(await profileConfig(chamberId, chamber?.paperDefault), sheet(saved));
+        await printWithProfile(await profileConfig(printChamberId, printChamber?.paperDefault), sheet(saved));
       } catch (e) {
         toast(errText(e, "Print failed"), "err");
       }
@@ -369,5 +374,5 @@ export function useVisitActions() {
     };
 
     return { startFromChart, resumeVisit, selectPatient, newPrescription, repeatLast, save, print, saveAndPrint, sendSms, sheet, isSavedNow, restoreDraft, discardDraft };
-  }, [doc, ui, visit, doctorId, chamberId, chamber, doctor, toast, locale]);
+  }, [doc, ui, visit, doctorId, chamberId, chamber, doctor, session, toast, locale]);
 }

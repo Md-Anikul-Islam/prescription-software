@@ -179,8 +179,8 @@ class HelperController {
   constructor(private readonly prisma: PrismaService) {}
 
   @Get("contacts")
-  async contacts() {
-    return this.loadContacts();
+  async contacts(@Req() req: { user: User }) {
+    return this.loadContacts(req.user);
   }
 
   @Get("history")
@@ -229,7 +229,7 @@ class HelperController {
     }
     const replyMode = dto.replyMode === "voice" ? "voice" : "text";
     const doctorName = firstNameFrom(req.user.fullName);
-    const contacts = await this.loadContacts();
+    const contacts = await this.loadContacts(req.user);
     const result = await runSystemDiagnose(this.prisma, {
       doctorName,
       errorSnippet: dto.errorSnippet,
@@ -316,7 +316,7 @@ class HelperController {
     };
   }
 
-  private async loadContacts(): Promise<ContactCard[]> {
+  private async loadContacts(user?: User): Promise<ContactCard[]> {
     const settings = await this.prisma.orgSetting.findMany({
       where: {
         key: {
@@ -342,6 +342,9 @@ class HelperController {
       where: {
         role: { in: [Role.SUPER_ADMIN, Role.ADMIN] },
         isActive: true,
+        ...(user?.clinicId
+          ? { OR: [{ role: Role.SUPER_ADMIN }, { clinicId: user.clinicId }, { clinicId: null }] }
+          : {}),
       },
       select: {
         id: true,
@@ -527,7 +530,7 @@ class HelperController {
     extras?: { errorSnippet?: string; clientFindings?: string[] }
   ): Promise<{ content: string; meta: HelperMeta }> {
     const intent = this.detectIntent(message);
-    const contacts = await this.loadContacts();
+    const contacts = await this.loadContacts(user);
     const libraryHits = await this.searchLibrary(message);
     const doctorName = firstNameFrom(user.fullName);
     const voice = replyMode === "voice";

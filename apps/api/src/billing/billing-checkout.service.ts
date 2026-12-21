@@ -112,8 +112,9 @@ export class BillingCheckoutService {
         orderBy: [{ sortOrder: "asc" }, { priceBdt: "asc" }],
       }),
     ]);
+    const showInvite = user.role === Role.DOCTOR || user.role === Role.ADMIN || clinic.ownerUserId === user.id;
     return {
-      clinic,
+      clinic: showInvite ? clinic : { id: clinic.id, name: clinic.name, phone: clinic.phone, ownerUserId: clinic.ownerUserId },
       canPay: user.role === Role.DOCTOR || user.role === Role.ADMIN || clinic.ownerUserId === user.id,
       gateway: this.gatewayPublic(),
       subscription: subscription

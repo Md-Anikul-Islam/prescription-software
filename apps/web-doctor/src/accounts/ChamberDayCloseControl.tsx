@@ -34,12 +34,19 @@ export function ChamberDayCloseControl({
   const [desk, setDesk] = useState<DeskSnapshot | null>(deskProp ?? null);
   const [infoOpen, setInfoOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const loadGen = useRef(0);
 
   const load = useCallback(async () => {
     if (!chamberId) return;
+    const gen = ++loadGen.current;
     const next = await getDesk(chamberId);
+    if (gen !== loadGen.current) return;
     setDesk(next);
   }, [chamberId]);
+
+  useEffect(() => {
+    setDesk(deskProp ?? null);
+  }, [chamberId, deskProp]);
 
   useEffect(() => {
     if (deskProp) setDesk(deskProp);
@@ -92,6 +99,11 @@ export function ChamberDayCloseControl({
 
   const onReopen = async () => {
     if (!chamberId) return;
+    const ok = await dialog.confirm("Reopen today’s chamber day so visit fees can be collected again?", {
+      title: "Reopen chamber day",
+      confirmText: "Reopen",
+    });
+    if (!ok) return;
     setBusy(true);
     try {
       await reopenDay(chamberId, desk?.day);

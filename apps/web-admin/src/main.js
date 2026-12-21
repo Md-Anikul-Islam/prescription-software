@@ -2515,11 +2515,11 @@ async function renderDashboard() {
                 ${prescriptions
                   .map(
                     (rx) => `<tr>
-                      <td>${rx.patient?.name || "—"}</td>
-                      <td>${rx.doctor?.fullName || "—"}</td>
-                      <td>${rx.diagnosis || "—"}</td>
-                      <td class="muted small">${rx.signedAt ? String(rx.signedAt).slice(0, 19).replace("T", " ") : "—"}</td>
-                      <td><code>${rx.verifyCode || "—"}</code></td>
+                      <td>${escapeHtml(rx.patient?.name || "—")}</td>
+                      <td>${escapeHtml(rx.doctor?.fullName || "—")}</td>
+                      <td>${escapeHtml(rx.diagnosis || "—")}</td>
+                      <td class="muted small">${escapeHtml(rx.signedAt ? String(rx.signedAt).slice(0, 19).replace("T", " ") : "—")}</td>
+                      <td><code>${escapeHtml(rx.verifyCode || "—")}</code></td>
                     </tr>`
                   )
                   .join("")}
@@ -2538,6 +2538,7 @@ async function renderDashboard() {
 async function renderUsers() {
   const el = document.getElementById("view-users");
   const canSuper = state.user.role === "SUPER_ADMIN";
+  const clinicAdmin = state.user.role === "ADMIN" && Boolean(state.user.clinicId);
   const params = new URLSearchParams({
     page: String(usersUi.page),
     take: String(usersUi.take),
@@ -2557,11 +2558,11 @@ async function renderUsers() {
   const users = page.items;
   const roleOpts = [
     canSuper ? ["SUPER_ADMIN", "Super admin"] : null,
-    ["ADMIN", "Admin"],
+    clinicAdmin ? null : ["ADMIN", "Admin"],
     ["DOCTOR", "Doctor"],
     ["ASSISTANT", "Assistant"],
-    ["PATIENT", "Patient"],
-    ["PHARMACIST", "Pharmacist"],
+    clinicAdmin ? null : ["PATIENT", "Patient"],
+    clinicAdmin ? null : ["PHARMACIST", "Pharmacist"],
   ].filter(Boolean);
 
   el.innerHTML = `
@@ -3397,11 +3398,11 @@ async function renderOtpLogs(q) {
                   return `<tr class="${r.active ? "is-active-otp" : ""}">
                     <td>${new Date(r.createdAt).toLocaleString()}</td>
                     <td>
-                      <div>${r.recipientName || "—"} <span class="muted small">${r.role || ""}</span></div>
-                      <div class="muted small">${r.phone || "—"}</div>
-                      <div class="muted small">${r.email || "no email"}</div>
+                      <div>${escapeHtml(r.recipientName || "—")} <span class="muted small">${escapeHtml(r.role || "")}</span></div>
+                      <div class="muted small">${escapeHtml(r.phone || "—")}</div>
+                      <div class="muted small">${escapeHtml(r.email || "no email")}</div>
                     </td>
-                    <td><code class="otp-code">${r.code}</code></td>
+                    <td><code class="otp-code">${escapeHtml(r.code)}</code></td>
                     <td class="small">${channels}</td>
                     <td>${status}</td>
                   </tr>`;
@@ -3522,8 +3523,8 @@ async function renderLibrary() {
                   (item) => `<tr data-id="${item.id}">
             <td><code>${item.kind}</code></td>
             <td>
-              <strong>${item.title}</strong>
-              <div class="muted small">${item.summary || ""}</div>
+              <strong>${escapeHtml(item.title)}</strong>
+              <div class="muted small">${escapeHtml(item.summary || "")}</div>
             </td>
             <td>${item.published ? "yes" : "draft"}</td>
             <td class="small">${new Date(item.updatedAt).toLocaleString()}</td>

@@ -13,6 +13,7 @@ function esc(value: unknown) {
 
 export function receiptHtml(row: VisitFeeReceipt): string {
   const paid = new Date(row.paidAt);
+  const voided = row.status === "VOID";
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -22,6 +23,7 @@ export function receiptHtml(row: VisitFeeReceipt): string {
     body { font-family: "Noto Sans", "Noto Sans Bengali", sans-serif; margin: 16px; color: #15241f; }
     h1 { font-size: 1.1rem; margin: 0 0 4px; }
     .muted { color: #5f7169; font-size: 0.85rem; }
+    .void { color: #9b1c1c; font-weight: 700; letter-spacing: 0.08em; }
     table { width: 100%; border-collapse: collapse; margin-top: 12px; }
     td { padding: 6px 0; border-bottom: 1px solid #dce6e1; }
     td:last-child { text-align: right; font-weight: 600; }
@@ -33,6 +35,7 @@ export function receiptHtml(row: VisitFeeReceipt): string {
   <h1>${esc(row.chamber.name)}</h1>
   <p class="muted">${esc(row.chamber.address || "")}${row.chamber.phone ? " · " + esc(row.chamber.phone) : ""}</p>
   <p><strong>Visit fee invoice</strong> · ${esc(row.invoiceNo)}</p>
+  ${voided ? `<p class="void">VOID${row.voidReason ? " · " + esc(row.voidReason) : ""}</p>` : ""}
   <p class="muted">${esc(row.doctor.fullName)}${row.doctor.bmdcNumber ? " · BMDC " + esc(row.doctor.bmdcNumber) : ""}</p>
   <table>
     <tr><td>Patient</td><td>${esc(row.patient.name)}</td></tr>
@@ -45,7 +48,7 @@ export function receiptHtml(row: VisitFeeReceipt): string {
     <tr><td>Collected by</td><td>${esc(row.collectedBy.fullName)}</td></tr>
     <tr><td>Time</td><td>${esc(paid.toLocaleString())}</td></tr>
   </table>
-  <p class="muted">Keep this invoice for your records.</p>
+  <p class="muted">${voided ? "This invoice was voided and is not a valid receipt." : "Keep this invoice for your records."}</p>
 </body>
 </html>`;
 }
@@ -54,7 +57,8 @@ export async function printVisitFeeReceipt(row: VisitFeeReceipt): Promise<void> 
   const html = receiptHtml(row);
   const frame = document.createElement("iframe");
   frame.setAttribute("aria-hidden", "true");
-  frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
+  frame.style.cssText =
+    "position:fixed;right:0;bottom:0;width:420px;height:640px;border:0;opacity:0;pointer-events:none";
   document.body.appendChild(frame);
   const doc = frame.contentDocument;
   if (!doc) {

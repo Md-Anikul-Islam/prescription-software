@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChamberDayCloseControl } from "../accounts/ChamberDayCloseControl";
 import {
   collectFee,
@@ -28,8 +28,7 @@ function money(n: number) {
 }
 
 function todayIso() {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return new Date(Date.now() + 6 * 60 * 60 * 1000).toISOString().slice(0, 10);
 }
 
 const PERIODS = [
@@ -59,6 +58,8 @@ export function AccountsPage() {
   const [closes, setCloses] = useState<Array<{ id: string; chamberName: string; visitDate: string; receiptCount: number; feeTotalBdt: number }>>([]);
   const [from, setFrom] = useState(todayIso);
   const [to, setTo] = useState(todayIso);
+  const deskGen = useRef(0);
+  const listGen = useRef(0);
 
   const change = useMemo(() => {
     const f = Number(fee);
@@ -69,10 +70,20 @@ export function AccountsPage() {
 
   const loadDesk = useCallback(async () => {
     if (!chamberId) return;
+    const gen = ++deskGen.current;
     const [settings, next] = await Promise.all([getAccountsSettings(), getDesk(chamberId)]);
+    if (gen !== deskGen.current) return;
     setManager(settings.manager);
     setDesk(next);
     setPicked((cur) => next.queue.find((q) => q.queueItemId === cur?.queueItemId) || next.queue.find((q) => !q.paid) || next.queue[0] || null);
+  }, [chamberId]);
+
+  useEffect(() => {
+    setDesk(null);
+    setPicked(null);
+    setIncome(null);
+    setInvoices([]);
+    setCloses([]);
   }, [chamberId]);
 
   useEffect(() => {
@@ -86,19 +97,26 @@ export function AccountsPage() {
   }, [picked]);
 
   const loadIncome = useCallback(async () => {
-    setIncome(await getIncome(period, on, chamberId || undefined));
+    const gen = ++listGen.current;
+    const next = await getIncome(period, on, chamberId || undefined);
+    if (gen !== listGen.current) return;
+    setIncome(next);
   }, [period, on, chamberId]);
 
   const loadInvoices = useCallback(async () => {
+    const gen = ++listGen.current;
     const data = await listReceipts(from, to, chamberId || undefined);
+    if (gen !== listGen.current) return;
     setInvoices(data.items);
   }, [from, to, chamberId]);
 
   const loadCloses = useCallback(async () => {
+    const gen = ++listGen.current;
     const year = todayIso().slice(0, 4);
-    const data = await listDayCloses(`${year}-01-01`, todayIso());
+    const data = await listDayCloses(`${year}-01-01`, todayIso(), chamberId || undefined);
+    if (gen !== listGen.current) return;
     setCloses(data.items);
-  }, []);
+  }, [chamberId]);
 
   useEffect(() => {
     if (tab === "income") void loadIncome().catch((err) => toast(err instanceof Error ? err.message : "Income failed", "err"));
@@ -122,7 +140,11 @@ export function AccountsPage() {
     try {
       const receipt = await collectFee({ chamberId, queueItemId: picked.queueItemId, feeBdt, tenderedBdt });
       toast(`Invoice ${receipt.invoiceNo} · change ${money(receipt.changeBdt)}`, "ok");
-      await printVisitFeeReceipt(receipt);
+      try {
+        await printVisitFeeReceipt(receipt);
+      } catch (printErr) {
+        toast(printErr instanceof Error ? `Invoice saved. Print failed: ${printErr.message}` : "Invoice saved. Print failed", "err");
+      }
       await loadDesk();
     } catch (err) {
       toast(err instanceof Error ? err.message : "Could not collect fee", "err");
@@ -207,8 +229,8 @@ export function AccountsPage() {
                       if (rec) void printVisitFeeReceipt(rec);
                     }}>Print invoice</button>
                   ) : (
-                    <button type="button" disabled={!desk.canCollect || !!busy} onClick={() => void collect()}>
-                      {busy === "collect" ? "Saving…" : "Collect and print invoice"}
+                    <button type="button" disabled={!desk.canCollect || !!busy || picked.status === "skipped"} onClick={() => void collect()}>
+                      {busy === "collect" ? "Saving…" : picked.status === "skipped" ? "Skipped visit" : "Collect and print invoice"}
                     </button>
                   )}
                 </div>
@@ -273,7 +295,15 @@ export function AccountsPage() {
                 <input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
               </label>
             </div>
-            <button type="button" className="accounts-load" onClick={() => void loadInvoices()}>Load invoices</button>
+            <button
+              type="button"
+              className="accounts-load"
+              onClick={() =>
+                void loadInvoices().catch((err) => toast(err instanceof Error ? err.message : "Invoices failed", "err"))
+              }
+            >
+              Load invoices
+            </button>
           </div>
           <table className="accounts-table">
             <thead><tr><th>Invoice</th><th>Patient</th><th>Fee</th><th>Received</th><th>Change</th><th>Status</th><th></th></tr></thead>
