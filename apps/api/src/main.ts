@@ -13,6 +13,8 @@ async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
   // Print profiles carry header/footer images as data URLs (capped at 3 MB in the service).
   app.useBodyParser("json", { limit: "4mb" });
+  // SSLCommerz success / fail / cancel / IPN posts application/x-www-form-urlencoded.
+  app.useBodyParser("urlencoded", { extended: true, limit: "1mb" });
 
   const origins = (process.env.CORS_ORIGINS || "*")
     .split(",")

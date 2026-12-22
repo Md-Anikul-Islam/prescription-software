@@ -1,25 +1,34 @@
+import { clinicDay } from "../appointments/follow-up";
+
 /**
  * Calendar "today" for queue visitDate (@db.Date).
- * Uses local Y-M-D as a UTC noon Date so Postgres DATE matches the clinic calendar
- * (avoids local-midnight → previous UTC day off-by-one).
+ * Uses the Bangladesh clinic day as UTC noon so Postgres DATE matches the
+ * clinic calendar even when the API process is not in Asia/Dhaka.
  */
 export function todayVisitDate(now = new Date()): Date {
-  return new Date(
-    Date.UTC(now.getFullYear(), now.getMonth(), now.getDate(), 12, 0, 0)
-  );
+  const day = clinicDay(now);
+  return new Date(`${day}T12:00:00.000Z`);
 }
 
 /**
  * Include encodings that still mean “clinic today”:
- * - UTC noon of local Y-M-D (preferred write path)
- * - UTC midnight of local Y-M-D (common DATE round-trip)
- * - local midnight as Date (legacy rows)
+ * - UTC noon of the clinic day (preferred write path)
+ * - UTC midnight of the clinic day (DATE round-trip)
  */
 export function todayVisitDateCandidates(now = new Date()): Date[] {
-  const y = now.getFullYear();
-  const m = now.getMonth();
-  const d = now.getDate();
-  // DATE columns round-trip as UTC midnight. Local midnight in UTC+6 is the
-  // previous UTC date, so it must not be used as a "today" candidate.
-  return [todayVisitDate(now), new Date(Date.UTC(y, m, d, 0, 0, 0))];
+  const day = clinicDay(now);
+  return [todayVisitDate(now), new Date(`${day}T00:00:00.000Z`)];
+}
+
+/** Parse a client visit day (YYYY-MM-DD or ISO) onto the clinic DATE encoding. */
+export function visitDateFromClient(raw: unknown, now = new Date()): Date {
+  const text = raw == null ? "" : String(raw).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) {
+    const parsed = new Date(`${text}T00:00:00.000Z`);
+    if (!Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === text) {
+      return new Date(`${text}T12:00:00.000Z`);
+    }
+  }
+  const instant = text ? new Date(text) : now;
+  return todayVisitDate(Number.isNaN(instant.getTime()) ? now : instant);
 }

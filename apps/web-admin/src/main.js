@@ -589,11 +589,11 @@ function readFeatures(root) {
 function statusPill(status) {
   const s = String(status || "").toUpperCase();
   const cls =
-    s === "ACTIVE"
+    s === "ACTIVE" || s === "PAID"
       ? "ok"
-      : s === "PENDING"
+      : s === "PENDING" || s === "REVIEW" || s === "INITIATED"
         ? "warn"
-        : s === "CANCELLED" || s === "PAST_DUE"
+        : s === "CANCELLED" || s === "PAST_DUE" || s === "FAILED" || s === "EXPIRED"
           ? "bad"
           : "";
   return `<span class="pill ${cls}">${escapeHtml(s || "—")}</span>`;
@@ -609,22 +609,26 @@ async function renderPlans() {
   const plans = await api("/billing/plans/all");
   el.innerHTML = `
     <div class="bar"><h2>Subscription plans</h2></div>
-    <p class="lede muted">Prices in BDT. Feature ticks become clinic entitlements (ANDed with Super controls).</p>
+    <p class="lede muted">Catalog prices are in BDT. Seats and feature ticks become clinic entitlements. Checkout uses SSLCommerz.</p>
 
     <section class="card billing-panel">
       <header class="panel-head">
         <h3>Create plan</h3>
-        <p class="muted small">New catalog entry for the public store.</p>
+        <p class="muted small">New catalog entry for the public store and clinic billing page.</p>
       </header>
       <form id="create-plan" class="stack">
         <div class="form-grid form-grid-4">
           <label><span>Name</span><input name="name" required placeholder="Pro" /></label>
           <label><span>Name (BN)</span><input name="nameBn" placeholder="প্রো" /></label>
-          <label><span>Price (BDT)</span><input name="priceBdt" type="number" min="0" value="1990" required /></label>
+          <label><span>Price (BDT)</span><input name="priceBdt" type="number" min="10" value="1990" required /></label>
           <label><span>Interval (months)</span><input name="intervalMonths" type="number" min="1" value="1" /></label>
           <label><span>Max doctors</span><input name="maxDoctors" type="number" min="1" placeholder="Unlimited" /></label>
           <label><span>Max assistants</span><input name="maxAssistants" type="number" min="1" placeholder="Unlimited" /></label>
+          <label><span>Badge</span><input name="badge" placeholder="Most popular" /></label>
+          <label><span>Trial days</span><input name="trialDays" type="number" min="0" value="0" /></label>
           <label><span>Sort order</span><input name="sortOrder" type="number" value="100" /></label>
+          <label class="span-2"><span>Description</span><input name="description" placeholder="Who this plan is for" /></label>
+          <label class="span-2"><span>Description (BN)</span><input name="descriptionBn" placeholder="ঐচ্ছিক" /></label>
         </div>
         <div class="feat-block">
           <div class="field-label">Features included</div>
@@ -652,16 +656,22 @@ async function renderPlans() {
               <strong>${escapeHtml(p.name)}</strong>
               ${p.isActive ? '<span class="pill ok">Active</span>' : '<span class="pill bad">Off</span>'}
               <span class="muted small">৳${Number(p.priceBdt).toLocaleString("en-BD")} / ${p.intervalMonths || 1} mo</span>
+              ${p.badge ? `<span class="pill ok">${escapeHtml(p.badge)}</span>` : ""}
             </div>
             <button type="button" class="plan-save">Save changes</button>
           </header>
+          <p class="muted small">${escapeHtml(p.description || "No description yet.")}</p>
           <div class="form-grid form-grid-4">
             <label><span>Name</span><input class="plan-name" value="${escapeAttr(p.name)}" /></label>
             <label><span>Name (BN)</span><input class="plan-name-bn" value="${escapeAttr(p.nameBn || "")}" placeholder="Optional" /></label>
-            <label><span>Price (BDT)</span><input class="plan-price" type="number" min="0" value="${p.priceBdt}" /></label>
+            <label><span>Price (BDT)</span><input class="plan-price" type="number" min="10" value="${p.priceBdt}" /></label>
             <label><span>Interval (months)</span><input class="plan-interval" type="number" min="1" value="${p.intervalMonths || 1}" /></label>
             <label><span>Max doctors</span><input class="plan-max-d" type="number" min="1" value="${p.maxDoctors ?? ""}" placeholder="Unlimited" /></label>
             <label><span>Max assistants</span><input class="plan-max-a" type="number" min="1" value="${p.maxAssistants ?? ""}" placeholder="Unlimited" /></label>
+            <label><span>Badge</span><input class="plan-badge" value="${escapeAttr(p.badge || "")}" placeholder="Optional" /></label>
+            <label><span>Trial days</span><input class="plan-trial" type="number" min="0" value="${p.trialDays || 0}" /></label>
+            <label class="span-2"><span>Description</span><input class="plan-desc" value="${escapeAttr(p.description || "")}" /></label>
+            <label class="span-2"><span>Description (BN)</span><input class="plan-desc-bn" value="${escapeAttr(p.descriptionBn || "")}" /></label>
             <label class="field field-check">
               <span>Listed in store</span>
               <span class="field-check-control">
@@ -695,6 +705,10 @@ async function renderPlans() {
           maxDoctors: fd.get("maxDoctors") ? Number(fd.get("maxDoctors")) : undefined,
           maxAssistants: fd.get("maxAssistants") ? Number(fd.get("maxAssistants")) : undefined,
           sortOrder: Number(fd.get("sortOrder") || 100),
+          badge: String(fd.get("badge") || "").trim() || undefined,
+          trialDays: Number(fd.get("trialDays") || 0),
+          description: String(fd.get("description") || "").trim() || undefined,
+          descriptionBn: String(fd.get("descriptionBn") || "").trim() || undefined,
           features: readFeatures(e.target),
         }),
       });
@@ -722,6 +736,10 @@ async function renderPlans() {
             maxDoctors: maxD ? Number(maxD) : null,
             maxAssistants: maxA ? Number(maxA) : null,
             isActive: card.querySelector(".plan-active").checked,
+            badge: card.querySelector(".plan-badge").value.trim() || null,
+            trialDays: Number(card.querySelector(".plan-trial").value || 0),
+            description: card.querySelector(".plan-desc").value.trim() || null,
+            descriptionBn: card.querySelector(".plan-desc-bn").value.trim() || null,
             features: readFeatures(card),
           }),
         });
@@ -755,6 +773,25 @@ function safeHttpUrl(raw) {
   return "";
 }
 
+function gatewayPaymentOpen(sub) {
+  const status = sub.payments?.[0]?.status;
+  return status === "INITIATED" || status === "PENDING" || status === "REVIEW" || status === "PAID";
+}
+
+function subscriptionPayHint(sub) {
+  const pay = sub.payments?.[0];
+  if (sub.status === "ACTIVE" && pay?.status === "PAID") {
+    return "Activated automatically by SSLCommerz.";
+  }
+  if (pay?.status === "PAID") return "Payment confirmed. Clinic activation is applied automatically.";
+  if (pay?.status === "REVIEW") return "Payment is held for risk review. Approve it in the gateway list to activate the clinic.";
+  if (pay?.status === "PENDING" || pay?.status === "INITIATED") {
+    return "Waiting for the clinic to finish SSLCommerz checkout. Activation happens automatically after payment.";
+  }
+  if (sub.status === "ACTIVE") return "Clinic plan is active.";
+  return "No completed SSLCommerz payment yet. The clinic activates automatically after gateway payment.";
+}
+
 async function renderSubscriptions() {
   const el = document.getElementById("view-subscriptions");
   if (state.user.role !== "SUPER_ADMIN") {
@@ -764,7 +801,18 @@ async function renderSubscriptions() {
   }
   const status = el.dataset.filterStatus || "";
   const q = status ? `?status=${encodeURIComponent(status)}` : "";
-  const rows = await api(`/billing/subscriptions${q}`);
+  const [rows, gateway, payments] = await Promise.all([
+    api(`/billing/subscriptions${q}`),
+    api("/billing/gateway").catch(() => null),
+    api("/billing/payments").catch(() => []),
+  ]);
+  const counts = rows.reduce((acc, s) => {
+    acc[s.status] = (acc[s.status] || 0) + 1;
+    return acc;
+  }, {});
+  const paidTotal = (payments || [])
+    .filter((p) => p.status === "PAID")
+    .reduce((sum, p) => sum + Number(p.amountBdt || 0), 0);
   el.innerHTML = `
     <div class="bar">
       <h2>Clinic subscriptions</h2>
@@ -777,7 +825,13 @@ async function renderSubscriptions() {
         </select>
       </label>
     </div>
-    <p class="lede muted">Mark Paid / Active after offline bKash or bank payment. One subscription covers all clinic staff.</p>
+    <p class="lede muted">SSLCommerz ${gateway?.sandbox ? "sandbox" : "live"} activates a clinic automatically after a validated payment. No Super Admin click is required. One subscription covers all clinic staff.</p>
+    <div class="billing-kpis">
+      <div class="card"><span class="muted small">Active</span><strong>${counts.ACTIVE || 0}</strong></div>
+      <div class="card"><span class="muted small">Pending</span><strong>${counts.PENDING || 0}</strong></div>
+      <div class="card"><span class="muted small">Past due</span><strong>${counts.PAST_DUE || 0}</strong></div>
+      <div class="card"><span class="muted small">Collected</span><strong>৳${paidTotal.toLocaleString("en-BD")}</strong></div>
+    </div>
     <div class="billing-list">
       ${
         rows.length
@@ -799,6 +853,7 @@ async function renderSubscriptions() {
               <span class="field-label">Plan</span>
               <strong>${escapeHtml(s.plan?.name || "—")}</strong>
               <span class="muted small">৳${s.plan?.priceBdt ?? "—"} / ${s.plan?.intervalMonths || 1} mo</span>
+              <span class="muted small">${s.payments?.[0] ? `${escapeHtml(s.payments[0].gateway)} · ${escapeHtml(s.payments[0].status)} · ${escapeHtml(s.payments[0].tranId)}` : "No gateway payment yet"}</span>
             </div>
             <div class="sub-card-period">
               <span class="field-label">Period</span>
@@ -810,11 +865,13 @@ async function renderSubscriptions() {
             </div>
           </div>
           <div class="sub-card-actions">
-            <label><span>Payment note</span>
-              <input class="sub-note" value="${escapeAttr(s.paymentNote || "")}" placeholder="Txn id / bank ref" />
-            </label>
+            <p class="muted small">${subscriptionPayHint(s)}</p>
             <div class="btn-row">
-              <button type="button" class="sub-activate" ${s.status === "ACTIVE" ? "disabled" : ""}>Mark paid / Activate</button>
+              ${
+                s.status !== "ACTIVE" && !gatewayPaymentOpen(s)
+                  ? `<button type="button" class="secondary sub-activate">Record offline payment</button>`
+                  : ""
+              }
               <button type="button" class="ghost sub-cancel" ${s.status === "CANCELLED" ? "disabled" : ""}>Cancel</button>
             </div>
           </div>
@@ -823,7 +880,41 @@ async function renderSubscriptions() {
               .join("")
           : `<div class="card empty-state"><p class="muted">No subscriptions yet.</p></div>`
       }
-    </div>`;
+    </div>
+    <section class="billing-list">
+      <div class="bar tight"><h3>Recent gateway payments</h3></div>
+      ${
+        payments.length
+          ? payments
+              .slice(0, 12)
+              .map(
+                (p) => `<article class="card sub-card">
+            <div class="sub-card-main">
+              <div>
+                <strong>${escapeHtml(p.clinic?.name || "—")}</strong>
+                ${statusPill(p.status)}
+                <p class="muted small meta-line">${escapeHtml(p.tranId)} · ${escapeHtml(p.plan?.name || "")}</p>
+              </div>
+              <div>
+                <span class="field-label">Amount</span>
+                <strong>৳${Number(p.amountBdt || 0).toLocaleString("en-BD")}</strong>
+              </div>
+              <div>
+                <span class="field-label">Invoice</span>
+                <span class="small">${escapeHtml(p.invoice?.number || "—")}</span>
+              </div>
+            </div>
+            ${
+              p.status === "REVIEW"
+                ? `<div class="btn-row"><button type="button" class="pay-approve" data-pay-id="${p.id}">Approve held payment</button></div>`
+                : ""
+            }
+          </article>`
+              )
+              .join("")
+          : `<div class="card empty-state"><p class="muted">No SSLCommerz payments yet.</p></div>`
+      }
+    </section>`;
 
   document.getElementById("sub-status-filter").addEventListener("change", async (e) => {
     el.dataset.filterStatus = e.target.value;
@@ -837,8 +928,22 @@ async function renderSubscriptions() {
         await api(`/billing/subscriptions/${card.dataset.subId}/activate`, {
           method: "POST",
           body: JSON.stringify({
-            paymentNote: card.querySelector(".sub-note").value.trim() || undefined,
+            paymentNote: "Offline payment recorded by Super Admin",
           }),
+        });
+        await renderSubscriptions();
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+  });
+
+  el.querySelectorAll(".pay-approve").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      try {
+        await api(`/billing/payments/${btn.dataset.payId}/approve-review`, {
+          method: "POST",
+          body: "{}",
         });
         await renderSubscriptions();
       } catch (err) {
@@ -2410,11 +2515,11 @@ async function renderDashboard() {
                 ${prescriptions
                   .map(
                     (rx) => `<tr>
-                      <td>${rx.patient?.name || "—"}</td>
-                      <td>${rx.doctor?.fullName || "—"}</td>
-                      <td>${rx.diagnosis || "—"}</td>
-                      <td class="muted small">${rx.signedAt ? String(rx.signedAt).slice(0, 19).replace("T", " ") : "—"}</td>
-                      <td><code>${rx.verifyCode || "—"}</code></td>
+                      <td>${escapeHtml(rx.patient?.name || "—")}</td>
+                      <td>${escapeHtml(rx.doctor?.fullName || "—")}</td>
+                      <td>${escapeHtml(rx.diagnosis || "—")}</td>
+                      <td class="muted small">${escapeHtml(rx.signedAt ? String(rx.signedAt).slice(0, 19).replace("T", " ") : "—")}</td>
+                      <td><code>${escapeHtml(rx.verifyCode || "—")}</code></td>
                     </tr>`
                   )
                   .join("")}
@@ -2433,6 +2538,7 @@ async function renderDashboard() {
 async function renderUsers() {
   const el = document.getElementById("view-users");
   const canSuper = state.user.role === "SUPER_ADMIN";
+  const clinicAdmin = state.user.role === "ADMIN" && Boolean(state.user.clinicId);
   const params = new URLSearchParams({
     page: String(usersUi.page),
     take: String(usersUi.take),
@@ -2452,11 +2558,11 @@ async function renderUsers() {
   const users = page.items;
   const roleOpts = [
     canSuper ? ["SUPER_ADMIN", "Super admin"] : null,
-    ["ADMIN", "Admin"],
+    clinicAdmin ? null : ["ADMIN", "Admin"],
     ["DOCTOR", "Doctor"],
     ["ASSISTANT", "Assistant"],
-    ["PATIENT", "Patient"],
-    ["PHARMACIST", "Pharmacist"],
+    clinicAdmin ? null : ["PATIENT", "Patient"],
+    clinicAdmin ? null : ["PHARMACIST", "Pharmacist"],
   ].filter(Boolean);
 
   el.innerHTML = `
@@ -3292,11 +3398,11 @@ async function renderOtpLogs(q) {
                   return `<tr class="${r.active ? "is-active-otp" : ""}">
                     <td>${new Date(r.createdAt).toLocaleString()}</td>
                     <td>
-                      <div>${r.recipientName || "—"} <span class="muted small">${r.role || ""}</span></div>
-                      <div class="muted small">${r.phone || "—"}</div>
-                      <div class="muted small">${r.email || "no email"}</div>
+                      <div>${escapeHtml(r.recipientName || "—")} <span class="muted small">${escapeHtml(r.role || "")}</span></div>
+                      <div class="muted small">${escapeHtml(r.phone || "—")}</div>
+                      <div class="muted small">${escapeHtml(r.email || "no email")}</div>
                     </td>
-                    <td><code class="otp-code">${r.code}</code></td>
+                    <td><code class="otp-code">${escapeHtml(r.code)}</code></td>
                     <td class="small">${channels}</td>
                     <td>${status}</td>
                   </tr>`;
@@ -3417,8 +3523,8 @@ async function renderLibrary() {
                   (item) => `<tr data-id="${item.id}">
             <td><code>${item.kind}</code></td>
             <td>
-              <strong>${item.title}</strong>
-              <div class="muted small">${item.summary || ""}</div>
+              <strong>${escapeHtml(item.title)}</strong>
+              <div class="muted small">${escapeHtml(item.summary || "")}</div>
             </td>
             <td>${item.published ? "yes" : "draft"}</td>
             <td class="small">${new Date(item.updatedAt).toLocaleString()}</td>

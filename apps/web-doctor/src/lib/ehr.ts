@@ -249,6 +249,15 @@ export function upsertLocalRx(rx: Prescription) {
   saveEhr(ehr);
 }
 
+/** Earlier signed copy, after the doctor saves a change. */
+export function markLocalRxSuperseded(id: string) {
+  const ehr = loadEhr();
+  const idx = ehr.prescriptions.findIndex((r) => r.id === id);
+  if (idx < 0) return;
+  ehr.prescriptions[idx] = { ...ehr.prescriptions[idx], status: "superseded" };
+  saveEhr(ehr);
+}
+
 export function localRxForPatient(patientId: string): Prescription[] {
   return loadEhr().prescriptions.filter((r) => r.patientId === patientId);
 }

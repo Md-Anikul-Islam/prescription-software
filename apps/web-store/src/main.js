@@ -125,11 +125,16 @@ async function loadPlans() {
     grid.innerHTML = plans
       .map(
         (p) => `
-      <article class="plan-card">
+      <article class="plan-card${p.badge ? " is-featured" : ""}">
+        ${p.badge ? `<span class="plan-badge">${escapeHtml(p.badge)}</span>` : ""}
         <h3>${escapeHtml(p.name)}${p.nameBn ? ` · ${escapeHtml(p.nameBn)}` : ""}</h3>
         <div class="plan-price">৳${Number(p.priceBdt).toLocaleString("en-BD")}
           <span>/ ${p.intervalMonths || 1} mo</span>
         </div>
+        <p class="plan-meta">${escapeHtml(p.description || "Clinic subscription")}</p>
+        <p class="plan-meta">${p.maxDoctors ? `${p.maxDoctors} doctors` : "Unlimited doctors"} · ${
+          p.maxAssistants ? `${p.maxAssistants} assistants` : "Unlimited assistants"
+        }${p.trialDays ? ` · ${p.trialDays}-day trial` : ""}</p>
         <ul class="plan-feats">${featureList(p.features)}</ul>
       </article>`
       )
@@ -207,14 +212,20 @@ document.getElementById("register-clinic")?.addEventListener("submit", async (e)
       method: "POST",
       body: JSON.stringify(payload),
     });
+    const checkout = {
+      subscriptionId: res.subscription?.id,
+      checkoutToken: res.subscription?.checkoutToken,
+      planId,
+    };
+    sessionStorage.setItem("cos.store.checkout", JSON.stringify(checkout));
     setMsg(
       msg,
-      `${res.message} Invite code: ${res.clinic?.inviteCode}. Plan: ${res.subscription?.plan?.name} (৳${res.subscription?.plan?.priceBdt}). Doctor login: phone + BMDC on the doctor app (OTP or the password you set).`,
+      `${res.message} Invite code: ${res.clinic?.inviteCode}. Plan: ${res.subscription?.plan?.name} (৳${res.subscription?.plan?.priceBdt}).`,
       "ok"
     );
-    form.reset();
-    toggleBmdc();
-    await loadPlans();
+    const payBtn = document.getElementById("pay-now");
+    if (payBtn) payBtn.hidden = false;
+    await startCheckout(checkout);
   } catch (err) {
     setMsg(msg, err.message, "err");
   }
@@ -253,5 +264,50 @@ document.getElementById("register-staff")?.addEventListener("submit", async (e) 
   }
 });
 
+async function startCheckout(checkout) {
+  if (!checkout?.subscriptionId || !checkout?.checkoutToken) {
+    throw new Error("Checkout session missing — register the clinic again.");
+  }
+  const session = await api("/billing/checkout/guest", {
+    method: "POST",
+    body: JSON.stringify(checkout),
+  });
+  if (!session.gatewayPageUrl) throw new Error("SSLCommerz did not return a payment page");
+  window.location.href = session.gatewayPageUrl;
+}
+
+function showPayReturn() {
+  const params = new URLSearchParams(location.search);
+  const pay = params.get("pay");
+  const banner = document.getElementById("pay-banner");
+  if (!banner || !pay) return;
+  banner.hidden = false;
+  if (pay === "success") {
+    banner.textContent = "Payment confirmed. Your clinic plan is active. Staff can now join with the invite code.";
+  } else if (pay === "review") {
+    banner.textContent = "Payment received and held for review. Super Admin will confirm it before staff can join.";
+  } else {
+    banner.classList.add("bad");
+    banner.textContent = "Payment was not completed. Register again or sign in on the doctor app to retry.";
+  }
+}
+
+document.getElementById("pay-now")?.addEventListener("click", async () => {
+  const msg = document.getElementById("register-msg");
+  try {
+    const raw = sessionStorage.getItem("cos.store.checkout");
+    await startCheckout(raw ? JSON.parse(raw) : null);
+  } catch (err) {
+    setMsg(msg, err.message, "err");
+  }
+});
+
+showPayReturn();
 void loadRelease();
 void loadPlans();
+void api("/billing/gateway")
+  .then((g) => {
+    const lede = document.querySelector("#plans .section-lede");
+    if (lede && g?.sandbox) lede.textContent += " Sandbox mode is on — no live charge.";
+  })
+  .catch(() => undefined);

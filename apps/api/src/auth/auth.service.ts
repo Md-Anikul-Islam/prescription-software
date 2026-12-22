@@ -12,6 +12,7 @@ import {
   getActiveClinicSubscription,
 } from "../billing/billing.module";
 import { inviteCode } from "../billing/plan-features";
+import { hashCheckoutToken, newCheckoutToken } from "../billing/sslcommerz";
 import { PrismaService } from "../prisma/prisma.service";
 import { BmdcService } from "./bmdc.service";
 import { LoginDto } from "./dto/login.dto";
@@ -32,8 +33,11 @@ export class AuthService {
     return this.otp.requestOtp(phone, { purpose: "login", emailHint });
   }
 
-  listOtpLogs(opts: { take?: number; page?: number; phone?: string; q?: string }) {
-    return this.otp.listLogs(opts);
+  listOtpLogs(
+    opts: { take?: number; page?: number; phone?: string; q?: string },
+    actor?: { role: string; clinicId: string | null },
+  ) {
+    return this.otp.listLogs(opts, actor);
   }
 
   authStatus() {
@@ -61,28 +65,45 @@ export class AuthService {
   async login(dto: LoginDto) {
     const phoneNormalized = dto.phone ? this.otp.normalizePhone(dto.phone) : undefined;
 
-    const user = await this.prisma.user.findFirst({
-      where: {
-        OR: [
-          dto.email ? { email: dto.email } : undefined,
-          dto.phone ? { phone: dto.phone } : undefined,
-          phoneNormalized ? { phone: phoneNormalized } : undefined,
-        ].filter(Boolean) as { email?: string; phone?: string }[],
-        isActive: true,
-      },
-    });
+    // OTP is bound to the account phone. Looking up by email OR phone let a
+    // caller pair a victim email with an attacker phone + OTP.
+    const user = dto.otp
+      ? dto.phone
+        ? await this.prisma.user.findFirst({
+            where: {
+              isActive: true,
+              OR: [{ phone: dto.phone }, ...(phoneNormalized ? [{ phone: phoneNormalized }] : [])],
+            },
+          })
+        : null
+      : await this.prisma.user.findFirst({
+          where: {
+            OR: [
+              dto.email ? { email: dto.email } : undefined,
+              dto.phone ? { phone: dto.phone } : undefined,
+              phoneNormalized ? { phone: phoneNormalized } : undefined,
+            ].filter(Boolean) as { email?: string; phone?: string }[],
+            isActive: true,
+          },
+        });
 
     if (!user) throw new UnauthorizedException("Invalid credentials");
+    if (dto.otp && dto.email && user.email && dto.email.trim().toLowerCase() !== user.email.toLowerCase()) {
+      throw new UnauthorizedException("Invalid credentials");
+    }
 
     if (dto.otp) {
-      const phoneForOtp = dto.phone || user.phone || "";
+      const phoneForOtp = user.phone || phoneNormalized || dto.phone || "";
       if (!this.otp.verify(phoneForOtp, dto.otp)) {
         throw new UnauthorizedException("Invalid or expired OTP");
       }
 
       // Doctors must present a BMDC that matches file + verification mode
       if (user.role === Role.DOCTOR) {
-        const bmdcInput = dto.bmdc || user.bmdcNumber || "";
+        if (!dto.bmdc?.trim()) {
+          throw new UnauthorizedException("BMDC verification failed");
+        }
+        const bmdcInput = dto.bmdc;
         const check = await this.bmdc.verify(bmdcInput, user.bmdcNumber);
         if (!check.ok) {
           throw new UnauthorizedException(check.reason || "BMDC verification failed");
@@ -174,6 +195,12 @@ export class AuthService {
     }
 
     const passwordHash = await bcrypt.hash(dto.password, 10);
+    const checkoutToken = newCheckoutToken();
+    const checkoutTokenHash = hashCheckoutToken(checkoutToken);
+    const checkoutTokenExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    const trialDays = Math.max(0, plan.trialDays || 0);
+    const trialStart = trialDays > 0 ? new Date() : null;
+    const trialEnd = trialStart ? new Date(trialStart.getTime() + trialDays * 24 * 60 * 60 * 1000) : null;
     let code = "";
     for (let i = 0; i < 8; i += 1) {
       code = inviteCode();
@@ -185,7 +212,9 @@ export class AuthService {
       throw new BadRequestException("Could not allocate a unique clinic invite code — try again");
     }
 
-    const result = await this.prisma.$transaction(async (tx) => {
+    let result;
+    try {
+      result = await this.prisma.$transaction(async (tx) => {
       const owner = await tx.user.create({
         data: {
           fullName: dto.ownerFullName.trim(),
@@ -216,8 +245,15 @@ export class AuthService {
         data: {
           clinicId: clinic.id,
           planId: plan.id,
-          status: SubscriptionStatus.PENDING,
-          paymentNote: dto.paymentNote?.trim() || null,
+          status: trialDays > 0 ? SubscriptionStatus.ACTIVE : SubscriptionStatus.PENDING,
+          currentPeriodStart: trialStart,
+          currentPeriodEnd: trialEnd,
+          activatedAt: trialStart,
+          paymentNote:
+            dto.paymentNote?.trim() ||
+            (trialDays > 0 ? `${trialDays}-day trial — pay before it ends to keep the clinic active` : null),
+          checkoutTokenHash,
+          checkoutTokenExpiresAt,
         },
         include: { plan: true },
       });
@@ -232,12 +268,20 @@ export class AuthService {
       });
       return { owner, clinic, subscription };
     });
+    } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+        throw new ConflictException("Phone or email already registered");
+      }
+      throw err;
+    }
 
     return {
       ok: true,
-      status: "PENDING",
+      status: result.subscription.status,
       message:
-        "Clinic registered — your doctor profile is ready. Sign in on the doctor app with your phone + BMDC (OTP or password). Pay via bKash/bank; Super Admin marks the plan Paid / Active for full clinic features.",
+        trialDays > 0
+          ? `Clinic registered on a ${trialDays}-day trial. Pay with SSLCommerz before the trial ends to keep the plan active.`
+          : "Clinic registered — your doctor profile is ready. Pay with SSLCommerz to activate the plan, or sign in on the doctor app with your phone + BMDC.",
       clinic: {
         id: result.clinic.id,
         name: result.clinic.name,
@@ -246,6 +290,7 @@ export class AuthService {
       subscription: {
         id: result.subscription.id,
         status: result.subscription.status,
+        checkoutToken,
         plan: {
           id: plan.id,
           name: plan.name,
@@ -271,7 +316,7 @@ export class AuthService {
     const active = await getActiveClinicSubscription(this.prisma, clinic.id);
     if (!active) {
       throw new BadRequestException(
-        "Clinic subscription is not active yet — wait for Super Admin to mark payment paid"
+        "Clinic subscription is not active yet — complete SSLCommerz payment to activate the clinic"
       );
     }
 
@@ -314,20 +359,28 @@ export class AuthService {
     }
 
     const passwordHash = await bcrypt.hash(dto.password, 10);
-    const user = await this.prisma.user.create({
-      data: {
-        fullName: dto.fullName.trim(),
-        phone,
-        email: dto.email?.trim() || null,
-        passwordHash,
-        role,
-        clinicId: clinic.id,
-        bmdcNumber: role === Role.DOCTOR ? dto.bmdc?.trim() : null,
-        bmdcVerifiedAt: role === Role.DOCTOR ? new Date() : null,
-        specialty: dto.specialty?.trim() || "general",
-        isActive: true,
-      },
-    });
+    let user;
+    try {
+      user = await this.prisma.user.create({
+        data: {
+          fullName: dto.fullName.trim(),
+          phone,
+          email: dto.email?.trim() || null,
+          passwordHash,
+          role,
+          clinicId: clinic.id,
+          bmdcNumber: role === Role.DOCTOR ? dto.bmdc?.trim() : null,
+          bmdcVerifiedAt: role === Role.DOCTOR ? new Date() : null,
+          specialty: dto.specialty?.trim() || "general",
+          isActive: true,
+        },
+      });
+    } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+        throw new ConflictException("Phone or email already registered");
+      }
+      throw err;
+    }
     await this.prisma.auditLog.create({
       data: {
         actorId: user.id,
@@ -358,8 +411,14 @@ export class AuthService {
       },
     });
     if (!user) throw new UnauthorizedException();
-    const { passwordHash: _, ...safe } = user;
-    return safe;
+    const { passwordHash: _, clinic, ...safe } = user;
+    const showInvite = user.role === Role.DOCTOR || user.role === Role.ADMIN || user.role === Role.SUPER_ADMIN;
+    return {
+      ...safe,
+      clinic: clinic
+        ? { id: clinic.id, name: clinic.name, ...(showInvite ? { inviteCode: clinic.inviteCode } : {}) }
+        : clinic,
+    };
   }
 
   /**

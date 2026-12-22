@@ -415,6 +415,32 @@
             </div>
           </form>
         </div>
+        <div class="card" id="accounts-pos" hidden>
+          <h3 class="card-title"><span data-i18n="posTitle">Visit-fee accounts</span></h3>
+          <p id="pos-banner" class="note"></p>
+          <div class="row">
+            <label class="field"><span data-i18n="posDoctor">Doctor</span><select id="pos-doctor"></select></label>
+            <div class="field"><span data-i18n="posToday">Today’s till</span><strong id="pos-totals">—</strong></div>
+            <div class="field-action"><span>Action</span><button type="button" class="secondary" id="pos-close" data-i18n="posClose">Close chamber day</button></div>
+          </div>
+          <table>
+            <thead><tr>
+              <th data-i18n="thSerial">#</th>
+              <th data-i18n="thPatient">Patient</th>
+              <th data-i18n="thFee">Fee</th>
+              <th data-i18n="posInvoice">Invoice</th>
+              <th></th>
+            </tr></thead>
+            <tbody id="pos-queue"></tbody>
+          </table>
+          <div class="row" style="margin-top:12px">
+            <div class="field"><span data-i18n="patient">Patient</span><strong id="pos-patient">—</strong></div>
+            <label class="field"><span data-i18n="posFee">Visit fee (BDT)</span><input id="pos-fee" type="number" min="0" step="1" /></label>
+            <label class="field"><span data-i18n="posTendered">Cash received (BDT)</span><input id="pos-tendered" type="number" min="0" step="1" /></label>
+            <div class="field"><span data-i18n="posChange">Change to patient</span><strong id="pos-change">—</strong></div>
+            <div class="field-action"><span>Action</span><button type="button" id="pos-collect" data-i18n="posCollect">Collect and print invoice</button></div>
+          </div>
+        </div>
         <div class="card">
           <h3 class="card-title"><span data-i18n="todaysQueue">Today’s queue</span><span data-tip="queue"></span></h3>
           <table>

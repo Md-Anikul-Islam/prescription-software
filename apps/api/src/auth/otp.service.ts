@@ -68,7 +68,7 @@ export class OtpService {
   ): Promise<{
     ok: boolean;
     phone: string;
-    email?: string | null;
+    emailSent?: boolean;
     expiresInSec: number;
     mode: OtpMode;
     channels: string[];
@@ -99,7 +99,9 @@ export class OtpService {
         isActive: true,
       },
     });
-    const email = (opts.emailHint || user?.email || "").trim() || null;
+    // Login codes go only to the account email. A caller-supplied hint must not
+    // redirect the OTP to another inbox.
+    const email = (user?.email || "").trim() || null;
 
     const code = String(randomInt(100000, 999999));
     const expiresAt = new Date(now + this.ttlMs);
@@ -172,7 +174,7 @@ export class OtpService {
     return {
       ok: true,
       phone,
-      email,
+      emailSent: Boolean(email),
       expiresInSec: ttlSec,
       mode: this.mode(),
       channels,
@@ -241,21 +243,43 @@ export class OtpService {
     }
   }
 
-  async listLogs(opts: { take?: number; page?: number; phone?: string; q?: string } = {}) {
+  async listLogs(
+    opts: { take?: number; page?: number; phone?: string; q?: string } = {},
+    actor?: { role: string; clinicId: string | null },
+  ) {
     const take = Math.min(Math.max(opts.take || 25, 1), 100);
     const page = Math.max(1, Number(opts.page) || 1);
     const skip = (page - 1) * take;
     const phone = opts.phone ? this.normalizePhone(opts.phone) : undefined;
     const q = (opts.q || "").trim();
+    const clinicPhones =
+      actor?.role === "ADMIN" && actor.clinicId
+        ? (
+            await this.prisma.user.findMany({
+              where: { clinicId: actor.clinicId, phone: { not: null } },
+              select: { phone: true },
+            })
+          )
+            .map((u) => u.phone)
+            .filter((p): p is string => Boolean(p))
+        : null;
+    const reveal = actor?.role === "SUPER_ADMIN" || (actor?.role === "ADMIN" && !actor.clinicId);
+    const phoneFilter = phone
+      ? clinicPhones && !clinicPhones.includes(phone)
+        ? { phone: "__none__" }
+        : { phone }
+      : clinicPhones
+        ? { phone: { in: clinicPhones.length ? clinicPhones : ["__none__"] } }
+        : {};
     const where = {
-      ...(phone ? { phone } : {}),
+      ...phoneFilter,
       ...(q
         ? {
             OR: [
               { phone: { contains: q } },
               { email: { contains: q, mode: "insensitive" as const } },
               { recipientName: { contains: q, mode: "insensitive" as const } },
-              { code: { contains: q } },
+              ...(reveal ? [{ code: { contains: q } }] : []),
             ],
           }
         : {}),
@@ -272,10 +296,9 @@ export class OtpService {
     ]);
 
     const now = Date.now();
-    // Full code for SUPER_ADMIN/ADMIN only — this endpoint is the support help desk.
-    // Masking here made the log useless when a recipient never got the message.
     const items = rows.map((r) => {
-      const code = String(r.code || "");
+      const raw = String(r.code || "");
+      const code = reveal ? raw : raw ? `••••${raw.slice(-2)}` : "";
       const expired = r.expiresAt.getTime() < now;
       const active = !r.consumedAt && !expired;
       return {

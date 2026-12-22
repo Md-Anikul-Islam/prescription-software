@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Module, Param, Patch, Post, Query, Req, Res, UseGuards } from "@nestjs/common";
+import { BadRequestException, Body, Controller, ForbiddenException, Get, Module, Param, Patch, Post, Query, Req, Res, UseGuards } from "@nestjs/common";
 import { Role, type User } from "@prisma/client";
 import { Type } from "class-transformer";
 import { Allow, ArrayMaxSize, IsArray, IsBoolean, IsInt, IsNotEmpty, IsOptional, IsString, Max, MaxLength, Min, ValidateNested } from "class-validator";
@@ -60,6 +60,12 @@ class UpdateGroupDto {
 class AdminPresetsController {
   constructor(private readonly presets: PresetsService) {}
 
+  private assertPlatform(user: User) {
+    if (user.role === Role.ADMIN && user.clinicId) {
+      throw new ForbiddenException("Clinic admin cannot change the shared preset catalogue");
+    }
+  }
+
   @Get("summary")
   summary() {
     return this.presets.summary();
@@ -67,6 +73,7 @@ class AdminPresetsController {
 
   @Post("import")
   import(@Req() req: { user: User }, @Body() dto: ImportDto) {
+    this.assertPlatform(req.user);
     return this.presets.importFiles(req.user, dto.files, { overwriteScores: dto.overwriteScores, dryRun: dto.dryRun });
   }
 
@@ -86,16 +93,19 @@ class AdminPresetsController {
 
   @Post("terms")
   create(@Req() req: { user: User }, @Body() dto: CreateTermDto) {
+    this.assertPlatform(req.user);
     return this.presets.createTerm(req.user, dto);
   }
 
   @Patch("terms/bulk")
   bulk(@Req() req: { user: User }, @Body() dto: BulkUpdateDto) {
+    this.assertPlatform(req.user);
     return this.presets.bulkUpdate(req.user, dto);
   }
 
   @Patch("terms/:id")
   update(@Req() req: { user: User }, @Param("id") id: string, @Body() dto: UpdateTermDto) {
+    this.assertPlatform(req.user);
     return this.presets.updateTerm(req.user, id, dto);
   }
 
@@ -106,6 +116,7 @@ class AdminPresetsController {
 
   @Patch("groups/:id")
   updateGroup(@Req() req: { user: User }, @Param("id") id: string, @Body() dto: UpdateGroupDto) {
+    this.assertPlatform(req.user);
     return this.presets.updateGroup(req.user, id, dto);
   }
 }

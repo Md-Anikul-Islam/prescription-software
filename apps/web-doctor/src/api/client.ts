@@ -301,7 +301,7 @@ export async function requestOtp(phone: string) {
     channels?: string[];
     dryRun?: boolean;
     demoHint?: string;
-    email?: string;
+    emailSent?: boolean;
     expiresInSec?: number;
   }>("/auth/otp/request", {
     method: "POST",
@@ -367,7 +367,10 @@ export async function refreshSession(): Promise<DoctorSession | null> {
     user: me,
     doctor: mapUserToDoctor(me),
     chambers,
-    activeChamberId: prev?.activeChamberId || chambers[0]?.id || null,
+    activeChamberId:
+      prev?.activeChamberId && chambers.some((c) => c.id === prev.activeChamberId)
+        ? prev.activeChamberId
+        : chambers[0]?.id || null,
     loggedInAt: prev?.loggedInAt || new Date().toISOString(),
     auth: prev?.auth || null,
   };
@@ -392,7 +395,10 @@ export async function updateMyProfile(body: {
     user: me,
     doctor: mapUserToDoctor(me),
     chambers,
-    activeChamberId: prev?.activeChamberId || chambers[0]?.id || null,
+    activeChamberId:
+      prev?.activeChamberId && chambers.some((c) => c.id === prev.activeChamberId)
+        ? prev.activeChamberId
+        : chambers[0]?.id || null,
     loggedInAt: prev?.loggedInAt || new Date().toISOString(),
     auth: prev?.auth || null,
   };

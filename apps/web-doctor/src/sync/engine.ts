@@ -251,6 +251,12 @@ export function subscribe(fn: Listener): () => void {
   return () => listeners.delete(fn);
 }
 
+/** True when this prescription is still waiting in the outbox to reach the server. */
+export function pendingPrescriptionSign(id: string): boolean {
+  if (!id) return false;
+  return loadOutbox().some((op) => op.type === "prescription.sign" && String(op.payload?.id || "") === id);
+}
+
 export function enqueue(type: string, payload: Record<string, unknown>): string {
   const op: SyncOp = {
     id: uuid(),
@@ -376,11 +382,7 @@ async function pull(depth = 0): Promise<{
     if (applied.conflicts.length) rememberConflicts(applied.conflicts);
 
     const merged = applied.merged;
-    let now = body.cursor || body.serverTime || new Date().toISOString();
-    if (body.hasMore) {
-      const t = new Date(now).getTime();
-      if (!Number.isNaN(t)) now = new Date(t + 1).toISOString();
-    }
+    const now = body.cursor || body.serverTime || new Date().toISOString();
     saveMeta({
       ...meta,
       lastPullAt: now,

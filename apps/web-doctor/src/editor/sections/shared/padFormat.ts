@@ -84,8 +84,7 @@ export function daysBetween(fromIso: string, toIso: string): number | null {
 }
 
 export function todayIso(now = new Date()): string {
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}`;
+  return new Date(now.getTime() + 6 * 60 * 60 * 1000).toISOString().slice(0, 10);
 }
 
 export function cap(s: string): string {

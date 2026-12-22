@@ -32,6 +32,8 @@ export type VisitDialog = "patient" | "patientNew" | "preview" | "sms" | "builde
 export class VisitStore {
   patient: Patient | null = null;
   queueRow: QueueRow | null = null;
+  /** Chamber the open visit was started in; header switches must not retarget the sign. */
+  chamberId: string | null = null;
   pastRx: Prescription[] = [];
   pastRxLoading = false;
   saved: SavedRx | null = null;
@@ -52,9 +54,10 @@ export class VisitStore {
     makeAutoObservable(this, {}, { autoBind: true });
   }
 
-  setPatient(patient: Patient | null, queueRow: QueueRow | null = null) {
+  setPatient(patient: Patient | null, queueRow: QueueRow | null = null, chamberId: string | null = null) {
     this.patient = patient;
     this.queueRow = queueRow;
+    this.chamberId = patient ? chamberId : null;
     this.pastRx = [];
     this.saved = null;
     this.draftOffer = null;

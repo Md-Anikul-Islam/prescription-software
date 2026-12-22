@@ -86,11 +86,11 @@ async function checkDatabase(prisma: PrismaService): Promise<{
   }
 
   try {
-    const users = await prisma.user.count();
+    await prisma.user.findFirst({ select: { id: true } });
     checks.push({
       name: "Core tables",
       ok: true,
-      detail: `Users table OK (${users} accounts)`,
+      detail: "Users table OK",
     });
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);

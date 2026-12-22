@@ -20,6 +20,7 @@ import { IsIn, IsOptional, IsString, IsUUID, Matches, MaxLength } from "class-va
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { Roles } from "../auth/roles.decorator";
 import { RolesGuard } from "../auth/roles.guard";
+import { assertChamberAccess as assertClinicChamberAccess } from "../common/clinic-scope";
 import { patientWhereFor } from "../patients/patient-access";
 import { PrismaService } from "../prisma/prisma.service";
 import { asDate, clinicDay, followUpDay, isoDay } from "./follow-up";
@@ -109,11 +110,7 @@ export class AppointmentsService {
   }
 
   private async assertMember(user: User, chamberId: string) {
-    if (user.role === Role.SUPER_ADMIN || user.role === Role.ADMIN) return;
-    const member = await this.prisma.userChamber.findUnique({
-      where: { userId_chamberId: { userId: user.id, chamberId } },
-    });
-    if (!member) throw new ForbiddenException("Not a member of this chamber");
+    await assertClinicChamberAccess(this.prisma, user, chamberId);
   }
 
   /** The same day can be booked again after a cancellation, but not twice. */
@@ -162,18 +159,26 @@ export class AppointmentsService {
       }))
         ? "followup"
         : "new");
-    const row = await this.prisma.appointment.create({
-      data: {
-        doctorId,
-        patientId: dto.patientId,
-        chamberId: dto.chamberId,
-        date: asDate(day),
-        time: dto.time || null,
-        visitType: seen,
-        note: dto.note?.trim() || null,
-      },
-      include: WITH_PEOPLE,
-    });
+    let row;
+    try {
+      row = await this.prisma.appointment.create({
+        data: {
+          doctorId,
+          patientId: dto.patientId,
+          chamberId: dto.chamberId,
+          date: asDate(day),
+          time: dto.time || null,
+          visitType: seen,
+          note: dto.note?.trim() || null,
+        },
+        include: WITH_PEOPLE,
+      });
+    } catch (err) {
+      if (typeof err === "object" && err && "code" in err && (err as { code?: string }).code === "P2002") {
+        throw new ConflictException("This patient already has an appointment on that day");
+      }
+      throw err;
+    }
     return (await this.withArrived([row]))[0];
   }
 
@@ -185,22 +190,34 @@ export class AppointmentsService {
       if (was.doctorId !== user.id) throw new ForbiddenException("Not your appointment");
     } else if (was.chamberId) await this.assertMember(user, was.chamberId);
     else if (user.role === Role.ASSISTANT) throw new ForbiddenException("This appointment has no chamber");
+    else if (user.role === Role.ADMIN && user.clinicId) {
+      const doctor = await this.prisma.user.findUnique({ where: { id: was.doctorId }, select: { clinicId: true } });
+      if (doctor?.clinicId !== user.clinicId) throw new ForbiddenException("Appointment is outside your clinic");
+    }
     if (was.status === "done") throw new ConflictException("This visit is already done");
 
     const status = dto.status ?? was.status;
     const day = dto.date ? this.bookableDay(dto.date) : was.date.toISOString().slice(0, 10);
     if (status === "booked") await this.assertFree(was.doctorId, was.patientId, day, id);
-    const row = await this.prisma.appointment.update({
-      where: { id },
-      data: {
-        status,
-        date: asDate(day),
-        time: dto.time === undefined ? undefined : dto.time || null,
-        visitType: dto.visitType,
-        note: dto.note === undefined ? undefined : dto.note.trim() || null,
-      },
-      include: WITH_PEOPLE,
-    });
+    let row;
+    try {
+      row = await this.prisma.appointment.update({
+        where: { id },
+        data: {
+          status,
+          date: asDate(day),
+          time: dto.time === undefined ? undefined : dto.time || null,
+          visitType: dto.visitType,
+          note: dto.note === undefined ? undefined : dto.note.trim() || null,
+        },
+        include: WITH_PEOPLE,
+      });
+    } catch (err) {
+      if (typeof err === "object" && err && "code" in err && (err as { code?: string }).code === "P2002") {
+        throw new ConflictException("This patient already has an appointment on that day");
+      }
+      throw err;
+    }
     return (await this.withArrived([row]))[0];
   }
 
@@ -215,10 +232,13 @@ export class AppointmentsService {
             patientId: { in: rows.map((r) => r.patientId) },
             chamber: { users: { some: { userId: { in: doctorIds } } } },
           },
-          select: { patientId: true, visitDate: true },
+          select: { patientId: true, visitDate: true, chamberId: true },
         })
       : [];
-    const came = new Set(here.map((q) => `${q.patientId}:${q.visitDate.toISOString().slice(0, 10)}`));
+    const cameAny = new Set(here.map((q) => `${q.patientId}:${q.visitDate.toISOString().slice(0, 10)}`));
+    const cameChamber = new Set(
+      here.map((q) => `${q.patientId}:${q.visitDate.toISOString().slice(0, 10)}:${q.chamberId}`),
+    );
     return rows.map((a) => {
       const date = a.date.toISOString().slice(0, 10);
       return {
@@ -229,7 +249,9 @@ export class AppointmentsService {
         time: a.time,
         visitType: a.visitType ?? "followup",
         note: a.note ?? "",
-        arrived: came.has(`${a.patientId}:${date}`),
+        arrived: a.chamberId
+          ? cameChamber.has(`${a.patientId}:${date}:${a.chamberId}`)
+          : cameAny.has(`${a.patientId}:${date}`),
         chamberId: a.chamberId,
         prescriptionId: a.prescriptionId,
         patient: a.patient,
@@ -262,6 +284,15 @@ export class AppointmentsService {
       if (user.role === Role.ASSISTANT) {
         if (!q.chamberId) throw new BadRequestException("chamberId is required");
         await this.assertMember(user, q.chamberId);
+      }
+      if (user.role === Role.ADMIN && user.clinicId) {
+        if (q.chamberId) await this.assertMember(user, q.chamberId);
+        else {
+          where.OR = [
+            { doctor: { clinicId: user.clinicId } },
+            { chamber: { users: { some: { user: { clinicId: user.clinicId } } } } },
+          ];
+        }
       }
       if (q.chamberId) where.chamberId = q.chamberId;
     }

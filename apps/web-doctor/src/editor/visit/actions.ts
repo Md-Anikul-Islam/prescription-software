@@ -1,26 +1,51 @@
 import { useMemo } from "react";
 import * as api from "../../api/client";
-import type { Patient, QueueRow } from "../../api/types";
+import type { Patient, Prescription, QueueRow } from "../../api/types";
 import { deleteDraft, getDraft, putDraft } from "../../doctorData/drafts";
 import { useAuth } from "../../lib/auth";
 import { doctorDoesOwnIntake, refreshChamberDeskStatus } from "../../lib/chamberAssistantPref";
 import { getDialog } from "../../lib/dialog";
 import { useLocale } from "../../lib/i18n";
 import { getOrgPublicCached } from "../../lib/orgControls";
+import { localRxForPatient, markLocalRxSuperseded, upsertLocalRx } from "../../lib/ehr";
 import { useToast } from "../../lib/toast";
 import { resolveDefaultProfile } from "../../print-profiles/api";
 import { builtInConfig } from "../../print-profiles/defaults";
 import { printWithProfile } from "../../print-profiles/print";
 import type { PrintProfileConfig } from "../../print-profiles/types";
+import { flush, isNetworkError, pendingPrescriptionSign } from "../../sync/engine";
 import { rememberDose } from "../sections/medicine/model";
 import { useEditor } from "../store/context";
 import type { RxContentV2 } from "../content";
 import type { SavedRx } from "../store/VisitStore";
 import { blocking, rxAlerts, warnings } from "../safety/rxSafety";
+import { enqueueQueueDone, finishOfflineSave } from "./offlineSign";
 import { printData, signPayload } from "./output";
 import type { Handoff } from "./handoff";
 import { contentFromPast, startingVitals } from "./pastVisit";
 import { forgetOpenVisit, readOpenVisit, rememberOpenVisit } from "./visitMemory";
+
+/** Flush the outbox; if another flush is already running, wait for that one to finish. */
+async function flushPendingSign(id: string) {
+  const first = await flush();
+  if (!pendingPrescriptionSign(id)) return;
+  if (!first.deferred) return;
+  for (let i = 0; i < 25 && pendingPrescriptionSign(id); i += 1) {
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  if (pendingPrescriptionSign(id)) await flush();
+}
+
+/** Server list plus any Rx signed on this computer that has not synced yet. */
+function mergeLocalRx(patientId: string, list: Prescription[]) {
+  const seen = new Set(list.map((r) => r.id));
+  const extra = localRxForPatient(patientId).filter((r) => !seen.has(r.id) && r.status !== "superseded");
+  return extra.length ? [...extra, ...list] : list;
+}
+
+function markQueueDoneLocal(visit: { queueRow: QueueRow | null }) {
+  if (visit.queueRow) visit.queueRow = { ...visit.queueRow, status: "done" };
+}
 
 const errText = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
 
@@ -44,6 +69,7 @@ export async function profileConfig(chamberId: string | null, paper?: string | n
  */
 export function useVisitActions() {
   const { doc, ui, visit, doctorId } = useEditor();
+  const { session } = useAuth();
   const { chamberId, chamber, doctor } = useChamber();
   const { toast } = useToast();
   const { locale } = useLocale();
@@ -54,9 +80,9 @@ export function useVisitActions() {
       visit.setPastRx([], true);
       try {
         const list = await api.prescriptionsForPatient(patientId);
-        if (visit.patient?.id === patientId) visit.setPastRx(list);
+        if (visit.patient?.id === patientId) visit.setPastRx(mergeLocalRx(patientId, list));
       } catch {
-        if (visit.patient?.id === patientId) visit.setPastRx([]);
+        if (visit.patient?.id === patientId) visit.setPastRx(mergeLocalRx(patientId, []));
       }
     };
 
@@ -71,6 +97,7 @@ export function useVisitActions() {
       // Picking the same serial again must not wipe a just-saved Rx or drop previousId.
       if (prev?.id === p.id && !(visit.repeat?.patientId === p.id)) {
         if (queueRow) visit.queueRow = queueRow;
+        if (chamberId) visit.chamberId = chamberId;
         visit.close();
         return;
       }
@@ -85,7 +112,7 @@ export function useVisitActions() {
       } else if (visit.saved) {
         doc.clear();
       }
-      visit.setPatient(p, queueRow);
+      visit.setPatient(p, queueRow, chamberId);
       rememberOpenVisit({ doctorId, chamberId, patientId: p.id });
       const copying = visit.repeat?.patientId === p.id;
       void getDraft(doctorId, p.id).then((d) => {
@@ -118,6 +145,18 @@ export function useVisitActions() {
       ) {
         void api.updateQueueStatus(queueRow.id, "current").catch(() => undefined);
       }
+    };
+
+    /** Header chamber changed: keep any unsaved writing, then drop the open visit. */
+    const leaveOpenVisit = () => {
+      if (!visit.patient) return;
+      if (!visit.saved && doc.hasWriting) {
+        void putDraft(doctorId, visit.patient, doc.toContent());
+      }
+      doc.clear();
+      visit.setPatient(null);
+      forgetOpenVisit(doctorId);
+      ui.close();
     };
 
     const newPrescription = () => {
@@ -264,30 +303,70 @@ export function useVisitActions() {
           return null;
         }
         const content = doc.toContent();
-        const rx = await api.signPrescription({
-          ...signPayload(content, visit.patient.id, chamberId),
-          ...(visit.saved?.id ? { previousId: visit.saved.id } : {}),
-        });
-        const saved: SavedRx = {
-          id: rx.id,
-          verifyCode: rx.verifyCode,
-          shareToken: rx.shareToken,
-          authoredOn: rx.authoredOn,
-          snapshot: JSON.stringify(content),
+        const signChamberId = visit.chamberId || chamberId;
+        const previousId = visit.saved?.id;
+        // An earlier offline save must land first, or the server would keep two signed copies.
+        if (previousId && pendingPrescriptionSign(previousId)) await flushPendingSign(previousId);
+        const keepLocal = (saved: SavedRx) => {
+          visit.setSaved(saved);
+          void deleteDraft(doctorId, visit.patient!.id);
+          content.rx.forEach(rememberDose);
+          markQueueDoneLocal(visit);
+          return saved;
         };
-        visit.setSaved(saved);
-        void deleteDraft(doctorId, visit.patient.id);
-        content.rx.forEach(rememberDose);
-        if (visit.queueRow) void api.updateQueueStatus(visit.queueRow.id, "done").catch(() => undefined);
-        const fu = rx.followUp;
-        const fuText =
-          fu?.status === "booked" && fu.date
-            ? ` Follow-up booked for ${new Date(`${fu.date}T00:00:00`).toLocaleDateString([], { day: "numeric", month: "short" })}.`
-            : fu?.status === "cancelled"
-              ? " Follow-up cancelled."
-              : "";
-        toast(`Saved. Verify code ${rx.verifyCode ?? "—"}.${fuText}`, "ok");
-        return saved;
+        const saveOffline = () => {
+          const saved = finishOfflineSave({
+            content,
+            patient: visit.patient!,
+            chamberId: signChamberId,
+            queueRow: visit.queueRow,
+            previousId,
+          });
+          keepLocal(saved);
+          toast(
+            `Saved on this computer. It will be sent when the connection returns. Verify code ${saved.verifyCode ?? "—"}.`,
+            "ok"
+          );
+          void flush();
+          return saved;
+        };
+        if (previousId && pendingPrescriptionSign(previousId)) return saveOffline();
+        try {
+          const rx = await api.signPrescription({
+            ...signPayload(content, visit.patient.id, signChamberId),
+            ...(previousId ? { previousId } : {}),
+          });
+          const saved: SavedRx = {
+            id: rx.id,
+            verifyCode: rx.verifyCode,
+            shareToken: rx.shareToken,
+            authoredOn: rx.authoredOn,
+            snapshot: JSON.stringify(content),
+          };
+          keepLocal(saved);
+          upsertLocalRx(rx);
+          if (previousId) markLocalRxSuperseded(previousId);
+          if (visit.queueRow) {
+            try {
+              await api.updateQueueStatus(visit.queueRow.id, "done");
+            } catch (qErr) {
+              if (isNetworkError(qErr)) enqueueQueueDone(visit.queueRow, visit.patient.id, signChamberId);
+            }
+          }
+          const fu = rx.followUp;
+          const fuText =
+            fu?.status === "booked" && fu.date
+              ? ` Follow-up booked for ${new Date(`${fu.date}T00:00:00`).toLocaleDateString([], { day: "numeric", month: "short" })}.`
+              : fu?.status === "cancelled"
+                ? " Follow-up cancelled."
+                : "";
+          toast(`Saved. Verify code ${rx.verifyCode ?? "—"}.${fuText}`, "ok");
+          void flush();
+          return saved;
+        } catch (e) {
+          if (!isNetworkError(e)) throw e;
+          return saveOffline();
+        }
       } catch (e) {
         toast(errText(e, "Could not save. Check the internet connection and try again."), "err");
         return null;
@@ -296,12 +375,14 @@ export function useVisitActions() {
       }
     };
 
+    const printChamberId = visit.chamberId || chamberId;
+    const printChamber = session?.chambers.find((c) => c.id === printChamberId) ?? chamber;
     const sheet = (saved: SavedRx | null) =>
       printData({
         content: doc.toContent(),
         patient: visit.patient,
         doctor,
-        chamber,
+        chamber: printChamber,
         queueRow: visit.queueRow,
         saved,
         locale,
@@ -313,7 +394,7 @@ export function useVisitActions() {
         return;
       }
       try {
-        await printWithProfile(await profileConfig(chamberId, chamber?.paperDefault), sheet(saved));
+        await printWithProfile(await profileConfig(printChamberId, printChamber?.paperDefault), sheet(saved));
       } catch (e) {
         toast(errText(e, "Print failed"), "err");
       }
@@ -341,11 +422,23 @@ export function useVisitActions() {
       if (!saved) return false;
       visit.setBusy("sms");
       try {
+        if (pendingPrescriptionSign(saved.id)) {
+          await flush();
+          if (pendingPrescriptionSign(saved.id)) {
+            toast("Saved on this computer. Send the SMS after the connection returns.", "err");
+            return false;
+          }
+        }
         await api.sharePrescription(saved.id, { channel: "sms", phone: to });
         toast(`SMS sent to ${to}`, "ok");
         return true;
       } catch (e) {
-        toast(errText(e, "SMS could not be sent"), "err");
+        toast(
+          isNetworkError(e)
+            ? "Saved. SMS needs the internet. Try again when the connection returns."
+            : errText(e, "SMS could not be sent"),
+          "err"
+        );
         return false;
       } finally {
         visit.setBusy(null);
@@ -368,6 +461,6 @@ export function useVisitActions() {
       visit.offerDraft(null);
     };
 
-    return { startFromChart, resumeVisit, selectPatient, newPrescription, repeatLast, save, print, saveAndPrint, sendSms, sheet, isSavedNow, restoreDraft, discardDraft };
-  }, [doc, ui, visit, doctorId, chamberId, chamber, doctor, toast, locale]);
+    return { startFromChart, resumeVisit, leaveOpenVisit, selectPatient, newPrescription, repeatLast, save, print, saveAndPrint, sendSms, sheet, isSavedNow, restoreDraft, discardDraft };
+  }, [doc, ui, visit, doctorId, chamberId, chamber, doctor, session, toast, locale]);
 }

@@ -81,13 +81,23 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null, entry
     if (!win) return false;
 
     return new Promise((resolve) => {
+      let done = false;
+      const finish = (ok: boolean) => {
+        if (done) return;
+        done = true;
+        resolve(ok);
+      };
+      const timer = setTimeout(() => finish(false), 120_000);
       win.webContents.print(
         {
           silent: options?.silent ?? false,
           printBackground: options?.printBackground ?? true,
           deviceName: options?.deviceName,
         },
-        (success) => resolve(success)
+        (success) => {
+          clearTimeout(timer);
+          finish(success);
+        }
       );
     });
   });

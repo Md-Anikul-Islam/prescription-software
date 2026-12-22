@@ -15,6 +15,7 @@ import { Prisma, Role, User } from "@prisma/client";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { Roles } from "../auth/roles.decorator";
 import { RolesGuard } from "../auth/roles.guard";
+import { patientWhereFor } from "../patients/patient-access";
 import { PrismaService } from "../prisma/prisma.service";
 
 const minePatient = (doctorId: string) => Prisma.sql`(
@@ -122,7 +123,10 @@ class LabsController {
       if (!own.length) throw new NotFoundException("Patient not found");
       return;
     }
-    const patient = await this.prisma.patient.findUnique({ where: { id: patientId } });
+    const patient = await this.prisma.patient.findFirst({
+      where: { AND: [{ id: patientId }, patientWhereFor(user)] },
+      select: { id: true },
+    });
     if (!patient) throw new NotFoundException("Patient not found");
   }
 }

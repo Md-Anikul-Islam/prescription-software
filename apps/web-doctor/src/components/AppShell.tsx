@@ -1,5 +1,5 @@
-import { NavLink, Outlet } from "react-router-dom";
-import { useEffect, useState } from "react";
+import { NavLink, Outlet, useLocation } from "react-router-dom";
+import { useEffect, useState, type ReactNode } from "react";
 import { startCatalog } from "../catalog/catalog";
 import { startGroups } from "../groups/store";
 import { startItems } from "../doctorData/items";
@@ -27,8 +27,14 @@ import { watchQueue } from "../queue/store";
 import { HelperDock } from "./HelperDock";
 import { RouteErrorBoundary } from "./RouteErrorBoundary";
 
+function RoutedErrorBoundary({ children }: { children: ReactNode }) {
+  const location = useLocation();
+  return <RouteErrorBoundary key={location.pathname}>{children}</RouteErrorBoundary>;
+}
+
 export function AppShell() {
   const { session, logout, setChamber, refresh } = useAuth();
+  const location = useLocation();
   const { toast } = useToast();
   const tr = useT();
   const [sync, setSync] = useState<SyncStatus>(() => getStatus());
@@ -69,6 +75,17 @@ export function AppShell() {
       unsub();
     };
   }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "p") return;
+      if (location.pathname === "/rx-editor") return;
+      e.preventDefault();
+      window.print();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [location.pathname]);
 
   useEffect(() => {
     let cancelled = false;
@@ -177,6 +194,9 @@ export function AppShell() {
           <NavLink to="/chambers" className={({ isActive }) => (isActive ? "active" : "")}>
             {tr("navChambers")}
           </NavLink>
+          <NavLink to="/accounts" className={({ isActive }) => (isActive ? "active" : "")}>
+            {tr("navAccounts")}
+          </NavLink>
         </nav>
         <div className="hdr-tools">
           <QueueMenu />
@@ -194,9 +214,9 @@ export function AppShell() {
         </div>
       </header>
       <main className="app-main">
-        <RouteErrorBoundary>
+        <RoutedErrorBoundary>
           <Outlet />
-        </RouteErrorBoundary>
+        </RoutedErrorBoundary>
       </main>
       {org.features.helper ? <HelperDock /> : null}
     </div>

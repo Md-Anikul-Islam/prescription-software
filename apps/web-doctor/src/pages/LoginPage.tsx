@@ -67,7 +67,7 @@ export function LoginPage() {
       const via = (res.channels || ["sms"]).join("+");
       const hint = res.dryRun
         ? `OTP dry-run via ${via}${res.demoHint ? " · " + res.demoHint : ""}`
-        : `OTP sent via ${via}${res.email ? " incl. email" : ""} · ${res.expiresInSec}s`;
+        : `OTP sent via ${via}${res.emailSent ? " incl. email" : ""} · ${res.expiresInSec}s`;
       toast(hint, "ok");
       setOtp("");
     } catch (ex) {

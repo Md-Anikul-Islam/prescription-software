@@ -28,7 +28,7 @@
         <h1>Clinical OS</h1>
         <p class="lede">
           One doctor. One patient record. Every chamber. Download the Windows desktop app, register your
-          clinic, and start after Super Admin activates your monthly plan.
+          clinic, and pay securely with SSLCommerz.
         </p>
         <div class="cta-row">
           <a id="download-btn" class="btn primary" href="#" aria-disabled="true">Download for Windows</a>
@@ -45,8 +45,9 @@
     </section>
 
     <section id="plans" class="section">
-      <h2>Monthly plans</h2>
-      <p class="section-lede">Super Admin sets price and which features each plan unlocks. Pay offline — we activate after payment.</p>
+      <h2>Plans</h2>
+      <p class="section-lede">Clear monthly pricing in BDT. Each plan lists seats and the features it unlocks. Pay with SSLCommerz — card, mobile banking, or internet banking.</p>
+      <p id="pay-banner" class="pay-banner" hidden></p>
       <div id="plans-grid" class="plans-grid"></div>
     </section>
 
@@ -54,8 +55,8 @@
       <div>
         <h2>Register your clinic</h2>
         <p class="section-lede">
-          Creates your clinic, owner account, and a <strong>pending</strong> subscription. After bKash/bank
-          payment, Super Admin marks Paid / Active. Staff join with your invite code.
+          Creates your clinic, owner account, and a <strong>pending</strong> subscription. Pay with SSLCommerz
+          to activate. Staff join with your invite code after the plan is active.
         </p>
       </div>
       <form id="register-clinic" class="form-card">
@@ -91,11 +92,12 @@
               <span>Plan</span>
               <select name="planId" id="plan-select" required></select>
             </label>
-            <label class="span-2"><span>Payment note</span><input name="paymentNote" placeholder="Will pay via bKash …" /></label>
+            <label class="span-2"><span>Payment note (optional)</span><input name="paymentNote" placeholder="Clinic reference" /></label>
           </div>
         </div>
-        <button type="submit">Submit registration</button>
+        <button type="submit">Register and continue to payment</button>
         <p id="register-msg" class="form-msg" role="status"></p>
+        <button type="button" id="pay-now" hidden>Pay with SSLCommerz</button>
       </form>
     </section>
 

@@ -7,6 +7,7 @@ import {
 } from "@nestjs/common";
 import { Prisma, Role, User } from "@prisma/client";
 import * as bcrypt from "bcryptjs";
+import { clinicChamberWhere } from "../common/clinic-scope";
 import { PrismaService } from "../prisma/prisma.service";
 import { CreateUserDto, UpdateUserDto } from "./dto/create-user.dto";
 import { ListUsersDto } from "./dto/list-users.dto";
@@ -29,10 +30,6 @@ const userSelect = {
     },
   },
 } satisfies Prisma.UserSelect;
-
-function isStaffAdmin(actor: User): boolean {
-  return actor.role === Role.SUPER_ADMIN || actor.role === Role.ADMIN;
-}
 
 @Injectable()
 export class UsersService {
@@ -91,11 +88,30 @@ export class UsersService {
       }
     }
     const found = await this.prisma.chamber.findMany({
-      where: { id: { in: chamberIds } },
+      where: {
+        id: { in: chamberIds },
+        ...(actor.role === Role.ADMIN && actor.clinicId ? clinicChamberWhere(actor.clinicId) : {}),
+      },
       select: { id: true },
     });
     if (found.length !== chamberIds.length) {
       throw new BadRequestException("One or more chamberIds are invalid");
+    }
+  }
+
+  private async assertDoctorPlanCap(clinicId: string) {
+    const sub = await this.prisma.subscription.findFirst({
+      where: { clinicId, status: "ACTIVE" },
+      include: { plan: true },
+      orderBy: { updatedAt: "desc" },
+    });
+    const max = sub?.plan?.maxDoctors;
+    if (max == null) return;
+    const n = await this.prisma.user.count({
+      where: { clinicId, role: Role.DOCTOR, isActive: true },
+    });
+    if (n >= max) {
+      throw new BadRequestException(`Plan allows at most ${max} doctors`);
     }
   }
 
@@ -298,6 +314,9 @@ export class UsersService {
     if (dto.role === Role.SUPER_ADMIN && actor.role !== Role.SUPER_ADMIN) {
       throw new ForbiddenException("Only SUPER_ADMIN can create SUPER_ADMIN");
     }
+    if (dto.role === Role.ADMIN && actor.role !== Role.SUPER_ADMIN) {
+      throw new ForbiddenException("Only SUPER_ADMIN can create ADMIN");
+    }
 
     let clinicId: string | null | undefined = undefined;
     if (actor.role === Role.DOCTOR) {
@@ -306,8 +325,12 @@ export class UsersService {
         throw new ForbiddenException("Doctors may only create assistants");
       }
       await this.assertAssistantPlanCap(clinicId);
-    } else if (isStaffAdmin(actor) && actor.clinicId && (dto.role === Role.ASSISTANT || dto.role === Role.DOCTOR)) {
+    } else if (actor.role === Role.ADMIN && actor.clinicId) {
       clinicId = actor.clinicId;
+      if (dto.role !== Role.DOCTOR && dto.role !== Role.ASSISTANT) {
+        throw new ForbiddenException("Clinic admin can only create doctors and assistants");
+      }
+      if (dto.role === Role.DOCTOR) await this.assertDoctorPlanCap(clinicId);
       if (dto.role === Role.ASSISTANT) await this.assertAssistantPlanCap(clinicId);
     } else if (dto.role === Role.ASSISTANT && actor.clinicId) {
       clinicId = actor.clinicId;
@@ -373,6 +396,20 @@ export class UsersService {
     }
     if (dto.role === Role.SUPER_ADMIN && actor.role !== Role.SUPER_ADMIN) {
       throw new ForbiddenException("Only SUPER_ADMIN can assign SUPER_ADMIN");
+    }
+    if (dto.role === Role.ADMIN && actor.role !== Role.SUPER_ADMIN) {
+      throw new ForbiddenException("Only SUPER_ADMIN can assign ADMIN");
+    }
+    if (actor.role === Role.ADMIN && actor.clinicId) {
+      if (existing.clinicId !== actor.clinicId) {
+        throw new ForbiddenException("User is outside your clinic");
+      }
+      if ((existing.role === Role.ADMIN || existing.role === Role.SUPER_ADMIN) && existing.id !== actor.id) {
+        throw new ForbiddenException("Clinic admin cannot modify another admin");
+      }
+      if (dto.role != null && dto.role !== Role.DOCTOR && dto.role !== Role.ASSISTANT) {
+        throw new ForbiddenException("Clinic admin can only assign doctor or assistant roles");
+      }
     }
 
     await this.assertDoctorMayTouch(actor, existing);

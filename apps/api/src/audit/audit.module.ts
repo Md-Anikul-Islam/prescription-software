@@ -1,5 +1,5 @@
-import { Controller, Get, Query, UseGuards, Module } from "@nestjs/common";
-import { Role } from "@prisma/client";
+import { Controller, Get, Query, Req, UseGuards, Module } from "@nestjs/common";
+import { Prisma, Role, User } from "@prisma/client";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { Roles } from "../auth/roles.decorator";
 import { RolesGuard } from "../auth/roles.guard";
@@ -12,13 +12,18 @@ class AuditController {
 
   @Get()
   @Roles(Role.SUPER_ADMIN, Role.ADMIN)
-  async list(@Query("take") take?: string, @Query("page") page?: string) {
+  async list(@Req() req: { user: User }, @Query("take") take?: string, @Query("page") page?: string) {
     const takeN = Math.min(Math.max(Number(take) || 25, 1), 100);
     const pageN = Math.max(1, Number(page) || 1);
     const skip = (pageN - 1) * takeN;
+    const where: Prisma.AuditLogWhereInput =
+      req.user.role === Role.ADMIN && req.user.clinicId
+        ? { actor: { clinicId: req.user.clinicId } }
+        : {};
     const [total, items] = await this.prisma.$transaction([
-      this.prisma.auditLog.count(),
+      this.prisma.auditLog.count({ where }),
       this.prisma.auditLog.findMany({
+        where,
         orderBy: { createdAt: "desc" },
         take: takeN,
         skip,

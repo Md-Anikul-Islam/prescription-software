@@ -44,17 +44,21 @@ export class AuthController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(Role.SUPER_ADMIN, Role.ADMIN)
   listOtpLogs(
+    @Req() req: { user: User },
     @Query("take") take?: string,
     @Query("page") page?: string,
     @Query("phone") phone?: string,
     @Query("q") q?: string
   ) {
-    return this.auth.listOtpLogs({
-      take: take ? Number(take) : 25,
-      page: page ? Number(page) : 1,
-      phone,
-      q,
-    });
+    return this.auth.listOtpLogs(
+      {
+        take: take ? Number(take) : 25,
+        page: page ? Number(page) : 1,
+        phone,
+        q,
+      },
+      req.user,
+    );
   }
 
   /** Check BMDC format / on-file match without logging in. */

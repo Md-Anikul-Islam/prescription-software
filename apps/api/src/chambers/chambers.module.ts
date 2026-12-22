@@ -31,6 +31,8 @@ import { Prisma, Role, User } from "@prisma/client";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { Roles } from "../auth/roles.decorator";
 import { RolesGuard } from "../auth/roles.guard";
+import { assertChamberAccess as assertClinicChamberAccess, clinicChamberWhere } from "../common/clinic-scope";
+import { clinicDay } from "../appointments/follow-up";
 import { PrismaService } from "../prisma/prisma.service";
 
 /** Per-chamber calendar-day: is the assigned assistant at the desk? */
@@ -41,10 +43,7 @@ type PresenceStore = Record<string, { date: string; present: boolean }>;
 type AssignedAssistant = { id: string; fullName: string };
 
 function todayKey(now = new Date()): string {
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, "0");
-  const d = String(now.getDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
+  return clinicDay(now);
 }
 
 function asPresenceStore(raw: unknown): PresenceStore {
@@ -78,7 +77,7 @@ class CreateChamberDto {
   @IsOptional() @IsString() address?: string;
   @IsOptional() @IsString() phone?: string;
   @IsOptional() @IsString() hours?: string;
-  @IsOptional() @Type(() => Number) @IsInt() feeBdt?: number;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0) feeBdt?: number;
   @IsOptional() @IsString() logoUrl?: string;
   @IsOptional() @IsString() padAccent?: string;
   @IsOptional() @IsIn(["a4", "a5"]) paperDefault?: string;
@@ -114,7 +113,7 @@ class UpdateChamberDto {
   @IsOptional() @IsString() address?: string;
   @IsOptional() @IsString() phone?: string;
   @IsOptional() @IsString() hours?: string;
-  @IsOptional() @Type(() => Number) @IsInt() feeBdt?: number;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0) feeBdt?: number;
   @IsOptional() @IsString() logoUrl?: string;
   @IsOptional() @IsString() padAccent?: string;
   @IsOptional() @IsIn(["a4", "a5"]) paperDefault?: string;
@@ -182,11 +181,7 @@ class ChambersController {
   constructor(private readonly prisma: PrismaService) {}
 
   private async assertChamberAccess(user: User, chamberId: string) {
-    if (user.role === Role.SUPER_ADMIN || user.role === Role.ADMIN) return;
-    const link = await this.prisma.userChamber.findFirst({
-      where: { userId: user.id, chamberId },
-    });
-    if (!link) throw new ForbiddenException("Chamber not assigned to you");
+    await assertClinicChamberAccess(this.prisma, user, chamberId);
   }
 
   private async loadPresenceStore(): Promise<PresenceStore> {
@@ -305,7 +300,9 @@ class ChambersController {
       };
     }
 
-    const where: Prisma.ChamberWhereInput = q
+    const clinicScope: Prisma.ChamberWhereInput =
+      req.user.role === Role.ADMIN && req.user.clinicId ? clinicChamberWhere(req.user.clinicId) : {};
+    const search: Prisma.ChamberWhereInput = q
       ? {
           OR: [
             { name: { contains: q, mode: "insensitive" } },
@@ -314,6 +311,8 @@ class ChambersController {
           ],
         }
       : {};
+    const where: Prisma.ChamberWhereInput =
+      Object.keys(clinicScope).length || Object.keys(search).length ? { AND: [clinicScope, search] } : {};
 
     if (!wantPaged) {
       const all = await this.prisma.chamber.findMany({ where, orderBy: { name: "asc" } });
@@ -430,7 +429,7 @@ class ChambersController {
         },
       });
       // Doctor-created chambers are immediately assigned to that doctor.
-      if (req.user.role === Role.DOCTOR) {
+      if (req.user.role === Role.DOCTOR || (req.user.role === Role.ADMIN && req.user.clinicId)) {
         await tx.userChamber.create({
           data: { userId: req.user.id, chamberId: created.id },
         });
@@ -463,6 +462,8 @@ class ChambersController {
       if (!link) {
         throw new ForbiddenException("You can only edit chambers assigned to you");
       }
+    } else {
+      await this.assertChamberAccess(req.user, id);
     }
     const existing = await this.prisma.chamber.findUnique({ where: { id } });
     if (!existing) throw new NotFoundException("Chamber not found");
@@ -494,6 +495,8 @@ class ChambersController {
       if (!link) {
         throw new ForbiddenException("You can only delete chambers assigned to you");
       }
+    } else {
+      await this.assertChamberAccess(req.user, id);
     }
 
     await this.prisma.$transaction(async (tx) => {

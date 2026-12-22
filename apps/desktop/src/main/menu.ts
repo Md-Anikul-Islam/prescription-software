@@ -43,7 +43,12 @@ export function buildAppMenu(getWindow: () => BrowserWindow | null): void {
           accelerator: "CmdOrCtrl+P",
           click: () => {
             const win = BrowserWindow.getFocusedWindow() || getWindow();
-            win?.webContents.print({ printBackground: true });
+            if (!win) return;
+            // Let the doctor UI open Rx print preview (Ctrl+P). Printing the
+            // live window would capture the editor chrome instead of the pad.
+            void win.webContents.executeJavaScript(
+              `window.dispatchEvent(new KeyboardEvent("keydown", { key: "p", ctrlKey: true, bubbles: true, cancelable: true }))`,
+            );
           },
         },
         { type: "separator" },
@@ -98,6 +103,10 @@ export function buildAppMenu(getWindow: () => BrowserWindow | null): void {
           label: "Queue",
           accelerator: "CmdOrCtrl+3",
           click: () => navigateDoctor("queue.html", "/queue"),
+        },
+        {
+          label: "Clinic plan & billing",
+          click: () => navigateDoctor("workbench.html", "/billing"),
         },
       ],
     },

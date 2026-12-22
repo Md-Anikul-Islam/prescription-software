@@ -1,7 +1,6 @@
 import {
   BadRequestException,
   ConflictException,
-  ForbiddenException,
   Injectable,
   NotFoundException,
   ServiceUnavailableException,
@@ -9,8 +8,10 @@ import {
 import { Prisma, PrescriptionStatus, Role, type User } from "@prisma/client";
 import { randomBytes } from "node:crypto";
 import { asDate, clinicDay } from "../appointments/follow-up";
+import { assertChamberAccess as assertClinicChamberAccess } from "../common/clinic-scope";
 import { allocateQueueSerial, withSerialRetry } from "../common/queue-serial";
 import { todayVisitDate, todayVisitDateCandidates } from "../common/visit-date";
+import { patientWhereFor } from "../patients/patient-access";
 import { loadEffectiveOrgControls } from "../org/org.module";
 import { PrismaService } from "../prisma/prisma.service";
 import { called, callNextIfAutomatic, frontPosition, lockQueue } from "./queue-flow";
@@ -63,11 +64,7 @@ export class QueueService {
   constructor(private readonly prisma: PrismaService) {}
 
   async assertChamberAccess(user: User, chamberId: string) {
-    if (user.role === Role.SUPER_ADMIN || user.role === Role.ADMIN) return;
-    const link = await this.prisma.userChamber.findUnique({
-      where: { userId_chamberId: { userId: user.id, chamberId } },
-    });
-    if (!link) throw new ForbiddenException("You are not assigned to this chamber");
+    await assertClinicChamberAccess(this.prisma, user, chamberId);
   }
 
   private async assertCanChange(user: User, chamberId: string) {
@@ -176,18 +173,41 @@ export class QueueService {
     }
   ) {
     await this.assertCanChange(user, dto.chamberId);
-    const patient = await this.prisma.patient.findUnique({ where: { id: dto.patientId }, select: { id: true } });
+    const patient = await this.prisma.patient.findFirst({
+      where: { AND: [{ id: dto.patientId }, patientWhereFor(user)] },
+      select: { id: true },
+    });
     if (!patient) throw new NotFoundException("Patient not found");
+    const chamber = await this.prisma.chamber.findUnique({
+      where: { id: dto.chamberId },
+      select: { feeBdt: true },
+    });
+    if (!chamber) throw new NotFoundException("Chamber not found");
     const visitDate = todayVisitDate();
+    const chamberFee = chamber.feeBdt != null && chamber.feeBdt >= 0 ? chamber.feeBdt : undefined;
+    const feeBdt = dto.feeBdt ?? chamberFee;
     const row = await withSerialRetry(() =>
       this.prisma.$transaction(async (tx) => {
+        await lockQueue(tx, dto.chamberId);
+        const already = await tx.queueItem.findFirst({
+          where: {
+            chamberId: dto.chamberId,
+            patientId: dto.patientId,
+            visitDate: { in: todayVisitDateCandidates() },
+            status: { in: ["waiting", "current"] },
+          },
+          select: { serial: true },
+        });
+        if (already) {
+          throw new ConflictException(`This patient is already on today's queue · serial #${already.serial}`);
+        }
         const serial = await allocateQueueSerial(tx, dto.chamberId, visitDate);
         return tx.queueItem.create({
           data: {
             chamberId: dto.chamberId,
             patientId: dto.patientId,
             serial,
-            feeBdt: dto.feeBdt,
+            feeBdt,
             vitalsJson: dto.vitalsJson,
             visitType: dto.visitType,
             visitDate,
@@ -210,6 +230,9 @@ export class QueueService {
     await this.prisma.$transaction(async (tx) => {
       await lockQueue(tx, chamberId);
       const existing = await tx.queueItem.findUniqueOrThrow({ where: { id } });
+      if (user.role === Role.ASSISTANT && nextStatus === "done" && existing.status !== "current") {
+        throw new BadRequestException("Only the patient in the room can be marked done");
+      }
       const day = { chamberId, visitDate: existing.visitDate };
       if (nextStatus === "current") {
         // Only one "current" per chamber/day. The one sent back waits at the front.
@@ -230,7 +253,12 @@ export class QueueService {
         },
       });
       // Saving a prescription twice must not call two patients.
-      if (nextStatus === "done" && existing.status !== "done") await callNextIfAutomatic(tx, day);
+      if (
+        (nextStatus === "done" || nextStatus === "skipped") &&
+        existing.status === "current"
+      ) {
+        await callNextIfAutomatic(tx, day);
+      }
     });
     return this.one(id);
   }
