@@ -15,13 +15,17 @@
 
 export type DurationUnit = "d" | "w" | "m" | "y";
 export type Dur = { value: number; unit: DurationUnit };
-export type HxSubType = "medical" | "investigation" | "drug" | "surgical" | "family" | "personal" | "other";
+export type HxSubType = "medical" | "surgical" | "drug" | "allergy" | "family" | "personal" | "investigation" | "other";
 export type VitalKey = "height" | "weight" | "bmi" | "bp" | "pulse" | "temp" | "spo2" | "rr" | "rbs";
 export type DoseSource = "brand" | "generic" | "standard" | "group" | "manual";
 
-export type CcItem = { termId?: string; label: string; duration?: Dur; side?: "L" | "R" | "B"; note?: string };
+export type Side = "L" | "R" | "B";
+/** Selected teeth, quadrant plus number: ["UR6", "LLC"]. */
+export type Teeth = string[];
+
+export type CcItem = { termId?: string; label: string; duration?: Dur; side?: Side; teeth?: Teeth; note?: string };
 export type HxItem = { termId?: string; subType: HxSubType; label: string; fields: Record<string, string>; note?: string };
-export type OeFinding = { termId?: string; label: string; value?: string; note?: string };
+export type OeFinding = { termId?: string; label: string; value?: string; teeth?: Teeth; note?: string };
 export type OeContent = { vitals: Partial<Record<VitalKey, string>>; findings: OeFinding[] };
 export type InvItem = {
   termId?: string;
@@ -32,9 +36,11 @@ export type InvItem = {
   unit?: string;
   ref?: [number, number];
   flag?: "H" | "L" | "N";
+  side?: Side;
+  teeth?: Teeth;
   note?: string;
 };
-export type DxItem = { termId?: string; label: string; code?: string; status: "provisional" | "confirmed"; note?: string };
+export type DxItem = { termId?: string; label: string; code?: string; status: "provisional" | "confirmed"; side?: Side; teeth?: Teeth; note?: string };
 export type RxLine = {
   medicineId?: string;
   brand: string;
@@ -50,7 +56,17 @@ export type RxLine = {
   confirmed: boolean;
   allergyOverride?: string;
 };
-export type PlanItem = { termId?: string; label: string; note?: string };
+export type PlanItem = {
+  termId?: string;
+  label: string;
+  kind?: "physio";
+  duration?: Dur;
+  date?: string;
+  teeth?: Teeth;
+  note?: string;
+  nextPlan?: string;
+  nextDate?: string;
+};
 export type AdvItem = { termId?: string; label: string; labelBn?: string; note?: string };
 export type FuContent = { date?: string; days?: number; texts: string[] };
 export type CustomItem = { label: string; note?: string };
@@ -83,10 +99,12 @@ const MAX_NOTE = 1000;
 const MAX_ITEMS = 100;
 const MAX_KEYS = 40;
 
-const HX_SUBTYPES: HxSubType[] = ["medical", "investigation", "drug", "surgical", "family", "personal", "other"];
+const HX_SUBTYPES: HxSubType[] = ["medical", "surgical", "drug", "allergy", "family", "personal", "investigation", "other"];
 const VITALS: VitalKey[] = ["height", "weight", "bmi", "bp", "pulse", "temp", "spo2", "rr", "rbs"];
 const DOSE_SOURCES: DoseSource[] = ["brand", "generic", "standard", "group", "manual"];
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const SIDES = ["L", "R", "B"] as const;
+const TOOTH = /^(?:UR|UL|LR|LL)[1-8A-E]$/;
 
 // ---------------------------------------------------------------------------
 // Small readers: each returns a clean value or undefined
@@ -129,6 +147,23 @@ function strMap(v: unknown, maxLen = MAX_TEXT): Record<string, string> {
   return out;
 }
 
+function isoDate(v: unknown): string | undefined {
+  const s = str(v, 10);
+  return s && ISO_DATE.test(s) ? s : undefined;
+}
+
+function dur(v: unknown): Dur | undefined {
+  const o = obj(v);
+  const value = num(o?.value);
+  const unit = oneOf(o?.unit, ["d", "w", "m", "y"] as const);
+  return value != null && value > 0 && unit ? { value, unit } : undefined;
+}
+
+function teeth(v: unknown): Teeth | undefined {
+  const out = [...new Set(list(v, 60).filter((t): t is string => typeof t === "string" && TOOTH.test(t)))];
+  return out.length ? out : undefined;
+}
+
 const labelled = <T extends { label: string }>(items: (T | null)[]): T[] => items.filter((x): x is T => !!x && !!x.label);
 
 // ---------------------------------------------------------------------------
@@ -145,14 +180,12 @@ export function parseContentV2(raw: unknown): RxContentV2 {
     list(c.cc).map((v) => {
       const o = obj(v);
       if (!o) return null;
-      const d = obj(o.duration);
-      const value = num(d?.value);
-      const unit = oneOf(d?.unit, ["d", "w", "m", "y"] as const);
       return compact({
         termId: str(o.termId, 80),
         label: str(o.label) ?? "",
-        duration: value != null && value > 0 && unit ? { value, unit } : undefined,
-        side: oneOf(o.side, ["L", "R", "B"] as const),
+        duration: dur(o.duration),
+        side: oneOf(o.side, SIDES),
+        teeth: teeth(o.teeth),
         note: str(o.note, MAX_NOTE),
       } as CcItem);
     }),
@@ -183,7 +216,7 @@ export function parseContentV2(raw: unknown): RxContentV2 {
     list(oeRaw.findings).map((v) => {
       const o = obj(v);
       if (!o) return null;
-      return compact({ termId: str(o.termId, 80), label: str(o.label) ?? "", value: str(o.value), note: str(o.note, MAX_NOTE) } as OeFinding);
+      return compact({ termId: str(o.termId, 80), label: str(o.label) ?? "", value: str(o.value), teeth: teeth(o.teeth), note: str(o.note, MAX_NOTE) } as OeFinding);
     }),
   );
 
@@ -192,16 +225,17 @@ export function parseContentV2(raw: unknown): RxContentV2 {
       const o = obj(v);
       if (!o) return null;
       const r = Array.isArray(o.ref) ? o.ref.map(num) : [];
-      const date = str(o.date, 10);
       return compact({
         termId: str(o.termId, 80),
         label: str(o.label) ?? "",
         mode: oneOf(o.mode, ["advised", "report"] as const) ?? "advised",
-        date: date && ISO_DATE.test(date) ? date : undefined,
+        date: isoDate(o.date),
         value: str(o.value, 120),
         unit: str(o.unit, 40),
         ref: r.length === 2 && r[0] != null && r[1] != null ? ([r[0], r[1]] as [number, number]) : undefined,
         flag: oneOf(o.flag, ["H", "L", "N"] as const),
+        side: oneOf(o.side, SIDES),
+        teeth: teeth(o.teeth),
         note: str(o.note, MAX_NOTE),
       } as InvItem);
     }),
@@ -216,6 +250,8 @@ export function parseContentV2(raw: unknown): RxContentV2 {
         label: str(o.label) ?? "",
         code: str(o.code, 20),
         status: oneOf(o.status, ["provisional", "confirmed"] as const) ?? "confirmed",
+        side: oneOf(o.side, SIDES),
+        teeth: teeth(o.teeth),
         note: str(o.note, MAX_NOTE),
       } as DxItem);
     }),
@@ -245,11 +281,23 @@ export function parseContentV2(raw: unknown): RxContentV2 {
     })
     .filter((x): x is RxLine => !!x);
 
-  const simple = (v: unknown): PlanItem | null => {
-    const o = obj(v);
-    return o ? compact({ termId: str(o.termId, 80), label: str(o.label) ?? "", note: str(o.note, MAX_NOTE) } as PlanItem) : null;
-  };
-  const plan = labelled(list(c.plan).map(simple));
+  const plan = labelled(
+    list(c.plan).map((v) => {
+      const o = obj(v);
+      if (!o) return null;
+      return compact({
+        termId: str(o.termId, 80),
+        label: str(o.label) ?? "",
+        kind: oneOf(o.kind, ["physio"] as const),
+        duration: dur(o.duration),
+        date: isoDate(o.date),
+        teeth: teeth(o.teeth),
+        note: str(o.note, MAX_NOTE),
+        nextPlan: str(o.nextPlan, MAX_NOTE),
+        nextDate: isoDate(o.nextDate),
+      } as PlanItem);
+    }),
+  );
   const adv = labelled(
     list(c.adv).map((v) => {
       const o = obj(v);
@@ -336,6 +384,12 @@ export type LegacyFields = {
 const UNIT_WORD: Record<DurationUnit, string> = { d: "day", w: "week", m: "month", y: "year" };
 const SIDE_WORD = { L: "left", R: "right", B: "both sides" } as const;
 
+const durWords = (d: Dur) => `${d.value} ${UNIT_WORD[d.unit]}${d.value === 1 ? "" : "s"}`;
+/** The label with its side and teeth: "Knee pain (left)", "Caries (UR6 LL7)". */
+const placed = (i: { label: string; side?: Side; teeth?: Teeth }) =>
+  [i.label, i.side && `(${SIDE_WORD[i.side]})`, i.teeth?.length && `(${i.teeth.join(" ")})`].filter(Boolean).join(" ");
+const dmy = (iso: string) => iso.split("-").reverse().join("/");
+
 const withNote = (text: string, note?: string) => (note ? `${text} (${note})` : text);
 
 /** "2026-12-16" + 7 → "2026-12-23" (UTC dates, no time zone shifts). */
@@ -349,12 +403,17 @@ export function addDays(iso: string, days: number): string {
 export function toLegacy(c: RxContentV2, today: string): LegacyFields {
   const cc = c.cc.map((i) => {
     const bits = [i.label];
-    if (i.duration) bits.push(`for ${i.duration.value} ${UNIT_WORD[i.duration.unit]}${i.duration.value === 1 ? "" : "s"}`);
+    if (i.duration) bits.push(`for ${durWords(i.duration)}`);
     if (i.side) bits.push(`(${SIDE_WORD[i.side]})`);
+    if (i.teeth?.length) bits.push(`(${i.teeth.join(" ")})`);
     return withNote(bits.join(" "), i.note);
   });
-  const dx = c.dx.map((d) => withNote(`${d.label}${d.code ? ` [${d.code}]` : ""}${d.status === "provisional" ? " (provisional)" : ""}`, d.note));
-  const plan = c.plan.map((p) => withNote(p.label, p.note));
+  const dx = c.dx.map((d) => withNote(`${placed(d)}${d.code ? ` [${d.code}]` : ""}${d.status === "provisional" ? " (provisional)" : ""}`, d.note));
+  const plan = c.plan.map((p) => {
+    const text = [placed(p), p.duration && durWords(p.duration), p.date && dmy(p.date)].filter(Boolean).join(", ");
+    const next = [p.nextPlan, p.nextDate && dmy(p.nextDate)].filter(Boolean).join(", ");
+    return withNote(text, [p.note, next && `Next: ${next}`].filter(Boolean).join("; "));
+  });
   const fuTexts = c.fu?.texts ?? [];
   const followUpDate = c.fu?.date ?? (c.fu?.days ? addDays(today, c.fu.days) : "");
   return {

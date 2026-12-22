@@ -3,6 +3,8 @@ import { useEffect, useRef } from "react";
 import type { RxContentV2 } from "../content";
 import { getModule, type SectionKey } from "../sections";
 import { contentForGroup } from "../../groups/apply";
+import { formFor, hasSheet, SPECIALTY_FORMS } from "../sections/specialties/forms";
+import { ExamTab } from "../sections/specialties/forms/ExamTab";
 import { useEditor } from "../store/context";
 import type { RxDocument } from "../store/RxDocument";
 import { contentFromPast } from "../visit/pastVisit";
@@ -19,6 +21,11 @@ function copySection(doc: RxDocument, key: SectionKey, past: RxContentV2): numbe
   const items = key === "oe" ? past.oe.findings : past[key];
   const before = doc.count(key);
   for (const it of items) doc.addItem(key, JSON.parse(JSON.stringify(it)) as never);
+  // The specialty history (gynae), unless one is already being written.
+  for (const f of SPECIALTY_FORMS) {
+    if (f.section !== key || hasSheet(doc.content, f)) continue;
+    for (const [id, v] of Object.entries(past.specialty?.[f.id] ?? {})) doc.setSpecialtyField(f.id, id, v);
+  }
   return doc.count(key) - before;
 }
 
@@ -26,7 +33,8 @@ function copySection(doc: RxDocument, key: SectionKey, past: RxContentV2): numbe
  * The section editor: opens over the other column, so the section being
  * edited stays in view. Two tabs (FEATURE_PLAN §3.2): the section itself
  * (the section folder's `Editor`) and its groups (save and apply groups).
- * Alt+L and Alt+G switch between them.
+ * Alt+L and Alt+G switch between them. On examination has a third for the
+ * doctor's specialty (ENT, gynae; Alt+E).
  */
 export const SectionPanel = observer(function SectionPanel() {
   const { doc, ui, visit } = useEditor();
@@ -64,7 +72,11 @@ export const SectionPanel = observer(function SectionPanel() {
   const titleId = `rxe-panel-${active.section}`;
   const last = visit.lastVisit;
   const pastCount = last ? mod.count(contentFromPast(last)) : 0;
-  const tab = active.tab;
+  const exam = active.section === "oe" ? formFor("oe", ui.specialty, doc.content) : undefined;
+  // The specialty tab was open last time but is not offered now: show the section.
+  const tab = active.tab === "exam" && !exam ? "list" : active.tab;
+  // Three tabs need short names to fit beside the title.
+  const tabTitle = exam ? "O/E" : mod.def.title;
   const tabId = (t: string) => `rxe-tab-${active.section}-${t}`;
 
   return (
@@ -88,7 +100,7 @@ export const SectionPanel = observer(function SectionPanel() {
             className={tab === "list" ? "is-on" : ""}
             onClick={() => ui.setTab("list")}
           >
-            {mod.def.title}
+            {tabTitle}
             {count > 0 && <span className="rxe-tab-count">{count}</span>}
           </button>
           <button
@@ -101,9 +113,24 @@ export const SectionPanel = observer(function SectionPanel() {
             className={tab === "groups" ? "is-on" : ""}
             onClick={() => ui.setTab("groups")}
           >
-            {mod.def.title} groups
+            {tabTitle} groups
             <GroupCount section={active.section} />
           </button>
+          {exam && (
+            <button
+              type="button"
+              role="tab"
+              id={tabId("exam")}
+              aria-selected={tab === "exam"}
+              aria-controls={`${tabId("exam")}-panel`}
+              aria-keyshortcuts="Alt+E"
+              className={tab === "exam" ? "is-on" : ""}
+              onClick={() => ui.setTab("exam")}
+            >
+              {exam.title}
+              {hasSheet(doc.content, exam) && <span className="rxe-tab-count">✓</span>}
+            </button>
+          )}
         </div>
         <button
           type="button"
@@ -118,7 +145,7 @@ export const SectionPanel = observer(function SectionPanel() {
         </button>
       </header>
       <div className="rxe-panel-body" role="tabpanel" id={`${tabId(tab)}-panel`} aria-labelledby={tabId(tab)}>
-        {tab === "groups" ? <GroupsTab section={active.section} /> : <Editor doc={doc} ui={ui} />}
+        {tab === "groups" ? <GroupsTab section={active.section} /> : tab === "exam" && exam ? <ExamTab doc={doc} ui={ui} form={exam} /> : <Editor doc={doc} ui={ui} />}
       </div>
       <footer className="rxe-panel-foot">
         <span className="rxe-muted">

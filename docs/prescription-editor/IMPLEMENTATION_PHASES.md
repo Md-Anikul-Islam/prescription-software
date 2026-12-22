@@ -178,6 +178,22 @@ Dependencies that block others: **F-02 (content types) and F-03 (migration) on d
   - Checked on a throwaway Postgres over HTTP: item ops (replay, stale edit, tombstone) and follow-up book, move, cancel, rebook and done, including through the offline op.
 - **Still open:** server drafts (C-05 PATCH), an appointments screen, and H-01/H-02. The new screens have not been tried in a browser yet.
 
+**Status 2026-12-21 (branch `feat/specialty-editors`): special editors for dental, ENT, orthopaedic and gynae doctors.** They follow DigitalRx (`new-print`) and are picked from the free-text `User.specialty` (`sections/specialties/doctorSpecialty.ts`). Other doctors see no change.
+
+- **Dental:** a tooth chart (1–8 and A–E per quadrant) on complaints, findings, investigations, diagnoses and plan items. It is stored as `teeth: ["UR6"]`, reads "(UR6 LL7)" in text, and is drawn as the quadrant cross on the pad and in print profiles. Plan items also get a date.
+- **ENT:** a third O/E tab (Alt+E) with larynx, eardrum, tonsils, septum and thyroid: a note each, and line diagrams that print under O/E. Side on investigations and diagnoses.
+- **Orthopaedics:** side on investigations and diagnoses, a Physiotherapy list in Treatment plan with how long, and the plan date, next plan and next date.
+- **Gynae:** an O/E tab, and a "Gynae & obstetric" chip in History. The EDD is shown only when the doctor asks for it, from the LMP or the USG report.
+- **Forms** are declared as data (`specialties/forms/`) and stored in `content.specialty["ent-exam" | "gyne-exam" | "gyne-history"]`. A new specialty adds one form file and lists it in `forms/index.ts`.
+- **One patient's data stays with the patient:** groups and templates never keep teeth, plan dates or these forms (client and server). "Repeat last visit" drops the examination forms and keeps the gynae history.
+- **History and O/E for every doctor (2026-12-22), as in DigitalRx general examination and D/H, I/H:**
+  - History → Drug searches the medicine catalogue (API first, local catalogue offline) and writes "Tab. Metformin 500 mg, 1+0+1, 6 m, stopped". The schedule chips also take a value of the doctor's own. The generic and medicine id are kept in `fields` but are not printed.
+  - History → Investigation searches the Investigation tests.
+  - Moving between sections: Investigation has a "Move to history" bar. Tick tests (all start ticked) and they move to History → Investigation with their result, unit, date and flag. History → Drug has a "Copy to Rx" bar. Tick medicines (those still taken start ticked) and they are copied to Rx as the same medicine, with a 1+0+1 schedule as the dose. A medicine already in Rx is not added twice. Neither bar shows while a group is being built.
+  - Each history tab has its own presets and built-in list. The tabs are Medical, Surgical, Drug, Allergy (new sub-type, client and server), Family, Personal, Investigation and Other. The DigitalRx history presets carry no type, so the catalogue reads them as Medical and drops their "Notes" placeholder. Medical has Absent ("DM: absent"), surgical has a hospital field, and personal has an amount field.
+  - O/E has a calculator row: BSA, BMR (Mifflin–St Jeor), TDEE by activity, ideal body weight, MAP and eGFR (creatinine typed). They use the vitals and the patient's age and sex. A result is added as a finding with `termId: "calc:<id>[:<input>]"` and is worked out again when the vitals change, so no schema change is needed.
+- **Not done yet:** breast examination, eye, oncology, cardiology (systemic), diabetes, endocrine, paediatrics, rheumatology, vascular and surgery editors. The classic pad prints teeth as text and has no diagrams.
+
 ### Phase 4: Save, preview, print (Tier 1 part)
 
 | ID | Task | Owner | Est. | Depends | Done when |

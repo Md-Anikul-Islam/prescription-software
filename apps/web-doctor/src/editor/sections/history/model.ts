@@ -1,3 +1,4 @@
+import { countForms } from "../specialties/forms";
 import type { HxItem, RxContentV2 } from "../../content";
 import type { HxSubType } from "../types";
 
@@ -8,7 +9,7 @@ export function newHistoryItem(subType: HxSubType, label: string, termId?: strin
 }
 
 export function countHistory(c: RxContentV2): number {
-  return c.hx.length;
+  return c.hx.length + countForms("hx", c);
 }
 
 /** Items per sub-type, for the chip counts. */

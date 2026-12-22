@@ -6,6 +6,7 @@ import {
   type ScreenLayout,
   type SectionKey,
 } from "../sections";
+import { editorSpecialty, type EditorSpecialty } from "../sections/specialties/doctorSpecialty";
 import type { EditorPrefs, EditorTab } from "./editorPrefs";
 
 export type ActiveSection = {
@@ -23,8 +24,14 @@ export class EditorUi {
   layoutOpen = false;
   /** Rx line being edited in place on the pad (popover under the line), or null. */
   rxLine: number | null = null;
+  /** The doctor's specialty, when it has special editors (tooth chart, ENT tab…). */
+  readonly specialty: EditorSpecialty | null;
+  /** Building a group: what belongs to one patient (teeth, forms, dates) is not offered. */
+  readonly forGroup: boolean;
 
-  constructor(prefs: EditorPrefs) {
+  constructor(prefs: EditorPrefs, opts: { specialty?: string; forGroup?: boolean } = {}) {
+    this.specialty = editorSpecialty(opts.specialty);
+    this.forGroup = !!opts.forGroup;
     this.layout = prefs.layout;
     this.lastTab = prefs.lastTab;
     makeAutoObservable(this, {}, { autoBind: true });

@@ -11,7 +11,8 @@ import { getItem, putItem } from "../../doctorData/items";
 
 import { isSectionKey, normalizeScreenLayout, type ScreenLayout, type SectionKey } from "../sections";
 
-export type EditorTab = "list" | "groups";
+/** "exam" is the specialty examination, only in On examination. */
+export type EditorTab = "list" | "groups" | "exam";
 
 export type EditorPrefs = {
   version: 1;
@@ -25,7 +26,7 @@ export function normalizePrefs(raw: unknown): EditorPrefs {
   const r = (raw && typeof raw === "object" ? raw : {}) as Partial<EditorPrefs>;
   const lastTab: EditorPrefs["lastTab"] = {};
   for (const [k, v] of Object.entries(r.lastTab ?? {})) {
-    if (isSectionKey(k) && (v === "list" || v === "groups")) lastTab[k] = v;
+    if (isSectionKey(k) && (v === "list" || v === "groups" || (v === "exam" && k === "oe"))) lastTab[k] = v;
   }
   return { version: 1, layout: normalizeScreenLayout(r.layout), lastTab };
 }

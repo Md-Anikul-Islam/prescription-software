@@ -6,13 +6,22 @@ export function SubTypeChips({
   value,
   counts,
   onChange,
+  form,
 }: {
-  value: HxSubType;
+  value: HxSubType | "form";
   counts: Partial<Record<HxSubType, number>>;
-  onChange: (v: HxSubType) => void;
+  onChange: (v: HxSubType | "form") => void;
+  /** Specialty history chip, shown first (gynae). */
+  form?: { label: string; filled: boolean };
 }) {
   return (
     <div className="rxe-chips" role="radiogroup" aria-label="History type">
+      {form && (
+        <button type="button" role="radio" aria-checked={value === "form"} className={`rxe-chip${value === "form" ? " is-on" : ""}`} onClick={() => onChange("form")}>
+          {form.label}
+          {form.filled && <span className="rxe-chip-count">✓</span>}
+        </button>
+      )}
       {HX_SUBTYPES.map((s) => (
         <button
           key={s.key}

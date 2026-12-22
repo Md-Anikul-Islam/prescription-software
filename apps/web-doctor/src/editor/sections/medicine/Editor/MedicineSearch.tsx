@@ -16,7 +16,7 @@ import { normalizeForm, rxLineFromPick } from "../model";
 type RecentMed = { id?: string; brand: string; generic: string; strength: string; form: string };
 type Hit = RecentMed & { id: string; company?: string; priceBdt?: number | null };
 type Generic = { generic: string; brands: number };
-type Option = { hit?: Hit; typed?: string; generic?: Generic };
+type Option = { hit?: Hit; typed?: string; generic?: Generic; recent?: RecentMed & { used?: number } };
 
 /** Page sizes for "Load more". */
 const QUICK_PAGE = 12;
@@ -25,6 +25,8 @@ const MATCH_PAGE = 20;
 const MATCH_MAX_SERVER = 100; // API caps /medicines/search at 100
 const MATCH_MAX_LOCAL = 200;
 const GENERIC_PAGE = 30;
+/** How many medicines the list shows when the empty box is clicked. */
+const OPEN_LIMIT = 20;
 
 /**
  * Medicine search, one box, two modes switched by the Generic toggle:
@@ -57,6 +59,8 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
   const [quickShown, setQuickShown] = useState(QUICK_PAGE);
   const [genericModeState, setGenericModeState] = useState(lastGenericMode);
   const [picked, setPicked] = useState<Generic | null>(null);
+  /** The empty box was clicked: most used, then suggested medicines show as a list. */
+  const [open, setOpen] = useState(false);
   const usageTick = useSyncExternalStore(subscribeUsage, getUsageVersion);
   const input = useRef<HTMLInputElement>(null);
   /** True while the same-generic question is open, so a second Enter adds nothing. */
@@ -188,6 +192,8 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
   } else if (genericMode && q) {
     options = generics.slice(0, limit).map((generic) => ({ generic }));
     more = generics.length > limit;
+  } else if (!q && !genericMode && open) {
+    options = quickAll.slice(0, OPEN_LIMIT).map((recent) => ({ recent }));
   }
   const at = Math.min(cursor, Math.max(0, options.length - 1));
   const loadMore = () => setLimit((n) => n + (genericMode && !picked ? GENERIC_PAGE : MATCH_PAGE));
@@ -232,15 +238,20 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
     }
     if (h) recordUsage({ id: h.id, brand: h.brand, generic: h.generic, strength: h.strength, form: h.form });
     ui.open("rx", "list", doc.addItem("rx", line));
+    setOpen(false);
     setPicked(null);
     reset();
     focusBox();
   };
 
-  const choose = (o: Option) => (o.generic ? pickGeneric(o.generic) : void add(o));
+  const choose = (o: Option) => (o.generic ? pickGeneric(o.generic) : o.recent ? void add({ hit: o.recent }) : void add(o));
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "ArrowDown" && options.length) {
+    if (e.key === "ArrowDown" && !q && !genericMode && !open) {
+      e.preventDefault();
+      setOpen(true);
+      setCursor(0);
+    } else if (e.key === "ArrowDown" && options.length) {
       e.preventDefault();
       setCursor((at + 1) % options.length);
     } else if (e.key === "ArrowUp" && options.length) {
@@ -252,9 +263,10 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
     } else if (e.key === "Backspace" && !query && picked) {
       e.preventDefault();
       setPicked(null);
-    } else if (e.key === "Escape" && (query || picked)) {
+    } else if (e.key === "Escape" && (query || picked || (open && options.length))) {
       e.stopPropagation();
       e.nativeEvent.stopImmediatePropagation();
+      setOpen(false);
       if (query) setQuery("");
       else setPicked(null);
     }
@@ -304,6 +316,8 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
           aria-autocomplete="list"
           aria-label={genericMode ? (picked ? `Search ${picked.generic} medicines` : "Search generic") : "Search medicine by brand or generic"}
           placeholder={placeholder}
+          onClick={() => setOpen(true)}
+          onBlur={() => setOpen(false)}
           onChange={(e) => {
             setQuery(e.target.value);
             setCursor(0);
@@ -342,7 +356,7 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
           <ul id={listId} className="rxe-suggest is-meds" role="listbox">
             {options.map((o, i) => (
               <li
-                key={o.hit ? o.hit.id : o.generic ? `g:${o.generic.generic}` : `typed:${o.typed}`}
+                key={o.hit ? o.hit.id : o.recent ? `r:${o.recent.brand}|${o.recent.form}|${o.recent.strength}` : o.generic ? `g:${o.generic.generic}` : `typed:${o.typed}`}
                 role="option"
                 aria-selected={i === at}
                 className={i === at ? "is-on" : ""}
@@ -352,6 +366,8 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
               >
                 {o.hit ? (
                   <MedLine m={o.hit} />
+                ) : o.recent ? (
+                  <MedLine m={{ ...o.recent, id: o.recent.id ?? "" }} used={o.recent.used} />
                 ) : o.generic ? (
                   <>
                     <span>
@@ -379,7 +395,7 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
       {!genericMode && q.length > 0 && q.length < 2 && <p className="rxe-muted">Type at least 2 letters.</p>}
 
       {/* Empty box: suggested medicines (brand mode) or common generics (generic mode). */}
-      {!q && !genericMode && quickAll.length > 0 && (
+      {!q && !genericMode && !open && quickAll.length > 0 && (
         <div className="rxe-quick">
           <span className="rxe-quick-label">{quickAll.some((m) => m.used) ? "Your most used, then suggested" : "Suggested"}</span>
           <div className="rxe-chips">
@@ -420,7 +436,7 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
 
 const medName = (m: RecentMed) => [formLabel(normalizeForm(m.form)), m.brand].filter(Boolean).join(" ");
 
-function MedLine({ m }: { m: Hit }) {
+function MedLine({ m, used }: { m: Hit; used?: number }) {
   return (
     <>
       <span>
@@ -429,6 +445,7 @@ function MedLine({ m }: { m: Hit }) {
       <small className="rxe-muted">
         {[m.generic, m.company].filter(Boolean).join(" · ")}
         {m.priceBdt != null ? ` · ৳${m.priceBdt}` : ""}
+        {used ? ` · prescribed ${used}×` : ""}
       </small>
     </>
   );

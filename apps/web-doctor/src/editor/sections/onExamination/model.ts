@@ -1,3 +1,4 @@
+import { countForms } from "../specialties/forms";
 import type { OeContent, OeFinding, RxContentV2 } from "../../content";
 
 export type { OeContent, OeFinding };
@@ -9,8 +10,8 @@ export function newFinding(label: string, value?: string, termId?: string): OeFi
   return { label: label.trim(), ...(value ? { value } : {}), ...(termId ? { termId } : {}) };
 }
 
-/** Findings, plus one for the vitals line when any vital is recorded. */
+/** Findings, plus one each for the vitals line and a filled specialty examination. */
 export function countOnExamination(c: RxContentV2): number {
   const hasVitals = Object.values(c.oe.vitals).some(Boolean);
-  return c.oe.findings.length + (hasVitals ? 1 : 0);
+  return c.oe.findings.length + (hasVitals ? 1 : 0) + countForms("oe", c);
 }

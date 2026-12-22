@@ -44,7 +44,7 @@ export const GroupBuilder = observer(function GroupBuilder({ init }: { init: Bui
   const sections = builderSections(section, asTemplate ? undefined : init.content);
   const [scratch] = useState(() => {
     const start = init.content ? applyGroup(emptyContent(), init.content).content : emptyContent();
-    const root = new EditorRoot({ doctorId: main.doctorId, content: start });
+    const root = new EditorRoot({ doctorId: main.doctorId, content: start, specialty: main.specialty, forGroup: true });
     root.ui.open(sections[0], "list");
     return root;
   });

@@ -5,10 +5,13 @@ import { AddBox } from "../../shared/AddBox";
 import { Chips } from "../../shared/Chips";
 import { ItemRows } from "../../shared/ItemRows";
 import { NoteInput } from "../../shared/NoteInput";
+import { TeethPicker } from "../../specialties/dentistry/TeethPicker";
 import type { SectionEditorProps } from "../../types";
 import { formatOnExamination } from "../format";
 import { newFinding } from "../model";
 import { OE_COMMON, OE_VALUES } from "../suggestions";
+import { parseCalcTermId } from "../calc";
+import { CalcRow } from "./CalcRow";
 import { VitalsGrid } from "./VitalsGrid";
 
 /** Catalogue sections suggested here (presets from the platform admin). */
@@ -23,6 +26,7 @@ export const OnExaminationEditor = observer(function OnExaminationEditor(props: 
   return (
     <div className="rxe-panel-stack">
       <VitalsGrid {...props} />
+      <CalcRow {...props} />
       <AddBox
         recentKey="oe"
         catalog={CATALOG}
@@ -43,10 +47,17 @@ export const OnExaminationEditor = observer(function OnExaminationEditor(props: 
           <div className="rxe-line-editor-head">
             <strong>{item.label}</strong>
           </div>
-          <div className="rxe-field">
-            <span>Value</span>
-            <Chips options={OE_VALUES.map((v) => ({ value: v, label: v }))} value={item.value} onPick={(v) => doc.updateItem("oe", i, { value: v })} />
-          </div>
+          {parseCalcTermId(item.termId) ? (
+            <p className="rxe-muted">
+              {item.value}. Worked out from the vitals; it updates when they change.
+            </p>
+          ) : (
+            <div className="rxe-field">
+              <span>Value</span>
+              <Chips options={OE_VALUES.map((v) => ({ value: v, label: v }))} value={item.value} onPick={(v) => doc.updateItem("oe", i, { value: v })} />
+            </div>
+          )}
+          <TeethPicker key={i} ui={ui} value={item.teeth} onChange={(teeth) => doc.updateItem("oe", i, { teeth })} />
           <NoteInput value={item.note} onSave={(note) => doc.updateItem("oe", i, { note: note || undefined })} />
         </div>
       )}

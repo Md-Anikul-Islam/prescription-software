@@ -5,11 +5,12 @@ const s = (...labels: string[]): Suggestion[] => labels.map((label) => ({ label 
 
 /** Common entries per history sub-type. */
 export const HX_COMMON: Partial<Record<HxSubType, Suggestion[]>> = {
-  medical: s("Hypertension", "Type 2 diabetes", "Bronchial asthma", "COPD", "Ischaemic heart disease", "Hypothyroidism", "Chronic kidney disease", "Stroke", "Epilepsy", "Tuberculosis (treated)", "Peptic ulcer disease", "Dyslipidaemia"),
-  surgical: s("Appendicectomy", "Caesarean section", "Cholecystectomy", "Hernia repair", "CABG", "PCI / stent", "Hysterectomy", "Cataract surgery"),
-  family: s("Diabetes in parents", "Hypertension in parents", "Heart disease in family", "Asthma in family", "Cancer in family", "Stroke in family"),
-  personal: s("Smoker", "Ex-smoker", "Betel nut chewer", "Alcohol", "Sedentary lifestyle", "Non-smoker"),
-  drug: s("On antihypertensive", "On insulin", "On oral hypoglycaemic", "On aspirin", "On steroid", "No regular medicine"),
-  investigation: s("Previous CBC", "Previous HbA1c", "Previous ECG", "Previous echo", "Previous USG"),
-  other: s("Drug allergy: NSAIDs", "Drug allergy: Penicillin", "No known drug allergy", "Pregnant", "Lactating mother"),
+  medical: s("DM", "HTN", "Bronchial asthma", "COPD", "IHD/CAD", "Hypothyroidism", "Hyperthyroidism", "CKD", "Stroke", "Epilepsy", "Tuberculosis (treated)", "PUD", "Dyslipidaemia", "Chronic liver disease"),
+  surgical: s("Caesarean section", "Appendicectomy", "Cholecystectomy", "Hernia repair", "Hysterectomy", "D&C", "Laparoscopy", "Myomectomy", "CABG", "PCI / stent", "Cataract surgery"),
+  drug: s("No regular medicine"),
+  allergy: s("No known drug allergy", "Penicillin", "Sulfa drugs", "NSAIDs", "Aspirin", "Cephalosporin", "Metronidazole", "Seafood", "Egg", "Dust", "Pollen"),
+  family: s("Diabetes", "Hypertension", "Heart disease", "Asthma", "Stroke", "Breast cancer", "Ovarian cancer", "Thalassaemia", "Twins"),
+  personal: s("Non-smoker", "Smoker", "Ex-smoker", "Tobacco (jarda / gul)", "Betel nut chewer", "Alcohol", "Sedentary lifestyle", "Occupation"),
+  investigation: s("CBC", "HbA1c", "FBS", "TSH", "USG of whole abdomen", "USG of pregnancy profile", "ECG", "Echo"),
+  other: s("Blood transfusion", "EPI vaccination complete", "TT vaccination", "COVID-19 vaccination", "Hepatitis B vaccination", "Pregnant", "Lactating mother"),
 };

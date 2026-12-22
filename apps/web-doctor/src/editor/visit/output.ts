@@ -10,6 +10,7 @@ import type { SheetData } from "../../print-profiles/render";
 import type { RxContentV2, RxLine } from "../content";
 import { formatSection } from "../format";
 import { getSpecialtySection, type SectionKey } from "../sections";
+import { entDiagrams, entExam } from "../sections/specialties/ent/exam";
 import { addDays } from "../sections/followUp/model";
 import { formLabel, rxSigPartsBn } from "../sections/medicine/format";
 import { todayIso } from "../sections/shared/padFormat";
@@ -154,6 +155,7 @@ export function printData(opts: {
     complaint: t.chiefComplaint,
     clinicalHistory: t.history,
     onExamination: t.onExamination,
+    diagrams: entDiagrams(c.specialty?.[entExam.id]),
     investigations: t.investigations,
     followUp: t.followUpDate,
     chamber: opts.chamber as unknown as Record<string, unknown>,

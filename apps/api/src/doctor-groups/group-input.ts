@@ -36,6 +36,30 @@ export type GroupContent = Partial<Omit<RxContentV2, "schemaVersion" | "groupsAp
 
 export type CleanGroup = { id: string; section: GroupSection; name: string; content: GroupContent; clientUpdatedAt: Date };
 
+/**
+ * One patient's findings, never part of a group: the specialty forms (ENT and
+ * gynae examination, gynae history), chosen teeth and planned dates.
+ */
+const PATIENT_FORMS = ["ent-exam", "gyne-exam", "gyne-history"];
+
+function withoutPatientData(c: RxContentV2): RxContentV2 {
+  const noTeeth = <T extends { teeth?: string[] }>(items: T[]): T[] =>
+    items.map((it) => {
+      const { teeth: _teeth, ...rest } = it;
+      return rest as T;
+    });
+  const specialty = Object.fromEntries(Object.entries(c.specialty ?? {}).filter(([id]) => !PATIENT_FORMS.includes(id)));
+  return {
+    ...c,
+    cc: noTeeth(c.cc),
+    oe: { ...c.oe, findings: noTeeth(c.oe.findings) },
+    inv: noTeeth(c.inv),
+    dx: noTeeth(c.dx),
+    plan: noTeeth(c.plan).map(({ date: _date, nextDate: _next, ...rest }) => rest),
+    specialty: Object.keys(specialty).length ? specialty : undefined,
+  };
+}
+
 const ID = /^[A-Za-z0-9_-]{8,80}$/;
 
 function stamp(v: unknown): Date {
@@ -55,7 +79,7 @@ export function cleanId(v: unknown): string {
 /** Only the sections this group may fill, and only those that have something in them. */
 export function groupContent(section: GroupSection, raw: unknown): GroupContent {
   const partial = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
-  const full = parseContentV2({ ...partial, schemaVersion: 2 });
+  const full = withoutPatientData(parseContentV2({ ...partial, schemaVersion: 2 }));
   const keys = section === "all" ? TEMPLATE_KEYS : FILLS[section];
   const out: GroupContent = {};
   for (const k of keys) {

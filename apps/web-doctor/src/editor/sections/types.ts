@@ -29,7 +29,7 @@ export type OptionalSectionKey = "ref";
 /** Server `TermSection` enum (FEATURE_PLAN §11.1). Rx is served by `Medicine`, not `ClinicalTerm`. */
 export type TermSection = "CC" | "HX" | "OE" | "INV" | "DX" | "PLAN" | "ADV" | "FU";
 
-export type HxSubType = "medical" | "investigation" | "drug" | "surgical" | "family" | "personal" | "other";
+export type HxSubType = "medical" | "surgical" | "drug" | "allergy" | "family" | "personal" | "investigation" | "other";
 
 export type OeSubType = "finding" | "vital";
 

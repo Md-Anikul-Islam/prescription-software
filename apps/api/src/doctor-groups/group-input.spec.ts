@@ -69,3 +69,14 @@ describe("cleanGroupUpsert", () => {
     assert.ok(g.clientUpdatedAt.getTime() <= Date.now() + 86_400_000);
   });
 });
+
+describe("groupContent and one patient's data", () => {
+  it("drops teeth, planned dates and specialty forms from a template", () => {
+    const out = groupContent("all", {
+      cc: [{ label: "Toothache", teeth: ["UR6"] }],
+      plan: [{ label: "Plaster", date: "2026-12-21", nextPlan: "Remove", nextDate: "2027-02-01" }],
+      specialty: { "gyne-history": { lmp: "2026-12-01" }, cardiology: { nyha: "II" } },
+    });
+    assert.deepEqual(out, { cc: [{ label: "Toothache" }], plan: [{ label: "Plaster", nextPlan: "Remove" }], specialty: { cardiology: { nyha: "II" } } });
+  });
+});
