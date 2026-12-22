@@ -1,6 +1,14 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { announcement, movedOrder, neighbours, publicName, waitedText } from "./rules.ts";
+import { announcement, isFreshCall, movedOrder, neighbours, publicName, waitedText } from "./rules.ts";
+
+test("only recent calls are read aloud, on the server's clock", () => {
+  const server = "2026-12-22T10:00:30.000Z";
+  assert.equal(isFreshCall("2026-12-22T10:00:10.000Z", server), true);
+  assert.equal(isFreshCall("2026-12-22T09:50:00.000Z", server), false);
+  assert.equal(isFreshCall(null, server), false);
+  assert.equal(isFreshCall("2026-12-22T10:00:10.000Z", undefined), true);
+});
 
 const EN = "Serial number {serial}, {name}, please come to the doctor's room.";
 const BN = "সিরিয়াল নম্বর {serial}, {name}, অনুগ্রহ করে ডাক্তারের রুমে আসুন।";

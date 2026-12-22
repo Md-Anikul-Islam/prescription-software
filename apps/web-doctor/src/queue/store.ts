@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 import type { QueueRow } from "../api/types";
 import { announce } from "./announce";
 import * as api from "./api";
-import { movedOrder, publicName } from "./rules";
+import { isFreshCall, movedOrder, publicName } from "./rules";
 import type { PublicPatient, QueueBoard, QueueSetup, VisitType } from "./types";
 
 /**
@@ -66,7 +66,7 @@ async function hearCalls(chamberId: string, b: QueueBoard) {
     return;
   }
   heard = at;
-  if (first || !now || !claim(`${now.id}:${now.callCount}`)) return;
+  if (first || !now || !isFreshCall(now.calledAt, b.serverTime) || !claim(`${now.id}:${now.callCount}`)) return;
   const s = await freshSetup(chamberId, b.setupVersion).catch(() => null);
   if (!s?.voice.on || s.voice.where === "screen") return;
   const next = waitingRows(b)[0];

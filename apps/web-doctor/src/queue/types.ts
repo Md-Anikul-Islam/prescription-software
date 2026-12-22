@@ -49,14 +49,15 @@ export type BookedPatient = {
   patient: { id: string; name: string; nameBn?: string | null; phone?: string | null; ageYears?: number | null; sex?: string | null };
 };
 
-export type QueueBoard = { rows: QueueRow[]; booked: BookedPatient[]; setupVersion: string };
+export type QueueBoard = { rows: QueueRow[]; booked: BookedPatient[]; setupVersion: string; serverTime?: string };
 
 /** A patient as the waiting room sees or hears them. */
 export type PublicPatient = { serial: number; name: string; nameBn: string };
 
 export type ScreenData = {
   version: string;
-  now: (PublicPatient & { call: string }) | null;
+  serverTime?: string;
+  now: (PublicPatient & { call: string; calledAt?: string | null }) | null;
   next: PublicPatient[];
   waiting: number;
 };

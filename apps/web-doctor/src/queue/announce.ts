@@ -67,6 +67,17 @@ async function chime() {
   }
 }
 
+const spokenName = (p: PublicPatient, lang: "en" | "bn") => (lang === "bn" ? p.nameBn || p.name : p.name || p.nameBn).trim();
+
+/** Splits a call so the name is read on its own, slower: voices rush through names they do not know. */
+function withSlowName(text: string, name: string): Array<{ text: string; slow?: boolean }> {
+  const at = name ? text.indexOf(name) : -1;
+  if (at < 0) return [{ text }];
+  const before = text.slice(0, at).trim();
+  const after = text.slice(at + name.length).replace(/^[\s,]+/, "").trim();
+  return [...(before ? [{ text: before }] : []), { text: name, slow: true }, ...(after && !/^[.।!?]$/.test(after) ? [{ text: after }] : [])];
+}
+
 // Chrome drops an utterance that nothing refers to, and the call stops half way.
 let speaking: SpeechSynthesisUtterance[] = [];
 let turn = 0;
@@ -84,19 +95,20 @@ export async function announce(voice: QueueSetup["voice"], lang: QueueSetup["lan
   const en = pickVoice(voices, "en");
   const langs: Array<"en" | "bn"> = lang === "both" ? (bn ? ["bn", "en"] : ["en"]) : lang === "bn" && bn ? ["bn"] : ["en"];
 
-  const lines: Array<{ text: string; lang: "en" | "bn" }> = [];
+  const lines: Array<{ text: string; lang: "en" | "bn"; slow?: boolean }> = [];
+  const add = (template: string, p: PublicPatient, l: "en" | "bn") => lines.push(...withSlowName(announcement(template, p, l), spokenName(p, l)).map((x) => ({ ...x, lang: l })));
   for (let i = 0; i < voice.repeat; i += 1) {
-    for (const l of langs) lines.push({ text: announcement(l === "bn" ? voice.textBn : voice.textEn, now, l), lang: l });
+    for (const l of langs) add(l === "bn" ? voice.textBn : voice.textEn, now, l);
   }
   if (voice.next && next) {
-    for (const l of langs) lines.push({ text: announcement(l === "bn" ? voice.nextBn : voice.nextEn, next, l), lang: l });
+    for (const l of langs) add(l === "bn" ? voice.nextBn : voice.nextEn, next, l);
   }
   speaking = lines.map((line) => {
     const u = new SpeechSynthesisUtterance(line.text);
     const v = line.lang === "bn" ? bn : en;
     if (v) u.voice = v;
     u.lang = v?.lang ?? (line.lang === "bn" ? "bn-BD" : "en-US");
-    u.rate = voice.rate;
+    u.rate = line.slow ? Math.max(0.6, voice.rate * 0.8) : voice.rate;
     return u;
   });
   for (const u of speaking) s.speak(u);

@@ -159,6 +159,7 @@ export class QueueService {
         patient: b.patient,
       })),
       setupVersion: setup?.updatedAt.toISOString() ?? "",
+      serverTime: new Date().toISOString(),
     };
   }
 
@@ -242,6 +243,8 @@ export class QueueService {
         });
       }
       const back = nextStatus === "waiting" && existing.status !== "waiting";
+      // Bringing someone into the room is a call, so the screen and the voice announce it.
+      const calling = nextStatus === "current" && existing.status !== "current";
       await tx.queueItem.update({
         where: { id },
         data: {
@@ -250,6 +253,7 @@ export class QueueService {
           vitalsJson: body.vitalsJson,
           visitType: body.visitType,
           ...(back ? { position: await frontPosition(tx, day) } : {}),
+          ...(calling ? called() : {}),
         },
       });
       // Saving a prescription twice must not call two patients.
@@ -399,7 +403,7 @@ export class QueueService {
         status: { in: ["waiting", "current"] },
       },
       orderBy: QUEUE_ORDER,
-      select: { id: true, serial: true, status: true, callCount: true, patient: { select: { name: true, nameBn: true } } },
+      select: { id: true, serial: true, status: true, callCount: true, calledAt: true, patient: { select: { name: true, nameBn: true } } },
     });
     const person = (r: (typeof rows)[number]) => ({
       serial: r.serial,
@@ -410,7 +414,8 @@ export class QueueService {
     const waiting = rows.filter((r) => r.status === "waiting");
     return {
       version: setup.updatedAt.toISOString(),
-      now: now ? { ...person(now), call: `${now.id}:${now.callCount}` } : null,
+      serverTime: new Date().toISOString(),
+      now: now ? { ...person(now), call: `${now.id}:${now.callCount}`, calledAt: now.calledAt?.toISOString() ?? null } : null,
       next: waiting.slice(0, config.nextCount).map(person),
       waiting: waiting.length,
     };

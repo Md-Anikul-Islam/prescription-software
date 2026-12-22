@@ -379,8 +379,11 @@ function FindPatient({ solo, onNew }: { solo: boolean; onNew: () => void }) {
   if (pending && solo) {
     return (
       <div className="rxe-panel-stack rxe-form">
-        <button type="button" className="rxe-link" onClick={() => setPending(null)}>
-          ← Back
+        <button type="button" className="rxe-btn rxe-back" onClick={() => setPending(null)}>
+          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M10 3.5 5.5 8l4.5 4.5" />
+          </svg>
+          Back
         </button>
         <h3 className="rxe-list-title">Start visit · {pending.name}</h3>
         <p className="rxe-muted">{[patientFacts(pending), pending.phone].filter(Boolean).join(" · ")}</p>

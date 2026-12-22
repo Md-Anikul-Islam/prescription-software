@@ -3,6 +3,7 @@ import { useParams } from "react-router-dom";
 import { announce } from "./announce";
 import { getScreen, getScreenSetup } from "./api";
 import { ScreenView } from "./ScreenView";
+import { isFreshCall } from "./rules";
 import type { QueueSetup, ScreenData } from "./types";
 
 const EVERY_MS = 3000;
@@ -33,8 +34,8 @@ export function ScreenPage() {
         setError("");
         const call = d.now?.call ?? null;
         const before = lastCall.current;
-        // Only calls made while the screen is open. Someone opened in the editor without a call has count 0.
-        if (call && before !== undefined && call !== before && !call.endsWith(":0")) {
+        // Only new, recent calls: after a long break in the connection the patient in the room was called long ago.
+        if (call && before !== undefined && call !== before && isFreshCall(d.now?.calledAt, d.serverTime)) {
           const { voice, lang } = mine!.config;
           if (voice.on && voice.where !== "doctor") void announce(voice, lang, d.now!, d.next[0]);
         }

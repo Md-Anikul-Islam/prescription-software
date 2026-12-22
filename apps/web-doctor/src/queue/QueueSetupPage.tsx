@@ -116,11 +116,24 @@ function SetupForm({ chamberId, chamberName, initial }: { chamberId: string; cha
   const shareable = window.location.protocol.startsWith("http");
   const link = `${window.location.href.split("#")[0]}#/screen/${saved.screenKey}`;
 
-  const copy = () =>
-    navigator.clipboard.writeText(link).then(
-      () => toast("Screen link copied", "ok"),
-      () => toast("Could not copy the link", "err")
-    );
+  const copy = async () => {
+    try {
+      if (navigator.clipboard) await navigator.clipboard.writeText(link);
+      else {
+        // No clipboard API on a plain http network address: copy through a selected field.
+        const field = document.createElement("textarea");
+        field.value = link;
+        document.body.append(field);
+        field.select();
+        const ok = document.execCommand("copy");
+        field.remove();
+        if (!ok) throw new Error();
+      }
+      toast("Screen link copied", "ok");
+    } catch {
+      toast("Could not copy the link. Select it in the box and copy.", "err");
+    }
+  };
 
   const renew = async () => {
     const ok = await getDialog().confirm("Screens that use the current link will stop showing the queue. Open the new link on them afterwards.", {

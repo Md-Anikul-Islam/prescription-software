@@ -120,6 +120,23 @@
   opacity: 0.55;
 }
 
+.rxe-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  justify-self: start;
+  min-height: 32px;
+  padding: 0 14px 0 10px;
+  color: var(--brand);
+  font-size: 0.85rem;
+}
+
+.rxe-back:hover:not(:disabled) {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+
 .rxe-link {
   min-height: 24px;
   padding: 0 6px;

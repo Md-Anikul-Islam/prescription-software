@@ -36,6 +36,17 @@ export function publicName(name: string | null | undefined, mode: NameMode): str
   return `${words.slice(0, -1).join(" ")} ${firstLetter(words[words.length - 1])}.`;
 }
 
+/** A call older than this is already old news, e.g. when a screen comes back online. */
+export const FRESH_CALL_MS = 45_000;
+
+/** Whether a call is recent enough to read aloud, measured on the server's clock. */
+export function isFreshCall(calledAt: string | null | undefined, serverTime: string | undefined): boolean {
+  const at = calledAt ? Date.parse(calledAt) : NaN;
+  if (!Number.isFinite(at)) return false;
+  const now = serverTime ? Date.parse(serverTime) : NaN;
+  return !Number.isFinite(now) || now - at < FRESH_CALL_MS;
+}
+
 export const bnDigits = (n: number | string) => String(n).replace(/\d/g, (d) => "০১২৩৪৫৬৭৮৯"[Number(d)]);
 
 /** Fills {serial} and {name}. Without a name, the commas around it go too. */
