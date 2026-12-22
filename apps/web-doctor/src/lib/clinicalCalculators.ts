@@ -11,6 +11,14 @@ export type CalcResult = {
   chartLine?: string;
 };
 
+/** "M", "Male", "female"… to the calculators' sex. */
+export function normalizeSex(sex: string | null | undefined): Sex {
+  const s = String(sex || "").toLowerCase();
+  if (s.startsWith("f")) return "female";
+  if (s.startsWith("m")) return "male";
+  return "";
+}
+
 function num(v: string | number | null | undefined): number | null {
   if (v == null || v === "") return null;
   const n = typeof v === "number" ? v : Number(String(v).trim());
@@ -37,7 +45,7 @@ export function calcBmi(weightKg: number, heightCm: number): CalcResult | null {
   };
 }
 
-/** Harris–Benedict BMR (revised). */
+/** Mifflin–St Jeor BMR. */
 export function calcBmr(weightKg: number, heightCm: number, ageYears: number, sex: Sex): CalcResult | null {
   const w = num(weightKg);
   const h = num(heightCm);
@@ -49,7 +57,7 @@ export function calcBmr(weightKg: number, heightCm: number, ageYears: number, se
     id: "bmr",
     label: "BMR",
     value: `${bmr} kcal/day`,
-    detail: "Harris–Benedict (revised)",
+    detail: "Mifflin–St Jeor",
     chartLine: `BMR ≈ ${bmr} kcal/day`,
   };
 }
@@ -285,6 +293,7 @@ export const ACTIVITY_MULTIPLIERS = [
   { id: "light", label: "Light activity", factor: 1.375 },
   { id: "moderate", label: "Moderate", factor: 1.55 },
   { id: "active", label: "Very active", factor: 1.725 },
+  { id: "extra", label: "Extra active", factor: 1.9 },
 ] as const;
 
 export const CALCULATOR_CATALOG = [

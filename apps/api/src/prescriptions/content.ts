@@ -15,7 +15,7 @@
 
 export type DurationUnit = "d" | "w" | "m" | "y";
 export type Dur = { value: number; unit: DurationUnit };
-export type HxSubType = "medical" | "investigation" | "drug" | "surgical" | "family" | "personal" | "other";
+export type HxSubType = "medical" | "surgical" | "drug" | "allergy" | "family" | "personal" | "investigation" | "other";
 export type VitalKey = "height" | "weight" | "bmi" | "bp" | "pulse" | "temp" | "spo2" | "rr" | "rbs";
 export type DoseSource = "brand" | "generic" | "standard" | "group" | "manual";
 
@@ -99,7 +99,7 @@ const MAX_NOTE = 1000;
 const MAX_ITEMS = 100;
 const MAX_KEYS = 40;
 
-const HX_SUBTYPES: HxSubType[] = ["medical", "investigation", "drug", "surgical", "family", "personal", "other"];
+const HX_SUBTYPES: HxSubType[] = ["medical", "surgical", "drug", "allergy", "family", "personal", "investigation", "other"];
 const VITALS: VitalKey[] = ["height", "weight", "bmi", "bp", "pulse", "temp", "spo2", "rr", "rbs"];
 const DOSE_SOURCES: DoseSource[] = ["brand", "generic", "standard", "group", "manual"];
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;

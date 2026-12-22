@@ -1,0 +1,192 @@
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { searchMedicines } from "../../../../api/client";
+import { useCatalog } from "../../../../catalog/catalog";
+import { listUsage } from "../../../../catalog/medicineDb";
+import { getOrgPublicCached } from "../../../../lib/orgControls";
+import { formLabel } from "../../medicine/format";
+import { normalizeForm } from "../../medicine/model";
+
+export type DrugPick = { id?: string; brand: string; generic: string; strength: string; form: string; company?: string };
+
+const LIMIT = 20;
+const QUICK = 12;
+/** How many medicines the list shows when the empty box is clicked. */
+const OPEN_LIMIT = 20;
+
+/** "Tab. Napa 500 mg", as the Rx pad writes it. */
+export function drugLabel(m: Pick<DrugPick, "brand" | "strength" | "form">): string {
+  return [formLabel(normalizeForm(m.form)), m.brand, m.strength].filter(Boolean).join(" ");
+}
+
+/**
+ * History → Drug: the medicine catalogue, as in the Medicine section (DigitalRx
+ * D/H). Online it asks the API, so pharma-bind order is kept; offline, the
+ * local catalogue. With an empty box: the doctor's most used medicines. Enter
+ * adds the highlighted medicine, or the text as typed.
+ */
+export function DrugSearch({ onAdd }: { onAdd: (m: DrugPick) => void }) {
+  const { index } = useCatalog();
+  const local = !!index?.hasMedicines;
+  const [query, setQuery] = useState("");
+  const [server, setServer] = useState<DrugPick[] | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [cursor, setCursor] = useState(0);
+  /** The empty box was clicked: most used, then suggested medicines show as a list. */
+  const [open, setOpen] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const listId = useId();
+  const q = query.trim();
+
+  useEffect(() => {
+    setServer(null);
+    if (q.length < 2 || getOrgPublicCached().features.medicineSearch === false) return;
+    let live = true;
+    setLoading(true);
+    const t = window.setTimeout(() => {
+      searchMedicines(q, LIMIT)
+        .then((rows) => live && setServer(rows.map((h) => ({ ...h, id: h.medicineId }))))
+        .catch(() => live && setServer(null))
+        .finally(() => live && setLoading(false));
+    }, 180);
+    return () => {
+      live = false;
+      window.clearTimeout(t);
+    };
+  }, [q]);
+
+  const hits = useMemo<DrugPick[]>(() => {
+    if (q.length < 2) return [];
+    const rows = server ?? (local && !loading ? index!.searchMedicines(q, LIMIT, getOrgPublicCached().searchBlocklist) : []);
+    const seen = new Set<string>();
+    return rows.filter((m) => {
+      const k = `${m.brand}|${m.form}|${m.strength}`.toLowerCase();
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+  }, [q, server, local, loading, index]);
+
+  // Most used, then the platform's suggested medicines.
+  const top = useMemo<DrugPick[]>(() => {
+    if (q) return [];
+    const seen = new Set<string>();
+    return [...listUsage(), ...(local ? index!.topMedicines(OPEN_LIMIT) : [])]
+      .filter((m) => {
+        const k = `${m.brand}|${m.form}|${m.strength}`.toLowerCase();
+        if (seen.has(k)) return false;
+        seen.add(k);
+        return true;
+      })
+      .slice(0, OPEN_LIMIT);
+  }, [q, local, index]);
+  const quick = listUsage().length ? top.slice(0, QUICK) : [];
+
+  const options: Array<DrugPick & { typed?: boolean }> = q
+    ? [...hits, { brand: q, generic: "", strength: "", form: "", typed: true }]
+    : open
+      ? top
+      : [];
+  const at = Math.min(cursor, Math.max(0, options.length - 1));
+
+  const add = (m: DrugPick) => {
+    if (!m.brand.trim()) return;
+    onAdd(m);
+    setQuery("");
+    setCursor(0);
+    setOpen(false);
+    input.current?.focus();
+  };
+
+  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "ArrowDown" && !q && !open) {
+      e.preventDefault();
+      setOpen(true);
+      setCursor(0);
+    } else if (e.key === "ArrowDown" && options.length) {
+      e.preventDefault();
+      setCursor((at + 1) % options.length);
+    } else if (e.key === "ArrowUp" && options.length) {
+      e.preventDefault();
+      setCursor((at - 1 + options.length) % options.length);
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      if (options[at]) add(options[at]);
+    } else if (e.key === "Escape" && (query || open)) {
+      e.stopPropagation();
+      e.nativeEvent.stopImmediatePropagation();
+      setQuery("");
+      setOpen(false);
+    }
+  };
+
+  return (
+    <div className="rxe-addbox">
+      <div className="rxe-addbox-field">
+        <span className="rxe-addbox-plus" aria-hidden="true">
+          +
+        </span>
+        <input
+          ref={input}
+          type="text"
+          value={query}
+          autoFocus
+          role="combobox"
+          aria-expanded={options.length > 0}
+          aria-controls={listId}
+          aria-autocomplete="list"
+          aria-label="Search a medicine the patient takes"
+          placeholder="Type a medicine the patient takes (brand or generic), e.g. amlodipine"
+          onClick={() => setOpen(true)}
+          onBlur={() => setOpen(false)}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setCursor(0);
+          }}
+          onKeyDown={onKeyDown}
+        />
+        {loading && <span className="rxe-muted rxe-addbox-status">Searching…</span>}
+      </div>
+      {q.length === 1 && <p className="rxe-muted">Type at least 2 letters.</p>}
+      {options.length > 0 && (
+        <ul id={listId} className="rxe-suggest is-meds" role="listbox">
+          {options.map((o, i) => (
+            <li
+              key={o.typed ? `typed:${o.brand}` : `${o.id ?? ""}|${o.brand}|${o.form}|${o.strength}`}
+              role="option"
+              aria-selected={i === at}
+              className={i === at ? "is-on" : ""}
+              onMouseDown={(e) => e.preventDefault()}
+              onMouseEnter={() => setCursor(i)}
+              onClick={() => add(o)}
+            >
+              {o.typed ? (
+                <span>
+                  Add “<strong>{o.brand}</strong>” as typed
+                </span>
+              ) : (
+                <>
+                  <span>
+                    <strong>{[formLabel(normalizeForm(o.form)), o.brand].filter(Boolean).join(" ")}</strong> {o.strength}
+                  </span>
+                  <small className="rxe-muted">{[o.generic, o.company].filter(Boolean).join(" · ")}</small>
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {!q && !open && quick.length > 0 && (
+        <div className="rxe-quick">
+          <span className="rxe-quick-label">Your most used, then suggested</span>
+          <div className="rxe-chips">
+            {quick.map((m) => (
+              <button key={`${m.brand}|${m.form}|${m.strength}`} type="button" className="rxe-chip" title={m.generic} onClick={() => add(m)}>
+                + {drugLabel(m)}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

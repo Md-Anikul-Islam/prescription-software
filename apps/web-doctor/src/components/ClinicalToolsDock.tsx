@@ -17,6 +17,7 @@ import {
   formatTnm,
   type CalcResult,
   type CalculatorId,
+  normalizeSex,
   type Sex,
 } from "../lib/clinicalCalculators";
 import {
@@ -46,13 +47,6 @@ type Props = {
   onToast: (msg: string, kind?: "ok" | "err") => void;
   locale?: "en" | "bn";
 };
-
-function normalizeSex(sex: string | null | undefined): Sex {
-  const s = String(sex || "").toLowerCase();
-  if (s.startsWith("f")) return "female";
-  if (s.startsWith("m")) return "male";
-  return "";
-}
 
 function Field({
   label,

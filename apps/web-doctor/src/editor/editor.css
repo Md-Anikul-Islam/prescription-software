@@ -1103,6 +1103,71 @@ ul.rxe-rows {
   border-style: dashed;
 }
 
+/* O/E calculators: pills, with the TDEE activity and eGFR creatinine beside theirs. */
+.rxe-calc .rxe-chip {
+  border-style: solid;
+}
+
+.rxe-calc .rxe-chip.is-on {
+  border-color: var(--brand);
+}
+
+.rxe-calc .rxe-chip:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.rxe-calc .rxe-chip.is-on small,
+.rxe-calc .rxe-chip small {
+  font-size: 0.72rem;
+}
+
+/* Tick items, then move / copy them to another section. */
+.rxe-transfer {
+  display: grid;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius);
+}
+
+.rxe-transfer-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+
+.rxe-transfer-item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.rxe-transfer-go {
+  justify-self: end;
+}
+
+.rxe-free-value {
+  max-width: 10rem;
+  min-height: 30px;
+  font-size: 0.82rem;
+}
+
+.rxe-calc-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.rxe-calc-input {
+  min-height: 30px;
+  width: auto;
+  max-width: 9.5rem;
+  font-size: 0.8rem;
+}
+
 .rxe-row-text.is-clickable {
   cursor: pointer;
 }

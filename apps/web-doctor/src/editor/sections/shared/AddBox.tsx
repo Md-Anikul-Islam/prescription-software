@@ -9,6 +9,8 @@ import { loadRecent, matchSuggestions, mergeSuggestions, rememberRecent, type Su
 /** How many quick-pick chips show with an empty box, and how many matches while typing. */
 export const QUICK_LIMIT = 25;
 export const MATCH_LIMIT = 50;
+/** How many items the list shows when the empty box is clicked. */
+export const OPEN_LIMIT = 20;
 
 const SECTION_HINT: Partial<Record<TermSection, string>> = { physio: "Physiotherapy" };
 
@@ -49,19 +51,23 @@ export function AddBox({
 }) {
   const [query, setQuery] = useState("");
   const [cursor, setCursor] = useState(0);
+  /** The empty box was clicked: its top items show as a list, like an autocomplete. */
+  const [open, setOpen] = useState(false);
   const itemsVersion = useItemsVersion();
   const input = useRef<HTMLInputElement>(null);
   const listId = useId();
 
   const { index } = useCatalog();
   const sections = catalog?.sections.join(",") ?? "";
-  const useCat = !!(catalog && index?.hasTerms && catalog.sections.some((x) => index.sectionCount(x) > 0));
+  // The catalogue is used when it has terms here (for this sub-type, when one is given).
+  const useCat = !!(catalog && index?.hasTerms && index.top(catalog.sections, 1, catalog.subType).length > 0);
   const recent = useMemo(() => loadRecent(recentKey), [recentKey, itemsVersion]); // eslint-disable-line react-hooks/exhaustive-deps
   const q = query.trim();
 
   // Empty box: recents, then the section's top presets (or the built-in list).
   const quick = useMemo(() => {
-    const base = useCat ? index!.top(catalog!.sections, QUICK_LIMIT, catalog!.subType).map(termSuggestion) : common;
+    // The built-in list follows the catalogue presets, so a short preset list is filled up.
+    const base = useCat ? mergeSuggestions(index!.top(catalog!.sections, QUICK_LIMIT, catalog!.subType).map(termSuggestion), common) : common;
     return mergeSuggestions(recent, base).slice(0, QUICK_LIMIT);
   }, [useCat, index, sections, catalog?.subType, common, recent]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -69,13 +75,21 @@ export function AddBox({
   const matches = useMemo(() => {
     if (!q) return [];
     const mine = matchSuggestions(recent, q, 5);
-    const rest = useCat ? index!.search(catalog!.sections, q, MATCH_LIMIT, catalog!.subType).map(termSuggestion) : matchSuggestions(common, q, MATCH_LIMIT);
+    const rest = useCat
+      ? mergeSuggestions(index!.search(catalog!.sections, q, MATCH_LIMIT, catalog!.subType).map(termSuggestion), matchSuggestions(common, q, MATCH_LIMIT))
+      : matchSuggestions(common, q, MATCH_LIMIT);
     return mergeSuggestions(mine, rest).slice(0, MATCH_LIMIT);
   }, [q, useCat, index, sections, catalog?.subType, common, recent]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const exact = matches.some((m) => m.label.toLowerCase() === q.toLowerCase());
-  // The last option adds the text as typed.
-  const options: Array<Suggestion & { typed?: boolean }> = q && !exact ? [...matches, { label: q, typed: true }] : matches;
+  // The last option adds the text as typed. An empty, clicked box lists the top items.
+  const options: Array<Suggestion & { typed?: boolean }> = !q
+    ? open
+      ? quick.slice(0, OPEN_LIMIT)
+      : []
+    : !exact
+      ? [...matches, { label: q, typed: true }]
+      : matches;
   const at = Math.min(cursor, Math.max(0, options.length - 1));
 
   const add = (s: Suggestion) => {
@@ -85,11 +99,16 @@ export function AddBox({
     rememberRecent(recentKey, { ...s, label });
     setQuery("");
     setCursor(0);
+    setOpen(false);
     input.current?.focus();
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "ArrowDown" && options.length) {
+    if (e.key === "ArrowDown" && !q && !open) {
+      e.preventDefault();
+      setOpen(true);
+      setCursor(0);
+    } else if (e.key === "ArrowDown" && options.length) {
       e.preventDefault();
       setCursor((at + 1) % options.length);
     } else if (e.key === "ArrowUp" && options.length) {
@@ -99,11 +118,12 @@ export function AddBox({
       e.preventDefault();
       const pick = options[at];
       if (pick) add(pick);
-    } else if (e.key === "Escape" && query) {
-      // Clear first; a second Esc closes the panel.
+    } else if (e.key === "Escape" && (query || open)) {
+      // Clear (or close the list) first; a second Esc closes the panel.
       e.stopPropagation();
       e.nativeEvent.stopImmediatePropagation();
       setQuery("");
+      setOpen(false);
     }
   };
 
@@ -124,6 +144,8 @@ export function AddBox({
           aria-autocomplete="list"
           role="combobox"
           autoFocus={autoFocus}
+          onClick={() => setOpen(true)}
+          onBlur={() => setOpen(false)}
           onChange={(e) => {
             setQuery(e.target.value);
             setCursor(0);
@@ -182,7 +204,7 @@ export function AddBox({
         </ul>
       )}
 
-      {!q && quick.length > 0 && (
+      {!q && !open && quick.length > 0 && (
         <div className="rxe-quick">
           <span className="rxe-quick-label">
             {useCat ? (recent.length ? "Your recent, then top presets" : "Top presets") : chipsLabel}

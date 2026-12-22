@@ -1,4 +1,5 @@
 import { observer } from "mobx-react-lite";
+import { useEffect, useState } from "react";
 import type { FieldDef } from "../types";
 import { Chips } from "./Chips";
 import { NoteInput } from "./NoteInput";
@@ -28,10 +29,12 @@ export const FieldInputs = observer(function FieldInputs({
         .map((f) => {
           const v = values[f.key];
           if ((f.kind === "select" || f.kind === "chips" || f.kind === "flag") && f.options?.length) {
+            const own = v && !f.options.some((o) => o.value === v) ? v : "";
             return (
               <div key={f.key} className="rxe-field">
                 <span>{f.label}</span>
                 <Chips options={f.options.map((o) => ({ value: o.value, label: o.label }))} value={v} onPick={(x) => onChange(f.key, x ?? "")} />
+                {f.allowFree && <FreeValue label={f.label} value={own} onSave={(x) => onChange(f.key, x)} />}
               </div>
             );
           }
@@ -64,3 +67,28 @@ export const FieldInputs = observer(function FieldInputs({
     </>
   );
 });
+
+/** A value of one's own beside the chips; saves on blur or Enter. */
+function FreeValue({ label, value, onSave }: { label: string; value: string; onSave: (v: string) => void }) {
+  const [text, setText] = useState(value);
+  useEffect(() => setText(value), [value]);
+  const save = () => {
+    if (text.trim() !== value) onSave(text.trim());
+  };
+  return (
+    <input
+      className="rxe-input rxe-free-value"
+      value={text}
+      placeholder="Other…"
+      aria-label={`${label}, other`}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={save}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          save();
+        }
+      }}
+    />
+  );
+}

@@ -66,6 +66,14 @@ type TermsBody = { version: string; columns: string[]; terms: unknown[][]; group
 
 /** Lists every doctor sees as their own field's neighbours. */
 const GENERAL = new Set(["", "generalphysician", "general", "medicine", "internalmedicine", "other"]);
+/**
+ * History presets came from DigitalRx's medical history (DM, HTN, CKD…) and
+ * carry no type: they are past medical history. "Notes" was DigitalRx's
+ * free-notes box, not a condition; every history item has its own note.
+ */
+const HX_UNTYPED = "medical";
+const HX_NOT_TERMS = new Set(["notes"]);
+
 const letters = (s: string) => s.toLowerCase().replace(/[^a-z]/g, "");
 
 /** 2 own, 1 general, 0 other. */
@@ -100,6 +108,8 @@ export class CatalogIndex {
         const section = r[cSec] as TermSection;
         const specialty = String(r[cSpec] ?? "");
         const key = label.toLowerCase();
+        if (section === "hx" && HX_NOT_TERMS.has(key)) continue;
+        const subType = r[cSub] ? String(r[cSub]) : section === "hx" ? HX_UNTYPED : "";
         const t: CatalogTerm = {
           id: String(r[cId]),
           section,
@@ -107,7 +117,7 @@ export class CatalogIndex {
           label,
           ...(r[cBn] ? { labelBn: String(r[cBn]) } : {}),
           ...(r[cCode] ? { code: String(r[cCode]) } : {}),
-          ...(r[cSub] ? { subType: String(r[cSub]) } : {}),
+          ...(subType ? { subType } : {}),
           ...(r[cMeta] && typeof r[cMeta] === "object" ? { meta: r[cMeta] as Record<string, unknown> } : {}),
           score: Number(r[cScore]) || 0,
           tier: specialtyTier(doctorSpecialty, specialty),
