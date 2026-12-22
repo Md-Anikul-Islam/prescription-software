@@ -1,10 +1,12 @@
 import { observer } from "mobx-react-lite";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useCatalog } from "../../../../catalog/catalog";
-import type { RxLine } from "../../../content";
+import type { RxLine, RxStep } from "../../../content";
 import type { RxDocument } from "../../../store/RxDocument";
 import { RX_TIMING } from "../meta";
-import { UNIT_BN, formLabel } from "../format";
+import { UNIT_BN, formLabel, medName } from "../format";
+import { unitForForm } from "../model";
+import { JOINER_CHOICES, MAX_ALTERNATES, MAX_STEPS, addAlternate, addStep, promoteAlternate, removeAlternate, removeStep, stepAsLine, stepPatch, updateStep } from "../steps";
 import {
   DOSE_MORE,
   DOSE_PAGE,
@@ -24,6 +26,7 @@ import {
 } from "../dose";
 import { isFood, splitTimings, timingLabelBn, toggleTiming } from "../timing";
 import { MedicineMenu } from "./MedicineMenu";
+import { MedicinePicker } from "./MedicinePicker";
 import { Pill, useFitPopover, type PillOption } from "./Pill";
 
 const toBn = (s: string) => s.replace(/[0-9]/g, (d) => "০১২৩৪৫৬৭৮৯"[Number(d)]);
@@ -49,7 +52,7 @@ const splitRemarks = (note?: string) => (note ?? "").split(/\s*,\s*/).map((s) =>
 const joinRemarks = (list: string[]) => (list.length ? list.join(", ") : undefined);
 
 /**
- * One Rx line as a clean two-line card that reads like the prescription:
+ * One Rx line as a clean two-line card (plus a row per later dose step) that reads like the prescription:
  * name (☰ menu, ✕), then one line — Dose · Unit · For · When & remarks — where
  * When (খাবার পরে…) and the remarks share one multi-select field.
  * Used for every line in the Rx panel and for one line in place on the pad.
@@ -71,6 +74,8 @@ export const MedicineCard = observer(function MedicineCard({
   if (!line) return null;
   const set = (patch: Partial<RxLine>) => doc.updateItem("rx", index, { ...patch, confirmed: true });
   const total = doc.content.rx.length;
+  const alts = line.alternates ?? [];
+  const steps = line.steps ?? [];
 
   return (
     <div className={`rxe-mcard${active ? " is-active" : ""}`} data-rx-index={index}>
@@ -80,6 +85,31 @@ export const MedicineCard = observer(function MedicineCard({
           <strong>{[formLabel(line.form), line.brand].filter(Boolean).join(" ")}</strong>
           {line.strength && <span> {line.strength}</span>}
           {line.generic && <small>{line.generic}</small>}
+          {/* Either this or that: "Napa / Ace". Click an alternate to make it the main medicine. */}
+          {alts.map((a, ai) => (
+            <span key={`${a.medicineId ?? a.brand}-${ai}`} className="rxe-alt">
+              <span className="rxe-alt-or" aria-hidden="true">
+                /
+              </span>
+              <button type="button" className="rxe-alt-name" title="Make this the main medicine" onClick={() => set(promoteAlternate(line, ai))}>
+                {medName(a)}
+              </button>
+              <button type="button" className="rxe-alt-x" aria-label={`Remove alternate ${a.brand}`} onClick={() => set({ alternates: removeAlternate(line, ai) })}>
+                ✕
+              </button>
+            </span>
+          ))}
+          {alts.length < MAX_ALTERNATES && (
+            <MedicinePicker
+              className="rxe-alt-add"
+              label="+ Or"
+              title="Add an alternate medicine (prints Napa / Ace)"
+              generic={line.generic}
+              strength={line.strength}
+              exclude={[line, ...alts]}
+              onPick={(m) => set({ alternates: addAlternate(line, m) })}
+            />
+          )}
         </span>
         <span className="rxe-mcard-tools">
           {movable && total > 1 && (
@@ -108,25 +138,99 @@ export const MedicineCard = observer(function MedicineCard({
         </span>
       </div>
 
-      <div className="rxe-mcard-sig">
-        <DoseField line={line} set={set} />
-        {!isTopical(line.form) && (
-          <Field caption="Unit">
-            <Pill
-              label="Unit"
-              lang="bn"
-              value={line.unit}
-              options={unitChoices(line).map((u) => ({ value: u, label: UNIT_BN[u] ?? u }))}
-              onPick={(unit) => set({ unit })}
-              type={{ placeholder: "Other unit…" }}
-            />
-          </Field>
-        )}
-        <DurationField value={line.duration} onChange={(duration) => set({ duration })} />
-        <Field caption="When & remarks" grow>
-          <Remarks line={line} set={set} />
+      <SigRow line={line} set={set} />
+
+      {steps.map((_, si) => (
+        <StepRow key={si} doc={doc} index={index} si={si} />
+      ))}
+
+      {steps.length < MAX_STEPS && (
+        <div className="rxe-mcard-foot">
+          <button type="button" className="rxe-addlink" title="Add a later dose of this medicine, e.g. এরপর ১+০+১ ৭ দিন" onClick={() => set({ steps: addStep(line) })}>
+            + Add dose
+          </button>
+        </div>
+      )}
+    </div>
+  );
+});
+
+/** The sig line in print order: Dose · Unit · For · When & remarks. Shared by the first dose and each later step. */
+function SigRow({ line, set }: { line: RxLine; set: (p: Partial<RxLine>) => void }) {
+  return (
+    <div className="rxe-mcard-sig">
+      <DoseField line={line} set={set} />
+      {!isTopical(line.form) && (
+        <Field caption="Unit">
+          <Pill
+            label="Unit"
+            lang="bn"
+            value={line.unit}
+            options={unitChoices(line).map((u) => ({ value: u, label: UNIT_BN[u] ?? u }))}
+            onPick={(unit) => set({ unit })}
+            type={{ placeholder: "Other unit…" }}
+          />
         </Field>
+      )}
+      <DurationField value={line.duration} onChange={(duration) => set({ duration })} />
+      <Field caption="When & remarks" grow>
+        <Remarks line={line} set={set} />
+      </Field>
+    </div>
+  );
+}
+
+const JOINER_OPTIONS = [...JOINER_CHOICES.map((j) => ({ value: j, label: j })), { value: "", label: "None" }];
+
+/**
+ * A later dose step: a divider led by its joining text (এরপর, editable), an
+ * optional medicine of its own ("+ Other medicine"; else the line's), then the
+ * same sig fields as the first dose.
+ */
+const StepRow = observer(function StepRow({ doc, index, si }: { doc: RxDocument; index: number; si: number }) {
+  const line = doc.content.rx[index];
+  const step = line?.steps?.[si];
+  if (!line || !step) return null;
+  const view = stepAsLine(line, step);
+  const setStep = (patch: Partial<RxStep>) => doc.updateItem("rx", index, { steps: updateStep(line, si, patch), confirmed: true });
+  const setSig = (p: Partial<RxLine>) => setStep(stepPatch(p));
+
+  return (
+    <div className="rxe-step">
+      <div className="rxe-step-head">
+        <Pill
+          className="rxe-step-joiner"
+          label="Joining text"
+          lang="bn"
+          value={step.joiner}
+          placeholder="no text"
+          options={JOINER_OPTIONS}
+          onPick={(joiner) => setStep({ joiner })}
+          type={{ placeholder: "Type joining text…" }}
+        />
+        {step.med ? (
+          <span className="rxe-remark-chip rxe-step-med" title="This dose is of another medicine">
+            {medName(step.med)}
+            <button type="button" aria-label={`Use ${line.brand} again for this dose`} onClick={() => setStep({ med: undefined, unit: line.unit })}>
+              ✕
+            </button>
+          </span>
+        ) : (
+          <MedicinePicker
+            label="+ Other medicine"
+            title="Give this dose as another medicine"
+            generic={line.generic}
+            strength={line.strength}
+            exclude={[line]}
+            onPick={(m) => setStep({ med: m, ...(m.form && m.form !== view.form ? { unit: unitForForm(m.form) } : {}) })}
+          />
+        )}
+        <span className="rxe-step-rule" aria-hidden="true" />
+        <button type="button" className="rxe-mcard-x" aria-label={`Remove dose ${si + 2}`} title="Remove this dose" onClick={() => doc.updateItem("rx", index, { steps: removeStep(line, si) })}>
+          ✕
+        </button>
       </div>
+      <SigRow line={view} set={setSig} />
     </div>
   );
 });

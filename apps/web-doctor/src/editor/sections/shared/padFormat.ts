@@ -14,7 +14,7 @@ export type PadLine = {
   /** Rx number shown before the text. */
   num?: number;
   /** Secondary line: the Bangla sig for Rx, the note elsewhere. */
-  sub?: { text: string; kind: "sig" | "note" | "meta" }[];
+  sub?: { text: string; kind: "sig" | "note" | "meta" | "med" }[];
   aside?: { text: string; tone: Tone };
 };
 

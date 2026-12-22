@@ -139,7 +139,25 @@
     const form = escapeHtml(m.form || "");
     const name = brand || generic;
     const bits = [form, name, strength].filter(Boolean);
-    return bits.join(" ");
+    // Alternate brands follow the name: "Tab Napa 500 mg / Tab. Ace 500 mg".
+    const alts = (m.alternates || []).map((a) => escapeHtml(a));
+    return [bits.join(" "), ...alts].join(" / ");
+  }
+
+  /** The joiner that ends the first dose row when later doses follow: ", এরপর,". */
+  function medThen(m) {
+    return m.steps && m.steps.length && m.then ? `, ${escapeHtml(m.then)},` : "";
+  }
+
+  /** Later doses, one row each: a step's own medicine (bold), or a dose. */
+  function medStepsHtml(m) {
+    return (m.steps || [])
+      .map((r) =>
+        r.kind === "med"
+          ? `<div class="med-name med-step">${escapeHtml(r.text)}</div>`
+          : `<div class="med-sig med-step">${escapeHtml(r.text)}</div>`
+      )
+      .join("");
   }
 
   function medRows(meds, labels, locale) {
@@ -150,9 +168,10 @@
           <td>${escapeHtml(m.lineNo)}</td>
           <td>
             <div class="med-name">${escapeHtml(m.genericName)} ${escapeHtml(m.strength)}</div>
-            <div class="med-brand">${escapeHtml(m.form)}${m.brandName ? " · " + escapeHtml(m.brandName) : ""}</div>
-            <div class="med-sig">${escapeHtml(m.dose)} · ${escapeHtml(m.frequency)} · ${escapeHtml(m.duration)}${m.route ? " · " + escapeHtml(m.route) : ""}</div>
+            <div class="med-brand">${escapeHtml(m.form)}${m.brandName ? " · " + escapeHtml(m.brandName) : ""}${(m.alternates || []).map((a) => " / " + escapeHtml(a)).join("")}</div>
+            <div class="med-sig">${escapeHtml(m.dose)} · ${escapeHtml(m.frequency)} · ${escapeHtml(m.duration)}${m.route ? " · " + escapeHtml(m.route) : ""}${medThen(m)}</div>
             ${instrBlock}
+            ${medStepsHtml(m)}
             ${m.prnMax ? `<div class="med-sig muted">${escapeHtml(m.prnMax)}</div>` : ""}
           </td>
           <td>${escapeHtml(m.quantity || "")}</td>
@@ -193,8 +212,9 @@
               ${dose ? `<span class="med-dose">${dose}</span>` : ""}
               ${freq ? `<span class="med-freq">${freq}</span>` : ""}
               ${duration ? `<span class="med-duration">${duration}</span>` : ""}
-              ${instr}
+              ${instr}${medThen(m) ? `<span class="med-then">${medThen(m)}</span>` : ""}
             </div>
+            ${medStepsHtml(m)}
           </div>
         </li>`;
       })

@@ -11,7 +11,8 @@
 
 import type { Patient, RxLineDraft } from "../../api/types";
 import { duplicateAlerts, evaluateCdss, type CdssSeverity } from "../../lib/cdss";
-import type { RxContentV2 } from "../content";
+import type { RxContentV2, RxMed } from "../content";
+import { medsOfLine } from "../sections/medicine/steps";
 
 export type RxAlert = {
   id: string;
@@ -41,11 +42,30 @@ function draftLines(c: RxContentV2): RxLineDraft[] {
   }));
 }
 
+/**
+ * Patient alerts (allergy, pregnancy, kidney…) for the alternate brands and
+ * step medicines of each line, checked one medicine at a time: an alternate is
+ * "either this or that", so it is not compared with its own line as a duplicate.
+ * Ids keep the line key at the end, so the alert points at its line.
+ */
+function otherMedAlerts(patient: Patient, c: RxContentV2) {
+  return c.rx.flatMap((l, i) =>
+    medsOfLine(l)
+      .slice(1)
+      .flatMap((m: RxMed, k) =>
+        evaluateCdss(patient, [{ key: `L${i}`, medicineId: m.medicineId, brand: m.brand, generic: m.generic, strength: m.strength, form: m.form, dose: "", frequency: "", durationDays: 0, instruction: "" }])
+          .filter((a) => LINE_KEY.test(a.id))
+          .map((a) => ({ ...a, id: `alt${k}:${a.id}` })),
+      ),
+  );
+}
+
 export function rxAlerts(patient: Patient | null, c: RxContentV2): RxAlert[] {
   if (!c.rx.length) return [];
   const lines = draftLines(c);
   // Before a patient is chosen, only the medicines themselves can be compared.
-  return (patient ? evaluateCdss(patient, lines) : duplicateAlerts(lines)).map((a) => {
+  const alerts = patient ? [...evaluateCdss(patient, lines), ...otherMedAlerts(patient, c)] : duplicateAlerts(lines);
+  return alerts.map((a) => {
     const m = LINE_KEY.exec(a.id);
     const line = m ? Number(m[1]) : undefined;
     const overridden = line != null && a.severity === "high" ? c.rx[line]?.allergyOverride : undefined;

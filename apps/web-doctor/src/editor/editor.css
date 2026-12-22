@@ -350,6 +350,12 @@
   color: var(--brand);
 }
 
+/* A later dose's own medicine, on its own row above that dose. */
+.rxe-line-sub.is-med {
+  color: var(--ink);
+  font-weight: 600;
+}
+
 .rxe-aside {
   margin-left: auto;
   padding-left: 12px;
@@ -2397,6 +2403,148 @@ body:has(.rxe-panel) .helper-dock {
   align-items: flex-end;
   gap: 8px 18px;
   padding-left: 32px;
+}
+
+/* Alternates on the name line: "Tab. Napa 500 mg / Ace 500 mg ✕  + Or" */
+.rxe-alt {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 6px;
+}
+
+.rxe-alt-or {
+  margin-right: 6px;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.rxe-alt-name {
+  padding: 1px 4px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.rxe-alt-name:hover {
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+
+.rxe-alt-x {
+  width: 18px;
+  height: 18px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--muted);
+  font-size: 0.6rem;
+  cursor: pointer;
+  opacity: 0;
+}
+
+.rxe-alt:hover .rxe-alt-x,
+.rxe-alt-x:focus-visible {
+  opacity: 1;
+}
+
+.rxe-alt-x:hover {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.rxe-alt-add {
+  margin-left: 8px;
+  vertical-align: middle;
+}
+
+/* Small text buttons: "+ Or", "+ Add dose", "+ Other medicine" */
+.rxe-addlink {
+  min-height: 22px;
+  padding: 0 7px;
+  border: 1px dashed transparent;
+  border-radius: 6px;
+  background: none;
+  color: var(--brand);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  opacity: 0.75;
+}
+
+.rxe-addlink:hover,
+.rxe-addlink.is-open {
+  border-color: color-mix(in srgb, var(--brand) 45%, transparent);
+  background: var(--brand-soft);
+  opacity: 1;
+}
+
+.rxe-mcard-foot {
+  margin-top: -4px;
+  padding-left: 27px;
+}
+
+/* A later dose step: divider with its joining text, then the same sig line. */
+.rxe-step {
+  display: grid;
+  gap: 6px;
+}
+
+.rxe-step-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 32px;
+}
+
+.rxe-step-joiner .rxe-pill {
+  min-height: 24px;
+  border-style: dashed;
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-size: 0.82rem;
+}
+
+.rxe-step-med {
+  min-height: 24px;
+  font-size: 0.82rem;
+}
+
+.rxe-step-rule {
+  flex: 1;
+  border-top: 1px dashed var(--line-strong);
+}
+
+.rxe-step-head .rxe-mcard-x {
+  width: 24px;
+  height: 24px;
+  font-size: 0.75rem;
+}
+
+/* Medicine picker for alternates and step medicines */
+.rxe-picker {
+  gap: 6px;
+}
+
+.rxe-picker-hint {
+  padding: 0 4px;
+  font-size: 0.75rem;
+}
+
+.rxe-picker-list {
+  display: grid;
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.rxe-menu-row.is-cursor {
+  border-color: var(--line);
+  background: var(--surface-2);
 }
 
 .rxe-field2 {
