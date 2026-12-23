@@ -424,6 +424,8 @@ function renderSignature(s: BodySection, d: SheetData, c: Ctx): string {
   return `<div class="pp-sign is-${image.align}" data-part="image"><div class="pp-sign-box"${w ? ` style="width:${w}"` : ""}>${sign}${label}</div></div>`;
 }
 
+const LIST_SAMPLE = ["Low salt diet, 3 months", "Walk 30 minutes daily"];
+
 const writingLines = (n: number) => `<div class="pp-lines" style="height:${(n * 6).toFixed(1)}mm"></div>`;
 
 function renderSection(s: BodySection, cfg: PrintProfileConfig, d: SheetData, opts: RenderOptions): string {
@@ -436,6 +438,11 @@ function renderSection(s: BodySection, cfg: PrintProfileConfig, d: SheetData, op
   const isSignature = s.kind === "builtin" && s.builtin === "signature";
   if (isSignature) body = renderSignature(s, d, c);
   else if (s.kind === "builtin") body = builtinBody(s.builtin, d, st, c);
+  else if (s.kind === "list") {
+    // The designer's preview has no prescription: sample lines show the style.
+    const raw = d.rx.custom[s.id]?.length ? d.rx.custom[s.id] : opts.preview && !opts.noPlaceholders ? LIST_SAMPLE : [];
+    body = renderItems(listItems(raw, st, c), st, c);
+  }
   else if (s.kind === "text") body = s.html.replace(/<[^>]*>/g, "").trim() || /<img/i.test(s.html) ? `<div class="pp-rich" data-part="text">${fillRichText(s.html, d)}</div>` : "";
   else {
     const h = lenMm(s.height, pageH).toFixed(2);

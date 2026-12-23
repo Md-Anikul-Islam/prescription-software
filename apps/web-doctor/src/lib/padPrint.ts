@@ -30,6 +30,8 @@ type PadCtx = {
     flag?: string | null;
   }>;
   followUp?: string;
+  /** Print profiles: lines of the doctor's own list sections by section id ("Item, note"). */
+  custom?: Record<string, string[]>;
   chamber?: Record<string, unknown> | null;
   doctor?: Record<string, unknown> | null;
   queueRow?: Record<string, unknown> | null;
@@ -205,6 +207,7 @@ export function buildPayload(ctx: PadCtx) {
       clinicalHistory: clinicalHistory || "",
       onExamination: onExamination || "",
       diagrams: ctx.diagrams ?? [],
+      custom: ctx.custom ?? {},
       investigations,
       advice: advice || "",
       adviceBn: adviceBn || "",

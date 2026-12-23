@@ -69,7 +69,7 @@ export function BodyTab({
     });
   };
 
-  const add = (kind: "text" | "space", column: 0 | 1) => {
+  const add = (kind: "text" | "list", column: 0 | 1) => {
     const s = customSection(kind, column);
     update((c) => void c.body.sections.push(s));
     onEdit(s.id);
@@ -168,11 +168,16 @@ export function BodyTab({
         {inColumn(c).length === 0 && <li className="pp-scard-empty">Drop a section here</li>}
       </ul>
       <div className="pp-dcol-add">
+        <button
+          type="button"
+          className="pp-link-btn"
+          title="Items with notes, filled on each prescription like Chief complaint"
+          onClick={() => add("list", c)}
+        >
+          + List section
+        </button>
         <button type="button" className="pp-link-btn" onClick={() => add("text", c)}>
           + Text section
-        </button>
-        <button type="button" className="pp-link-btn" onClick={() => add("space", c)}>
-          + Space to write
         </button>
       </div>
     </div>

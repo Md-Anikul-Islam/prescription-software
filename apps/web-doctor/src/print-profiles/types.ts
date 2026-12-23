@@ -194,7 +194,13 @@ export type BodySection =
   /** Fixed rich text printed on every prescription, e.g. "Bring old reports". */
   | (SectionBase & { kind: "text"; html: string })
   /** Blank space with a title, for handwriting. */
-  | (SectionBase & { kind: "space"; height: Len; ruled: boolean });
+  | (SectionBase & { kind: "space"; height: Len; ruled: boolean })
+  /**
+   * The doctor's own list, filled on each prescription like Chief complaint:
+   * items with an optional note. Items are saved on the prescription under
+   * this section's id (`RxContentV2.custom[id]`).
+   */
+  | (SectionBase & { kind: "list" });
 
 export type BodyConfig = {
   columns: 1 | 2;

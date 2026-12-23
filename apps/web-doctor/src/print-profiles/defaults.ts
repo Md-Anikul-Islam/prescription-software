@@ -133,6 +133,15 @@ export function sectionParts(s: Pick<BodySection, "kind"> & { builtin?: BuiltinS
   const box: PartDef = { key: "section", label: "Section", hint: "The box around the whole section. Its font, size and colour are the default for everything in it.", kind: "box" };
   const title: PartDef = { key: "title", label: "Title", hint: "The section heading" };
   const list: PartDef = { key: "list", label: "List", hint: "The list of items: indent and spacing around it, and the default font for the items.", kind: "box" };
+  if (s.kind === "list") {
+    return [
+      box,
+      title,
+      list,
+      { key: "entity", label: "Item", hint: "Each line of the section", example: "Low salt diet" },
+      { key: "note", label: "Note", hint: "Text after the first comma or colon", example: "3 months" },
+    ];
+  }
   if (s.kind !== "builtin" || !s.builtin) return [box, title];
   // The image has its own controls (position, width) in the drawer.
   if (s.builtin === "signature") return [box, { ...title, label: "Label", hint: "Printed under the signature" }];
@@ -231,8 +240,9 @@ export function builtinSection(builtin: BuiltinSection, column: 0 | 1): BodySect
   };
 }
 
-export function customSection(kind: "text" | "space", column: 0 | 1): BodySection {
+export function customSection(kind: "text" | "space" | "list", column: 0 | 1): BodySection {
   const base = { title: "Notes", show: true, column, style: defaultSectionStyle(kind) };
+  if (kind === "list") return { ...base, id: newId("lst"), kind };
   return kind === "text"
     ? { ...base, id: newId("txt"), kind, html: "" }
     : { ...base, id: newId("spc"), kind, height: len(20), ruled: false };
@@ -517,6 +527,7 @@ function normSection(v: unknown): BodySection | null {
     return { ...base, kind: "builtin", builtin, style: normStyle(s.style, defaultSectionStyle("builtin", builtin), { kind: "builtin", builtin }) };
   }
   if (s.kind === "text") return { ...base, kind: "text", html: str(s.html, ""), style: normStyle(s.style, defaultSectionStyle("text"), { kind: "text" }) };
+  if (s.kind === "list") return { ...base, kind: "list", style: normStyle(s.style, defaultSectionStyle("list"), { kind: "list" }) };
   if (s.kind === "space") {
     return {
       ...base,

@@ -33,7 +33,8 @@ export function SectionDrawer({
   const builtin = s.kind === "builtin" ? s.builtin : undefined;
   const isRx = builtin === "rx";
   const isSignature = builtin === "signature";
-  const isList = !!builtin && !isRx && !isSignature && builtin !== "followUp";
+  const isOwnList = s.kind === "list";
+  const isList = isOwnList || (!!builtin && !isRx && !isSignature && builtin !== "followUp");
   const [, pageH] = pageSizeMm(cfg.page);
   const colMm = columnWidthMm(cfg, cfg.body.columns === 1 ? 0 : s.column);
   const kind = builtin ? { kind: s.kind, builtin } : { kind: s.kind };
@@ -46,14 +47,24 @@ export function SectionDrawer({
     return () => onPart(null);
   }, [marked, onPart]);
 
+  // The parent passes a new onClose on every render; read it through a ref so the
+  // effects below run only when another section opens. Otherwise every keystroke
+  // re-ran the focus effect and pulled focus off the input being typed in.
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+
+  // Focus the heading once, when a section opens.
   useEffect(() => {
     head.current?.focus();
+  }, [s.id]);
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !(e.target as HTMLElement)?.closest?.(".ProseMirror")) onClose();
+      if (e.key === "Escape" && !(e.target as HTMLElement)?.closest?.(".ProseMirror")) closeRef.current();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, s.id]);
+  }, []);
 
   /** Edits this section in the config. */
   const edit = (fn: (x: BodySection) => void) =>
@@ -111,7 +122,7 @@ export function SectionDrawer({
           <LenInput value={st.spaceAfter} refMm={pageH} maxMm={40} label="Space after the section" onChange={(l) => setStyle({ spaceAfter: l ?? { v: 0, u: "mm" } })} />
         </label>
       </div>
-      {builtin && !isSignature && (
+      {(builtin || isOwnList) && !isSignature && (
         <div className="pp-row">
           <Segmented
             legend="When the prescription has nothing here"

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { builtInConfig, defaultConfig, normalizeConfig } from "./defaults.ts";
+import { builtInConfig, customSection, defaultConfig, normalizeConfig, sectionParts } from "./defaults.ts";
 import { resolveParts, TITLE_RULE } from "./style.ts";
 import { convertFont, convertLen } from "./units.ts";
 
@@ -161,6 +161,30 @@ describe("section styles (v5)", () => {
     assert.deepEqual(e.padding, { top: 0.05, right: 0, bottom: 0.05, left: 0.1, u: "in" });
     assert.deepEqual(e.border, { top: false, right: false, bottom: true, left: false, line: "dashed", width: 0.5, wu: "pt", color: "" });
     assert.deepEqual(e.radius, { v: 0.04, u: "in" });
+  });
+});
+
+describe("list sections (the doctor's own)", () => {
+  it("have item and note parts like the built-in lists", () => {
+    assert.deepEqual(
+      sectionParts({ kind: "list" }).map((p) => p.key),
+      ["section", "title", "list", "entity", "note"],
+    );
+  });
+
+  it("survive saving and loading with their id, title, column and style", () => {
+    const c = defaultConfig();
+    const s = customSection("list", 1);
+    s.title = "Diet chart";
+    s.style.marker = "dash";
+    c.body.sections.push(s);
+    const back = normalizeConfig(JSON.parse(JSON.stringify(c))).body.sections.find((x) => x.id === s.id);
+    assert.ok(back);
+    assert.equal(back.kind, "list");
+    assert.equal(back.title, "Diet chart");
+    assert.equal(back.column, 1);
+    assert.equal(back.style.marker, "dash");
+    assert.ok(back.style.parts.note);
   });
 });
 
