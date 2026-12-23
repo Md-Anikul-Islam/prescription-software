@@ -15,7 +15,7 @@ import { todayVisitDate, todayVisitDateCandidates } from "../common/visit-date";
 import { patientWhereFor } from "../patients/patient-access";
 import { loadEffectiveOrgControls } from "../org/org.module";
 import { PrismaService } from "../prisma/prisma.service";
-import { called, callNextIfAutomatic, frontPosition, lockQueue } from "./queue-flow";
+import { called, callNextIfAutomatic, frontPosition, lockQueue, markLeftRoom, markRoomIn } from "./queue-flow";
 import {
   DEFAULT_SETUP,
   feeFor,
@@ -214,7 +214,7 @@ export class QueueService {
         OR: [{ chamberId: dto.chamberId }, { chamberId: null, doctor: { chambers: { some: { chamberId: dto.chamberId } } } }],
       },
       orderBy: { createdAt: "asc" },
-      select: { id: true, visitType: true, feeBdt: true, discountBdt: true },
+      select: { visitType: true, feeBdt: true, discountBdt: true },
     });
     const visitType = dto.visitType ?? booked?.visitType ?? undefined;
     let type = visitType;
@@ -263,7 +263,6 @@ export class QueueService {
         });
       })
     );
-    if (booked) await this.prisma.appointment.update({ where: { id: booked.id }, data: { status: "arrived" } });
     return this.one(row.id);
   }
 
@@ -285,6 +284,8 @@ export class QueueService {
       const day = { chamberId, visitDate: existing.visitDate };
       if (nextStatus === "current") {
         // Only one "current" per chamber/day. The one sent back waits at the front.
+        const out = await tx.queueItem.findMany({ where: { ...day, status: "current", NOT: { id } }, select: { patientId: true } });
+        await markLeftRoom(tx, chamberId, out.map((r) => r.patientId), "confirmed");
         await tx.queueItem.updateMany({
           where: { ...day, status: "current", NOT: { id } },
           data: { status: "waiting", position: await frontPosition(tx, day) },
@@ -304,6 +305,10 @@ export class QueueService {
           ...(calling ? called() : {}),
         },
       });
+      if (calling) await markRoomIn(tx, chamberId, existing.patientId);
+      else if (existing.status === "current" && nextStatus && nextStatus !== "current") {
+        await markLeftRoom(tx, chamberId, [existing.patientId], nextStatus === "done" ? "completed" : "confirmed");
+      }
       // Saving a prescription twice must not call two patients.
       if (
         (nextStatus === "done" || nextStatus === "skipped") &&
@@ -350,12 +355,14 @@ export class QueueService {
         throw new NotFoundException(dto.id ? "This patient is no longer waiting" : "Nobody is waiting");
       }
       if (current && current.id !== target.id) {
+        await markLeftRoom(tx, dto.chamberId, [current.patientId], "completed");
         await tx.queueItem.updateMany({
           where: { chamberId: dto.chamberId, visitDate: current.visitDate, status: "current" },
           data: { status: "done" },
         });
       }
       await tx.queueItem.update({ where: { id: target.id }, data: called() });
+      await markRoomIn(tx, dto.chamberId, target.patientId);
       return target.id;
     });
     return this.one(id);

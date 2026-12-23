@@ -320,7 +320,7 @@ class PatientsController {
         id: a.id,
         date: a.date.toISOString().slice(0, 10),
         fromDay: a.fromDay?.toISOString().slice(0, 10) ?? null,
-        status: shownStatus(a.status, a.date.toISOString().slice(0, 10), clinicDay(new Date()), false),
+        status: shownStatus(a.status, a.date.toISOString().slice(0, 10), clinicDay(new Date())),
         chamber: a.chamber,
         prescriptionId: a.prescriptionId,
         createdAt: a.createdAt,

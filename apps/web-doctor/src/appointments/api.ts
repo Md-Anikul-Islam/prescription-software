@@ -7,5 +7,5 @@ export type Booking = { date: string; time: string; visitType?: VisitType; feeBd
 export const bookAppointment = (chamberId: string, patientId: string, b: Booking) =>
   request<Appointment>("/appointments", { method: "POST", body: JSON.stringify({ chamberId, patientId, ...b }) });
 
-export const changeAppointment = (id: string, b: Partial<Booking> & { status?: AppointmentStatus }) =>
+export const changeAppointment = (id: string, b: Partial<Booking> & { status?: AppointmentStatus; chamberId?: string }) =>
   request<Appointment>(`/appointments/${id}`, { method: "PATCH", body: JSON.stringify(b) });

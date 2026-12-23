@@ -8,7 +8,7 @@ import { getDialog } from "../lib/dialog";
 import { useT } from "../lib/i18n";
 import { useToast } from "../lib/toast";
 import { useQueue } from "../queue/store";
-import { typeLabel, useQueueActions } from "../queue/useQueueActions";
+import { typeLabel } from "../queue/useQueueActions";
 import { changeAppointment } from "./api";
 import { BookDialog } from "./BookDialog";
 import { addDays, clinicToday, clock, dayText, monthOf, rangeOf } from "./days";
@@ -19,7 +19,7 @@ const EVERY_MS = 15_000;
 
 export const STATUS_LABEL: Record<AppointmentStatus, string> = {
   confirmed: "Confirmed",
-  arrived: "Arrived",
+  room_in: "Room in",
   completed: "Completed",
   followup: "Follow-up",
   no_show: "No-show",
@@ -32,7 +32,6 @@ export function AppointmentsPage() {
   const tr = useT();
   const { chamberId } = useQueue();
   const { toast } = useToast();
-  const act = useQueueActions();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const today = clinicToday();
@@ -96,7 +95,7 @@ export function AppointmentsPage() {
       if (!ok) return;
     }
     try {
-      await changeAppointment(a.id, { status: next });
+      await changeAppointment(a.id, { status: next, ...(next === "room_in" && chamberId ? { chamberId } : {}) });
       toast(`${a.patient.name}: ${STATUS_LABEL[next].toLowerCase()}`, "ok");
     } catch (e) {
       toast(e instanceof Error ? e.message : "Could not change the status", "err");
@@ -104,9 +103,16 @@ export function AppointmentsPage() {
     void load();
   };
 
-  /** Opens the prescription editor with this patient. */
+  /** Opens the prescription editor with this patient; today's patient is brought into the room first. */
   const writeRx = async (a: Appointment) => {
     setOpening(a.id);
+    if (a.date === today && a.status === "confirmed") {
+      try {
+        await changeAppointment(a.id, { status: "room_in", ...(chamberId ? { chamberId } : {}) });
+      } catch (e) {
+        toast(e instanceof Error ? e.message : "Could not bring the patient in", "err");
+      }
+    }
     try {
       const p = await getPatient(a.patient.id);
       if (!p) throw new Error("Patient not found");
@@ -214,16 +220,11 @@ export function AppointmentsPage() {
                           )}
                           <select className={`q-input ap-status is-${a.status}`} aria-label={`Status of ${a.patient.name}`} value={a.status} onChange={(e) => void setStatus(a, e.target.value as AppointmentStatus)}>
                             {STATUSES.map((s) => (
-                              <option key={s} value={s}>
+                              <option key={s} value={s} disabled={s === "room_in" && d !== today && a.status !== "room_in"}>
                                 {STATUS_LABEL[s]}
                               </option>
                             ))}
                           </select>
-                          {d === today && a.status === "confirmed" && (
-                            <button type="button" className="btn btn-secondary btn-sm" disabled={act.busy} onClick={() => void act.add(a.patient, a.visitType).then(load)}>
-                              Arrived
-                            </button>
-                          )}
                           {!off && (
                             <button type="button" className="btn btn-sm" disabled={opening === a.id} onClick={() => void writeRx(a)}>
                               {opening === a.id ? "Opening…" : "Write Rx"}

@@ -866,7 +866,7 @@ model DoctorItem {
 /// A booked visit: a follow-up from a prescription (A-01), or booked directly.
 /// Follow-ups are one per doctor, patient and the visit day that set them, so
 /// saving the same visit again moves it instead of adding another.
-/// status: confirmed | arrived | completed | followup | no_show | cancelled
+/// status: confirmed | room_in | completed | followup | no_show | cancelled
 /// (see appointments/status.ts). A confirmed visit whose day has passed reads as no_show.
 model Appointment {
   id             String   @id @default(uuid())

@@ -30,7 +30,7 @@ export function QueueMenu() {
       {(close) => (
         <div className="qm">
           <div className="qm-line">
-            <small>In the room</small>
+            <small>Now seeing</small>
             <strong>{now ? `${now.serial} · ${now.patient?.name ?? ""}` : "Nobody"}</strong>
           </div>
           <div className="qm-line">

@@ -24,6 +24,9 @@ import { RolesGuard } from "../auth/roles.guard";
 import { assertChamberAccess as assertClinicChamberAccess } from "../common/clinic-scope";
 import { patientWhereFor } from "../patients/patient-access";
 import { PrismaService } from "../prisma/prisma.service";
+import { todayVisitDateCandidates } from "../common/visit-date";
+import { QueueModule } from "../queue/queue.module";
+import { QueueService } from "../queue/queue.service";
 import { feeFor, VISIT_TYPES } from "../queue/queue-rules";
 import { APPOINTMENT_STATUSES, OPEN_STATUSES, SEEN_STATUSES, shownStatus } from "./status";
 import { asDate, clinicDay, followUpDay, isoDay } from "./follow-up";
@@ -70,6 +73,8 @@ class ChangeDto {
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(1_000_000) discountBdt?: number;
   @IsOptional() @IsString() @MaxLength(300) note?: string;
   @IsOptional() @IsIn([...APPOINTMENT_STATUSES]) status?: string;
+  /** For "room_in" on a booking without a chamber: the chamber the doctor is in. */
+  @IsOptional() @IsUUID() chamberId?: string;
 }
 
 const WITH_PEOPLE = {
@@ -80,7 +85,29 @@ type Row = Prisma.AppointmentGetPayload<{ include: typeof WITH_PEOPLE }>;
 
 @Injectable()
 export class AppointmentsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly queue: QueueService,
+  ) {}
+
+  /**
+   * Brings the patient into the room: today's serial (given now when they
+   * have none) becomes the queue's current patient. Whoever was in goes back
+   * to the front of the waiting list.
+   */
+  private async bringIn(user: User, a: { patientId: string; chamberId: string | null; date: Date; visitType: string | null }, chamberId?: string) {
+    if (a.date.toISOString().slice(0, 10) !== clinicDay(new Date())) {
+      throw new BadRequestException("Only today's appointment can be brought into the room");
+    }
+    const where = a.chamberId ?? chamberId;
+    if (!where) throw new BadRequestException("Choose the chamber first");
+    const row =
+      (await this.prisma.queueItem.findFirst({
+        where: { chamberId: where, patientId: a.patientId, visitDate: { in: todayVisitDateCandidates() }, status: { in: ["waiting", "current"] } },
+        select: { id: true, status: true },
+      })) ?? (await this.queue.create(user, { chamberId: where, patientId: a.patientId, visitType: a.visitType ?? undefined }));
+    if (row.status !== "current") await this.queue.update(user, row.id, { status: "current" });
+  }
 
   /**
    * Keeps the visit's follow-up appointment in step with its prescription:
@@ -221,6 +248,7 @@ export class AppointmentsService {
       const doctor = await this.prisma.user.findUnique({ where: { id: was.doctorId }, select: { clinicId: true } });
       if (doctor?.clinicId !== user.clinicId) throw new ForbiddenException("Appointment is outside your clinic");
     }
+    if (dto.status === "room_in" && was.status !== "room_in") await this.bringIn(user, was, dto.chamberId);
     const status = dto.status ?? was.status;
     const moving = dto.date !== undefined && dto.date !== was.date.toISOString().slice(0, 10);
     // A visit that happened keeps its day; its status can still be corrected.
@@ -282,7 +310,7 @@ export class AppointmentsService {
         id: a.id,
         date,
         fromDay: a.fromDay?.toISOString().slice(0, 10) ?? null,
-        status: shownStatus(a.status, date, today, arrived),
+        status: shownStatus(a.status, date, today),
         time: a.time,
         visitType: a.visitType ?? "followup",
         feeBdt: a.feeBdt,
@@ -377,6 +405,7 @@ class AppointmentsController {
 }
 
 @Module({
+  imports: [QueueModule],
   controllers: [AppointmentsController],
   providers: [AppointmentsService],
   exports: [AppointmentsService],

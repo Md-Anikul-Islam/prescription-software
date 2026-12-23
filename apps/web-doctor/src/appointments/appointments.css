@@ -115,7 +115,7 @@
 }
 
 .ap-status.is-confirmed { color: var(--brand); }
-.ap-status.is-arrived { color: #1d5fa8; }
+.ap-status.is-room_in { color: #1d5fa8; }
 .ap-status.is-completed,
 .ap-status.is-followup { color: var(--ink-2); }
 .ap-status.is-no_show { color: var(--warn); }

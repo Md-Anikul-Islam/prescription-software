@@ -137,5 +137,5 @@ class QueueScreenController {
   }
 }
 
-@Module({ controllers: [QueueController, QueueScreenController], providers: [QueueService] })
+@Module({ controllers: [QueueController, QueueScreenController], providers: [QueueService], exports: [QueueService] })
 export class QueueModule {}

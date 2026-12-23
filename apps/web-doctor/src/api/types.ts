@@ -201,7 +201,7 @@ export interface RxLineDraft {
 export type FollowUpResult = { status: "booked" | "cancelled" | "none"; date?: string };
 
 /** Mirrors apps/api/src/appointments/status.ts. */
-export type AppointmentStatus = "confirmed" | "arrived" | "completed" | "followup" | "no_show" | "cancelled";
+export type AppointmentStatus = "confirmed" | "room_in" | "completed" | "followup" | "no_show" | "cancelled";
 
 /** A booked visit (GET /appointments): a follow-up from a prescription, or booked directly. */
 export type Appointment = {

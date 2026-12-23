@@ -123,10 +123,10 @@ export function QueuePage() {
         </p>
       )}
 
-      <section className="q-now" aria-label="In the room">
+      <section className="q-now" aria-label="Now seeing">
         <span className="q-now-serial">{current ? current.serial : "–"}</span>
         <div className="q-now-who">
-          <small>In the room</small>
+          <small>Now seeing</small>
           <strong>{current ? current.patient?.name : "Nobody"}</strong>
           {current ? (
             <span>
