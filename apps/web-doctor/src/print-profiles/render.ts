@@ -338,7 +338,8 @@ function renderRx(d: SheetData, st: SectionStyle, c: Ctx): string {
   const order = st.sigOrder.filter((k) => p[k]?.show);
   const cols = sigColumns(order.map((k) => p[k].width));
   const meds = d.medications.map((m) => {
-    const name = [m.form, m.brandName, m.strength].filter(Boolean).join(" ");
+    // Alternate brands follow the name: "Tab. Napa 500 mg / Tab. Ace 500 mg".
+    const name = [[m.form, m.brandName, m.strength].filter(Boolean).join(" "), ...(m.alternates ?? [])].join(" / ");
     const values: Record<SigPart, string> = {
       dose: [m.dose, m.frequency].filter(Boolean).join(" · "),
       duration: m.duration,
@@ -352,13 +353,32 @@ function renderRx(d: SheetData, st: SectionStyle, c: Ctx): string {
           ? `<div class="pp-p-generic" data-part="generic" style="${join(textCss(p.generic, o), boxCss(p.generic))}">${mark(p.generic, esc(m.genericName))}</div>`
           : ` ${span("pp-p-generic", partCss(p.generic, o), mark(p.generic, `(${esc(m.genericName)})`), "generic")}`;
     }
+    // When later doses follow, the part printed last ends with the joiner: "…১৫ দিন, এরপর,".
+    const then = m.steps?.length ? m.then.trim() : "";
+    let thenOnly = "";
+    if (then) {
+      const last = order.filter((k) => values[k]).pop();
+      if (last) values[last] = `${values[last]}, ${then},`;
+      else thenOnly = `${then},`;
+    }
     // Schedule, duration and remarks share one row, in their order and widths, so every medicine lines up.
-    const sig = order.length && order.some((k) => values[k])
+    let sig = order.length && order.some((k) => values[k])
       ? `<div class="pp-sig" data-part="instructions" style="grid-template-columns:${cols}">${order
           .map((k) => `<span class="pp-p-${k}" data-part="${k}" style="${join(textCss(p[k], o), boxCss(p[k]))}">${mark(p[k], esc(values[k]))}</span>`)
           .join("")}</div>`
       : "";
-    return `<div class="pp-med-head">${entity}${generic}</div>${sig}`;
+    // Step rows span the full width: the dose style without the dose column's width.
+    const stepDose = (html: string) => `<div class="pp-sig is-step">${span("pp-p-dose", join(textCss(p.dose, o), boxCss(p.dose)), mark(p.dose, html), "dose")}</div>`;
+    if (thenOnly) sig += stepDose(esc(thenOnly));
+    // Later doses, each on its own full-width row: a step's own medicine (like the name), or a dose.
+    const steps = (m.steps ?? [])
+      .map((r) =>
+        r.kind === "med"
+          ? `<div class="pp-med-head is-step">${span("pp-p-entity", partCss(p.entity, o), mark(p.entity, esc(r.text)), "entity")}</div>`
+          : stepDose(esc(r.text)),
+      )
+      .join("");
+    return `<div class="pp-med-head">${entity}${generic}</div>${sig}${steps}`;
   });
   return renderItems(meds, st, c, "pp-meds");
 }

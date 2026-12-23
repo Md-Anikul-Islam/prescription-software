@@ -90,6 +90,32 @@ describe("parseContentV2", () => {
     assert.deepEqual(out.rx, []);
   });
 
+  it("keeps alternates and dose steps, drops empty ones, and defaults the step joiner", () => {
+    const line = { ...full().rx[0] };
+    const out = parseContentV2({
+      ...empty(),
+      rx: [
+        {
+          ...line,
+          alternates: [{ brand: "Ace", generic: "Paracetamol", form: "tab", strength: "500 mg", junk: 1 }, { generic: "no brand" }],
+          steps: [
+            { dose: "1+0+1", unit: "tablet", timing: "", duration: "7d" },
+            { joiner: " তারপর ", med: { brand: "Napa Extra", form: "tab" }, dose: "0+0+1", unit: "tablet", timing: "", duration: "1m" },
+            "x",
+          ],
+        },
+      ],
+    });
+    assert.deepEqual(out.rx[0].alternates, [{ brand: "Ace", generic: "Paracetamol", form: "tab", strength: "500 mg" }]);
+    assert.deepEqual(out.rx[0].steps, [
+      { joiner: "এরপর", dose: "1+0+1", unit: "tablet", timing: "", duration: "7d" },
+      { joiner: "তারপর", med: { brand: "Napa Extra", generic: "", form: "tab", strength: "" }, dose: "0+0+1", unit: "tablet", timing: "", duration: "1m" },
+    ]);
+    const legacy = toLegacy(out, "2026-12-23").lines[0];
+    assert.equal(legacy.brand, "tab Napa / tab Ace 500 mg");
+    assert.equal(legacy.instructions, "if fever; এরপর, 1+0+1 tablet, 7d, তারপর, tab Napa Extra: 0+0+1 tablet, 1m");
+  });
+
   it("defaults or drops bad enum values", () => {
     const out = parseContentV2({
       ...empty(),

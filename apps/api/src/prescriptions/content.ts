@@ -55,7 +55,13 @@ export type RxLine = {
   doseSource: DoseSource;
   confirmed: boolean;
   allergyOverride?: string;
+  /** Other brands allowed instead, printed "Napa / Ace". */
+  alternates?: RxMed[];
+  /** Later dose steps, printed under the first: "এরপর ১+০+১ টি, ৭ দিন". */
+  steps?: RxStep[];
 };
+export type RxMed = { medicineId?: string; brand: string; generic: string; form: string; strength: string };
+export type RxStep = { joiner: string; med?: RxMed; dose: string; unit: string; timing: string; duration: string; note?: string };
 export type PlanItem = {
   termId?: string;
   label: string;
@@ -161,6 +167,42 @@ function dur(v: unknown): Dur | undefined {
 
 function teeth(v: unknown): Teeth | undefined {
   const out = [...new Set(list(v, 60).filter((t): t is string => typeof t === "string" && TOOTH.test(t)))];
+  return out.length ? out : undefined;
+}
+
+const MAX_ALTERNATES = 6;
+const MAX_STEPS = 8;
+const DEFAULT_JOINER = "এরপর";
+
+function rxMed(v: unknown): RxMed | undefined {
+  const o = obj(v);
+  const brand = str(o?.brand);
+  if (!o || !brand) return undefined;
+  return compact({
+    medicineId: str(o.medicineId, 80),
+    brand,
+    generic: str(o.generic) ?? "",
+    form: str(o.form, 40) ?? "",
+    strength: str(o.strength, 120) ?? "",
+  } as RxMed);
+}
+
+function rxSteps(v: unknown): RxStep[] | undefined {
+  const out = list(v, MAX_STEPS)
+    .map((x): RxStep | null => {
+      const o = obj(x);
+      if (!o) return null;
+      return compact({
+        joiner: typeof o.joiner === "string" ? o.joiner.trim().slice(0, 60) : DEFAULT_JOINER,
+        med: rxMed(o.med),
+        dose: str(o.dose, 120) ?? "",
+        unit: str(o.unit, 40) ?? "",
+        timing: str(o.timing, 120) ?? "",
+        duration: str(o.duration, 120) ?? "",
+        note: str(o.note, MAX_NOTE),
+      } as RxStep);
+    })
+    .filter((x): x is RxStep => !!x);
   return out.length ? out : undefined;
 }
 
@@ -277,6 +319,11 @@ export function parseContentV2(raw: unknown): RxContentV2 {
         doseSource: oneOf(o.doseSource, DOSE_SOURCES) ?? "manual",
         confirmed: o.confirmed === true,
         allergyOverride: str(o.allergyOverride, MAX_NOTE),
+        alternates: (() => {
+          const alts = list(o.alternates, MAX_ALTERNATES).map(rxMed).filter((m): m is RxMed => !!m);
+          return alts.length ? alts : undefined;
+        })(),
+        steps: rxSteps(o.steps),
       } as RxLine);
     })
     .filter((x): x is RxLine => !!x);
@@ -399,6 +446,22 @@ export function addDays(iso: string, days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
+/**
+ * The line's note followed by its later dose steps, as plain text. Each joiner
+ * closes the part before it, as on the pad: "if fever; এরপর, tab Ace: 1+0+1 tablet, 7d".
+ */
+function withSteps(l: RxLine): string | undefined {
+  const steps = (l.steps ?? []).filter((st) => st.dose || st.duration || st.med);
+  const join = (j?: string) => (j?.trim() ? `${j.trim()},` : "");
+  const parts = steps.map((st, k) => {
+    const med = st.med ? `${[st.med.form, st.med.brand, st.med.strength].filter(Boolean).join(" ")}: ` : "";
+    const sig = [[st.dose, st.unit].filter(Boolean).join(" "), st.timing, st.duration, st.note].filter(Boolean).join(", ");
+    return [`${med}${sig}`, join(steps[k + 1]?.joiner)].filter(Boolean).join(", ");
+  });
+  const text = parts.length ? [join(steps[0].joiner), ...parts].filter(Boolean).join(" ") : "";
+  return [l.note, text].filter(Boolean).join("; ") || undefined;
+}
+
 /** Plain-text legacy fields from content. `today` is yyyy-mm-dd, for a follow-up given in days. */
 export function toLegacy(c: RxContentV2, today: string): LegacyFields {
   const cc = c.cc.map((i) => {
@@ -425,14 +488,17 @@ export function toLegacy(c: RxContentV2, today: string): LegacyFields {
     lines: c.rx.map((l) =>
       compact({
         medicineId: l.medicineId,
-        brand: [l.form, l.brand].filter(Boolean).join(" "),
+        brand: [
+          [l.form, l.brand].filter(Boolean).join(" "),
+          ...(l.alternates ?? []).map((m) => [m.form, m.brand, m.strength].filter(Boolean).join(" ")),
+        ].join(" / "),
         generic: l.generic || undefined,
         strength: l.strength || undefined,
         dose: [l.dose, l.unit].filter(Boolean).join(" ") || undefined,
         frequency: l.timing || undefined,
         duration: l.duration || undefined,
-        instructions: l.note,
-        instructionsBn: l.note,
+        instructions: withSteps(l),
+        instructionsBn: withSteps(l),
       } as LegacyLine),
     ),
   };
