@@ -1,26 +1,39 @@
-import { useState, type DragEvent } from "react";
-import { customSection } from "../defaults";
-import { contentWidthMm, sectionKindLabel } from "../layout";
-import type { BodySection, LenUnit } from "../types";
-import { convertLen } from "../units";
+import { useEffect, useState, type DragEvent } from "react";
+import { customSection, defaultSectionStyle } from "../defaults";
+import { columnWidthMm, contentWidthMm, sectionKindLabel } from "../layout";
+import { ELEMENT_BASE, ELEMENT_LABELS, partFamily } from "../style";
+import type { BodySection, ElementKey, LenUnit } from "../types";
+import { convertLen, unitMax, unitStep } from "../units";
 import { LenInput, NumberInput, Segmented, Toggle, UnitSelect } from "./fields";
 import { SectionDrawer } from "./SectionDrawer";
+import { StyleEditor, type StyleTarget } from "./StyleEditor";
 import type { TabProps } from "./tabs";
 
 /**
  * Body: one or two columns laid out like the page. Tick = include the section
- * in this profile; Edit opens the section's drawer (title, list style, and a
- * font/size/width per part). Sections can be dragged between columns.
+ * in this profile; Edit opens the section's drawer (title, list style, and the
+ * style of each part). "Style for all sections" sets the look every section
+ * follows. Sections can be dragged between columns.
  */
-export function BodyTab({ cfg, update, editingId, onEdit }: TabProps & { editingId: string | null; onEdit: (id: string | null) => void }) {
+export function BodyTab({
+  cfg,
+  update,
+  editingId,
+  onEdit,
+  onPart,
+}: TabProps & { editingId: string | null; onEdit: (id: string | null) => void; onPart: (key: string | null) => void }) {
   const b = cfg.body;
   const [dragId, setDragId] = useState<string | null>(null);
   const [dropCol, setDropCol] = useState<0 | 1 | null>(null);
+  const [stylingAll, setStylingAll] = useState(false);
   const editing = editingId ? b.sections.find((s) => s.id === editingId) : undefined;
   const full = contentWidthMm(cfg);
 
   if (editing) {
-    return <SectionDrawer cfg={cfg} update={update} section={editing} onClose={() => onEdit(null)} />;
+    return <SectionDrawer cfg={cfg} update={update} section={editing} onClose={() => onEdit(null)} onPart={onPart} />;
+  }
+  if (stylingAll) {
+    return <AllSectionsStyle cfg={cfg} update={update} onClose={() => setStylingAll(false)} onPart={onPart} />;
   }
 
   const columnOf = (s: BodySection): 0 | 1 => (b.columns === 1 ? 0 : s.column);
@@ -193,7 +206,7 @@ export function BodyTab({ cfg, update, editingId, onEdit }: TabProps & { editing
             <label htmlFor="pp-split">Left column width</label>
             <UnitSelect<LenUnit>
               value={b.split.u}
-              units={["pct", "mm", "px"]}
+              units={["pct", "mm", "px", "in"]}
               label="Left column width unit"
               onChange={(u) =>
                 update((c) => {
@@ -227,8 +240,8 @@ export function BodyTab({ cfg, update, editingId, onEdit }: TabProps & { editing
               <NumberInput
                 id="pp-split"
                 value={b.split.v}
-                max={b.split.u === "px" ? 1500 : 400}
-                step={b.split.u === "mm" ? 0.5 : 1}
+                max={unitMax(b.split.u, 400)}
+                step={unitStep(b.split.u)}
                 label="Left column width"
                 unit={b.split.u}
                 onChange={(n) => update((c) => void (c.body.split = { v: n, u: c.body.split.u }))}
@@ -239,14 +252,114 @@ export function BodyTab({ cfg, update, editingId, onEdit }: TabProps & { editing
         </div>
       )}
 
+      <div className="pp-row">
+        <button type="button" className="pp-btn" onClick={() => setStylingAll(true)}>
+          Style for all sections…
+        </button>
+        <p className="pp-hint pp-grow">Fonts, sizes, colours, spacing and borders of titles, items and notes, once for every section.</p>
+      </div>
+
       <p className="pp-hint">
         Tick a section to include it in this profile. Drag sections between columns (or use the arrows), and use <strong>Edit</strong> to
-        set the title, list style and the font, size and width of each part. You can also click a section in the preview.
+        set the title, list style and the style of each part. You can also click a section in the preview.
       </p>
 
       <div className={`pp-dgrid${b.columns === 2 ? " is-two" : ""}`} style={b.columns === 2 ? { gridTemplateColumns: `minmax(230px, ${splitPct}fr) minmax(230px, ${100 - splitPct}fr)` } : undefined}>
         {renderColumn(0)}
         {b.columns === 2 && renderColumn(1)}
+      </div>
+    </div>
+  );
+}
+
+const ALL_TARGETS: StyleTarget[] = [
+  { key: "section", label: ELEMENT_LABELS.section, kind: "box", hint: "The box around each section. Its font, size and colour are the default for everything in it." },
+  { key: "title", label: ELEMENT_LABELS.title, align: true, hint: "Every section heading. ℞ keeps its own symbol font and size unless you reset it in the ℞ section." },
+  { key: "list", label: ELEMENT_LABELS.list, kind: "box", hint: "Each list of items or medicines: indent, spacing around it, and the default font for its items." },
+  { key: "entity", label: ELEMENT_LABELS.entity, hint: "Each line of a section: complaint, finding, test, diagnosis, advice, medicine name, follow-up date." },
+  { key: "note", label: ELEMENT_LABELS.note, hint: "Text after the first comma or colon of a line, e.g. “2 days” in “Chest pain, 2 days”." },
+];
+
+/** True when a section changes a part that follows the style for all sections. */
+function hasOwnStyle(s: BodySection): boolean {
+  const kind = s.kind === "builtin" ? { kind: s.kind, builtin: s.builtin } : { kind: s.kind };
+  const seeded = defaultSectionStyle(s.kind, s.kind === "builtin" ? s.builtin : undefined).parts;
+  return Object.entries(s.style.parts).some(([k, p]) => partFamily(kind, k) && JSON.stringify(p.style) !== JSON.stringify(seeded[k]?.style ?? {}));
+}
+
+/** The look every section follows: section box, title, list, item and note. */
+function AllSectionsStyle({ cfg, update, onClose, onPart }: TabProps & { onClose: () => void; onPart: (key: string | null) => void }) {
+  const [selected, setSelected] = useState<ElementKey>("title");
+  const [hover, setHover] = useState<string | null>(null);
+  const style = cfg.body.style;
+  const own = cfg.body.sections.filter(hasOwnStyle);
+  const marked = hover ?? selected;
+
+  useEffect(() => {
+    onPart(marked);
+    return () => onPart(null);
+  }, [marked, onPart]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const followAll = () => {
+    if (!window.confirm(`Clear the style changes made in ${own.map((s) => s.title || "(no title)").join(", ")}, so they follow this style?`)) return;
+    update((c) => {
+      for (const s of c.body.sections) {
+        const kind = s.kind === "builtin" ? { kind: s.kind, builtin: s.builtin } : { kind: s.kind };
+        const seeded = defaultSectionStyle(s.kind, s.kind === "builtin" ? s.builtin : undefined).parts;
+        for (const [k, p] of Object.entries(s.style.parts)) if (partFamily(kind, k)) p.style = structuredClone(seeded[k]?.style ?? {});
+      }
+    });
+  };
+
+  return (
+    <div className="pp-drawer" role="region" aria-labelledby="pp-all-style-title">
+      <div className="pp-drawer-head">
+        <button type="button" className="pp-link-btn" onClick={onClose}>
+          ← All sections
+        </button>
+        <h2 id="pp-all-style-title">
+          Style for all sections <span className="pp-muted">· every section follows it</span>
+        </h2>
+        <button type="button" className="pp-btn is-primary is-small" onClick={onClose}>
+          Done
+        </button>
+      </div>
+
+      <section className="pp-group">
+        <p className="pp-hint">
+          Set the font, size, colour, spacing and borders once. A section can still change any part in its own <strong>Edit</strong>; ℞ schedule,
+          duration and remarks follow the section’s font.
+        </p>
+        <StyleEditor
+          targets={ALL_TARGETS}
+          selected={selected}
+          onSelect={(k) => setSelected(k as ElementKey)}
+          value={(k) => ({ ...ELEMENT_BASE[k as ElementKey], ...style[k as ElementKey], show: true, width: null })}
+          changed={(k) => Object.keys(style[k as ElementKey] ?? {}).length > 0}
+          onChange={(k, patch) => update((c) => void (c.body.style[k as ElementKey] = { ...c.body.style[k as ElementKey], ...patch }))}
+          onReset={(k) => update((c) => void (c.body.style[k as ElementKey] = {}))}
+          resetLabel="Reset"
+          onHover={setHover}
+          refMm={columnWidthMm(cfg, 0)}
+          inheritFont={selected === "section" ? "Same as page" : "Same as section"}
+        />
+      </section>
+
+      <div className="pp-drawer-foot">
+        <span className="pp-muted">
+          {own.length ? `${own.length} section${own.length > 1 ? "s" : ""} change${own.length > 1 ? "" : "s"} this style: ${own.map((s) => s.title || "(no title)").join(", ")}` : "Every section follows this style."}
+        </span>
+        {own.length > 0 && (
+          <button type="button" className="pp-btn" onClick={followAll}>
+            Make every section follow it
+          </button>
+        )}
       </div>
     </div>
   );

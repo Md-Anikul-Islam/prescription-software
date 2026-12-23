@@ -1,6 +1,6 @@
 import { FONT_FAMILIES, PAPER_MM, pageSizeMm } from "../defaults";
 import type { BandConfig, FontUnit, PaperSize, PrintProfileConfig } from "../types";
-import { UNIT_LABEL } from "../units";
+import { convertFont, FONT_UNITS, fontLimits, UNIT_LABEL, unitStep } from "../units";
 import { contentWidthMm } from "../layout";
 import { ColumnsControl, Field, LenInput, NumberInput, Segmented, SidesInput, TextStyleControls, Toggle, UnitSelect, type Update } from "./fields";
 import { RichTextEditor } from "./RichTextEditor";
@@ -91,12 +91,26 @@ export function PageTab({ cfg, update, name, onName }: TabProps & { name: string
         <Field label="Body text size">
           {(id) => (
             <span className="pp-num">
-              <NumberInput id={id} value={p.fontSize} min={5} max={40} step={0.5} onChange={(n) => update((c) => void (c.page.fontSize = n))} />
-              <UnitSelect<FontUnit> value={p.fontUnit} units={["pt", "px"]} label="Body text size unit" onChange={(u) => update((c) => {
-                // Keep the same size on paper: 1pt = 4/3 px.
-                c.page.fontSize = Math.round((u === "px" ? c.page.fontSize * (4 / 3) : c.page.fontSize * 0.75) * 2) / 2;
-                c.page.fontUnit = u;
-              })} />
+              <NumberInput
+                id={id}
+                value={p.fontSize}
+                min={fontLimits(p.fontUnit, 5, 40)[0]}
+                max={fontLimits(p.fontUnit, 5, 40)[1]}
+                step={unitStep(p.fontUnit)}
+                onChange={(n) => update((c) => void (c.page.fontSize = n))}
+              />
+              <UnitSelect<FontUnit>
+                value={p.fontUnit}
+                units={FONT_UNITS}
+                label="Body text size unit"
+                onChange={(u) =>
+                  update((c) => {
+                    // Keep the same size on paper.
+                    c.page.fontSize = convertFont(c.page.fontSize, c.page.fontUnit, u);
+                    c.page.fontUnit = u;
+                  })
+                }
+              />
             </span>
           )}
         </Field>

@@ -37,6 +37,8 @@ export function PrintProfileEditorPage() {
   const [tab, setTab] = useState<TabKey>("page");
   /** Body section open in the drawer (also outlined in the preview). */
   const [editingId, setEditingId] = useState<string | null>(null);
+  /** Part being styled (title, note…), marked in the preview: in the open section, or in every section. */
+  const [partHl, setPartHl] = useState<string | null>(null);
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
   useEffect(() => {
@@ -204,7 +206,7 @@ export function PrintProfileEditorPage() {
             )}
             {tab === "header" && <BandTab cfg={cfg} update={update} which="header" />}
             {tab === "patient" && <PatientTab cfg={cfg} update={update} />}
-            {tab === "body" && <BodyTab cfg={cfg} update={update} editingId={editingId} onEdit={setEditingId} />}
+            {tab === "body" && <BodyTab cfg={cfg} update={update} editingId={editingId} onEdit={setEditingId} onPart={setPartHl} />}
             {tab === "footer" && <BandTab cfg={cfg} update={update} which="footer" />}
           </div>
         </section>
@@ -220,6 +222,7 @@ export function PrintProfileEditorPage() {
             cfg={cfg}
             data={sample}
             highlightId={tab === "body" ? editingId : null}
+            highlightPart={tab === "body" ? partHl : null}
             onSectionClick={(sid) => {
               setTab("body");
               setEditingId(sid);
