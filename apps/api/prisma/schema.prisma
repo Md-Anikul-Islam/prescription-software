@@ -311,6 +311,7 @@ model Chamber {
   visitFeeReceipts   VisitFeeReceipt[]
   visitFeeDayCloses  ChamberDayClose[]
   homePatients       Patient[]
+  queuePause         QueuePause?
 
   @@map("chambers")
 }
@@ -629,6 +630,22 @@ model QueueSetup {
   chamber Chamber @relation(fields: [chamberId], references: [id], onDelete: Cascade)
 
   @@map("queue_setups")
+}
+
+/// An announcement on the waiting-room screen that pauses visits (one per chamber).
+model QueuePause {
+  chamberId String    @id @map("chamber_id")
+  text      String
+  textBn    String    @default("") @map("text_bn")
+  startedAt DateTime  @default(now()) @map("started_at")
+  /// Null = until the doctor resumes
+  until     DateTime?
+  /// Read the announcement aloud
+  speak     Boolean   @default(true)
+
+  chamber Chamber @relation(fields: [chamberId], references: [id], onDelete: Cascade)
+
+  @@map("queue_pauses")
 }
 
 model AuditLog {

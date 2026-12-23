@@ -63,6 +63,22 @@ export function useQueueActions() {
         const r = await queue.add(patient.id, visitType);
         return `${patient.name} · serial ${r.serial}`;
       }),
+    saveOrder: (items: string[], onSaved: () => void) =>
+      run(async () => {
+        await queue.saveOrder(items);
+        onSaved();
+        return items.some((k) => k.startsWith("a:")) ? "Order saved · booked patients got serials" : "Order saved";
+      }),
+    pause: (p: { text: string; textBn?: string; minutes: number | null; speak: boolean }) =>
+      run(async () => {
+        await queue.pause(p);
+        return p.minutes ? `Visits paused for ${p.minutes} min` : "Visits paused until you resume";
+      }),
+    resume: () =>
+      run(async () => {
+        await queue.resume();
+        return "Visits resumed";
+      }),
     openRx: (row: QueueRow) => {
       if (!row.patient) return;
       handOff({ patient: row.patient, repeat: null });

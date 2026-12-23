@@ -1,6 +1,11 @@
-/* Waiting-room screen. Every size is a share of the screen's own box (cqw/cqh), so the setup preview matches the TV. */
+/* Waiting-room screen. Every size is a share of the screen's own box (cqw/cqh), so the setup preview matches the TV.
+   Colours come from the setup: --scr-panel (queue), --scr-accent (highlight), --scr-bg (page), --scr-ink (page text). */
 
 .scr {
+  --scr-panel: #0d3f34;
+  --scr-accent: #1d8a6e;
+  --scr-bg: #ffffff;
+  --scr-ink: #15241f;
   width: 100%;
   height: 100%;
   container-type: size;
@@ -8,11 +13,11 @@
 
 .scr-in {
   display: grid;
-  grid-template: minmax(0, 1fr) auto / 38cqw minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
   width: 100%;
   height: 100%;
-  background: #fff;
-  color: #15241f;
+  background: var(--scr-bg);
+  color: var(--scr-ink);
   font-family: "Noto Sans", "Noto Sans Bengali", sans-serif;
   line-height: 1.25;
 }
@@ -27,16 +32,113 @@
 
 .scr-in h2 {
   display: flex;
+  justify-content: center;
   gap: 0.6em;
   font-size: 2cqw;
   font-weight: 500;
 }
 
+/* Top bar: software name, big clock, sponsor */
+.scr-top {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 2cqw;
+  padding: 1.6cqh 2.4cqw;
+  border-bottom: 1px solid color-mix(in srgb, var(--scr-ink) 14%, transparent);
+}
+
+.scr-brand {
+  display: grid;
+  min-width: 0;
+}
+
+.scr-brand strong {
+  color: var(--scr-accent);
+  font-size: 2.6cqw;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.scr-brand span,
+.scr-clock span {
+  overflow: hidden;
+  color: color-mix(in srgb, var(--scr-ink) 65%, transparent);
+  font-size: 1.4cqw;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scr-clock {
+  display: grid;
+  justify-items: center;
+}
+
+.scr-clock time {
+  font-size: min(5.4cqw, 10cqh);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.scr-sponsor {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 1cqw;
+  min-width: 0;
+  font-size: 1.5cqw;
+  font-weight: 600;
+}
+
+.scr-sponsor img {
+  max-width: 14cqw;
+  max-height: 7cqh;
+  object-fit: contain;
+}
+
+.scr-sponsor span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Main area: the parts of the chosen layout, side by side */
+.scr-main {
+  position: relative;
+  display: grid;
+  grid-auto-flow: column;
+  min-height: 0;
+}
+
+.is-doctor-left .scr-main {
+  grid-template-columns: 38cqw minmax(0, 1fr);
+}
+
+.is-doctor-right .scr-main {
+  grid-template-columns: minmax(0, 1fr) 38cqw;
+}
+
+.is-slides .scr-main {
+  grid-template-columns: 38cqw minmax(0, 1fr);
+}
+
+.scr-in.is-plain .scr-main {
+  grid-template-columns: 1fr;
+}
+
+.scr-part {
+  min-width: 0;
+  min-height: 0;
+}
+
+/* Queue panel */
 .scr-queue {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
+  height: 100%;
   min-height: 0;
-  background: #0d3f34;
+  background: var(--scr-panel);
   color: #fff;
 }
 
@@ -45,7 +147,7 @@
   justify-items: center;
   align-content: center;
   gap: 1cqh;
-  min-height: 46cqh;
+  min-height: 40cqh;
   padding: 3cqh 2cqw;
   text-align: center;
   animation: scr-call 1.1s ease-in-out 5;
@@ -53,11 +155,11 @@
 
 .scr-now h2,
 .scr-next h2 {
-  color: #a9d3c5;
+  color: color-mix(in srgb, #fff 70%, var(--scr-panel));
 }
 
 .scr-serial {
-  font-size: min(16cqw, 30cqh);
+  font-size: min(16cqw, 26cqh);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   line-height: 1;
@@ -74,7 +176,7 @@
 
 @keyframes scr-call {
   50% {
-    background: #1d8a6e;
+    background: var(--scr-accent);
   }
 }
 
@@ -82,7 +184,11 @@
   min-height: 0;
   padding: 2.4cqh 2.4cqw;
   overflow: hidden;
-  background: #0a2f27;
+  background: color-mix(in srgb, var(--scr-panel) 80%, #000);
+}
+
+.scr-next h2 {
+  justify-content: flex-start;
 }
 
 .scr-next ol {
@@ -95,7 +201,7 @@
   align-items: baseline;
   gap: 1.4cqw;
   padding: 0.7cqh 0;
-  font-size: min(2.3cqw, 4.6cqh);
+  font-size: min(2.4cqw, 4.6cqh);
 }
 
 .scr-next b {
@@ -111,29 +217,72 @@
   white-space: nowrap;
 }
 
-/* No slides: the queue takes the whole screen. */
-.scr-in.is-plain {
-  grid-template-columns: 1fr;
-}
-
+/* With the doctor card the queue reads top to bottom; alone it fills the screen, now beside next. */
 .is-plain .scr-queue {
-  grid-template: minmax(0, 1fr) / 60cqw minmax(0, 1fr);
+  grid-template: minmax(0, 1fr) / 58cqw minmax(0, 1fr);
 }
 
 .is-plain .scr-serial {
-  font-size: min(24cqw, 48cqh);
+  font-size: min(24cqw, 44cqh);
 }
 
 .is-plain .scr-next {
-  padding-top: 8cqh;
+  padding-top: 6cqh;
 }
 
 .is-plain .scr-next li {
   font-size: min(3cqw, 6.4cqh);
 }
 
+/* Doctor card */
+.scr-doc {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.2cqh;
+  height: 100%;
+  padding: 3cqh 3cqw;
+  text-align: center;
+}
+
+.scr-doc-photo {
+  width: min(16cqw, 30cqh);
+  height: min(16cqw, 30cqh);
+  margin-bottom: 1cqh;
+  border: 0.4cqw solid var(--scr-accent);
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.scr-doc h3 {
+  font-size: 3.2cqw;
+  font-weight: 800;
+  text-wrap: balance;
+}
+
+.scr-doc-deg {
+  font-size: 1.8cqw;
+  font-weight: 500;
+}
+
+.scr-doc-spec {
+  color: var(--scr-accent);
+  font-size: 2cqw;
+  font-weight: 700;
+}
+
+.scr-doc-info {
+  margin-top: 1cqh;
+  color: color-mix(in srgb, var(--scr-ink) 72%, transparent);
+  font-size: 1.6cqw;
+  white-space: pre-line;
+}
+
+/* Slides */
 .scr-slides {
   position: relative;
+  height: 100%;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
@@ -172,7 +321,7 @@
 
 .scr-words p {
   margin-top: 1cqh;
-  color: #43574f;
+  color: color-mix(in srgb, var(--scr-ink) 75%, transparent);
   font-size: 2cqw;
   white-space: pre-line;
 }
@@ -189,15 +338,49 @@
   font-size: 2.6cqw;
 }
 
+/* Announcement over the main area */
+.scr-pause {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 2cqh;
+  padding: 4cqh 8cqw;
+  background: var(--scr-panel);
+  color: #fff;
+  text-align: center;
+}
+
+.scr-pause h2 {
+  color: color-mix(in srgb, #fff 70%, var(--scr-panel));
+}
+
+.scr-pause p {
+  font-size: min(4.2cqw, 9cqh);
+  font-weight: 700;
+  text-wrap: balance;
+}
+
+.scr-pause-until {
+  display: flex;
+  gap: 1em;
+  padding: 1cqh 2cqw;
+  border-radius: 99px;
+  background: var(--scr-accent);
+  font-size: 2.2cqw;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Notice at the bottom */
 .scr-foot {
   display: flex;
-  grid-column: 1 / -1;
   align-items: center;
   gap: 2cqw;
   padding: 1.4cqh 2.4cqw;
-  border-top: 1px solid #dce6e1;
-  background: #fff;
-  font-size: 1.7cqw;
+  border-top: 1px solid color-mix(in srgb, var(--scr-ink) 14%, transparent);
+  font-size: 1.8cqw;
 }
 
 .scr-notice {
@@ -212,14 +395,10 @@
 .scr-off {
   display: flex;
   gap: 0.5em;
-  color: #9b1c1c;
+  color: #c62828;
 }
 
-.scr-foot time {
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
+/* The TV page */
 .scr-page {
   position: fixed;
   inset: 0;
@@ -236,21 +415,28 @@
   text-align: center;
 }
 
+/* Before the first press: a quiet hint, not a button on the screen. Any press starts sound and full screen. */
 .scr-start {
   position: fixed;
-  top: 24px;
-  right: 24px;
-  padding: 14px 22px;
+  inset: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 12px;
   border: 0;
-  border-radius: 8px;
-  background: #15241f;
-  color: #fff;
-  font-size: 1rem;
-  font-weight: 600;
+  background: transparent;
   cursor: pointer;
 }
 
-.scr-start:focus-visible {
+.scr-start span {
+  padding: 6px 12px;
+  border-radius: 6px;
+  background: rgb(0 0 0 / 55%);
+  color: #fff;
+  font-size: 0.85rem;
+}
+
+.scr-start:focus-visible span {
   outline: 3px solid #1f6feb;
   outline-offset: 2px;
 }

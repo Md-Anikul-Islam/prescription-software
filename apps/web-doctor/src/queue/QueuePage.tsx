@@ -1,54 +1,37 @@
-import {
-  closestCorners,
-  DndContext,
-  DragOverlay,
-  KeyboardSensor,
-  PointerSensor,
-  useDroppable,
-  useSensor,
-  useSensors,
-  type DragEndEvent,
-  type DragOverEvent,
-} from "@dnd-kit/core";
+import { closestCenter, DndContext, DragOverlay, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import type { Patient, QueueRow } from "../api/types";
+import type { QueueRow } from "../api/types";
 import { patientFacts } from "../editor/visit/pastVisit";
 import { doctorDoesOwnIntake, refreshChamberDeskStatus, subscribeChamberDesk } from "../lib/chamberAssistantPref";
 import { useT } from "../lib/i18n";
-import { BookDialog } from "../appointments/BookDialog";
-import { clock } from "../appointments/days";
 import { AddPatientDialog } from "./AddPatientDialog";
-import { neighbours, waitedText } from "./rules";
+import { useToast } from "../lib/toast";
+import { AnnounceDialog, pauseText } from "./AnnounceDialog";
+import { openLiveScreen } from "./api";
+import { waitedText } from "./rules";
 import { currentRow, refreshQueue, useQueue, waitingRows } from "./store";
-import { VISIT_TYPES, type VisitType } from "./types";
+import { VISIT_TYPES, type BookedPatient } from "./types";
 import { typeLabel, useQueueActions, type QueueActions } from "./useQueueActions";
 import "./queue.css";
 
-type Layout = "list" | "lanes";
-type LaneKey = "all" | VisitType;
-type Lanes = Partial<Record<LaneKey, string[]>>;
-
-const LAYOUT_KEY = "cos.queue.layout";
-const savedLayout = (): Layout => (localStorage.getItem(LAYOUT_KEY) === "list" ? "list" : "lanes");
-
 const facts = (r: QueueRow) => (r.patient ? patientFacts(r.patient) : "");
 
-/** The doctor's queue for today: call, reorder by dragging, and sort into new, follow-up and report. */
+/** Today's queue for the doctor: who is in, who waits, call, announce. The screen and voice live in Setup. */
 export function QueuePage() {
   const tr = useT();
   const { board, chamberId, error } = useQueue();
   const act = useQueueActions();
-  const [layout, setLayout] = useState<Layout>(savedLayout);
+  const { toast } = useToast();
   const [adding, setAdding] = useState(false);
-  const [booking, setBooking] = useState(false);
+  const [announcing, setAnnouncing] = useState(false);
   const [now, setNow] = useState(Date.now);
   const [, redraw] = useState(0);
 
   useEffect(() => {
-    const t = window.setInterval(() => setNow(Date.now()), 30_000);
+    const t = window.setInterval(() => setNow(Date.now()), 15_000);
     const unsub = subscribeChamberDesk(() => redraw((n) => n + 1));
     return () => {
       window.clearInterval(t);
@@ -74,12 +57,9 @@ export function QueuePage() {
   const waiting = waitingRows(board);
   const done = board?.rows.filter((r) => r.status === "done") ?? [];
   const skipped = board?.rows.filter((r) => r.status === "skipped") ?? [];
+  const booked = board?.booked ?? [];
   const solo = doctorDoesOwnIntake(chamberId);
-
-  const pickLayout = (l: Layout) => {
-    setLayout(l);
-    localStorage.setItem(LAYOUT_KEY, l);
-  };
+  const pause = board?.pause && (board.pause.until === null || Date.parse(board.pause.until) > now) ? board.pause : null;
 
   return (
     <div className="q">
@@ -88,27 +68,28 @@ export function QueuePage() {
           <h1>{tr("navQueue")}</h1>
           <p className="q-muted">
             {new Date(now).toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" })}
-            {board && ` · ${waiting.length} waiting · ${done.length} done`}
+            {board && ` · ${booked.length} booked · ${waiting.length} waiting · ${done.length} done`}
           </p>
         </div>
         <div className="q-tools">
-          <span className="hdr-seg" role="radiogroup" aria-label="Queue layout">
-            {(["list", "lanes"] as const).map((l) => (
-              <button key={l} type="button" role="radio" aria-checked={layout === l} className={layout === l ? "is-on" : ""} onClick={() => pickLayout(l)}>
-                {l === "list" ? "One list" : "New / Follow-up"}
-              </button>
-            ))}
-          </span>
           {solo && (
             <button type="button" className="btn btn-secondary" onClick={() => setAdding(true)}>
               + Add patient
             </button>
           )}
-          <button type="button" className="btn btn-secondary" onClick={() => setBooking(true)}>
-            + New appointment
+          <button type="button" className="btn btn-secondary" onClick={() => setAnnouncing(true)}>
+            Announcement
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            title="Opens the waiting-room screen in a new tab"
+            onClick={() => void openLiveScreen(chamberId).catch((e: unknown) => toast(e instanceof Error ? e.message : "Could not open the screen", "err"))}
+          >
+            Live preview ↗
           </button>
           <Link to="/queue/setup" className="btn btn-secondary">
-            Screen and voice setup
+            Setup
           </Link>
         </div>
       </header>
@@ -121,6 +102,18 @@ export function QueuePage() {
             Try again
           </button>
         </p>
+      )}
+
+      {pause && (
+        <section className="q-pause" role="status">
+          <div>
+            <strong>Visits paused</strong>
+            <span>{pauseText(pause, now)}</span>
+          </div>
+          <button type="button" className="btn" disabled={act.busy} onClick={() => void act.resume()}>
+            Resume visits
+          </button>
+        </section>
       )}
 
       <section className="q-now" aria-label="Now seeing">
@@ -142,7 +135,7 @@ export function QueuePage() {
               <button type="button" className="btn q-on-dark" onClick={() => act.openRx(current)}>
                 Write Rx
               </button>
-              <button type="button" className="btn q-on-dark" disabled={act.busy} onClick={() => void act.callRow(current)}>
+              <button type="button" className="btn q-on-dark" disabled={act.busy || !!pause} onClick={() => void act.callRow(current)}>
                 Call again
               </button>
               <button type="button" className="btn q-on-dark" disabled={act.busy} onClick={() => void act.skip(current)}>
@@ -153,7 +146,7 @@ export function QueuePage() {
               </button>
             </>
           )}
-          <button type="button" className="btn q-call" disabled={act.busy || !waiting.length} onClick={() => void act.callNext()}>
+          <button type="button" className="btn q-call" disabled={act.busy || !waiting.length || !!pause} title={pause ? "Visits are paused. Resume first." : undefined} onClick={() => void act.callNext()}>
             Call next
           </button>
         </div>
@@ -163,28 +156,14 @@ export function QueuePage() {
         !error && <p className="q-muted">Loading…</p>
       ) : (
         <>
-          <Waiting rows={waiting} layout={layout} now={now} act={act} empty={solo ? "Nobody is waiting. Use “Add patient” to give a serial." : "Nobody is waiting. Patients appear here when the assistant gives a serial."} />
-
-          {board.booked.length > 0 && (
-            <section className="q-card">
-              <h2 className="q-card-head">
-                Booked for today, not arrived <span>{board.booked.length}</span>
-              </h2>
-              <ul className="q-rows">
-                {board.booked.map((b) => (
-                  <li key={b.id} className="q-row">
-                    <span className="q-who">
-                      <strong>{b.patient.name}</strong>
-                      <small>{[b.time && clock(b.time), typeLabel(b.visitType), patientFacts(b.patient as Patient), b.patient.phone].filter(Boolean).join(" · ")}</small>
-                    </span>
-                    <button type="button" className="btn btn-secondary btn-sm" disabled={act.busy} onClick={() => void act.add(b.patient, b.visitType)}>
-                      Arrived
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
+          <TodayList
+            waiting={waiting}
+            booked={booked}
+            now={now}
+            act={act}
+            paused={!!pause}
+            empty={solo ? "Nobody is booked or waiting today. Use “Add patient” to give a serial." : "Nobody is booked or waiting today. Patients appear here when booked or given a serial."}
+          />
 
           {done.length + skipped.length > 0 && (
             <details className="q-card q-past">
@@ -211,119 +190,80 @@ export function QueuePage() {
         </>
       )}
 
-      {booking && (
-        <BookDialog
-          chamberId={chamberId}
-          onClose={() => setBooking(false)}
-          onSaved={() => {
-            setBooking(false);
-            void refreshQueue();
-          }}
-        />
-      )}
+      {announcing && <AnnounceDialog act={act} onClose={() => setAnnouncing(false)} />}
       {adding && <AddPatientDialog chamberId={chamberId} act={act} inQueue={new Set([...waiting, ...(current ? [current] : [])].map((r) => r.patientId))} onClose={() => setAdding(false)} />}
     </div>
   );
 }
 
-const laneOf = (lanes: Lanes, id: string) => (Object.keys(lanes) as LaneKey[]).find((k) => k === id || lanes[k]!.includes(id));
+type Item = { key: string; row: QueueRow; booked?: undefined } | { key: string; booked: BookedPatient; row?: undefined };
 
-/** The waiting patients, in one list or a lane per visit type. Dragging to another lane changes the visit type. */
-function Waiting({ rows, layout, now, act, empty }: { rows: QueueRow[]; layout: Layout; now: number; act: QueueActions; empty: string }) {
-  // While dragging, the page follows the hand, not the server.
-  const [drag, setDrag] = useState<{ id: string; from: LaneKey; lanes: Lanes } | null>(null);
+/**
+ * Today's list: waiting serials in calling order, then today's confirmed appointments by time.
+ * Dragging changes the order on screen only; Save order stores it, and booked patients get serials in that order.
+ */
+function TodayList({ waiting, booked, now, act, paused, empty }: { waiting: QueueRow[]; booked: BookedPatient[]; now: number; act: QueueActions; paused: boolean; empty: string }) {
+  const [draft, setDraft] = useState<string[] | null>(null);
+  const [dragging, setDragging] = useState<string | null>(null);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }));
-  const byId = new Map(rows.map((r) => [r.id, r]));
+  const items: Item[] = [...waiting.map((row) => ({ key: `q:${row.id}`, row })), ...booked.map((b) => ({ key: `a:${b.id}`, booked: b }))];
+  const byKey = new Map(items.map((i) => [i.key, i]));
+  const served = items.map((i) => i.key);
+  // Rows that arrive while arranging join at the end of the draft.
+  const keys = draft ? [...draft.filter((k) => byKey.has(k)), ...served.filter((k) => !draft.includes(k))] : served;
+  const dirty = !!draft && keys.join() !== served.join();
 
-  const ids = (t?: VisitType) => rows.filter((r) => !t || r.visitType === t).map((r) => r.id);
-  const lanes: Lanes = drag?.lanes ?? (layout === "list" ? { all: ids() } : { new: ids("new"), followup: ids("followup"), report: ids("report") });
-
-  const over = ({ active, over: target }: DragOverEvent) => {
-    if (!drag || !target) return;
-    const id = String(active.id);
-    const from = laneOf(drag.lanes, id);
-    const to = laneOf(drag.lanes, String(target.id));
-    if (!from || !to || from === to) return;
-    const there = drag.lanes[to]!;
-    const at = there.indexOf(String(target.id));
-    setDrag({
-      ...drag,
-      lanes: { ...drag.lanes, [from]: drag.lanes[from]!.filter((x) => x !== id), [to]: at < 0 ? [...there, id] : [...there.slice(0, at), id, ...there.slice(at)] },
-    });
+  const end = ({ active, over }: DragEndEvent) => {
+    setDragging(null);
+    if (!over || active.id === over.id) return;
+    setDraft(arrayMove(keys, keys.indexOf(String(active.id)), keys.indexOf(String(over.id))));
   };
+  const toFront = (key: string) => setDraft([key, ...keys.filter((k) => k !== key)]);
 
-  const end = ({ active, over: target }: DragEndEvent) => {
-    const id = String(active.id);
-    const was = drag;
-    setDrag(null);
-    if (!was || !target) return;
-    const lane = laneOf(was.lanes, id);
-    if (!lane) return;
-    let order = was.lanes[lane]!;
-    const at = order.indexOf(String(target.id));
-    if (at >= 0) order = arrayMove(order, order.indexOf(id), at);
-    const before = lane === "all" ? ids() : ids(lane);
-    if (lane === was.from && order.join() === before.join()) return;
-    void act.move(id, { ...neighbours(order, id), visitType: lane !== "all" && lane !== was.from ? lane : undefined });
-  };
+  if (!items.length) return <p className="q-card q-empty">{empty}</p>;
 
-  if (!rows.length) return <p className="q-card q-empty">{empty}</p>;
-
-  const dragged = drag && byId.get(drag.id);
+  const lifted = dragging ? byKey.get(dragging) : undefined;
   return (
-    <DndContext
-      sensors={sensors}
-      collisionDetection={closestCorners}
-      onDragStart={({ active }) => setDrag({ id: String(active.id), from: laneOf(lanes, String(active.id)) ?? "all", lanes })}
-      onDragOver={over}
-      onDragEnd={end}
-      onDragCancel={() => setDrag(null)}
-    >
-      <div className={`q-lanes${layout === "lanes" ? " is-split" : ""}`}>
-        {(Object.keys(lanes) as LaneKey[]).map((key) => {
-          const laneIds = lanes[key]!.filter((id) => byId.has(id));
-          return (
-            <Lane
-              key={key}
-              id={key}
-              ids={laneIds}
-              title={key === "all" ? "Waiting" : key === "new" ? "New patients" : typeLabel(key)}
-              action={
-                key !== "all" && (
-                  <button type="button" className="btn btn-ghost btn-sm" disabled={act.busy || !laneIds.length} onClick={() => void act.callNext(key)}>
-                    Call next {typeLabel(key).toLowerCase()}
-                  </button>
-                )
-              }
-            >
-              {laneIds.map((id) => (
-                <SortableRow key={id} row={byId.get(id)!} showType={key === "all"} now={now} act={act} isFirst={rows[0].id === id} firstId={rows[0].id} />
-              ))}
-            </Lane>
-          );
-        })}
-      </div>
-      <DragOverlay>{dragged && <div className="q-row is-lifted"><RowBody row={dragged} showType={layout === "list"} now={now} /></div>}</DragOverlay>
-    </DndContext>
-  );
-}
-
-function Lane({ id, ids, title, action, children }: { id: LaneKey; ids: string[]; title: string; action: ReactNode; children: ReactNode }) {
-  const { setNodeRef, isOver } = useDroppable({ id });
-  return (
-    <section className={`q-card q-lane${isOver ? " is-over" : ""}`}>
+    <section className={`q-card${dirty ? " is-dirty" : ""}`}>
       <header className="q-card-head">
         <h2>
-          {title} <span>{ids.length}</span>
+          Today's list{" "}
+          <span>
+            {waiting.length} waiting{booked.length > 0 && ` · ${booked.length} booked`}
+          </span>
         </h2>
-        {action}
+        <div className="q-order">
+          {dirty ? (
+            <>
+              <small>Order not saved</small>
+              <button type="button" className="btn btn-secondary btn-sm" disabled={act.busy} onClick={() => setDraft(null)}>
+                Undo
+              </button>
+            </>
+          ) : (
+            <small>Drag ⠿ to arrange</small>
+          )}
+          <button type="button" className="btn btn-sm" disabled={act.busy || !dirty} onClick={() => void act.saveOrder(keys, () => setDraft(null))}>
+            Save order
+          </button>
+        </div>
       </header>
-      <SortableContext items={ids} strategy={verticalListSortingStrategy}>
-        <ul className="q-rows" ref={setNodeRef}>
-          {children}
-          {!ids.length && <li className="q-drop">Drag a patient here</li>}
-        </ul>
-      </SortableContext>
+      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={({ active }) => setDragging(String(active.id))} onDragEnd={end} onDragCancel={() => setDragging(null)}>
+        <SortableContext items={keys} strategy={verticalListSortingStrategy}>
+          <ul className="q-rows">
+            {keys.map((key, i) => (
+              <SortableRow key={key} item={byKey.get(key)!} now={now} act={act} paused={paused} isFirst={i === 0} toFront={() => toFront(key)} />
+            ))}
+          </ul>
+        </SortableContext>
+        <DragOverlay>
+          {lifted && (
+            <div className="q-row is-lifted">
+              {lifted.row ? <RowBody row={lifted.row} now={now} /> : <BookedBody b={lifted.booked} />}
+            </div>
+          )}
+        </DragOverlay>
+      </DndContext>
     </section>
   );
 }
@@ -334,16 +274,20 @@ const Grip = () => (
   </svg>
 );
 
-function RowBody({ row, showType, now, grip }: { row: QueueRow; showType: boolean; now: number; grip?: ReactNode }) {
+function RowBody({ row, now, grip }: { row: QueueRow; now: number; grip?: ReactNode }) {
   return (
     <>
-      {grip ?? <span className="q-grip"><Grip /></span>}
+      {grip ?? (
+        <span className="q-grip">
+          <Grip />
+        </span>
+      )}
       <span className="q-serial">{row.serial}</span>
       <span className="q-who">
         <strong>{row.patient?.name ?? "Patient"}</strong>
         <small>{[facts(row), row.patient?.phone].filter(Boolean).join(" · ")}</small>
       </span>
-      {showType && <span className={`q-type is-${row.visitType}`}>{typeLabel(row.visitType)}</span>}
+      <span className={`q-type is-${row.visitType}`}>{typeLabel(row.visitType)}</span>
       <span className="q-wait" title="Waiting time">
         {waitedText(row.queuedAt, now)}
       </span>
@@ -351,27 +295,68 @@ function RowBody({ row, showType, now, grip }: { row: QueueRow; showType: boolea
   );
 }
 
-function SortableRow({ row, showType, now, act, isFirst, firstId }: { row: QueueRow; showType: boolean; now: number; act: QueueActions; isFirst: boolean; firstId: string }) {
-  const s = useSortable({ id: row.id });
-  const name = row.patient?.name ?? "patient";
+function BookedBody({ b, grip }: { b: BookedPatient; grip?: ReactNode }) {
+  const p = b.patient;
   return (
-    <li ref={s.setNodeRef} className={`q-row${s.isDragging ? " is-ghost" : ""}`} style={{ transform: CSS.Translate.toString(s.transform), transition: s.transition }}>
-      <RowBody
-        row={row}
-        showType={showType}
-        now={now}
-        grip={
-          <button type="button" className="q-grip" ref={s.setActivatorNodeRef} {...s.attributes} {...s.listeners} aria-label={`Move ${name}`}>
-            <Grip />
-          </button>
-        }
-      />
-      <button type="button" className="btn btn-secondary btn-sm" disabled={act.busy} onClick={() => void act.callRow(row)}>
+    <>
+      {grip ?? (
+        <span className="q-grip">
+          <Grip />
+        </span>
+      )}
+      <span className="q-serial q-time" title="Appointment time">
+        {b.time ?? "–"}
+      </span>
+      <span className="q-who">
+        <strong>{p.name}</strong>
+        <small>{[p.ageYears != null ? `${p.ageYears}y` : "", p.sex, p.phone].filter(Boolean).join(" · ")}</small>
+      </span>
+      <span className={`q-type is-${b.visitType}`}>{typeLabel(b.visitType)}</span>
+      <span className="q-booked">Booked</span>
+    </>
+  );
+}
+
+function SortableRow({ item, now, act, paused, isFirst, toFront }: { item: Item; now: number; act: QueueActions; paused: boolean; isFirst: boolean; toFront: () => void }) {
+  const s = useSortable({ id: item.key });
+  const name = item.row ? (item.row.patient?.name ?? "patient") : item.booked.patient.name;
+  const grip = (
+    <button type="button" className="q-grip" ref={s.setActivatorNodeRef} {...s.attributes} {...s.listeners} aria-label={`Move ${name}`}>
+      <Grip />
+    </button>
+  );
+  const style = { transform: CSS.Translate.toString(s.transform), transition: s.transition };
+  const cls = `q-row${s.isDragging ? " is-ghost" : ""}`;
+
+  if (item.booked) {
+    const b = item.booked;
+    return (
+      <li ref={s.setNodeRef} className={`${cls} is-booked`} style={style}>
+        <BookedBody b={b} grip={grip} />
+        <button type="button" className="btn btn-secondary btn-sm" disabled={act.busy} title="Patient has arrived: add to the waiting list" onClick={() => void act.add(b.patient, b.visitType)}>
+          Give serial
+        </button>
+        <RowMenu label={`More for ${name}`}>
+          {!isFirst && (
+            <button type="button" role="menuitem" onClick={toFront}>
+              Move to the front
+            </button>
+          )}
+        </RowMenu>
+      </li>
+    );
+  }
+
+  const row = item.row;
+  return (
+    <li ref={s.setNodeRef} className={cls} style={style}>
+      <RowBody row={row} now={now} grip={grip} />
+      <button type="button" className="btn btn-secondary btn-sm" disabled={act.busy || paused} onClick={() => void act.callRow(row)}>
         Call
       </button>
       <RowMenu label={`More for ${name}`}>
         {!isFirst && (
-          <button type="button" role="menuitem" onClick={() => void act.move(row.id, { beforeId: firstId })}>
+          <button type="button" role="menuitem" onClick={toFront}>
             Move to the front
           </button>
         )}

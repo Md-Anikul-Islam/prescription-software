@@ -61,7 +61,24 @@ export type QueueSlide = {
   on: boolean;
 };
 
+/** Waiting-room screen layouts: doctor card beside the queue, queue beside slides, or the queue alone. */
+export const SCREEN_LAYOUTS = ["doctor-left", "doctor-right", "slides", "queue"] as const;
+export type ScreenLayout = (typeof SCREEN_LAYOUTS)[number];
+
+/** Screen colours: the queue panel, its highlight, the page and the page's text. */
+export type ScreenTheme = { panel: string; accent: string; bg: string; ink: string };
+
+export type ScreenDoctor = { photo: string; name: string; degrees: string; specialty: string; info: string };
+
 export type QueueSetupConfig = {
+  layout: ScreenLayout;
+  /** Top left of the screen; empty hides it. */
+  brand: string;
+  /** Top right: a sponsor's logo and a short line. */
+  sponsor: { logo: string; text: string };
+  /** The doctor card. Empty name = filled from the doctor's profile on the screen. */
+  doctor: ScreenDoctor;
+  theme: ScreenTheme;
   lang: "en" | "bn" | "both";
   names: NameMode;
   heading: string;
@@ -86,7 +103,14 @@ export type QueueSetupConfig = {
   autoCall: boolean;
 };
 
+export const DEFAULT_THEME: ScreenTheme = { panel: "#0d3f34", accent: "#1d8a6e", bg: "#ffffff", ink: "#15241f" };
+
 export const DEFAULT_SETUP: QueueSetupConfig = {
+  layout: "doctor-left",
+  brand: "Clinical OS",
+  sponsor: { logo: "", text: "" },
+  doctor: { photo: "", name: "", degrees: "", specialty: "", info: "" },
+  theme: DEFAULT_THEME,
   lang: "both",
   names: "full",
   heading: "",
@@ -110,10 +134,21 @@ export const DEFAULT_SETUP: QueueSetupConfig = {
 };
 
 export const MAX_SLIDES = 12;
+
+/** An announcement that pauses visits: until a time, or until the doctor resumes (null). */
+export type QueuePauseState = { text: string; textBn: string; startedAt: Date; until: Date | null; speak: boolean };
+
+/** Whether a pause still holds. */
+export const pauseActive = (p: { until: Date | null } | null | undefined, now = new Date()): boolean => !!p && (p.until === null || p.until > now);
 /** Images are kept inline as data URLs; the request body limit is 4 MB. */
 export const MAX_SETUP_CHARS = 3_500_000;
 
 const IMAGE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/;
+const HTTPS_IMAGE = /^https:\/\/[^\s"'<>]{1,500}$/;
+const HEX = /^#[0-9a-f]{6}$/i;
+const image = (v: unknown, https = false) =>
+  typeof v === "string" && (IMAGE.test(v) || (https && HTTPS_IMAGE.test(v))) ? v : "";
+const color = (v: unknown, fallback: string) => (typeof v === "string" && HEX.test(v) ? v.toLowerCase() : fallback);
 
 const obj = (v: unknown): Record<string, unknown> =>
   v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
@@ -131,17 +166,36 @@ export function normalizeSetup(raw: unknown): QueueSetupConfig {
   const d = DEFAULT_SETUP;
   const slides = (Array.isArray(r.slides) ? r.slides : []).slice(0, MAX_SLIDES).map((x, i): QueueSlide => {
     const s = obj(x);
-    const image = typeof s.image === "string" && IMAGE.test(s.image) ? s.image : "";
     return {
       id: str(s.id, 40) || `s${i + 1}`,
-      image,
+      image: image(s.image),
       title: str(s.title, 120),
       text: str(s.text, 400),
       fit: pick(s.fit, ["cover", "contain"] as const, "cover"),
       on: bool(s.on, true),
     };
   });
+  const sponsor = obj(r.sponsor);
+  const doc = obj(r.doctor);
+  const theme = obj(r.theme);
   return {
+    // Setups saved before layouts existed keep their slides.
+    layout: pick(r.layout, SCREEN_LAYOUTS, slides.length ? "slides" : d.layout),
+    brand: typeof r.brand === "string" ? str(r.brand, 40) : d.brand,
+    sponsor: { logo: image(sponsor.logo), text: str(sponsor.text, 80) },
+    doctor: {
+      photo: image(doc.photo, true),
+      name: str(doc.name, 80),
+      degrees: str(doc.degrees, 160),
+      specialty: str(doc.specialty, 120),
+      info: str(doc.info, 400),
+    },
+    theme: {
+      panel: color(theme.panel, d.theme.panel),
+      accent: color(theme.accent, d.theme.accent),
+      bg: color(theme.bg, d.theme.bg),
+      ink: color(theme.ink, d.theme.ink),
+    },
     lang: pick(r.lang, ["en", "bn", "both"] as const, d.lang),
     names: pick(r.names, ["full", "short", "none"] as const, d.names),
     heading: str(r.heading, 80),

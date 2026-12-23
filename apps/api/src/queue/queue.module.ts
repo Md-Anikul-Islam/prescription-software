@@ -13,7 +13,7 @@ import {
   UseGuards,
 } from "@nestjs/common";
 import { Prisma, Role, User } from "@prisma/client";
-import { IsIn, IsInt, IsObject, IsOptional, IsUUID, Min } from "class-validator";
+import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsObject, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, ValidateIf } from "class-validator";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { Roles } from "../auth/roles.decorator";
 import { RolesGuard } from "../auth/roles.guard";
@@ -51,9 +51,26 @@ class MoveQueueDto {
   @IsOptional() @IsIn([...VISIT_TYPES]) visitType?: string;
 }
 
+class SaveOrderDto {
+  @IsUUID() chamberId!: string;
+  @IsArray()
+  @ArrayMaxSize(500)
+  @Matches(/^[qa]:[0-9a-f-]{36}$/i, { each: true })
+  items!: string[];
+}
+
 class SaveSetupDto {
   @IsUUID() chamberId!: string;
   @IsObject() config!: Record<string, unknown>;
+}
+
+class PauseDto {
+  @IsUUID() chamberId!: string;
+  @IsString() @MaxLength(300) text!: string;
+  @IsOptional() @IsString() @MaxLength(300) textBn?: string;
+  /** Minutes to pause; null or left out = until resumed. */
+  @IsOptional() @ValidateIf((_, v) => v !== null) @IsInt() @Min(1) @Max(240) minutes?: number | null;
+  @IsOptional() @IsBoolean() speak?: boolean;
 }
 
 class ChamberDto {
@@ -98,6 +115,21 @@ class QueueController {
   @Post("setup/new-link")
   newLink(@Req() req: Authed, @Body() dto: ChamberDto) {
     return this.queue.renewScreenKey(req.user, dto.chamberId);
+  }
+
+  @Post("pause")
+  pause(@Req() req: Authed, @Body() dto: PauseDto) {
+    return this.queue.pause(req.user, dto);
+  }
+
+  @Post("order")
+  saveOrder(@Req() req: Authed, @Body() dto: SaveOrderDto) {
+    return this.queue.saveOrder(req.user, dto.chamberId, dto.items);
+  }
+
+  @Post("resume")
+  resume(@Req() req: Authed, @Body() dto: ChamberDto) {
+    return this.queue.resume(req.user, dto.chamberId);
   }
 
   @Post()

@@ -1,6 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { asDate, clinicDay } from "../appointments/follow-up";
-import { normalizeSetup, QUEUE_ORDER } from "./queue-rules";
+import { normalizeSetup, pauseActive, QUEUE_ORDER } from "./queue-rules";
 
 type Tx = Prisma.TransactionClient;
 type Day = { chamberId: string; visitDate: Date };
@@ -58,6 +58,8 @@ export async function markLeftRoom(tx: Tx, chamberId: string, patientIds: string
 export async function callNextIfAutomatic(tx: Tx, day: Day) {
   const setup = await tx.queueSetup.findUnique({ where: { chamberId: day.chamberId }, select: { config: true } });
   if (!normalizeSetup(setup?.config).autoCall) return;
+  // An announcement is pausing visits.
+  if (pauseActive(await tx.queuePause.findUnique({ where: { chamberId: day.chamberId } }))) return;
   if (await tx.queueItem.findFirst({ where: { ...day, status: "current" }, select: { id: true } })) return;
   const next = await tx.queueItem.findFirst({ where: { ...day, status: "waiting" }, orderBy: QUEUE_ORDER });
   if (next) {
