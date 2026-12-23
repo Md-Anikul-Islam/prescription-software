@@ -257,6 +257,9 @@ const DoseField = observer(function DoseField({ line, set }: { line: RxLine; set
   const parsed = parseSlots(line.dose);
   const custom = !!line.dose.trim() && !parsed;
   const [count, setCount] = useState(parsed?.length ?? 3);
+  // Slots the doctor has already picked a value for: an untouched ০ becomes ১
+  // as its popover opens, but a ০ chosen on purpose stays ০.
+  const touched = useRef(new Set<number>());
 
   if (isTopical(line.form)) {
     return (
@@ -309,7 +312,15 @@ const DoseField = observer(function DoseField({ line, set }: { line: RxLine; set
               display={<span lang="bn">{toBn(v)}</span>}
               options={opts(DOSE_PAGE)}
               more={opts(DOSE_MORE)}
+              onOpen={() => {
+                if (v !== "0" || touched.current.has(si)) return;
+                touched.current.add(si);
+                const next = [...slots];
+                next[si] = "1";
+                set({ dose: joinSlots(next) });
+              }}
               onPick={(nv) => {
+                touched.current.add(si);
                 const next = [...slots];
                 next[si] = nv;
                 set({ dose: joinSlots(next) });
