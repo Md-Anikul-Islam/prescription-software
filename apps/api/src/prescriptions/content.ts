@@ -488,7 +488,10 @@ export function toLegacy(c: RxContentV2, today: string): LegacyFields {
     lines: c.rx.map((l) =>
       compact({
         medicineId: l.medicineId,
-        brand: [l, ...(l.alternates ?? [])].map((m) => [m.form, m.brand].filter(Boolean).join(" ")).join(" / "),
+        brand: [
+          [l.form, l.brand].filter(Boolean).join(" "),
+          ...(l.alternates ?? []).map((m) => [m.form, m.brand, m.strength].filter(Boolean).join(" ")),
+        ].join(" / "),
         generic: l.generic || undefined,
         strength: l.strength || undefined,
         dose: [l.dose, l.unit].filter(Boolean).join(" ") || undefined,

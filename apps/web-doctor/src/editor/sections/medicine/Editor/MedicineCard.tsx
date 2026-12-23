@@ -76,6 +76,9 @@ export const MedicineCard = observer(function MedicineCard({
   const total = doc.content.rx.length;
   const alts = line.alternates ?? [];
   const steps = line.steps ?? [];
+  // Bumped when a step is removed, so surviving steps remount instead of
+  // inheriting the removed step's DoseField state (its touched slots).
+  const [stepEpoch, setStepEpoch] = useState(0);
 
   return (
     <div className={`rxe-mcard${active ? " is-active" : ""}`} data-rx-index={index}>
@@ -91,7 +94,22 @@ export const MedicineCard = observer(function MedicineCard({
               <span className="rxe-alt-or" aria-hidden="true">
                 /
               </span>
-              <button type="button" className="rxe-alt-name" title="Make this the main medicine" onClick={() => set(promoteAlternate(line, ai))}>
+              <button
+                type="button"
+                className="rxe-alt-name"
+                title="Make this the main medicine"
+                onClick={() => {
+                  const alt = alts[ai];
+                  if (!alt) return;
+                  const patch = promoteAlternate(line, ai);
+                  if (alt.form && alt.form !== line.form) {
+                    const u = unitForForm(alt.form);
+                    patch.unit = u;
+                    if (line.steps?.length) patch.steps = line.steps.map((st) => (st.med ? st : { ...st, unit: u }));
+                  }
+                  set(patch);
+                }}
+              >
                 {medName(a)}
               </button>
               <button type="button" className="rxe-alt-x" aria-label={`Remove alternate ${a.brand}`} onClick={() => set({ alternates: removeAlternate(line, ai) })}>
@@ -141,7 +159,7 @@ export const MedicineCard = observer(function MedicineCard({
       <SigRow line={line} set={set} />
 
       {steps.map((_, si) => (
-        <StepRow key={si} doc={doc} index={index} si={si} />
+        <StepRow key={`${stepEpoch}-${si}`} doc={doc} index={index} si={si} onRemoved={() => setStepEpoch((e) => e + 1)} />
       ))}
 
       {steps.length < MAX_STEPS && (
@@ -187,7 +205,7 @@ const JOINER_OPTIONS = [...JOINER_CHOICES.map((j) => ({ value: j, label: j })), 
  * optional medicine of its own ("+ Other medicine"; else the line's), then the
  * same sig fields as the first dose.
  */
-const StepRow = observer(function StepRow({ doc, index, si }: { doc: RxDocument; index: number; si: number }) {
+const StepRow = observer(function StepRow({ doc, index, si, onRemoved }: { doc: RxDocument; index: number; si: number; onRemoved?: () => void }) {
   const line = doc.content.rx[index];
   const step = line?.steps?.[si];
   if (!line || !step) return null;
@@ -226,7 +244,16 @@ const StepRow = observer(function StepRow({ doc, index, si }: { doc: RxDocument;
           />
         )}
         <span className="rxe-step-rule" aria-hidden="true" />
-        <button type="button" className="rxe-mcard-x" aria-label={`Remove dose ${si + 2}`} title="Remove this dose" onClick={() => doc.updateItem("rx", index, { steps: removeStep(line, si) })}>
+        <button
+          type="button"
+          className="rxe-mcard-x"
+          aria-label={`Remove dose ${si + 2}`}
+          title="Remove this dose"
+          onClick={() => {
+            onRemoved?.();
+            doc.updateItem("rx", index, { steps: removeStep(line, si) });
+          }}
+        >
           ✕
         </button>
       </div>
@@ -260,6 +287,13 @@ const DoseField = observer(function DoseField({ line, set }: { line: RxLine; set
   // Slots the doctor has already picked a value for: an untouched ০ becomes ১
   // as its popover opens, but a ০ chosen on purpose stays ০.
   const touched = useRef(new Set<number>());
+  // A different medicine in this same card must not inherit those choices.
+  const medKey = `${line.medicineId ?? ""}|${line.brand}|${line.form}|${line.strength}`;
+  const medKeyRef = useRef(medKey);
+  if (medKeyRef.current !== medKey) {
+    medKeyRef.current = medKey;
+    touched.current = new Set();
+  }
 
   if (isTopical(line.form)) {
     return (

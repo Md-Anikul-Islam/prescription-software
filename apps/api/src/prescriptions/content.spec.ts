@@ -112,7 +112,7 @@ describe("parseContentV2", () => {
       { joiner: "তারপর", med: { brand: "Napa Extra", generic: "", form: "tab", strength: "" }, dose: "0+0+1", unit: "tablet", timing: "", duration: "1m" },
     ]);
     const legacy = toLegacy(out, "2026-12-23").lines[0];
-    assert.equal(legacy.brand, "tab Napa / tab Ace");
+    assert.equal(legacy.brand, "tab Napa / tab Ace 500 mg");
     assert.equal(legacy.instructions, "if fever; এরপর, 1+0+1 tablet, 7d, তারপর, tab Napa Extra: 0+0+1 tablet, 1m");
   });
 

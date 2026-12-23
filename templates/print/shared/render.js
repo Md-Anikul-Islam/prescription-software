@@ -145,8 +145,10 @@
   }
 
   /** The joiner that ends the first dose row when later doses follow: ", এরপর,". */
-  function medThen(m) {
-    return m.steps && m.steps.length && m.then ? `, ${escapeHtml(m.then)},` : "";
+  function medThen(m, hasSig) {
+    const then = String(m.then || "").trim();
+    if (!m.steps || !m.steps.length || !then) return "";
+    return `${hasSig ? ", " : ""}${escapeHtml(then)},`;
   }
 
   /** Later doses, one row each: a step's own medicine (bold), or a dose. */
@@ -169,7 +171,7 @@
           <td>
             <div class="med-name">${escapeHtml(m.genericName)} ${escapeHtml(m.strength)}</div>
             <div class="med-brand">${escapeHtml(m.form)}${m.brandName ? " · " + escapeHtml(m.brandName) : ""}${(m.alternates || []).map((a) => " / " + escapeHtml(a)).join("")}</div>
-            <div class="med-sig">${escapeHtml(m.dose)} · ${escapeHtml(m.frequency)} · ${escapeHtml(m.duration)}${m.route ? " · " + escapeHtml(m.route) : ""}${medThen(m)}</div>
+            <div class="med-sig">${escapeHtml(m.dose)} · ${escapeHtml(m.frequency)} · ${escapeHtml(m.duration)}${m.route ? " · " + escapeHtml(m.route) : ""}${medThen(m, !!(m.dose || m.frequency || m.duration || m.route))}</div>
             ${instrBlock}
             ${medStepsHtml(m)}
             ${m.prnMax ? `<div class="med-sig muted">${escapeHtml(m.prnMax)}</div>` : ""}
@@ -204,6 +206,7 @@
           m.brandName && m.genericName
             ? `<div class="med-brand muted small">${escapeHtml(m.genericName)}</div>`
             : "";
+        const thenText = medThen(m, !!(dose || freq || duration || instr));
         return `<li>
           <div>
             <div class="med-name">${medTitle(m)}</div>
@@ -212,7 +215,7 @@
               ${dose ? `<span class="med-dose">${dose}</span>` : ""}
               ${freq ? `<span class="med-freq">${freq}</span>` : ""}
               ${duration ? `<span class="med-duration">${duration}</span>` : ""}
-              ${instr}${medThen(m) ? `<span class="med-then">${medThen(m)}</span>` : ""}
+              ${instr}${thenText ? `<span class="med-then">${thenText}</span>` : ""}
             </div>
             ${medStepsHtml(m)}
           </div>
