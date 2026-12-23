@@ -16,13 +16,16 @@ import {
   UseGuards,
 } from "@nestjs/common";
 import { Prisma, PrescriptionStatus, Role, User } from "@prisma/client";
-import { IsIn, IsOptional, IsString, IsUUID, Matches, MaxLength } from "class-validator";
+import { Type } from "class-transformer";
+import { IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min } from "class-validator";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { Roles } from "../auth/roles.decorator";
 import { RolesGuard } from "../auth/roles.guard";
 import { assertChamberAccess as assertClinicChamberAccess } from "../common/clinic-scope";
 import { patientWhereFor } from "../patients/patient-access";
 import { PrismaService } from "../prisma/prisma.service";
+import { feeFor, VISIT_TYPES } from "../queue/queue-rules";
+import { APPOINTMENT_STATUSES, OPEN_STATUSES, SEEN_STATUSES, shownStatus } from "./status";
 import { asDate, clinicDay, followUpDay, isoDay } from "./follow-up";
 
 export type RxFollowUp = {
@@ -47,7 +50,11 @@ class BookDto {
   @IsUUID() chamberId!: string;
   @Matches(DAY) date!: string;
   @IsOptional() @Matches(TIME) time?: string;
-  @IsOptional() @IsIn(["new", "followup"]) visitType?: string;
+  @IsOptional() @IsIn([...VISIT_TYPES]) visitType?: string;
+  /** Visit fee in whole taka; left out = the chamber's fee for the visit type. */
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(1_000_000) feeBdt?: number;
+  /** Taka off the fee; 0 or left out = none. */
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(1_000_000) discountBdt?: number;
   @IsOptional() @IsString() @MaxLength(300) note?: string;
   /** For staff of a chamber with several doctors. A doctor always books for themselves. */
   @IsOptional() @IsUUID() doctorId?: string;
@@ -56,9 +63,13 @@ class BookDto {
 class ChangeDto {
   @IsOptional() @Matches(DAY) date?: string;
   @IsOptional() @Matches(TIME) time?: string;
-  @IsOptional() @IsIn(["new", "followup"]) visitType?: string;
+  @IsOptional() @IsIn([...VISIT_TYPES]) visitType?: string;
+  /** Visit fee in whole taka; left out = the chamber's fee for the visit type. */
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(1_000_000) feeBdt?: number;
+  /** Taka off the fee; 0 or left out = none. */
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(1_000_000) discountBdt?: number;
   @IsOptional() @IsString() @MaxLength(300) note?: string;
-  @IsOptional() @IsIn(["booked", "cancelled"]) status?: string;
+  @IsOptional() @IsIn([...APPOINTMENT_STATUSES]) status?: string;
 }
 
 const WITH_PEOPLE = {
@@ -85,26 +96,31 @@ export class AppointmentsService {
     const key = { doctorId: rx.doctorId, patientId: rx.patientId, fromDay: asDate(visitDay) };
 
     await this.prisma.appointment.updateMany({
-      where: { doctorId: rx.doctorId, patientId: rx.patientId, status: "booked", OR: [{ fromDay: { lt: asDate(visitDay) } }, { fromDay: null, date: { lte: asDate(visitDay) } }] },
-      data: { status: "done" },
+      where: { doctorId: rx.doctorId, patientId: rx.patientId, status: { in: OPEN_STATUSES }, OR: [{ fromDay: { lt: asDate(visitDay) } }, { fromDay: null, date: { lte: asDate(visitDay) } }] },
+      data: { status: "completed" },
+    });
+    // Today's visit reads "follow-up" while its prescription books the next one.
+    await this.prisma.appointment.updateMany({
+      where: { doctorId: rx.doctorId, patientId: rx.patientId, date: asDate(visitDay), status: { in: SEEN_STATUSES } },
+      data: { status: day ? "followup" : "completed" },
     });
 
     if (!day) {
       const r = await this.prisma.appointment.updateMany({
-        where: { ...key, status: "booked" },
+        where: { ...key, status: { in: OPEN_STATUSES } },
         data: { status: "cancelled", prescriptionId: rx.prescriptionId },
       });
       return { status: r.count ? "cancelled" : "none" };
     }
     // The same day was already booked directly: one appointment is enough, the follow-up.
     await this.prisma.appointment.updateMany({
-      where: { doctorId: rx.doctorId, patientId: rx.patientId, status: "booked", fromDay: null, date: asDate(day) },
+      where: { doctorId: rx.doctorId, patientId: rx.patientId, status: { in: OPEN_STATUSES }, fromDay: null, date: asDate(day) },
       data: { status: "cancelled" },
     });
     await this.prisma.appointment.upsert({
       where: { doctorId_patientId_fromDay: key },
-      create: { ...key, chamberId: rx.chamberId || null, date: asDate(day), status: "booked", prescriptionId: rx.prescriptionId },
-      update: { chamberId: rx.chamberId || null, date: asDate(day), status: "booked", prescriptionId: rx.prescriptionId },
+      create: { ...key, chamberId: rx.chamberId || null, date: asDate(day), status: "confirmed", visitType: "followup", prescriptionId: rx.prescriptionId },
+      update: { chamberId: rx.chamberId || null, date: asDate(day), status: "confirmed", prescriptionId: rx.prescriptionId },
     });
     return { status: "booked", date: day };
   }
@@ -116,7 +132,7 @@ export class AppointmentsService {
   /** The same day can be booked again after a cancellation, but not twice. */
   private async assertFree(doctorId: string, patientId: string, day: string, exceptId?: string) {
     const taken = await this.prisma.appointment.findFirst({
-      where: { doctorId, patientId, status: "booked", date: asDate(day), NOT: exceptId ? { id: exceptId } : undefined },
+      where: { doctorId, patientId, status: { in: OPEN_STATUSES }, date: asDate(day), NOT: exceptId ? { id: exceptId } : undefined },
       select: { id: true },
     });
     if (taken) throw new ConflictException("This patient already has an appointment on that day");
@@ -146,9 +162,11 @@ export class AppointmentsService {
 
     const patient = await this.prisma.patient.findFirst({
       where: { AND: [{ id: dto.patientId }, patientWhereFor(user)] },
-      select: { id: true },
+      select: { id: true, name: true, phone: true, ageYears: true },
     });
     if (!patient) throw new NotFoundException("Patient not found");
+    const missing = [!patient.name?.trim() && "name", !patient.phone?.trim() && "mobile number", patient.ageYears == null && "age"].filter(Boolean);
+    if (missing.length) throw new BadRequestException(`Add the patient's ${missing.join(" and ")} before booking`);
     await this.assertFree(doctorId, dto.patientId, day);
 
     const seen =
@@ -159,6 +177,12 @@ export class AppointmentsService {
       }))
         ? "followup"
         : "new");
+    const chamber = await this.prisma.chamber.findUnique({
+      where: { id: dto.chamberId },
+      select: { feeBdt: true, feeFollowupBdt: true, feeReportBdt: true },
+    });
+    const feeBdt = dto.feeBdt ?? (chamber ? feeFor(chamber, seen) : undefined) ?? null;
+    if (dto.discountBdt && (feeBdt == null || dto.discountBdt > feeBdt)) throw new BadRequestException("The discount is more than the visit fee");
     let row;
     try {
       row = await this.prisma.appointment.create({
@@ -169,6 +193,9 @@ export class AppointmentsService {
           date: asDate(day),
           time: dto.time || null,
           visitType: seen,
+          feeBdt,
+          discountBdt: dto.discountBdt || null,
+          status: "confirmed",
           note: dto.note?.trim() || null,
         },
         include: WITH_PEOPLE,
@@ -194,11 +221,15 @@ export class AppointmentsService {
       const doctor = await this.prisma.user.findUnique({ where: { id: was.doctorId }, select: { clinicId: true } });
       if (doctor?.clinicId !== user.clinicId) throw new ForbiddenException("Appointment is outside your clinic");
     }
-    if (was.status === "done") throw new ConflictException("This visit is already done");
-
     const status = dto.status ?? was.status;
-    const day = dto.date ? this.bookableDay(dto.date) : was.date.toISOString().slice(0, 10);
-    if (status === "booked") await this.assertFree(was.doctorId, was.patientId, day, id);
+    const moving = dto.date !== undefined && dto.date !== was.date.toISOString().slice(0, 10);
+    // A visit that happened keeps its day; its status can still be corrected.
+    if (moving && (SEEN_STATUSES as string[]).includes(was.status)) throw new ConflictException("This visit is already done");
+    const day = moving ? this.bookableDay(dto.date!) : was.date.toISOString().slice(0, 10);
+    if ((OPEN_STATUSES as string[]).includes(status)) await this.assertFree(was.doctorId, was.patientId, day, id);
+    const fee = dto.feeBdt !== undefined ? dto.feeBdt : was.feeBdt;
+    const off = dto.discountBdt !== undefined ? dto.discountBdt : was.discountBdt;
+    if (off && (fee == null || off > fee)) throw new BadRequestException("The discount is more than the visit fee");
     let row;
     try {
       row = await this.prisma.appointment.update({
@@ -208,6 +239,8 @@ export class AppointmentsService {
           date: asDate(day),
           time: dto.time === undefined ? undefined : dto.time || null,
           visitType: dto.visitType,
+          feeBdt: dto.feeBdt,
+          discountBdt: dto.discountBdt === undefined ? undefined : dto.discountBdt || null,
           note: dto.note === undefined ? undefined : dto.note.trim() || null,
         },
         include: WITH_PEOPLE,
@@ -239,19 +272,23 @@ export class AppointmentsService {
     const cameChamber = new Set(
       here.map((q) => `${q.patientId}:${q.visitDate.toISOString().slice(0, 10)}:${q.chamberId}`),
     );
+    const today = clinicDay(new Date());
     return rows.map((a) => {
       const date = a.date.toISOString().slice(0, 10);
+      const arrived = a.chamberId
+        ? cameChamber.has(`${a.patientId}:${date}:${a.chamberId}`)
+        : cameAny.has(`${a.patientId}:${date}`);
       return {
         id: a.id,
         date,
         fromDay: a.fromDay?.toISOString().slice(0, 10) ?? null,
-        status: a.status,
+        status: shownStatus(a.status, date, today, arrived),
         time: a.time,
         visitType: a.visitType ?? "followup",
+        feeBdt: a.feeBdt,
+        discountBdt: a.discountBdt ?? 0,
         note: a.note ?? "",
-        arrived: a.chamberId
-          ? cameChamber.has(`${a.patientId}:${date}:${a.chamberId}`)
-          : cameAny.has(`${a.patientId}:${date}`),
+        arrived,
         chamberId: a.chamberId,
         prescriptionId: a.prescriptionId,
         patient: a.patient,
@@ -264,17 +301,18 @@ export class AppointmentsService {
    * Booked visits on a day (default today) or from `from` to `to`, finished
    * ones too with `all`. A doctor sees their own; chamber staff see their chamber's.
    */
-  async list(user: User, q: { chamberId?: string; date?: string; from?: string; to?: string; all?: string }) {
+  async list(user: User, q: { chamberId?: string; date?: string; from?: string; to?: string; all?: string; status?: string }) {
     const from = isoDay(q.from ?? q.date ?? clinicDay(new Date()));
     const to = isoDay(q.to ?? q.date ?? from);
     if (!from || !to) throw new BadRequestException("Dates must be YYYY-MM-DD");
-    if (Date.parse(to) < Date.parse(from) || Date.parse(to) - Date.parse(from) > 62 * 86_400_000) {
-      throw new BadRequestException("Ask for at most 62 days at a time");
+    if (Date.parse(to) < Date.parse(from) || Date.parse(to) - Date.parse(from) > 92 * 86_400_000) {
+      throw new BadRequestException("Ask for at most 3 months at a time");
     }
 
+    // Default: still expected. `all`: every status, cancelled ones too.
     const where: Prisma.AppointmentWhereInput = {
-      status: q.all ? { in: ["booked", "done"] } : "booked",
       date: { gte: asDate(from), lte: asDate(to) },
+      ...(q.all ? {} : { status: { in: OPEN_STATUSES } }),
     };
     if (user.role === Role.DOCTOR) {
       where.doctorId = user.id;
@@ -303,7 +341,8 @@ export class AppointmentsService {
       take: 1000,
       include: WITH_PEOPLE,
     });
-    return this.withArrived(rows);
+    const shown = await this.withArrived(rows);
+    return q.status ? shown.filter((a) => a.status === q.status) : shown;
   }
 }
 
@@ -321,8 +360,9 @@ class AppointmentsController {
     @Query("from") from?: string,
     @Query("to") to?: string,
     @Query("all") all?: string,
+    @Query("status") status?: string,
   ) {
-    return this.appointments.list(req.user, { chamberId, date, from, to, all });
+    return this.appointments.list(req.user, { chamberId, date, from, to, all, status });
   }
 
   @Post()

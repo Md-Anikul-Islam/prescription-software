@@ -1,7 +1,19 @@
 /** Queue rules without a database, so they can be tested on their own. */
 
-export const VISIT_TYPES = ["new", "followup"] as const;
+export const VISIT_TYPES = ["new", "followup", "report"] as const;
 export type VisitType = (typeof VISIT_TYPES)[number];
+
+export type ChamberFees = { feeBdt: number | null; feeFollowupBdt?: number | null; feeReportBdt?: number | null };
+
+/**
+ * The chamber's visit fee for a visit type. A follow-up or report fee left
+ * empty costs the same as a new visit. Undefined when no fee is set at all.
+ */
+export function feeFor(chamber: ChamberFees, type?: string | null): number | undefined {
+  const own = type === "followup" ? chamber.feeFollowupBdt : type === "report" ? chamber.feeReportBdt : null;
+  const fee = own ?? chamber.feeBdt;
+  return fee != null && fee >= 0 ? fee : undefined;
+}
 
 /** Queue order: staff's own order first, then serial. */
 export const QUEUE_ORDER = [{ position: "asc" as const }, { serial: "asc" as const }];

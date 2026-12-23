@@ -78,6 +78,9 @@ class CreateChamberDto {
   @IsOptional() @IsString() phone?: string;
   @IsOptional() @IsString() hours?: string;
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) feeBdt?: number;
+  /** Follow-up and report fees; null = same as feeBdt. */
+  @IsOptional() @Transform(emptyToNull) @ValidateIf((_, v) => v != null) @Type(() => Number) @IsInt() @Min(0) feeFollowupBdt?: number | null;
+  @IsOptional() @Transform(emptyToNull) @ValidateIf((_, v) => v != null) @Type(() => Number) @IsInt() @Min(0) feeReportBdt?: number | null;
   @IsOptional() @IsString() logoUrl?: string;
   @IsOptional() @IsString() padAccent?: string;
   @IsOptional() @IsIn(["a4", "a5"]) paperDefault?: string;
@@ -114,6 +117,9 @@ class UpdateChamberDto {
   @IsOptional() @IsString() phone?: string;
   @IsOptional() @IsString() hours?: string;
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) feeBdt?: number;
+  /** Follow-up and report fees; null = same as feeBdt. */
+  @IsOptional() @Transform(emptyToNull) @ValidateIf((_, v) => v != null) @Type(() => Number) @IsInt() @Min(0) feeFollowupBdt?: number | null;
+  @IsOptional() @Transform(emptyToNull) @ValidateIf((_, v) => v != null) @Type(() => Number) @IsInt() @Min(0) feeReportBdt?: number | null;
   @IsOptional() @IsString() logoUrl?: string;
   @IsOptional() @IsString() padAccent?: string;
   @IsOptional() @IsIn(["a4", "a5"]) paperDefault?: string;

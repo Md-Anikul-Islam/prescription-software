@@ -174,6 +174,8 @@ function mapChambers(user: Record<string, unknown>): Chamber[] {
         hours: String(c.hours || ""),
         fee: Number(c.feeBdt ?? 0),
         feeBdt: Number(c.feeBdt ?? 0),
+        feeFollowupBdt: c.feeFollowupBdt == null ? null : Number(c.feeFollowupBdt),
+        feeReportBdt: c.feeReportBdt == null ? null : Number(c.feeReportBdt),
         logoUrl: String(c.logoUrl || ""),
         padAccent: String(c.padAccent || "#0b5f4b"),
         paperDefault: String(c.paperDefault || "a5"),
@@ -204,6 +206,8 @@ function mapPatient(p: Record<string, unknown> | null): Patient | null {
     bloodGroup: String(p.bloodGroup || ""),
     address: String(p.address || ""),
     chronicMeds: (p.chronicMeds as string[]) || [],
+    referredBy: (p.referredBy as string[]) || [],
+    chamberId: p.chamberId ? String(p.chamberId) : null,
   };
 }
 
@@ -224,7 +228,7 @@ export function mapQueueRow(row: Record<string, unknown>): QueueRow {
         })
       : "—",
     chamberId: String(row.chamberId || ""),
-    visitType: row.visitType === "followup" ? "followup" : "new",
+    visitType: row.visitType === "followup" || row.visitType === "report" ? row.visitType : "new",
     queuedAt: row.createdAt ? String(row.createdAt) : undefined,
     calledAt: row.calledAt ? String(row.calledAt) : null,
     callCount: Number(row.callCount) || 0,
@@ -608,6 +612,8 @@ export type PatientUpdateFields = Partial<{
   chronicMeds: string[];
   allergies: string[];
   conditions: string[];
+  referredBy: string[];
+  chamberId: string | null;
 }>;
 
 /** Create a patient (doctor solo intake or assistant desk). */
@@ -617,6 +623,7 @@ export async function createPatient(body: {
   ageYears?: number;
   sex?: string;
   chamberId?: string;
+  referredBy?: string[];
 }): Promise<Patient> {
   const payload: Record<string, unknown> = {
     name: String(body.name || "").trim(),
@@ -625,6 +632,7 @@ export async function createPatient(body: {
   if (body.ageYears != null && Number.isFinite(body.ageYears)) payload.ageYears = body.ageYears;
   if (body.sex?.trim()) payload.sex = body.sex.trim();
   if (body.chamberId) payload.chamberId = body.chamberId;
+  if (body.referredBy?.length) payload.referredBy = body.referredBy;
   const row = await request<Record<string, unknown>>("/patients", {
     method: "POST",
     body: JSON.stringify(payload),
@@ -652,6 +660,9 @@ export async function createQueueItem(body: {
   });
   return mapQueueRow(row);
 }
+
+/** Referrers already used, most used first, for suggestions. */
+export const listReferrers = () => request<string[]>("/patients/referrers");
 
 /** PATCH clinical / demographic fields. Assistants cannot send allergies/conditions/chronicMeds. */
 export async function updatePatient(id: string, fields: PatientUpdateFields): Promise<Patient | null> {
@@ -924,6 +935,8 @@ export type CreateChamberBody = {
   phone?: string;
   hours?: string;
   feeBdt?: number;
+  feeFollowupBdt?: number | null;
+  feeReportBdt?: number | null;
   padAccent?: string;
   paperDefault?: "a4" | "a5";
   logoUrl?: string;
@@ -941,6 +954,8 @@ function mapChamberRow(row: Record<string, unknown>): Chamber {
     hours: String(row.hours || ""),
     fee: Number(row.feeBdt ?? 0),
     feeBdt: Number(row.feeBdt ?? 0),
+    feeFollowupBdt: row.feeFollowupBdt == null ? null : Number(row.feeFollowupBdt),
+    feeReportBdt: row.feeReportBdt == null ? null : Number(row.feeReportBdt),
     logoUrl: String(row.logoUrl || ""),
     padAccent: String(row.padAccent || "#0b5f4b"),
     paperDefault: String(row.paperDefault || "a5"),

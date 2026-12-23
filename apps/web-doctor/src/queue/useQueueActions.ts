@@ -6,7 +6,7 @@ import { useToast } from "../lib/toast";
 import * as queue from "./store";
 import type { VisitType } from "./types";
 
-export const typeLabel = (t?: VisitType) => (t === "followup" ? "Follow-up" : "New");
+export const typeLabel = (t?: VisitType) => (t === "followup" ? "Follow-up" : t === "report" ? "Report" : "New");
 const nameOf = (r: QueueRow) => r.patient?.name ?? "Patient";
 
 /** Queue buttons with their messages, for the header and the queue page. */

@@ -23,7 +23,7 @@ import { clock } from "../appointments/days";
 import { AddPatientDialog } from "./AddPatientDialog";
 import { neighbours, waitedText } from "./rules";
 import { currentRow, refreshQueue, useQueue, waitingRows } from "./store";
-import type { VisitType } from "./types";
+import { VISIT_TYPES, type VisitType } from "./types";
 import { typeLabel, useQueueActions, type QueueActions } from "./useQueueActions";
 import "./queue.css";
 
@@ -36,7 +36,7 @@ const savedLayout = (): Layout => (localStorage.getItem(LAYOUT_KEY) === "list" ?
 
 const facts = (r: QueueRow) => (r.patient ? patientFacts(r.patient) : "");
 
-/** The doctor's queue for today: call, reorder by dragging, and sort into new and follow-up. */
+/** The doctor's queue for today: call, reorder by dragging, and sort into new, follow-up and report. */
 export function QueuePage() {
   const tr = useT();
   const { board, chamberId, error } = useQueue();
@@ -228,7 +228,7 @@ export function QueuePage() {
 
 const laneOf = (lanes: Lanes, id: string) => (Object.keys(lanes) as LaneKey[]).find((k) => k === id || lanes[k]!.includes(id));
 
-/** The waiting patients, in one list or two lanes. Dragging to the other lane changes the visit type. */
+/** The waiting patients, in one list or a lane per visit type. Dragging to another lane changes the visit type. */
 function Waiting({ rows, layout, now, act, empty }: { rows: QueueRow[]; layout: Layout; now: number; act: QueueActions; empty: string }) {
   // While dragging, the page follows the hand, not the server.
   const [drag, setDrag] = useState<{ id: string; from: LaneKey; lanes: Lanes } | null>(null);
@@ -236,7 +236,7 @@ function Waiting({ rows, layout, now, act, empty }: { rows: QueueRow[]; layout: 
   const byId = new Map(rows.map((r) => [r.id, r]));
 
   const ids = (t?: VisitType) => rows.filter((r) => !t || r.visitType === t).map((r) => r.id);
-  const lanes: Lanes = drag?.lanes ?? (layout === "list" ? { all: ids() } : { new: ids("new"), followup: ids("followup") });
+  const lanes: Lanes = drag?.lanes ?? (layout === "list" ? { all: ids() } : { new: ids("new"), followup: ids("followup"), report: ids("report") });
 
   const over = ({ active, over: target }: DragOverEvent) => {
     if (!drag || !target) return;
@@ -279,7 +279,7 @@ function Waiting({ rows, layout, now, act, empty }: { rows: QueueRow[]; layout: 
       onDragEnd={end}
       onDragCancel={() => setDrag(null)}
     >
-      <div className={`q-lanes${layout === "lanes" ? " is-two" : ""}`}>
+      <div className={`q-lanes${layout === "lanes" ? " is-split" : ""}`}>
         {(Object.keys(lanes) as LaneKey[]).map((key) => {
           const laneIds = lanes[key]!.filter((id) => byId.has(id));
           return (
@@ -287,11 +287,11 @@ function Waiting({ rows, layout, now, act, empty }: { rows: QueueRow[]; layout: 
               key={key}
               id={key}
               ids={laneIds}
-              title={key === "all" ? "Waiting" : key === "new" ? "New patients" : "Follow-up"}
+              title={key === "all" ? "Waiting" : key === "new" ? "New patients" : typeLabel(key)}
               action={
                 key !== "all" && (
                   <button type="button" className="btn btn-ghost btn-sm" disabled={act.busy || !laneIds.length} onClick={() => void act.callNext(key)}>
-                    Call next {key === "new" ? "new" : "follow-up"}
+                    Call next {typeLabel(key).toLowerCase()}
                   </button>
                 )
               }
@@ -375,9 +375,11 @@ function SortableRow({ row, showType, now, act, isFirst, firstId }: { row: Queue
             Move to the front
           </button>
         )}
-        <button type="button" role="menuitem" onClick={() => void act.setType(row, row.visitType === "followup" ? "new" : "followup")}>
-          Change to {row.visitType === "followup" ? "new patient" : "follow-up"}
-        </button>
+        {VISIT_TYPES.filter((t) => t !== row.visitType).map((t) => (
+          <button key={t} type="button" role="menuitem" onClick={() => void act.setType(row, t)}>
+            Change to {t === "new" ? "new patient" : typeLabel(t).toLowerCase()}
+          </button>
+        ))}
         <button type="button" role="menuitem" onClick={() => act.openRx(row)}>
           Write Rx
         </button>

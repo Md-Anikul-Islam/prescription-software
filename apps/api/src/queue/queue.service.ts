@@ -8,6 +8,7 @@ import {
 import { Prisma, PrescriptionStatus, Role, type User } from "@prisma/client";
 import { randomBytes } from "node:crypto";
 import { asDate, clinicDay } from "../appointments/follow-up";
+import { OPEN_STATUSES, payable } from "../appointments/status";
 import { assertChamberAccess as assertClinicChamberAccess } from "../common/clinic-scope";
 import { allocateQueueSerial, withSerialRetry } from "../common/queue-serial";
 import { todayVisitDate, todayVisitDateCandidates } from "../common/visit-date";
@@ -17,6 +18,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import { called, callNextIfAutomatic, frontPosition, lockQueue } from "./queue-flow";
 import {
   DEFAULT_SETUP,
+  feeFor,
   MAX_SETUP_CHARS,
   movedOrder,
   normalizeSetup,
@@ -109,6 +111,24 @@ export class QueueService {
     });
   }
 
+  /**
+   * The fee after a change of visit type: the chamber's fee for the new type,
+   * unless staff set their own amount or it is already paid. Undefined = keep.
+   */
+  private async feeAfterTypeChange(id: string, type: string): Promise<number | undefined> {
+    const row = await this.prisma.queueItem.findUnique({
+      where: { id },
+      include: { ...WITH_PATIENT, chamber: { select: { feeBdt: true, feeFollowupBdt: true, feeReportBdt: true } } },
+    });
+    if (!row) return undefined;
+    const paid = await this.prisma.visitFeeReceipt.count({ where: { queueItemId: id, status: "ISSUED" } });
+    if (paid) return undefined;
+    const [was] = await this.withVisitType(row.chamberId, [row]);
+    if (was.visitType === type) return undefined;
+    if (row.feeBdt != null && row.feeBdt !== feeFor(row.chamber, was.visitType)) return undefined;
+    return feeFor(row.chamber, type);
+  }
+
   private async one(id: string) {
     const row = await this.prisma.queueItem.findUniqueOrThrow({ where: { id }, include: WITH_PATIENT });
     return (await this.withVisitType(row.chamberId, [row]))[0];
@@ -132,7 +152,7 @@ export class QueueService {
       this.prisma.queueSetup.findUnique({ where: { chamberId }, select: { updatedAt: true } }),
       this.prisma.appointment.findMany({
         where: {
-          status: "booked",
+          status: { in: OPEN_STATUSES },
           date: asDate(clinicDay(new Date())),
           // A doctor's bookings without a chamber show wherever that doctor works today.
           OR: [{ chamberId }, ...(user.role === Role.DOCTOR ? [{ chamberId: null }] : [])],
@@ -181,12 +201,38 @@ export class QueueService {
     if (!patient) throw new NotFoundException("Patient not found");
     const chamber = await this.prisma.chamber.findUnique({
       where: { id: dto.chamberId },
-      select: { feeBdt: true },
+      select: { feeBdt: true, feeFollowupBdt: true, feeReportBdt: true },
     });
     if (!chamber) throw new NotFoundException("Chamber not found");
     const visitDate = todayVisitDate();
-    const chamberFee = chamber.feeBdt != null && chamber.feeBdt >= 0 ? chamber.feeBdt : undefined;
-    const feeBdt = dto.feeBdt ?? chamberFee;
+    // A patient booked for today brings the visit type and fee agreed at booking.
+    const booked = await this.prisma.appointment.findFirst({
+      where: {
+        patientId: dto.patientId,
+        status: { in: OPEN_STATUSES },
+        date: asDate(clinicDay(new Date())),
+        OR: [{ chamberId: dto.chamberId }, { chamberId: null, doctor: { chambers: { some: { chamberId: dto.chamberId } } } }],
+      },
+      orderBy: { createdAt: "asc" },
+      select: { id: true, visitType: true, feeBdt: true, discountBdt: true },
+    });
+    const visitType = dto.visitType ?? booked?.visitType ?? undefined;
+    let type = visitType;
+    if (!type) {
+      const seen = await this.prisma.prescription.findFirst({
+        where: {
+          patientId: dto.patientId,
+          status: { not: PrescriptionStatus.DRAFT },
+          signedAt: { not: null },
+          doctor: { chambers: { some: { chamberId: dto.chamberId } } },
+        },
+        select: { id: true },
+      });
+      type = seen ? "followup" : "new";
+    }
+    const sameType = !dto.visitType || dto.visitType === booked?.visitType;
+    const bookedFee = booked && sameType ? payable(booked.feeBdt, booked.discountBdt) : undefined;
+    const feeBdt = dto.feeBdt ?? bookedFee ?? feeFor(chamber, type);
     const row = await withSerialRetry(() =>
       this.prisma.$transaction(async (tx) => {
         await lockQueue(tx, dto.chamberId);
@@ -210,13 +256,14 @@ export class QueueService {
             serial,
             feeBdt,
             vitalsJson: dto.vitalsJson,
-            visitType: dto.visitType,
+            visitType,
             visitDate,
             status: "waiting",
           },
         });
       })
     );
+    if (booked) await this.prisma.appointment.update({ where: { id: booked.id }, data: { status: "arrived" } });
     return this.one(row.id);
   }
 
@@ -227,6 +274,7 @@ export class QueueService {
   ) {
     const { chamberId } = await this.rowFor(user, id);
     const nextStatus = body.status !== undefined ? normalizeQueueStatus(body.status) : undefined;
+    const feeBdt = body.feeBdt ?? (body.visitType ? await this.feeAfterTypeChange(id, body.visitType) : undefined);
 
     await this.prisma.$transaction(async (tx) => {
       await lockQueue(tx, chamberId);
@@ -249,7 +297,7 @@ export class QueueService {
         where: { id },
         data: {
           status: nextStatus,
-          feeBdt: body.feeBdt,
+          feeBdt,
           vitalsJson: body.vitalsJson,
           visitType: body.visitType,
           ...(back ? { position: await frontPosition(tx, day) } : {}),
@@ -320,6 +368,7 @@ export class QueueService {
     dto: { beforeId?: string; afterId?: string; visitType?: string }
   ) {
     const { chamberId, visitDate } = await this.rowFor(user, id);
+    const feeBdt = dto.visitType ? await this.feeAfterTypeChange(id, dto.visitType) : undefined;
     await this.prisma.$transaction(async (tx) => {
       await lockQueue(tx, chamberId);
       const waiting = await tx.queueItem.findMany({
@@ -334,7 +383,10 @@ export class QueueService {
       for (const [i, rowId] of order.entries()) {
         const visitType = rowId === id ? dto.visitType : undefined;
         if (was.get(rowId) !== i + 1 || visitType) {
-          await tx.queueItem.update({ where: { id: rowId }, data: { position: i + 1, visitType } });
+          await tx.queueItem.update({
+            where: { id: rowId },
+            data: { position: i + 1, visitType, ...(visitType ? { feeBdt } : {}) },
+          });
         }
       }
     });

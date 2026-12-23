@@ -280,7 +280,12 @@ model Chamber {
   address      String?
   phone        String?
   hours        String?
+  /// Visit fee for a new patient (BDT)
   feeBdt       Int?     @map("fee_bdt")
+  /// Visit fee for a follow-up; null = same as feeBdt
+  feeFollowupBdt Int?   @map("fee_followup_bdt")
+  /// Visit fee for showing a report; null = same as feeBdt
+  feeReportBdt Int?     @map("fee_report_bdt")
   /// Optional letterhead logo (https URL or data URL)
   logoUrl      String?  @map("logo_url")
   /// Pad header accent colour (CSS hex)
@@ -305,6 +310,7 @@ model Chamber {
   appointments       Appointment[]
   visitFeeReceipts   VisitFeeReceipt[]
   visitFeeDayCloses  ChamberDayClose[]
+  homePatients       Patient[]
 
   @@map("chambers")
 }
@@ -356,11 +362,16 @@ model Patient {
   chronicMeds     String[] @default([]) @map("chronic_meds")
   allergies       String[] @default([])
   conditions      String[] @default([])
+  /// Who sent the patient: doctors, clinics, diagnostic centres (several allowed)
+  referredBy      String[] @default([]) @map("referred_by")
+  /// The patient's home chamber; staff can move them to another
+  chamberId       String?  @map("chamber_id")
   ownerDoctorId   String?  @map("owner_doctor_id")
   createdAt       DateTime @default(now()) @map("created_at")
   updatedAt       DateTime @updatedAt @map("updated_at")
 
   ownerDoctor   User?          @relation("PatientOwnerDoctor", fields: [ownerDoctorId], references: [id])
+  chamber       Chamber?       @relation(fields: [chamberId], references: [id], onDelete: SetNull)
   prescriptions Prescription[]
   queueItems    QueueItem[]
   labResults         LabObservation[]
@@ -369,6 +380,7 @@ model Patient {
 
   @@index([phone])
   @@index([name])
+  @@index([chamberId])
   @@map("patients")
 }
 
@@ -508,7 +520,7 @@ model QueueItem {
   visitDate   DateTime @default(now()) @map("visit_date") @db.Date
   /// Order in the queue; ties go by serial. New rows keep the default, so they join at the end.
   position    Int      @default(1000000)
-  /// new | followup when staff chose it; null = worked out from past prescriptions.
+  /// new | followup | report when staff chose it; null = worked out from past prescriptions.
   visitType   String?  @map("visit_type")
   /// Last call into the room, and how many times (a higher count = announce again).
   calledAt    DateTime? @map("called_at")
@@ -854,7 +866,8 @@ model DoctorItem {
 /// A booked visit: a follow-up from a prescription (A-01), or booked directly.
 /// Follow-ups are one per doctor, patient and the visit day that set them, so
 /// saving the same visit again moves it instead of adding another.
-/// status: booked | cancelled | done.
+/// status: confirmed | arrived | completed | followup | no_show | cancelled
+/// (see appointments/status.ts). A confirmed visit whose day has passed reads as no_show.
 model Appointment {
   id             String   @id @default(uuid())
   doctorId       String   @map("doctor_id")
@@ -865,10 +878,14 @@ model Appointment {
   fromDay        DateTime? @map("from_day") @db.Date
   /// Clinic time "HH:MM", when one was given
   time           String?
-  /// new | followup
+  /// new | followup | report
   visitType      String?  @map("visit_type")
+  /// Visit fee agreed at booking (BDT); fee less discount goes to the queue when the patient arrives
+  feeBdt         Int?     @map("fee_bdt")
+  /// Discount off the visit fee (BDT)
+  discountBdt    Int?     @map("discount_bdt")
   note           String?
-  status         String   @default("booked")
+  status         String   @default("confirmed")
   prescriptionId String?  @map("prescription_id")
   createdAt      DateTime @default(now()) @map("created_at")
   updatedAt      DateTime @updatedAt @map("updated_at")

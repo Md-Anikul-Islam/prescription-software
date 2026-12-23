@@ -1,7 +1,19 @@
 import type { QueueRow } from "../api/types";
 
 /** Mirrors apps/api/src/queue/queue-rules.ts. */
-export type VisitType = "new" | "followup";
+export type VisitType = "new" | "followup" | "report";
+
+export const VISIT_TYPES: VisitType[] = ["new", "followup", "report"];
+
+type ChamberFees = { feeBdt: number | null; feeFollowupBdt?: number | null; feeReportBdt?: number | null };
+
+/** Mirrors feeFor in apps/api/src/queue/queue-rules.ts: an empty follow-up or report fee costs the same as new. */
+export function chamberFee(c: ChamberFees | null | undefined, type?: VisitType): number | undefined {
+  if (!c) return undefined;
+  const own = type === "followup" ? c.feeFollowupBdt : type === "report" ? c.feeReportBdt : null;
+  const fee = own ?? c.feeBdt;
+  return fee != null && fee > 0 ? fee : undefined;
+}
 export type NameMode = "full" | "short" | "none";
 
 export type QueueSlide = {

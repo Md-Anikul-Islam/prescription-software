@@ -90,7 +90,11 @@ function Chart({ id }: { id: string }) {
         </span>
         <div className="pt-banner-main">
           <h1>{p.name}</h1>
-          <p>{[patientFacts(p), p.phone].filter(Boolean).join(" · ") || "No age, sex or mobile recorded"}</p>
+          <p>
+            {[patientFacts(p), p.phone].filter(Boolean).join(" · ") || "No age, sex or mobile recorded"}{" "}
+            {p.chamberId && <span className="chamber-tag">{session?.chambers.find((c) => c.id === p.chamberId)?.name ?? "Another chamber"}</span>}
+          </p>
+          {(p.referredBy?.length ?? 0) > 0 && <p className="pt-ref">Referred by {p.referredBy!.join(", ")}</p>}
           {p.allergies.length > 0 && <span className="pt-allergy">Allergic to {p.allergies.join(", ")}</span>}
         </div>
         <button type="button" className="btn btn-secondary" onClick={() => setEditing(true)}>

@@ -443,3 +443,8 @@ h1 .pt-muted {
     grid-column: 1;
   }
 }
+
+.pt-banner-main .pt-ref {
+  color: var(--muted);
+  font-size: 0.85rem;
+}

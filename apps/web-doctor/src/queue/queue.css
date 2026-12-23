@@ -200,8 +200,14 @@ textarea.q-input {
 }
 
 @media (min-width: 900px) {
-  .q-lanes.is-two {
-    grid-template-columns: 1fr 1fr;
+  .q-lanes.is-split {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1200px) {
+  .q-lanes.is-split {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
@@ -328,6 +334,11 @@ h2.q-card-head {
 .q-type.is-followup {
   background: var(--brand-soft);
   color: var(--brand);
+}
+
+.q-type.is-report {
+  background: color-mix(in srgb, var(--warn) 14%, transparent);
+  color: var(--warn);
 }
 
 .q-wait {
@@ -672,6 +683,24 @@ h2.q-card-head {
   background: var(--brand-soft);
   color: var(--brand);
   font-weight: 600;
+}
+
+.ap-type > span:first-child {
+  display: flex;
+  flex-direction: column;
+}
+
+.ap-fee {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+}
+
+.ap-fee .q-input {
+  width: 110px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 .ap-clash {
