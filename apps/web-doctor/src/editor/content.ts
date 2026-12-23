@@ -82,6 +82,26 @@ export type RxLine = {
   doseSource: DoseSource;
   confirmed: boolean;
   allergyOverride?: string;
+  /** Other brands the doctor allows instead, printed after the name: "Tab. Napa 500mg / Tab. Ace 500mg". */
+  alternates?: RxMed[];
+  /** Later dose steps of this medicine, printed under the first: "এরপর ১+০+১ টি, ৭ দিন". */
+  steps?: RxStep[];
+};
+
+/** A medicine named on an Rx line besides its main one (an alternate, or a step's own medicine). */
+export type RxMed = { medicineId?: string; brand: string; generic: string; form: string; strength: string };
+
+/** One later dose step of an Rx line (sections/medicine/steps.ts). */
+export type RxStep = {
+  /** Text printed before the step; "এরপর" unless the doctor changes it. */
+  joiner: string;
+  /** The medicine for this step, when it is not the line's own. */
+  med?: RxMed;
+  dose: string;
+  unit: string;
+  timing: string;
+  duration: string;
+  note?: string;
 };
 
 export type PlanItem = {

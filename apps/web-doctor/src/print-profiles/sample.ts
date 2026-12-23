@@ -18,7 +18,7 @@ export function samplePayload(doctor: DoctorProfile | undefined, chamber: Chambe
     meds: [
       { brand: "Amdocal", generic: "Amlodipine", form: "Tab.", strength: "5 mg", dose: "0+0+1", durationDays: 30, instructionBn: "খাবার পরে" },
       { brand: "Comet", generic: "Metformin", form: "Tab.", strength: "500 mg", dose: "1+0+1", durationDays: 30, instructionBn: "খাবারের সাথে" },
-      { brand: "Seclo", generic: "Omeprazole", form: "Cap.", strength: "20 mg", dose: "1+0+1", durationDays: 14, instructionBn: "খাবার আগে" },
+      { brand: "Seclo", generic: "Omeprazole", form: "Cap.", strength: "20 mg", dose: "1+0+1", durationDays: 14, instructionBn: "খাবার আগে", alternates: ["Cap. Losectil 20 mg"], then: "এরপর", steps: [{ text: "Cap. Losectil 20 mg", kind: "med" }, { text: "১+০+০ টি, খাবার আগে, ১ মাস", kind: "sig" }] },
     ],
     complaint: "Chest pain, 2 days\nPalpitation, 1 week",
     clinicalHistory: "Hypertension, 6 y\nType 2 diabetes, 3 y",

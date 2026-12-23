@@ -12,7 +12,7 @@ import { formatSection } from "../format";
 import { getSpecialtySection, type SectionKey } from "../sections";
 import { entDiagrams, entExam } from "../sections/specialties/ent/exam";
 import { addDays } from "../sections/followUp/model";
-import { formLabel, rxSigPartsBn } from "../sections/medicine/format";
+import { formLabel, medName, rxSigPartsBn, rxStepRowsBn } from "../sections/medicine/format";
 import { todayIso } from "../sections/shared/padFormat";
 
 /** One text line per item, as on the pad; a note follows in brackets. Group labels prefix their lines. */
@@ -86,19 +86,27 @@ export function legacyText(c: RxContentV2, today = todayIso()): LegacyText {
   };
 }
 
+function instructionsWithSteps(l: RxLine): string | undefined {
+  const { then, rows } = rxStepRowsBn(l);
+  const steps = rows.length ? [then.trim() && `${then.trim()},`, ...rows.map((r) => r.text)].filter(Boolean).join(" ") : "";
+  return [l.note?.trim(), steps].filter(Boolean).join("; ") || undefined;
+}
+
 /** A medication line in the sign API's shape. */
 function signLine(l: RxLine) {
   const p = rxSigPartsBn(l);
   return {
     ...(l.medicineId ? { medicineId: l.medicineId } : {}),
-    brand: [formLabel(l.form), l.brand].filter(Boolean).join(" "),
+    // Alternates ride on the brand ("Tab. Napa / Tab. Ace 500 mg") and later
+    // dose steps on the instructions, so old readers of `lines` still see them.
+    brand: [[formLabel(l.form), l.brand].filter(Boolean).join(" "), ...(l.alternates ?? []).map(medName)].join(" / "),
     generic: l.generic || undefined,
     strength: l.strength || undefined,
     dose: p.dose || undefined,
     frequency: p.timing || undefined,
     duration: p.duration || undefined,
-    instructions: l.note || undefined,
-    instructionsBn: l.note || undefined,
+    instructions: instructionsWithSteps(l),
+    instructionsBn: instructionsWithSteps(l),
   };
 }
 
@@ -144,6 +152,11 @@ export function printData(opts: {
       duration: p.duration,
       instruction: l.note ?? "",
       instructionBn: l.note ?? "",
+      alternates: (l.alternates ?? []).map(medName),
+      ...(() => {
+        const { then, rows } = rxStepRowsBn(l);
+        return rows.length ? { then, steps: rows } : { then: "", steps: [] };
+      })(),
     };
   });
   const payload = buildPayload({

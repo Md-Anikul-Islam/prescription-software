@@ -264,7 +264,8 @@ function renderRx(d: SheetData, st: SectionStyle, pageH: number): string {
   if (!d.medications.length) return "";
   const p = st.parts;
   const meds = d.medications.map((m) => {
-    const name = [m.form, m.brandName, m.strength].filter(Boolean).join(" ");
+    // Alternate brands follow the name: "Tab. Napa 500 mg / Tab. Ace 500 mg".
+    const name = [[m.form, m.brandName, m.strength].filter(Boolean).join(" "), ...(m.alternates ?? [])].join(" / ");
     const values: Record<SigPart, string> = {
       dose: [m.dose, m.frequency].filter(Boolean).join(st.sigSeparator),
       duration: m.duration,
@@ -279,6 +280,16 @@ function renderRx(d: SheetData, st: SectionStyle, pageH: number): string {
           : ` ${span("pp-p-generic", partCss(p.generic), `(${esc(m.genericName)})`)}`;
     }
     const order = st.sigOrder.filter((k) => p[k]?.show);
+    // When later doses follow, the part printed last ends with the joiner: "…১৫ দিন, এরপর,".
+    const then = m.steps?.length ? m.then.trim() : "";
+    let thenOnly = "";
+    if (then) {
+      const shown = order.filter((k) => values[k]);
+      const remarksBelow = st.sigLayout !== "columns" && !st.remarksSameLine && shown.includes("remarks");
+      const last = remarksBelow ? "remarks" : shown[shown.length - 1];
+      if (last) values[last] = `${values[last]}, ${then},`;
+      else thenOnly = `${then},`;
+    }
     let sig = "";
     if (st.sigLayout === "columns") {
       // Fixed-width cells so every medicine lines up; a cell without a width takes the rest.
@@ -297,7 +308,16 @@ function renderRx(d: SheetData, st: SectionStyle, pageH: number): string {
         sig += `<div class="pp-p-remarks" style="${textCss(p.remarks)}">${esc(values.remarks)}</div>`;
       }
     }
-    return `<div class="pp-med-head">${entity}${generic}</div>${sig}`;
+    if (thenOnly) sig += `<div class="pp-sig">${span("pp-p-dose", partCss(p.dose), esc(thenOnly))}</div>`;
+    // Later doses, each on its own row: a step's own medicine (like the name), or a dose.
+    const steps = (m.steps ?? [])
+      .map((r) =>
+        r.kind === "med"
+          ? `<div class="pp-med-head is-step">${span("pp-p-entity", partCss(p.entity), esc(r.text))}</div>`
+          : `<div class="pp-sig is-step">${span("pp-p-dose", partCss(p.dose), esc(r.text))}</div>`,
+      )
+      .join("");
+    return `<div class="pp-med-head">${entity}${generic}</div>${sig}${steps}`;
   });
   return renderItems(meds, st, pageH, "pp-meds");
 }

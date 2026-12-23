@@ -119,6 +119,9 @@ export function patientShareUrl(shareToken: string) {
   return `${patientAppBase()}/?token=${encodeURIComponent(shareToken)}`;
 }
 
+/** A printed row of a medicine's later doses. */
+type StepRow = { text: string; kind: "med" | "sig" };
+
 async function loadAsset(relPath: string): Promise<string> {
   if (window.clinicalOSDesktop?.readPrintAsset) {
     return window.clinicalOSDesktop.readPrintAsset(relPath);
@@ -267,6 +270,12 @@ export function buildPayload(ctx: PadCtx) {
         quantity: "",
         instruction: String(m.instruction || ""),
         instructionBn: String(m.instructionBn || ""),
+        /** Other brands allowed instead ("Tab. Ace 500 mg"), printed after the name. */
+        alternates: Array.isArray(m.alternates) ? (m.alternates as unknown[]).map(String).filter(Boolean) : [],
+        /** The joiner the first dose row ends with ("…১৫ দিন, এরপর,"), when later doses follow. */
+        then: String(m.then || ""),
+        /** Later dose rows: a step's own medicine, or a dose (sections/medicine/format.ts rxStepRowsBn). */
+        steps: Array.isArray(m.steps) ? (m.steps as StepRow[]).filter((r) => r && typeof r.text === "string" && r.text) : [],
         prnMax: "",
         substitutionAllowed: true,
       };

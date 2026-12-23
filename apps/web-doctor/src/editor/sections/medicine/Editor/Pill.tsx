@@ -55,6 +55,7 @@ export function Pill({
   label,
   lang,
   className = "",
+  onOpen,
 }: {
   value: string;
   /** What the pill shows; defaults to the matching option's label, else the value. */
@@ -70,6 +71,8 @@ export function Pill({
   label: string;
   lang?: string;
   className?: string;
+  /** Called as the popover opens (not when it closes). */
+  onOpen?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const [showMore, setShowMore] = useState(false);
@@ -120,7 +123,10 @@ export function Pill({
         aria-expanded={open}
         aria-label={`${label}: ${typeof shown === "string" ? shown : value || "not set"}`}
         disabled={disabled}
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => {
+          if (!open) onOpen?.();
+          setOpen(!open);
+        }}
         lang={lang}
       >
         <span className="rxe-pill-val">{shown}</span>
