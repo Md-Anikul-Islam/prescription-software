@@ -8,17 +8,21 @@ import DOMPurify from "dompurify";
 import { splitTeeth, teethCross } from "../editor/sections/specialties/dentistry/teeth";
 import { ENT_DIAGRAMS } from "../editor/sections/specialties/ent/diagrams";
 import type { buildPayload } from "../lib/padPrint";
-import { pageSizeMm } from "./defaults";
+import { BANGLA_FONTS_URL, pageSizeMm } from "./defaults";
+import { resolveParts } from "./style";
 import type {
   BandConfig,
   BodySection,
+  BoxStyle,
   BuiltinSection,
+  Len,
   LenUnit,
   ListMarker,
   PartStyle,
   PatientFieldKey,
   PrintProfileConfig,
   SectionStyle,
+  Sides,
   SigPart,
   TextStyle,
 } from "./types";
@@ -96,11 +100,33 @@ export function fillRichText(html: string, d: SheetData): string {
 const COLOR = /^#[0-9a-f]{3,8}$/i;
 const cssFont = (f: string) => f.replace(/["<>;{}]/g, (c) => (c === '"' ? "'" : ""));
 
-/** Inline CSS for a text style. Unset values inherit from the page. */
-export function textCss(t: TextStyle, opts: { align?: boolean } = {}): string {
+const GENERIC = /^(sans-serif|serif|monospace|cursive|system-ui)$/;
+
+/** A font list with the Bangla font right after the English one, so Bangla letters use it. */
+export function fontStack(latin: string, bn: string): string {
+  if (!bn) return latin;
+  const fams = latin.split(",").map((x) => x.trim()).filter(Boolean);
+  if (!fams.length || GENERIC.test(fams[0])) return [bn, ...fams].join(", ");
+  return [fams[0], bn, ...fams.slice(1)].join(", ");
+}
+
+type TextOpts = {
+  align?: boolean;
+  /** Section and list boxes: only font, size and colour, which everything inside inherits. */
+  cascade?: boolean;
+  /** The English font in effect here, used when only a Bangla font is chosen. */
+  inheritFont?: string;
+};
+
+/** Inline CSS for a text style. Unset values inherit from the section, then the page. */
+export function textCss(t: TextStyle, opts: TextOpts = {}): string {
   const out: string[] = [];
-  if (t.font) out.push(`font-family:${cssFont(t.font)}`);
+  if (t.font || t.fontBn) out.push(`font-family:${cssFont(fontStack(t.font || opts.inheritFont || "sans-serif", t.fontBn))}`);
   if (t.size) out.push(`font-size:${t.size}${t.sizeUnit}`);
+  if (opts.cascade) {
+    if (t.color && COLOR.test(t.color)) out.push(`color:${t.color}`);
+    return out.join(";");
+  }
   out.push(`font-weight:${t.bold ? 700 : 400}`);
   out.push(`font-style:${t.italic ? "italic" : "normal"}`);
   if (t.underline) out.push("text-decoration:underline");
@@ -110,10 +136,40 @@ export function textCss(t: TextStyle, opts: { align?: boolean } = {}): string {
   return out.join(";");
 }
 
-function partCss(p: PartStyle, opts: { align?: boolean } = {}): string {
-  const w = p.width && p.width.v > 0 ? `;display:inline-block;vertical-align:top;width:${lenCss(p.width)}` : "";
-  return textCss(p, opts) + w;
+const sideLen = (v: number, u: Sides["u"]) => (v === 0 ? "0" : `${Number(v.toFixed(2))}${u === "pct" ? "%" : u}`);
+const sidesCss = (x: Sides) => [x.top, x.right, x.bottom, x.left].map((v) => sideLen(v, x.u)).join(" ");
+const BORDER_LINES = new Set(["solid", "dashed", "dotted", "double"]);
+
+/** Inline CSS for margin, padding, border, background and rounded corners. Unset = the sheet's own. */
+export function boxCss(b: BoxStyle, add: { top?: number; bottom?: number } = {}): string {
+  const out: string[] = [];
+  if (b.margin) out.push(`margin:${sidesCss(b.margin)}`);
+  if (add.bottom) out.push(`margin-bottom:${b.margin ? `calc(${sideLen(b.margin.bottom, b.margin.u)} + ${add.bottom.toFixed(2)}mm)` : `${add.bottom.toFixed(2)}mm`}`);
+  if (b.padding) out.push(`padding:${sidesCss(b.padding)}`);
+  if (add.top) out.push(`padding-top:${b.padding ? `calc(${sideLen(b.padding.top, b.padding.u)} + ${add.top.toFixed(2)}mm)` : `${add.top.toFixed(2)}mm`}`);
+  const br = b.border;
+  if (br && BORDER_LINES.has(br.line)) {
+    const line = `${br.width}${br.wu} ${br.line} ${COLOR.test(br.color) ? br.color : "currentColor"}`;
+    for (const side of ["top", "right", "bottom", "left"] as const) if (br[side]) out.push(`border-${side}:${line}`);
+  }
+  if (b.background && COLOR.test(b.background)) out.push(`background:${b.background}`);
+  if (b.radius && b.radius.v > 0) out.push(`border-radius:${lenCss(b.radius)}`);
+  return out.join(";");
 }
+
+const join = (...css: string[]) => css.filter(Boolean).join(";");
+
+/** Text with the style's highlighter colour behind it (only the text, not the whole box). */
+const mark = (t: TextStyle | undefined, html: string) =>
+  t?.highlight && COLOR.test(t.highlight) && html ? `<span class="pp-hl" style="background-color:${t.highlight}">${html}</span>` : html;
+
+function partCss(p: PartStyle, opts: TextOpts = {}): string {
+  const w = p.width && p.width.v > 0 ? `display:inline-block;vertical-align:top;width:${lenCss(p.width)}` : "";
+  return join(textCss(p, opts), boxCss(p), w);
+}
+
+/** A section's parts, worked out, plus the English font in effect inside it. */
+type Ctx = { p: Record<string, PartStyle>; font: string; pageH: number };
 
 function gridColumns(widths: number[], unit: LenUnit, count: number): string {
   const w = widths.slice(0, count).map((x) => (x > 0 ? x : 0));
@@ -146,19 +202,21 @@ const MARKER_TEXT: Record<ListMarker, (i: number) => string> = {
 };
 
 /** Items as a list (one per line) or run on in one paragraph. */
-function renderItems(items: string[], st: SectionStyle, pageH: number, cls = ""): string {
+function renderItems(items: string[], st: SectionStyle, c: Ctx, cls = ""): string {
   if (!items.length) return "";
+  const list = c.p.list;
+  const listCss = list ? join(textCss(list, { cascade: true, inheritFont: c.font }), boxCss(list)) : "";
   if (st.itemLayout === "inline") {
     const sep = `<span class="pp-sep">${esc(st.itemSeparator)}</span>`;
-    return `<p class="pp-runon ${cls}">${items.map((h, i) => `<span class="pp-item">${esc(MARKER_TEXT[st.marker](i))}${h}</span>`).join(sep)}</p>`;
+    return `<p class="pp-runon ${cls}" data-part="list" style="${listCss}">${items.map((h, i) => `<span class="pp-item">${esc(MARKER_TEXT[st.marker](i))}${h}</span>`).join(sep)}</p>`;
   }
   const tag = st.marker === "number" ? "ol" : "ul";
-  const gap = `${lenMm(st.itemGap, pageH).toFixed(2)}mm`;
-  const style = `list-style-type:${MARKER_CSS[st.marker]}${st.marker === "none" ? ";padding-left:0" : ""}`;
-  return `<${tag} class="pp-list ${cls}" style="${style}">${items.map((h) => `<li style="margin-bottom:${gap}">${h}</li>`).join("")}</${tag}>`;
+  const gap = `${lenMm(st.itemGap, c.pageH).toFixed(2)}mm`;
+  const style = join(`list-style-type:${MARKER_CSS[st.marker]}`, st.marker === "none" ? "padding-left:0" : "", listCss);
+  return `<${tag} class="pp-list ${cls}" data-part="list" style="${style}">${items.map((h) => `<li style="margin-bottom:${gap}">${h}</li>`).join("")}</${tag}>`;
 }
 
-const span = (cls: string, css: string, html: string) => `<span class="${cls}" style="${css}">${html}</span>`;
+const span = (cls: string, css: string, html: string, part?: string) => `<span class="${cls}"${part ? ` data-part="${part}"` : ""} style="${css}">${html}</span>`;
 
 // ---------------------------------------------------------------------------
 // Parts
@@ -217,15 +275,15 @@ function patientValue(key: PatientFieldKey, d: SheetData): string {
 function renderPatient(cfg: PrintProfileConfig, d: SheetData) {
   const pt = cfg.patient;
   if (!pt.enabled) return "";
-  const labelCss = textCss(pt.label);
-  const valueCss = textCss(pt.value);
+  const labelCss = textCss(pt.label, { inheritFont: cfg.page.fontFamily });
+  const valueCss = textCss(pt.value, { inheritFont: cfg.page.fontFamily });
   const items = pt.fields
     .filter((f) => f.show)
     .map((f) => {
       const v = patientValue(f.key, d);
       // An empty value prints as a line to write on.
-      const value = v ? span("pp-pvalue", valueCss, esc(v)) : `<span class="pp-blank"></span>`;
-      return `<span class="pp-pfield">${span("pp-plabel", labelCss, `${esc(f.label)}:`)} ${value}</span>`;
+      const value = v ? span("pp-pvalue", valueCss, mark(pt.value, esc(v))) : `<span class="pp-blank"></span>`;
+      return `<span class="pp-pfield">${span("pp-plabel", labelCss, mark(pt.label, `${esc(f.label)}:`))} ${value}</span>`;
     })
     .join("");
   if (!items) return "";
@@ -248,63 +306,66 @@ function renderDiagrams(d: SheetData): string {
 }
 
 /** A list section (complaints, history, findings…): entity + optional note per line. */
-function listItems(raw: string[], st: SectionStyle): string[] {
-  const e = st.parts.entity;
-  const n = st.parts.note;
+function listItems(raw: string[], st: SectionStyle, c: Ctx): string[] {
+  const e = c.p.entity;
+  const n = c.p.note;
+  const o = { inheritFont: c.font };
   return raw.map((line) => {
     const [entity, note] = n ? splitNote(line) : [line, ""];
-    const ent = e && e.show ? span("pp-p-entity", partCss(e), escTeeth(entity)) : "";
+    const ent = e && e.show ? span("pp-p-entity", partCss(e, o), mark(e, escTeeth(entity)), "entity") : "";
     if (!note || !n || !n.show) return ent || escTeeth(entity);
-    if (st.notePlacement === "below") return `${ent}<div class="pp-p-note" style="${textCss(n)}">${escTeeth(note)}</div>`;
-    return `${ent}${ent ? `<span class="pp-sep">${esc(st.noteSeparator)}</span>` : ""}${span("pp-p-note", partCss(n), escTeeth(note))}`;
+    if (st.notePlacement === "below") return `${ent}<div class="pp-p-note" data-part="note" style="${join(textCss(n, o), boxCss(n))}">${mark(n, escTeeth(note))}</div>`;
+    return `${ent}${ent ? `<span class="pp-sep">${esc(st.noteSeparator)}</span>` : ""}${span("pp-p-note", partCss(n, o), mark(n, escTeeth(note)), "note")}`;
   });
 }
 
-function renderRx(d: SheetData, st: SectionStyle, pageH: number): string {
+/** Instruction columns: % widths are shares of the row; mm, px and in are fixed; no width takes the rest. */
+export function sigColumns(widths: (Len | null)[]): string {
+  const pct = widths.reduce((a, w) => a + (w && w.u === "pct" ? w.v : 0), 0);
+  return widths
+    .map((w) => {
+      if (!w || w.v <= 0) return "minmax(0, 1fr)";
+      if (w.u !== "pct") return lenCss(w);
+      return `minmax(0, ${((w.v / (pct || 100)) * 100).toFixed(3)}fr)`;
+    })
+    .join(" ");
+}
+
+function renderRx(d: SheetData, st: SectionStyle, c: Ctx): string {
   if (!d.medications.length) return "";
-  const p = st.parts;
+  const p = c.p;
+  const o = { inheritFont: c.font };
+  const order = st.sigOrder.filter((k) => p[k]?.show);
+  const cols = sigColumns(order.map((k) => p[k].width));
   const meds = d.medications.map((m) => {
     const name = [m.form, m.brandName, m.strength].filter(Boolean).join(" ");
     const values: Record<SigPart, string> = {
-      dose: [m.dose, m.frequency].filter(Boolean).join(st.sigSeparator),
+      dose: [m.dose, m.frequency].filter(Boolean).join(" · "),
       duration: m.duration,
       remarks: m.instructionBn || m.instruction,
     };
-    const entity = p.entity.show ? span("pp-p-entity", partCss(p.entity), esc(name)) : "";
+    const entity = p.entity.show ? span("pp-p-entity", partCss(p.entity, o), mark(p.entity, esc(name)), "entity") : "";
     let generic = "";
     if (p.generic.show && m.genericName) {
       generic =
         st.genericPlacement === "below"
-          ? `<div class="pp-p-generic" style="${textCss(p.generic)}">${esc(m.genericName)}</div>`
-          : ` ${span("pp-p-generic", partCss(p.generic), `(${esc(m.genericName)})`)}`;
+          ? `<div class="pp-p-generic" data-part="generic" style="${join(textCss(p.generic, o), boxCss(p.generic))}">${mark(p.generic, esc(m.genericName))}</div>`
+          : ` ${span("pp-p-generic", partCss(p.generic, o), mark(p.generic, `(${esc(m.genericName)})`), "generic")}`;
     }
-    const order = st.sigOrder.filter((k) => p[k]?.show);
-    let sig = "";
-    if (st.sigLayout === "columns") {
-      // Fixed-width cells so every medicine lines up; a cell without a width takes the rest.
-      const cells = order
-        .map((k) => {
-          const w = p[k].width && p[k].width!.v > 0 ? `flex:0 0 ${lenCss(p[k].width!)}` : "flex:1 1 0";
-          return `<span class="pp-p-${k}" style="${textCss(p[k])};${w}">${esc(values[k])}</span>`;
-        })
-        .join("");
-      sig = `<div class="pp-sig is-cols">${cells}</div>`;
-    } else {
-      const inline = order.filter((k) => (k === "remarks" ? st.remarksSameLine : true) && values[k]);
-      const line = inline.map((k) => span(`pp-p-${k}`, partCss(p[k]), esc(values[k]))).join(`<span class="pp-sep">${esc(st.sigSeparator)}</span>`);
-      sig = line ? `<div class="pp-sig">${line}</div>` : "";
-      if (!st.remarksSameLine && order.includes("remarks") && values.remarks) {
-        sig += `<div class="pp-p-remarks" style="${textCss(p.remarks)}">${esc(values.remarks)}</div>`;
-      }
-    }
+    // Schedule, duration and remarks share one row, in their order and widths, so every medicine lines up.
+    const sig = order.length && order.some((k) => values[k])
+      ? `<div class="pp-sig" data-part="instructions" style="grid-template-columns:${cols}">${order
+          .map((k) => `<span class="pp-p-${k}" data-part="${k}" style="${join(textCss(p[k], o), boxCss(p[k]))}">${mark(p[k], esc(values[k]))}</span>`)
+          .join("")}</div>`
+      : "";
     return `<div class="pp-med-head">${entity}${generic}</div>${sig}`;
   });
-  return renderItems(meds, st, pageH, "pp-meds");
+  return renderItems(meds, st, c, "pp-meds");
 }
 
-function builtinBody(b: BuiltinSection, d: SheetData, st: SectionStyle, pageH: number): string {
+function builtinBody(b: BuiltinSection, d: SheetData, st: SectionStyle, c: Ctx): string {
   const rx = d.rx;
-  const list = (raw: string[]) => renderItems(listItems(raw, st), st, pageH);
+  const list = (raw: string[]) => renderItems(listItems(raw, st, c), st, c);
   switch (b) {
     case "chiefComplaint":
       return list(lines(rx.chiefComplaint));
@@ -320,27 +381,27 @@ function builtinBody(b: BuiltinSection, d: SheetData, st: SectionStyle, pageH: n
       return list(lines(rx.adviceBn || rx.advice));
     case "followUp": {
       if (!rx.followUpDate) return "";
-      const e = st.parts.entity;
-      return `<p class="pp-followup" style="${textCss(e, { align: true })}">${esc(dmy(rx.followUpDate))}</p>`;
+      const e = c.p.entity;
+      return `<p class="pp-followup" data-part="entity" style="${join(textCss(e, { align: true, inheritFont: c.font }), boxCss(e))}">${mark(e, esc(dmy(rx.followUpDate)))}</p>`;
     }
     case "rx":
-      return renderRx(d, st, pageH);
+      return renderRx(d, st, c);
     case "signature":
       return ""; // renderSignature
   }
 }
 
 /** Signature image (or a line to sign on) with the label centred under it. */
-function renderSignature(s: BodySection, d: SheetData): string {
-  const { title, image } = s.style.parts;
+function renderSignature(s: BodySection, d: SheetData, c: Ctx): string {
+  const { title, image } = c.p;
   const src = image.show ? d.prescriber.signatureDataUrl : "";
   const w = image.width && image.width.v > 0 ? lenCss(image.width) : "";
-  const mark = src
+  const sign = src
     ? `<img class="pp-sign-img" src="${esc(src)}" alt=""${w ? ` style="width:100%;max-height:none"` : ""}>`
     : `<div class="pp-sign-line"></div>`;
   // The section title is the label, so it prints even when section titles are off.
-  const label = title.show && s.title ? `<p class="pp-sign-label" style="${textCss(title)}">${esc(s.title)}</p>` : "";
-  return `<div class="pp-sign is-${image.align}"><div class="pp-sign-box"${w ? ` style="width:${w}"` : ""}>${mark}${label}</div></div>`;
+  const label = title.show && s.title ? `<p class="pp-sign-label" data-part="title" style="${join(textCss(title, { inheritFont: c.font }), boxCss(title))}">${mark(title, esc(s.title))}</p>` : "";
+  return `<div class="pp-sign is-${image.align}" data-part="image"><div class="pp-sign-box"${w ? ` style="width:${w}"` : ""}>${sign}${label}</div></div>`;
 }
 
 const writingLines = (n: number) => `<div class="pp-lines" style="height:${(n * 6).toFixed(1)}mm"></div>`;
@@ -349,14 +410,16 @@ function renderSection(s: BodySection, cfg: PrintProfileConfig, d: SheetData, op
   if (!s.show) return "";
   const [, pageH] = pageSizeMm(cfg.page);
   const st = s.style;
+  const p = resolveParts(cfg, s);
+  const c: Ctx = { p, font: p.section?.font || cfg.page.fontFamily, pageH };
   let body = "";
   const isSignature = s.kind === "builtin" && s.builtin === "signature";
-  if (isSignature) body = renderSignature(s, d);
-  else if (s.kind === "builtin") body = builtinBody(s.builtin, d, st, pageH);
-  else if (s.kind === "text") body = s.html.replace(/<[^>]*>/g, "").trim() || /<img/i.test(s.html) ? `<div class="pp-rich">${fillRichText(s.html, d)}</div>` : "";
+  if (isSignature) body = renderSignature(s, d, c);
+  else if (s.kind === "builtin") body = builtinBody(s.builtin, d, st, c);
+  else if (s.kind === "text") body = s.html.replace(/<[^>]*>/g, "").trim() || /<img/i.test(s.html) ? `<div class="pp-rich" data-part="text">${fillRichText(s.html, d)}</div>` : "";
   else {
     const h = lenMm(s.height, pageH).toFixed(2);
-    body = `<div class="pp-space${s.ruled ? " is-ruled" : ""}" style="height:${h}mm"></div>`;
+    body = `<div class="pp-space${s.ruled ? " is-ruled" : ""}" data-part="space" style="height:${h}mm"></div>`;
   }
   if (!body) {
     // No data: lines to write on, or leave the section out (the preview keeps a faint placeholder).
@@ -364,15 +427,19 @@ function renderSection(s: BodySection, cfg: PrintProfileConfig, d: SheetData, op
     else if (opts.preview && !opts.noPlaceholders) body = `<p class="pp-empty">No ${esc(s.title || "data")} on this prescription: left out when printing</p>`;
     else return "";
   }
-  const t = st.parts.title;
+  const t = p.title;
   const isRx = s.kind === "builtin" && s.builtin === "rx";
   const title =
     !isSignature && cfg.body.showTitles && t?.show && s.title
-      ? `<h3 class="pp-title${isRx ? " is-rx" : ""}${st.titleRule ? " has-rule" : ""}" style="${textCss(t, { align: true })}">${esc(s.title)}</h3>`
+      ? `<h3 class="pp-title${isRx ? " is-rx" : ""}" data-part="title" style="${partCss(t, { align: true, inheritFont: c.font })}">${mark(t, esc(s.title))}</h3>`
       : "";
-  const before = lenMm(st.spaceBefore, pageH);
   const hl = opts.preview && opts.highlightId === s.id ? " is-highlight" : "";
-  return `<section class="pp-section${hl}" data-section="${esc(s.id)}" style="${before ? `padding-top:${before.toFixed(2)}mm;` : ""}margin-bottom:${lenMm(st.spaceAfter, pageH).toFixed(2)}mm">${title}${body}</section>`;
+  const box = p.section;
+  const style = join(
+    box ? textCss(box, { cascade: true, inheritFont: cfg.page.fontFamily }) : "",
+    boxCss(box ?? NO_BOX_CSS, { top: lenMm(st.spaceBefore, pageH), bottom: lenMm(st.spaceAfter, pageH) }),
+  );
+  return `<section class="pp-section${hl}" data-section="${esc(s.id)}" data-part="section" style="${style}">${title}${body}</section>`;
 }
 
 function renderBody(cfg: PrintProfileConfig, d: SheetData, opts: RenderOptions) {
@@ -413,7 +480,10 @@ export function renderSheet(cfg: PrintProfileConfig, d: SheetData, opts: RenderO
   return { html, css: SHEET_CSS, widthMm: w, heightMm: h };
 }
 
+const NO_BOX_CSS: BoxStyle = { margin: null, padding: null, border: null, background: "", radius: null };
+
 export const SHEET_CSS = `
+@import url("${BANGLA_FONTS_URL}");
 .pp-sheet { box-sizing: border-box; background: #fff; color: #111; line-height: 1.35; }
 .pp-sheet *, .pp-sheet *::before, .pp-sheet *::after { box-sizing: border-box; }
 .pp-inner { display: flex; flex-direction: column; }
@@ -441,7 +511,6 @@ export const SHEET_CSS = `
 .pp-section { break-inside: avoid; }
 .pp-title { margin: 0 0 1mm; font-size: 1.05em; }
 .pp-title.is-rx { line-height: 1; }
-.pp-title.has-rule { border-bottom: 0.75px solid currentColor; padding-bottom: 0.5mm; }
 .pp-list { margin: 0; padding-left: 1.2em; }
 .pp-list li:last-child { margin-bottom: 0 !important; }
 .pp-runon { margin: 0; }
@@ -454,9 +523,9 @@ export const SHEET_CSS = `
 .pp-diagrams figure.is-wide { width: 40mm; }
 .pp-diagrams svg { display: block; width: 100%; height: auto; }
 .pp-p-generic { font-size: 0.85em; color: #444; }
-.pp-sig { font-size: 0.95em; }
-.pp-sig.is-cols { display: flex; gap: 2mm; }
-.pp-sig.is-cols > span { min-width: 0; }
+.pp-hl { padding: 0 0.12em; border-radius: 0.12em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.pp-sig { display: grid; column-gap: 2mm; font-size: 0.95em; }
+.pp-sig > span { min-width: 0; overflow-wrap: anywhere; }
 .pp-p-remarks { font-size: 0.95em; }
 .pp-followup { margin: 0; }
 .pp-sign { display: flex; }

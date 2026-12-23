@@ -317,7 +317,7 @@ model PrintProfile {
   doctorId  String?  @map("doctor_id")
   name      String
   isDefault Boolean  @default(false) @map("is_default")
-  /// PrintProfileConfig (version 2), see apps/web-doctor/src/print-profiles/types.ts
+  /// PrintProfileConfig (version 5), see apps/web-doctor/src/print-profiles/types.ts
   config    Json
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")

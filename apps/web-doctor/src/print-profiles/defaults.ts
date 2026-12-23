@@ -1,21 +1,28 @@
+import { baseElement, baseText, diffStyle, ELEMENT_BASE, ELEMENT_KEYS, emptyBodyStyle, partFamily, STYLE_KEYS, TITLE_RULE } from "./style.ts";
 import type {
   BandConfig,
+  BodyConfig,
   BodySection,
+  BorderStyle,
   BuiltinSection,
+  ElementStyle,
   Len,
   LenUnit,
   ListMarker,
   PaperSize,
-  PartStyle,
+  PartSetting,
   PatientField,
   PatientFieldKey,
   PrintProfileConfig,
   SectionStyle,
   Sides,
   SigPart,
+  StyleOverride,
   TextStyle,
 } from "./types";
-import { len } from "./units.ts";
+import { FONT_UNITS, fontLimits, len } from "./units.ts";
+
+export { baseText } from "./style.ts";
 
 export const PAPER_MM: Record<Exclude<PaperSize, "custom">, [number, number]> = {
   A4: [210, 297],
@@ -32,6 +39,17 @@ export const FONT_FAMILIES = [
   { label: "Times New Roman", value: '"Times New Roman", serif' },
   { label: "Courier New", value: '"Courier New", monospace' },
 ];
+
+/** Fonts for Bangla letters (English letters keep the main font). Loaded with the sheet. */
+export const BANGLA_FONTS = [
+  { label: "Noto Sans Bengali", value: '"Noto Sans Bengali"' },
+  { label: "Noto Serif Bengali", value: '"Noto Serif Bengali"' },
+  { label: "Hind Siliguri", value: '"Hind Siliguri"' },
+  { label: "Tiro Bangla", value: '"Tiro Bangla"' },
+  { label: "Baloo Da 2", value: '"Baloo Da 2"' },
+];
+export const BANGLA_FONTS_URL =
+  "https://fonts.googleapis.com/css2?family=Noto+Serif+Bengali:wght@400;600;700&family=Hind+Siliguri:wght@400;600;700&family=Tiro+Bangla&family=Baloo+Da+2:wght@400;600;700&display=swap";
 
 export const BUILTIN_LABELS: Record<BuiltinSection, string> = {
   chiefComplaint: "Chief complaints",
@@ -92,7 +110,14 @@ export const SIG_LABELS: Record<SigPart, string> = { dose: "Schedule", duration:
 // Section parts: the pieces of a section that each get their own style.
 // ---------------------------------------------------------------------------
 
-export type PartDef = { key: string; label: string; hint?: string; example?: string };
+export type PartDef = {
+  key: string;
+  label: string;
+  hint?: string;
+  example?: string;
+  /** "box": section and list, whose font is a default for what is inside (no bold, italic or alignment). */
+  kind?: "box";
+};
 
 const LIST_NOTE_LABELS: Partial<Record<BuiltinSection, [string, string, string, string]>> = {
   chiefComplaint: ["Complaint", "Chest pain", "Duration / note", "2 days"],
@@ -103,15 +128,19 @@ const LIST_NOTE_LABELS: Partial<Record<BuiltinSection, [string, string, string, 
   advice: ["Advice", "লবণ কম খাবেন", "Note", "daily"],
 };
 
-/** Parts of a section, in the order they print. Every section has a title. */
+/** Parts of a section, in the order they print. Every section has a box and a title. */
 export function sectionParts(s: Pick<BodySection, "kind"> & { builtin?: BuiltinSection }): PartDef[] {
+  const box: PartDef = { key: "section", label: "Section", hint: "The box around the whole section. Its font, size and colour are the default for everything in it.", kind: "box" };
   const title: PartDef = { key: "title", label: "Title", hint: "The section heading" };
-  if (s.kind !== "builtin" || !s.builtin) return [title];
+  const list: PartDef = { key: "list", label: "List", hint: "The list of items: indent and spacing around it, and the default font for the items.", kind: "box" };
+  if (s.kind !== "builtin" || !s.builtin) return [box, title];
   // The image has its own controls (position, width) in the drawer.
-  if (s.builtin === "signature") return [{ ...title, label: "Label", hint: "Printed under the signature" }];
+  if (s.builtin === "signature") return [box, { ...title, label: "Label", hint: "Printed under the signature" }];
   if (s.builtin === "rx") {
     return [
+      box,
       { ...title, hint: "℞ symbol or your own heading" },
+      { ...list, hint: "The list of medicines: indent and spacing around it, and the default font for the medicines." },
       { key: "entity", label: "Medicine name", hint: "Form, brand and strength", example: "Tab. Amdocal 5 mg" },
       { key: "generic", label: "Generic name", example: "(Amlodipine)" },
       { key: "dose", label: "Schedule", hint: "Dose and how often", example: "1+0+1 · Once daily" },
@@ -119,37 +148,36 @@ export function sectionParts(s: Pick<BodySection, "kind"> & { builtin?: BuiltinS
       { key: "remarks", label: "Remarks", hint: "Instruction, e.g. after food", example: "খাবার পরে" },
     ];
   }
-  if (s.builtin === "followUp") return [title, { key: "entity", label: "Date", example: "15/01/2027" }];
+  if (s.builtin === "followUp") return [box, title, { key: "entity", label: "Date", example: "15/01/2027" }];
   const [entity, entityEx, note, noteEx] = LIST_NOTE_LABELS[s.builtin] ?? ["Item", "", "Note", ""];
   return [
+    box,
     title,
+    list,
     { key: "entity", label: entity, hint: "Each line of the section", example: entityEx },
     { key: "note", label: note, hint: "Text after the first comma or colon", example: noteEx },
   ];
 }
 
-export function baseText(over: Partial<TextStyle> = {}): TextStyle {
-  return { font: "", size: null, sizeUnit: "pt", bold: false, italic: false, underline: false, uppercase: false, color: "", align: "left", ...over };
+/** A part as stored: shown, no width, only `style` changed from what it follows. */
+function part(style: StyleOverride = {}): PartSetting {
+  return { show: true, width: null, style };
 }
 
-function part(over: Partial<PartStyle> = {}): PartStyle {
-  return { ...baseText(), show: true, width: null, ...over };
-}
-
-function defaultParts(kind: BodySection["kind"], builtin?: BuiltinSection): Record<string, PartStyle> {
-  const parts: Record<string, PartStyle> = {};
+/** Each section's own starting look, on top of the body-wide style. */
+function defaultParts(kind: BodySection["kind"], builtin?: BuiltinSection): Record<string, PartSetting> {
+  const parts: Record<string, PartSetting> = {};
   for (const d of sectionParts({ kind, builtin })) parts[d.key] = part();
-  parts.title = part({ bold: true });
   if (builtin === "rx") {
-    parts.title = part({ bold: true, font: "Georgia, serif", size: 18 });
+    parts.title = part({ font: "Georgia, serif", size: 18 });
     parts.entity = part({ bold: true });
-    parts.remarks = part({ italic: true });
+    // Instructions share one row: schedule 40%, duration 20%, remarks 40%.
+    parts.dose.width = len(40, "pct");
+    parts.duration.width = len(20, "pct");
+    parts.remarks.width = len(40, "pct");
   }
   if (builtin === "followUp") parts.entity = part({ bold: true });
-  if (builtin === "signature") {
-    parts.title = part();
-    parts.image = part({ align: "right" });
-  }
+  if (builtin === "signature") parts.image = part({ align: "right" });
   return parts;
 }
 
@@ -163,12 +191,8 @@ export function defaultSectionStyle(kind: BodySection["kind"], builtin?: Builtin
     notePlacement: "same",
     noteSeparator: builtin === "onExamination" ? ": " : ", ",
     genericPlacement: "same",
-    sigLayout: "flow",
     sigOrder: ["dose", "duration", "remarks"],
-    sigSeparator: " · ",
-    remarksSameLine: true,
     emptyLines: 0,
-    titleRule: false,
     spaceBefore: len(builtin === "signature" ? 8 : 0),
     spaceAfter: len(3),
   };
@@ -217,7 +241,7 @@ export function customSection(kind: "text" | "space", column: 0 | 1): BodySectio
 /** The standard profile: A5, two-column header, two-column body like the primary design. */
 export function defaultConfig(): PrintProfileConfig {
   return {
-    version: 4,
+    version: 5,
     page: {
       mode: "blank",
       paper: "A5",
@@ -257,6 +281,7 @@ export function defaultConfig(): PrintProfileConfig {
       divider: true,
       dividerColor: "#333333",
       showTitles: true,
+      style: emptyBodyStyle(),
       sections: [
         builtinSection("chiefComplaint", 0),
         builtinSection("history", 0),
@@ -341,21 +366,21 @@ const num = (v: unknown, d: number, min = -Infinity, max = Infinity) => {
 const str = (v: unknown, d: string) => (typeof v === "string" ? v : d);
 const bool = (v: unknown, d: boolean) => (typeof v === "boolean" ? v : d);
 const oneOf = <T extends string | number>(v: unknown, all: readonly T[], d: T): T => (all.includes(v as T) ? (v as T) : d);
-const UNITS = ["mm", "px", "pct"] as const;
+const UNITS = ["mm", "px", "pct", "in"] as const;
 
 /** A length: v2 stored plain numbers in mm, v3 stores `{ v, u }`. */
 function normLen(v: unknown, d: Len, maxMm = 500): Len {
   if (typeof v === "number") return { v: num(v, d.v, 0, maxMm), u: "mm" };
   const o = obj(v);
   const u = oneOf<LenUnit>(o.u, UNITS, d.u);
-  const max = u === "pct" ? 100 : u === "px" ? maxMm * 4 : maxMm;
+  const max = u === "pct" ? 100 : u === "px" ? maxMm * 4 : u === "in" ? maxMm / 25.4 : maxMm;
   return { v: num(o.v, d.v, 0, max), u };
 }
 
 function normSides(v: unknown, d: Sides): Sides {
   const s = obj(v);
   const u = oneOf<LenUnit>(s.u, UNITS, "mm");
-  const max = u === "px" ? 400 : 100;
+  const max = u === "px" ? 400 : u === "in" ? 4 : 100;
   return {
     top: num(s.top, d.top, 0, max),
     right: num(s.right, d.right, 0, max),
@@ -369,29 +394,94 @@ const COLOR = /^#[0-9a-f]{3,8}$/i;
 
 function normText(v: unknown, d: TextStyle): TextStyle {
   const t = obj(v);
+  const sizeUnit = oneOf(t.sizeUnit, FONT_UNITS, d.sizeUnit);
   return {
     font: str(t.font, d.font),
-    size: t.size === null ? null : t.size === undefined ? d.size : num(t.size, d.size ?? 10, 4, 96),
-    sizeUnit: oneOf(t.sizeUnit, ["pt", "px"] as const, d.sizeUnit),
+    fontBn: str(t.fontBn, d.fontBn),
+    size: t.size === null ? null : t.size === undefined ? d.size : num(t.size, d.size ?? 10, ...fontLimits(sizeUnit)),
+    sizeUnit,
     bold: bool(t.bold, d.bold),
     italic: bool(t.italic, d.italic),
     underline: bool(t.underline, d.underline),
     uppercase: bool(t.uppercase, d.uppercase),
     color: typeof t.color === "string" && (t.color === "" || COLOR.test(t.color)) ? t.color : d.color,
+    highlight: typeof t.highlight === "string" && (t.highlight === "" || COLOR.test(t.highlight)) ? t.highlight : d.highlight,
     align: oneOf(t.align, ["left", "center", "right"] as const, d.align),
   };
 }
 
-function normPart(v: unknown, d: PartStyle): PartStyle {
-  const p = obj(v);
-  return { ...normText(p, d), show: bool(p.show, d.show), width: p.width ? normLen(p.width, len(0)) : null };
+const LINES = ["solid", "dashed", "dotted", "double"] as const;
+const BORDER_UNITS = ["px", "pt", "mm", "in"] as const;
+/** px in one unit, to keep border widths between 0.1 and 8 px. */
+const PX_PER: Record<(typeof BORDER_UNITS)[number], number> = { px: 1, pt: 4 / 3, mm: 96 / 25.4, in: 96 };
+const colorOr = (v: unknown, d: string) => (typeof v === "string" && (v === "" || COLOR.test(v)) ? v : d);
+
+function normBorder(v: unknown): BorderStyle | null {
+  const b = obj(v);
+  const out: BorderStyle = {
+    top: bool(b.top, false),
+    right: bool(b.right, false),
+    bottom: bool(b.bottom, false),
+    left: bool(b.left, false),
+    line: oneOf(b.line, LINES, "solid"),
+    wu: oneOf(b.wu, BORDER_UNITS, "px"),
+    width: 0.75,
+    color: colorOr(b.color, ""),
+  };
+  out.width = num(b.width, out.wu === "px" ? 0.75 : 0.75 / PX_PER[out.wu], 0.1 / PX_PER[out.wu], 8 / PX_PER[out.wu]);
+  return out.top || out.right || out.bottom || out.left ? out : null;
 }
 
-function normStyle(v: unknown, d: SectionStyle): SectionStyle {
+const ZERO_SIDES: Sides = { top: 0, right: 0, bottom: 0, left: 0, u: "mm" };
+
+/** Only the style fields that are stored, each checked. */
+export function normOverride(v: unknown): StyleOverride {
+  const o = obj(v);
+  const base = baseElement();
+  const text = normText(o, base);
+  const out: Record<string, unknown> = {};
+  for (const k of STYLE_KEYS) {
+    if (o[k] === undefined) continue;
+    if (k === "margin" || k === "padding") out[k] = o[k] === null ? null : normSides(o[k], ZERO_SIDES);
+    else if (k === "border") out[k] = o[k] === null ? null : normBorder(o[k]);
+    else if (k === "background") {
+      // A colour that doesn't check out is left unset, so it follows the level below.
+      if (colorOr(o[k], "x") !== "x") out[k] = o[k];
+    }
+    // Before inches came in, rounded corners were a plain number of mm.
+    else if (k === "radius") out[k] = o[k] === null ? null : typeof o[k] === "number" ? (o[k] ? len(num(o[k], 0, 0, 20)) : null) : normLen(o[k], len(0), 20);
+    else if (k === "color" || k === "highlight") {
+      if (colorOr(o[k], "x") !== "x") out[k] = o[k];
+    }
+    else out[k] = text[k as keyof TextStyle];
+  }
+  return out as StyleOverride;
+}
+
+/**
+ * A stored part. Up to v4 a part held its whole look; it now keeps only what differs
+ * from what it follows, so the body-wide style reaches it.
+ */
+function normPart(v: unknown, d: PartSetting, follows: ElementStyle): PartSetting {
+  const p = obj(v);
+  const show = bool(p.show, d.show);
+  const width = p.width ? normLen(p.width, len(0)) : d.width;
+  if (v === undefined || p.style !== undefined) return { show, width, style: v === undefined ? d.style : normOverride(p.style) };
+  const full: ElementStyle = { ...follows, ...normText(p, { ...follows, ...d.style }) };
+  return { show, width, style: diffStyle(full, follows) };
+}
+
+function normStyle(v: unknown, d: SectionStyle, kind: Pick<BodySection, "kind"> & { builtin?: BuiltinSection }): SectionStyle {
   const s = obj(v);
-  const parts: Record<string, PartStyle> = {};
+  const parts: Record<string, PartSetting> = {};
   const stored = obj(s.parts);
-  for (const k of Object.keys(d.parts)) parts[k] = normPart(stored[k], d.parts[k]);
+  for (const k of Object.keys(d.parts)) {
+    const fam = partFamily(kind, k);
+    // Before v5 there was no body-wide style, so a part followed only its element's base.
+    parts[k] = normPart(stored[k], d.parts[k], fam ? ELEMENT_BASE[fam] : baseElement());
+  }
+  // v4: "line under the title" was a switch; it is now the title's bottom border.
+  if (s.titleRule === true && parts.title && parts.title.style.border === undefined) parts.title.style = { ...parts.title.style, ...TITLE_RULE };
   const order = Array.isArray(s.sigOrder) ? (s.sigOrder as unknown[]).filter((x): x is SigPart => x === "dose" || x === "duration" || x === "remarks") : [];
   const sigOrder = order.length === 3 && new Set(order).size === 3 ? order : d.sigOrder;
   return {
@@ -403,12 +493,8 @@ function normStyle(v: unknown, d: SectionStyle): SectionStyle {
     notePlacement: oneOf(s.notePlacement, ["same", "below"] as const, d.notePlacement),
     noteSeparator: str(s.noteSeparator, d.noteSeparator).slice(0, 12),
     genericPlacement: oneOf(s.genericPlacement, ["same", "below"] as const, d.genericPlacement),
-    sigLayout: oneOf(s.sigLayout, ["flow", "columns"] as const, d.sigLayout),
     sigOrder,
-    sigSeparator: str(s.sigSeparator, d.sigSeparator).slice(0, 12),
-    remarksSameLine: bool(s.remarksSameLine, d.remarksSameLine),
     emptyLines: num(s.emptyLines, d.emptyLines, 0, 20),
-    titleRule: bool(s.titleRule, d.titleRule),
     spaceBefore: normLen(s.spaceBefore, d.spaceBefore, 50),
     spaceAfter: normLen(s.spaceAfter, d.spaceAfter, 50),
   };
@@ -428,9 +514,9 @@ function normSection(v: unknown): BodySection | null {
   if (s.kind === "builtin") {
     const builtin = oneOf<BuiltinSection>(s.builtin, BUILTINS, "advice");
     if (!BUILTINS.includes(s.builtin as BuiltinSection)) return null;
-    return { ...base, kind: "builtin", builtin, style: normStyle(s.style, defaultSectionStyle("builtin", builtin)) };
+    return { ...base, kind: "builtin", builtin, style: normStyle(s.style, defaultSectionStyle("builtin", builtin), { kind: "builtin", builtin }) };
   }
-  if (s.kind === "text") return { ...base, kind: "text", html: str(s.html, ""), style: normStyle(s.style, defaultSectionStyle("text")) };
+  if (s.kind === "text") return { ...base, kind: "text", html: str(s.html, ""), style: normStyle(s.style, defaultSectionStyle("text"), { kind: "text" }) };
   if (s.kind === "space") {
     return {
       ...base,
@@ -438,7 +524,7 @@ function normSection(v: unknown): BodySection | null {
       // v2 stored heightMm.
       height: normLen(s.height ?? s.heightMm, len(20), 300),
       ruled: bool(s.ruled, false),
-      style: normStyle(s.style, defaultSectionStyle("space")),
+      style: normStyle(s.style, defaultSectionStyle("space"), { kind: "space" }),
     };
   }
   return null;
@@ -507,8 +593,12 @@ export function normalizeConfig(raw: unknown): PrintProfileConfig {
   // v2 stored the split as leftPct.
   const split = bd.split ? normLen(bd.split, d.body.split, 400) : len(num(bd.leftPct, 38, 20, 80), "pct");
 
+  const fontUnit = oneOf(p.fontUnit, FONT_UNITS, "pt");
+  const storedStyle = obj(bd.style);
+  const bodyStyle = Object.fromEntries(ELEMENT_KEYS.map((k) => [k, normOverride(storedStyle[k])])) as BodyConfig["style"];
+
   return {
-    version: 4,
+    version: 5,
     page: {
       mode: p.mode === "pad" ? "pad" : "blank",
       paper: oneOf(p.paper, ["A4", "A5", "Letter", "custom"] as const, d.page.paper),
@@ -519,8 +609,8 @@ export function normalizeConfig(raw: unknown): PrintProfileConfig {
       padding: normSides(p.padding, d.page.padding),
       fontFamily: str(p.fontFamily, "") || d.page.fontFamily,
       // v2 stored fontSizePt.
-      fontSize: num(p.fontSize ?? p.fontSizePt, d.page.fontSize, 5, 40),
-      fontUnit: oneOf(p.fontUnit, ["pt", "px"] as const, "pt"),
+      fontSize: num(p.fontSize ?? p.fontSizePt, d.page.fontSize, ...fontLimits(fontUnit, 5, 40)),
+      fontUnit,
       accent: typeof p.accent === "string" && COLOR.test(p.accent) ? p.accent : d.page.accent,
     },
     header: normBand(r.header, d.header),
@@ -540,6 +630,7 @@ export function normalizeConfig(raw: unknown): PrintProfileConfig {
       divider: bool(bd.divider, true),
       dividerColor: typeof bd.dividerColor === "string" && COLOR.test(bd.dividerColor) ? bd.dividerColor : d.body.dividerColor,
       showTitles: bool(bd.showTitles, true),
+      style: bodyStyle,
       sections,
     },
     footer,
