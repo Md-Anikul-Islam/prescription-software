@@ -1,9 +1,16 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { describe, it } from "node:test";
 import { cleanTeeth, splitTeeth, teethCross, toggleTooth, withTeeth } from "./dentistry/teeth.ts";
 import { editorSpecialty } from "./doctorSpecialty.ts";
 import { entDiagrams, entExam, toggleSeptum } from "./ent/exam.ts";
-import { countForms, formAtLine, formLines, formsFor, SPECIALTY_FORMS } from "./forms/index.ts";
+import { breastExam } from "./breast/forms.ts";
+import { targetHeight } from "./endocrinology/forms.ts";
+import { dioptre, eyeExam } from "./eye/forms.ts";
+import { countForms, EXAM_FORM_IDS, formAtLine, formDiagrams, formLines, formsFor, SPECIALTY_FORMS, staleResults, type FormPatient } from "./forms/index.ts";
+import { toggleMulti, withoutRepeat } from "./forms/text.ts";
+import { carboplatin, oncologyExam, oncologyHistory } from "./oncology/forms.ts";
+import { asdas, rheumatologyExam } from "./rheumatology/forms.ts";
 import { eddText, FROM_LMP, FROM_USG, gyneHistory } from "./gynecology/history.ts";
 import { gyneExam } from "./gynecology/exam.ts";
 
@@ -17,7 +24,12 @@ describe("doctor's specialty", () => {
       ent: "ent", "E.N.T": "ent", "ENT & Head Neck Surgery": "ent", Otolaryngologist: "ent",
       orthopedics: "ortho", "Orthopaedic surgeon": "ortho",
       gynecology: "gyne", GynecologySurgery: "gyne", "Gynae & Obs": "gyne", Obstetrics: "gyne",
-      general: null, Gastroenterology: null, cardiology: "cardio", "": null,
+      general: null, Gastroenterology: null, "": null,
+      "Breast surgeon": "breast", Ophthalmology: "eye", "Eye specialist": "eye", Oncology: "oncology", "Surgical oncology": "oncology",
+      cardiology: "cardio", "Cardiovascular surgery": "cardio", "Vascular Surgery": "vascular",
+      Diabetology: "diabetes", "Diabetes & Endocrinology": "endocrine",
+      Pediatrics: "paeds", "Paediatric surgery": "paeds", Rheumatology: "rheum",
+      Surgery: "surgery", "General Surgery": "surgery", "Laparoscopic surgeon": "surgery", Neurosurgery: null, "Plastic surgery": null,
     };
     for (const [s, want] of Object.entries(cases)) assert.equal(editorSpecialty(s), want, s);
   });
@@ -91,6 +103,90 @@ describe("forms", () => {
     assert.deepEqual(formsFor("oe", "ent", {}), [entExam]);
     assert.deepEqual(formsFor("oe", null, {}), []);
     assert.deepEqual(formsFor("oe", null, { specialty: { "gyne-exam": { sfh: "28" } } }), [gyneExam]);
+    assert.deepEqual(formsFor("oe", "surgery", {}).map((f) => f.id), ["breast-exam", "surgery-exam"]);
     assert.equal(countForms("hx", { specialty: { "gyne-history": { mc: "Regular" } } }), 1);
+  });
+});
+
+describe("breast", () => {
+  const lump = { lump1side: "Left", lump1position: "UOQ|LOQ", lump1size: "2", lump1consistency: "Firm" };
+  it("writes one lump plainly and numbers several", () => {
+    assert.deepEqual(texts(breastExam, lump), ["Breast lump: left, UOQ, LOQ, 2 cm, firm"]);
+    assert.deepEqual(texts(breastExam, { ...lump, lump3side: "Right", lump3skin: "Dimpling" }), ["Breast lump: (1) left, UOQ, LOQ, 2 cm, firm; (2) right, overlying skin dimpling"]);
+  });
+  it("moves later lumps up when one is removed", () => {
+    const s = { ...lump, lump2side: "Right", lump2size: "3" };
+    const after = Object.fromEntries(Object.entries({ ...s, ...withoutRepeat(breastExam.blocks[0].fields, s, 1) }).filter(([, v]) => v));
+    assert.deepEqual(after, { lump1side: "Right", lump1size: "3" });
+  });
+  it("keeps the two sides apart, and prints a ticked diagram", () => {
+    const s = { nippleR: toggleMulti("Crack", "Retraction", ["Retraction", "Erosion", "Crack"]), nodesL: "Apical", nodeCountL: "2", diagram: "Show" };
+    assert.deepEqual(texts(breastExam, s), ["Nipple-areola: right retraction, crack", "Axillary nodes: left apical, number 2", "Breasts: see diagram"]);
+    assert.deepEqual(formDiagrams({ specialty: { "breast-exam": s } }), ["breasts"]);
+  });
+});
+
+describe("eye", () => {
+  it("compares the eyes finding by finding, and leaves out what is empty", () => {
+    assert.deepEqual(texts(eyeExam, { vaR: "6/9", vaL: "6/6", iopL: "18", lensR: "PSC" }), ["Vision: VA R 6/9, L 6/6; IOP L 18 mmHg", "Anterior segment: Lens R PSC"]);
+  });
+  it("always prints the sign of a lens power", () => {
+    assert.deepEqual(["1.5", "-2", "+0.75", "0", "Plano", ""].map(dioptre), ["+1.50 D", "-2.00 D", "+0.75 D", "0.00 D", "Plano", ""]);
+    assert.deepEqual(texts(eyeExam, { sphR: "-1.25", cylR: "-0.5", axisR: "90", sphL: "Plano", add: "+2.00", pd: "62" }), ["Glasses: R SPH -1.25 D, CYL -0.50 D, axis 90°; L SPH Plano; add +2.00 D; PD 62 mm"]);
+  });
+});
+
+describe("oncology", () => {
+  const man: FormPatient = { ageYears: 60, sex: "male", weightKg: 72 };
+  const s = { targetAuc: "5", creatinine: "1" };
+  it("works out carboplatin by Calvert with Cockcroft-Gault", () => {
+    // CrCl (140 - 60) × 72 / 72 = 80; 5 × (80 + 25) = 525. A woman: 68, so 465.
+    assert.match(carboplatin(s, man).value, /^525 mg \(AUC 5, CrCl 80 mL\/min,/);
+    assert.match(carboplatin(s, { ...man, sex: "female" }).value, /^465 mg/);
+  });
+  it("caps the clearance at 125, and gives no dose without every input or to a child", () => {
+    assert.match(carboplatin({ ...s, creatinine: "0.4" }, man).value, /^750 mg .*125 mL\/min \(capped\)/);
+    assert.deepEqual(carboplatin({}, { ageYears: null, sex: "", weightKg: null }).needs, ["target AUC", "creatinine", "age", "sex", "weight in the vitals"]);
+    assert.deepEqual(carboplatin(s, { ...man, ageYears: 9 }), { value: "", needs: ["an adult patient"] });
+  });
+  it("follows a changed weight, and drops the dose when the weight is gone", () => {
+    const c = { specialty: { [oncologyExam.id]: { ...s, carboplatin: carboplatin(s, man).value } } };
+    assert.deepEqual(staleResults(c, man), []);
+    assert.match(staleResults(c, { ...man, weightKg: 54 })[0].value, /^425 mg/);
+    assert.deepEqual(staleResults(c, { ...man, weightKg: null }), [{ formId: "oncology-exam", field: "carboplatin", value: "" }]);
+    assert.deepEqual(staleResults({ specialty: { [oncologyExam.id]: s } }, man), []); // never added by itself
+  });
+  it("writes past treatment", () => {
+    assert.deepEqual(texts(oncologyHistory, { tnm: "T2N1M0", chemoDrug: "AC", chemoCycle: "4 of 4", surgery: "MRM", surgeryDate: "2026-05-02" }), ["TNM T2N1M0", "chemotherapy AC, cycles 4 of 4", "MRM, 02/05/2026"]);
+  });
+});
+
+describe("rheumatology and growth", () => {
+  it("scores ASDAS only from complete, valid answers", () => {
+    const s = { backPain: "6", peripheral: "4", stiffness: "5", patientGlobal: "6", crp: "10" };
+    // 0.72 + 0.30 + 0.66 + 0.28 + 0.58 × ln 11 = 3.35
+    assert.equal(asdas(s).crp!.toFixed(2), "3.35");
+    assert.equal(asdas(s).esr, null);
+    assert.deepEqual(texts(rheumatologyExam, s), ["ASDAS: CRP 3.4 (high)"]);
+    assert.equal(asdas({ ...s, crp: "0" }).crp, asdas({ ...s, crp: "2" }).crp);
+    assert.equal(asdas({ ...s, backPain: "11" }).crp, null);
+    assert.equal(asdas({ ...s, backPain: "" }).crp, null);
+  });
+  it("gives a target height from centimetres only", () => {
+    assert.equal(targetHeight({ fatherCm: "170", motherCm: "157", childSex: "Boy" }), "mid-parental height 170.0 cm, target 161.5-178.5 cm");
+    assert.equal(targetHeight({ fatherCm: "170", motherCm: "157", childSex: "Girl" }), "mid-parental height 157.0 cm, target 148.5-165.5 cm");
+    assert.equal(targetHeight({ fatherCm: "5.7", motherCm: "157", childSex: "Boy" }), "");
+  });
+});
+
+describe("patient data", () => {
+  it("every form is on the server's list, so a group never carries one", async () => {
+    const api = await readFile(new URL("../../../../../api/src/doctor-groups/group-input.ts", import.meta.url), "utf8");
+    const listed = [...(/PATIENT_FORMS = \[([^\]]+)\]/.exec(api)?.[1] ?? "").matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+    assert.deepEqual(listed.sort(), SPECIALTY_FORMS.map((f) => f.id).sort());
+  });
+  it("examinations are not repeated with the last visit, histories are", () => {
+    assert.ok(EXAM_FORM_IDS.includes("eye-exam") && EXAM_FORM_IDS.includes("oncology-exam"));
+    assert.ok(!EXAM_FORM_IDS.some((id) => id.endsWith("history")));
   });
 });
