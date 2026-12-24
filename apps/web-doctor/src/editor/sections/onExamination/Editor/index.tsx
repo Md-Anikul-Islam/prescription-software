@@ -2,9 +2,8 @@ import { observer } from "mobx-react-lite";
 import type { TermSection } from "../../../../catalog/search";
 import { useLocale } from "../../../../lib/i18n";
 import { AddBox } from "../../shared/AddBox";
-import { Chips } from "../../shared/Chips";
 import { ItemRows } from "../../shared/ItemRows";
-import { NoteInput } from "../../shared/NoteInput";
+import { fixedOptions, PickInput } from "../../shared/PickInput";
 import { TeethPicker } from "../../specialties/dentistry/TeethPicker";
 import type { SectionEditorProps } from "../../types";
 import { formatOnExamination } from "../format";
@@ -17,12 +16,12 @@ import { VitalsGrid } from "./VitalsGrid";
 /** Catalogue sections suggested here (presets from the platform admin). */
 const CATALOG = { sections: ["oe"] as TermSection[] };
 
+const VALUES = fixedOptions(OE_VALUES.map((v) => ({ value: v, label: v })));
+
 /** On examination: vitals grid, then findings with a value (Anaemia: mild). */
 export const OnExaminationEditor = observer(function OnExaminationEditor(props: SectionEditorProps) {
   const { doc, ui } = props;
   const { locale } = useLocale();
-  const i = ui.active?.itemIndex;
-  const item = i != null && i >= 0 ? doc.content.oe.findings[i] : undefined;
   return (
     <div className="rxe-panel-stack">
       <VitalsGrid {...props} />
@@ -42,26 +41,22 @@ export const OnExaminationEditor = observer(function OnExaminationEditor(props: 
         }}
         onAdd={(s) => ui.open("oe", "list", doc.addItem("oe", newFinding(s.label)))}
       />
-      <ItemRows format={formatOnExamination} listKey="oe" {...props} />
-      {item && i != null && (
-        <div className="rxe-line-editor">
-          <div className="rxe-line-editor-head">
-            <strong>{item.label}</strong>
-          </div>
-          {parseCalcTermId(item.termId) ? (
-            <p className="rxe-muted">
-              {item.value}. Worked out from the vitals; it updates when they change.
-            </p>
-          ) : (
-            <div className="rxe-field">
-              <span>Value</span>
-              <Chips options={OE_VALUES.map((v) => ({ value: v, label: v }))} value={item.value} onPick={(v) => doc.updateItem("oe", i, { value: v })} />
-            </div>
-          )}
-          <TeethPicker key={i} ui={ui} value={item.teeth} onChange={(teeth) => doc.updateItem("oe", i, { teeth })} />
-          <NoteInput suggest={{ section: "oe", item: item.label }} value={item.note} onSave={(note) => doc.updateItem("oe", i, { note: note || undefined })} />
-        </div>
-      )}
+      <ItemRows
+        {...props}
+        format={formatOnExamination}
+        listKey="oe"
+        row={(i) => {
+          const item = doc.content.oe.findings[i];
+          const calc = !!parseCalcTermId(item.termId);
+          return {
+            label: item.label,
+            sub: calc ? `${item.value}, worked out from the vitals` : undefined,
+            fields: !calc && <PickInput label="Value" value={item.value} options={VALUES} free onPick={(v) => doc.updateItem("oe", i, { value: v || undefined })} />,
+            note: { section: "oe", item: item.label, value: item.note, onSave: (note) => doc.updateItem("oe", i, { note: note || undefined }) },
+            below: <TeethPicker ui={ui} value={item.teeth} onChange={(teeth) => doc.updateItem("oe", i, { teeth })} />,
+          };
+        }}
+      />
     </div>
   );
 });

@@ -1,12 +1,12 @@
 import { observer } from "mobx-react-lite";
+import type { DxItem } from "../../../content";
 import type { TermSection } from "../../../../catalog/search";
 import { useLocale } from "../../../../lib/i18n";
 import { AddBox } from "../../shared/AddBox";
-import { Chips } from "../../shared/Chips";
 import { ItemRows } from "../../shared/ItemRows";
-import { NoteInput } from "../../shared/NoteInput";
+import { fixedOptions, PickInput } from "../../shared/PickInput";
 import { TeethPicker } from "../../specialties/dentistry/TeethPicker";
-import { SidePicker } from "../../specialties/SidePicker";
+import { SIDE_WIDTH, SidePicker, showsSide } from "../../specialties/SidePicker";
 import type { SectionEditorProps } from "../../types";
 import { formatDiagnosis } from "../format";
 import { newDiagnosis } from "../model";
@@ -15,17 +15,16 @@ import { DX_COMMON } from "../suggestions";
 /** Catalogue sections suggested here (presets from the platform admin). */
 const CATALOG = { sections: ["dx"] as TermSection[] };
 
-const STATUS = [
+const STATUS = fixedOptions([
   { value: "confirmed", label: "Confirmed" },
   { value: "provisional", label: "Provisional" },
-] as const;
+]);
 
 /** Diagnosis: search by name or ICD-10 code, provisional or confirmed. */
 export const DiagnosisEditor = observer(function DiagnosisEditor(props: SectionEditorProps) {
   const { doc, ui } = props;
   const { locale } = useLocale();
-  const i = ui.active?.itemIndex;
-  const item = i != null && i >= 0 ? doc.content.dx[i] : undefined;
+  const side = showsSide(ui, doc.content.dx);
   return (
     <div className="rxe-panel-stack">
       <AddBox
@@ -41,22 +40,27 @@ export const DiagnosisEditor = observer(function DiagnosisEditor(props: SectionE
         }}
         onAdd={(s) => ui.open("dx", "list", doc.addItem("dx", newDiagnosis(s.label, s.hint)))}
       />
-      <ItemRows format={formatDiagnosis} listKey="dx" {...props} />
-      {item && i != null && (
-        <div className="rxe-line-editor">
-          <div className="rxe-line-editor-head">
-            <strong>{item.label}</strong>
-            {item.code && <span className="rxe-muted">{item.code}</span>}
-          </div>
-          <div className="rxe-field">
-            <span>Status</span>
-            <Chips options={[...STATUS]} value={item.status} onPick={(v) => doc.updateItem("dx", i, { status: v ?? "confirmed" })} />
-          </div>
-          <TeethPicker key={i} ui={ui} value={item.teeth} onChange={(teeth) => doc.updateItem("dx", i, { teeth })} />
-          <SidePicker ui={ui} value={item.side} onChange={(side) => doc.updateItem("dx", i, { side })} />
-          <NoteInput suggest={{ section: "dx", item: item.label }} value={item.note} onSave={(note) => doc.updateItem("dx", i, { note: note || undefined })} />
-        </div>
-      )}
+      <ItemRows
+        {...props}
+        format={formatDiagnosis}
+        listKey="dx"
+        heads={{ name: "Diagnosis", cells: [["Status", 112], ...(side ? [["Side", SIDE_WIDTH] as [string, number]] : [])] }}
+        row={(i) => {
+          const item = doc.content.dx[i];
+          return {
+            label: item.label,
+            sub: item.code,
+            fields: (
+              <>
+                <PickInput label="Status" required value={item.status} options={STATUS} onPick={(v) => doc.updateItem("dx", i, { status: v as DxItem["status"] })} />
+                {side && <SidePicker value={item.side} onChange={(v) => doc.updateItem("dx", i, { side: v })} />}
+              </>
+            ),
+            note: { section: "dx", item: item.label, value: item.note, onSave: (note) => doc.updateItem("dx", i, { note: note || undefined }) },
+            below: <TeethPicker ui={ui} value={item.teeth} onChange={(teeth) => doc.updateItem("dx", i, { teeth })} />,
+          };
+        }}
+      />
     </div>
   );
 });

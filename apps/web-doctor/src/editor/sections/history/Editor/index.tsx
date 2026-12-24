@@ -5,7 +5,6 @@ import { useLocale } from "../../../../lib/i18n";
 import { AddBox } from "../../shared/AddBox";
 import { FieldInputs } from "../../shared/FieldInputs";
 import { ItemRows } from "../../shared/ItemRows";
-import { NoteInput } from "../../shared/NoteInput";
 import { formAtLine, formFor, hasSheet } from "../../specialties/forms";
 import { FormEditor } from "../../specialties/forms/FormEditor";
 import type { HxSubType, SectionEditorProps } from "../../types";
@@ -103,7 +102,33 @@ export const HistoryEditor = observer(function HistoryEditor(props: SectionEdito
         }}
         onAdd={(s) => ui.open("hx", "list", doc.addItem("hx", newHistoryItem(subType, s.label)))}
       />}
-      {!showForm && <ItemRows format={formatHistory} listKey="hx" {...props} />}
+      {!showForm && (
+        <ItemRows
+          {...props}
+          format={formatHistory}
+          listKey="hx"
+          row={(at) => {
+            const it = doc.content.hx[at];
+            return {
+              label: it.label,
+              sub: it.fields.generic,
+              fields: (
+                <FieldInputs
+                  fields={HX_SUBTYPES.find((s) => s.key === it.subType)?.fields ?? []}
+                  values={it.fields}
+                  onChange={(k, v) => {
+                    const fields = { ...it.fields };
+                    if (v) fields[k] = v;
+                    else delete fields[k];
+                    doc.updateItem("hx", at, { fields });
+                  }}
+                />
+              ),
+              note: { section: `hx.${it.subType}`, item: it.label, value: it.note, onSave: (note) => doc.updateItem("hx", at, { note: note || undefined }) },
+            };
+          }}
+        />
+      )}
       {!showForm && subType === "drug" && !ui.forGroup && (
         <TransferBar
           title="Copy to Rx"
@@ -116,25 +141,6 @@ export const HistoryEditor = observer(function HistoryEditor(props: SectionEdito
           action={(n) => (n ? `Copy ${n} to Rx` : "Tick the medicines to copy")}
           onApply={copyToRx}
         />
-      )}
-      {item && i != null && (
-        <div className="rxe-line-editor">
-          <div className="rxe-line-editor-head">
-            <strong>{item.label}</strong>
-            <span className="rxe-muted">{[sub?.label, item.fields.generic].filter(Boolean).join(" · ")}</span>
-          </div>
-          <FieldInputs
-            fields={sub?.fields ?? []}
-            values={item.fields}
-            onChange={(k, v) => {
-              const fields = { ...item.fields };
-              if (v) fields[k] = v;
-              else delete fields[k];
-              doc.updateItem("hx", i, { fields });
-            }}
-          />
-          <NoteInput suggest={{ section: `hx.${item.subType}`, item: item.label }} value={item.note} onSave={(note) => doc.updateItem("hx", i, { note: note || undefined })} />
-        </div>
       )}
     </div>
   );

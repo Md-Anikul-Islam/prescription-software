@@ -11,13 +11,4 @@ export const PHYSIO_COMMON: Suggestion[] = [
   "Muscle strengthening exercise", "Quadriceps exercise", "Cervical traction", "Lumbar traction",
 ].map((label) => ({ label }));
 
-export const PHYSIO_DURATIONS = [
-  { value: 5, unit: "d", label: "5 days" },
-  { value: 7, unit: "d", label: "7 days" },
-  { value: 10, unit: "d", label: "10 days" },
-  { value: 2, unit: "w", label: "2 weeks" },
-  { value: 3, unit: "w", label: "3 weeks" },
-  { value: 1, unit: "m", label: "1 month" },
-  { value: 2, unit: "m", label: "2 months" },
-  { value: 3, unit: "m", label: "3 months" },
-] as const;
+export const PHYSIO_DURATIONS = ["5d", "7d", "10d", "2w", "3w", "1m", "2m", "3m"] as const;

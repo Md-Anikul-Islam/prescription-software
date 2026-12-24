@@ -1,17 +1,17 @@
 import { observer } from "mobx-react-lite";
-import { useEffect, useState } from "react";
 import type { FieldDef } from "../types";
-import { Chips } from "./Chips";
 import { NoteInput } from "./NoteInput";
+import { DateCell, DurationInput, fixedOptions, PickInput } from "./PickInput";
 
 const YES_NO = [
   { value: "true", label: "Yes" },
   { value: "false", label: "No" },
 ];
+const SINCE = ["1m", "3m", "6m", "1y", "2y", "3y", "5y", "10y", "15y", "20y"];
 
 /**
- * Inputs for a section's item fields (FieldDef list). Values are strings by
- * field key; an empty value removes the field.
+ * Boxes for a section's item fields (FieldDef list), for an item row. Values
+ * are strings by field key; an empty value removes the field.
  */
 export const FieldInputs = observer(function FieldInputs({
   fields,
@@ -27,68 +27,15 @@ export const FieldInputs = observer(function FieldInputs({
       {fields
         .filter((f) => f.key !== "note")
         .map((f) => {
-          const v = values[f.key];
+          const props = { label: f.label, value: values[f.key], onPick: (v: string) => onChange(f.key, v) };
           if ((f.kind === "select" || f.kind === "chips" || f.kind === "flag") && f.options?.length) {
-            const own = v && !f.options.some((o) => o.value === v) ? v : "";
-            return (
-              <div key={f.key} className="rxe-field">
-                <span>{f.label}</span>
-                <Chips options={f.options.map((o) => ({ value: o.value, label: o.label }))} value={v} onPick={(x) => onChange(f.key, x ?? "")} />
-                {f.allowFree && <FreeValue label={f.label} value={own} onSave={(x) => onChange(f.key, x)} />}
-              </div>
-            );
+            return <PickInput key={f.key} {...props} options={fixedOptions(f.options.map((o) => ({ value: o.value, label: o.label })))} free={f.allowFree} width={f.kind === "flag" ? 84 : 122} />;
           }
-          if (f.kind === "boolean") {
-            return (
-              <div key={f.key} className="rxe-field">
-                <span>{f.label}</span>
-                <Chips options={YES_NO} value={v} onPick={(x) => onChange(f.key, x ?? "")} />
-              </div>
-            );
-          }
-          if (f.kind === "date") {
-            return (
-              <label key={f.key} className="rxe-field">
-                <span>{f.label}</span>
-                <input className="rxe-input" type="date" value={v ?? ""} onChange={(e) => onChange(f.key, e.target.value)} />
-              </label>
-            );
-          }
-          return (
-            <NoteInput
-              key={f.key}
-              label={f.label}
-              value={v}
-              placeholder={f.kind === "duration" ? "e.g. 6y, 3m, 2w, 10d" : f.unit ? `in ${f.unit}` : ""}
-              onSave={(x) => onChange(f.key, x)}
-            />
-          );
+          if (f.kind === "boolean") return <PickInput key={f.key} {...props} placeholder={`${f.label}?`} options={fixedOptions(YES_NO)} />;
+          if (f.kind === "duration") return <DurationInput key={f.key} {...props} placeholder="Since when?" presets={SINCE} free />;
+          if (f.kind === "date") return <DateCell key={f.key} label={f.label} value={values[f.key]} onChange={(v) => onChange(f.key, v ?? "")} />;
+          return <NoteInput key={f.key} compact width={f.key === "unit" ? 70 : 104} label={f.label} placeholder={f.label} value={values[f.key]} onSave={(v) => onChange(f.key, v)} />;
         })}
     </>
   );
 });
-
-/** A value of one's own beside the chips; saves on blur or Enter. */
-function FreeValue({ label, value, onSave }: { label: string; value: string; onSave: (v: string) => void }) {
-  const [text, setText] = useState(value);
-  useEffect(() => setText(value), [value]);
-  const save = () => {
-    if (text.trim() !== value) onSave(text.trim());
-  };
-  return (
-    <input
-      className="rxe-input rxe-free-value"
-      value={text}
-      placeholder="Other…"
-      aria-label={`${label}, other`}
-      onChange={(e) => setText(e.target.value)}
-      onBlur={save}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") {
-          e.preventDefault();
-          save();
-        }
-      }}
-    />
-  );
-}

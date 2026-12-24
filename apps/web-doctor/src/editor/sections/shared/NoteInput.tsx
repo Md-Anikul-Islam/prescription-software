@@ -1,7 +1,8 @@
 import { observer } from "mobx-react-lite";
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type RefObject } from "react";
 import { useItemsVersion } from "../../../doctorData/items";
 import { hasNote, noteOptions, toggleNote } from "../../../doctorData/notes";
+import { FloatList } from "./FloatList";
 import { notesFor, notesInSection } from "./recentTerms";
 
 /**
@@ -12,6 +13,8 @@ import { notesFor, notesInSection } from "./recentTerms";
  * for this item first, then for others in the section. Tick one or several
  * (joined with commas, as in DigitalRx), or type freely: Enter keeps the text
  * as typed unless a note was chosen with ↑ ↓.
+ *
+ * `compact` is the box alone, for an item row; a note there grows with its text.
  */
 export const NoteInput = observer(function NoteInput({
   value,
@@ -19,6 +22,8 @@ export const NoteInput = observer(function NoteInput({
   label = "Note",
   placeholder = "Optional note, prints under the item",
   suggest,
+  compact = false,
+  width,
 }: {
   value: string | undefined;
   onSave: (v: string) => void;
@@ -26,6 +31,9 @@ export const NoteInput = observer(function NoteInput({
   placeholder?: string;
   /** Section key (as in doctorData/learn.ts) and item whose notes to offer. */
   suggest?: { section: string; item: string };
+  compact?: boolean;
+  /** Fixed width in a row; without it the box takes the room left. */
+  width?: number;
 }) {
   const [text, setText] = useState(value ?? "");
   const [open, setOpen] = useState(false);
@@ -33,6 +41,8 @@ export const NoteInput = observer(function NoteInput({
   const [typing, setTyping] = useState(false);
   const [cursor, setCursor] = useState(-1);
   const id = useId();
+  const box = useRef<HTMLElement>(null);
+  const Box = (compact && suggest ? "textarea" : "input") as "input";
   const itemsVersion = useItemsVersion();
   useEffect(() => setText(value ?? ""), [value]);
 
@@ -63,11 +73,14 @@ export const NoteInput = observer(function NoteInput({
   };
 
   return (
-    <div className="rxe-field">
-      <label htmlFor={id}>{label}</label>
-      <input
+    <div className={compact ? "rxe-notecell" : "rxe-field"} style={width ? { flex: `0 0 ${width}px` } : undefined}>
+      {!compact && <label htmlFor={id}>{label}</label>}
+      <Box
         id={id}
-        className="rxe-input"
+        ref={box as RefObject<HTMLInputElement>}
+        className={`rxe-input${compact && value ? " is-set" : ""}`}
+        aria-label={compact ? (suggest ? `${label} for ${suggest.item}` : label) : undefined}
+        {...(compact && suggest ? { rows: 1 } : {})}
         value={text}
         placeholder={placeholder}
         autoComplete="off"
@@ -107,7 +120,7 @@ export const NoteInput = observer(function NoteInput({
         }}
       />
       {options.length > 0 && (
-        <ul id={`${id}-list`} className="rxe-suggest is-notes" role="listbox" aria-multiselectable="true" onMouseDown={(e) => e.preventDefault()}>
+        <FloatList anchor={box} id={`${id}-list`} className="is-notes" aria-multiselectable="true">
           {options.flatMap((o, i) => {
             const on = hasNote(text, o.note);
             const head = i === 0 || options[i - 1].mine !== o.mine ? (o.mine ? `Your notes for ${item}` : "Your other notes here") : null;
@@ -121,7 +134,7 @@ export const NoteInput = observer(function NoteInput({
               </li>,
             ];
           })}
-        </ul>
+        </FloatList>
       )}
     </div>
   );

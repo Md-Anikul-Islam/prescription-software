@@ -5,12 +5,12 @@ import { useToast } from "../../../../lib/toast";
 import { invToHistory, defaultInvTicks } from "../../history/transfer";
 import { AddBox } from "../../shared/AddBox";
 import { TransferBar } from "../../shared/TransferBar";
-import { Chips } from "../../shared/Chips";
 import { ItemRows } from "../../shared/ItemRows";
 import { NoteInput } from "../../shared/NoteInput";
+import { DateCell, fixedOptions, PickInput } from "../../shared/PickInput";
 import { todayIso } from "../../shared/padFormat";
 import { TeethPicker } from "../../specialties/dentistry/TeethPicker";
-import { SidePicker } from "../../specialties/SidePicker";
+import { SidePicker, showsSide } from "../../specialties/SidePicker";
 import type { SectionEditorProps } from "../../types";
 import { formatInvestigation } from "../format";
 import { newInvestigation } from "../model";
@@ -19,23 +19,21 @@ import { INV_COMMON } from "../suggestions";
 /** Catalogue sections suggested here (presets from the platform admin). */
 const CATALOG = { sections: ["inv"] as TermSection[] };
 
-const MODES = [
-  { value: "advised", label: "Advise this test" },
-  { value: "report", label: "Has a report" },
-] as const;
+const MODES = fixedOptions([
+  { value: "advised", label: "Advise" },
+  { value: "report", label: "Has report" },
+]);
 
-const FLAGS = [
+const FLAGS = fixedOptions([
   { value: "H", label: "High" },
   { value: "L", label: "Low" },
   { value: "N", label: "Normal" },
-] as const;
+]);
 
 /** Investigation: advise tests, or write a report the patient brought (result, date, flag). */
 export const InvestigationEditor = observer(function InvestigationEditor(props: SectionEditorProps) {
   const { doc, ui } = props;
-  const i = ui.active?.itemIndex;
-  const item = i != null && i >= 0 ? doc.content.inv[i] : undefined;
-  const set = (patch: Partial<InvItem>) => i != null && doc.updateItem("inv", i, patch);
+  const side = showsSide(ui, doc.content.inv);
   const { toast } = useToast();
   const ticks = new Set(defaultInvTicks(doc.content.inv));
   /** Moves tests to History → Investigation (a report the patient brought from before). */
@@ -63,7 +61,34 @@ export const InvestigationEditor = observer(function InvestigationEditor(props: 
         placeholder="Type a test, e.g. CBC, and press Enter"
         onAdd={(s) => ui.open("inv", "list", doc.addItem("inv", newInvestigation(s.label)))}
       />
-      <ItemRows format={formatInvestigation} listKey="inv" {...props} />
+      <ItemRows
+        {...props}
+        format={formatInvestigation}
+        listKey="inv"
+        row={(i) => {
+          const item = doc.content.inv[i];
+          const set = (patch: Partial<InvItem>) => doc.updateItem("inv", i, patch);
+          return {
+            label: item.label,
+            fields: (
+              <>
+                <PickInput label="Type" required value={item.mode} options={MODES} onPick={(v) => set(v === "report" ? { mode: "report", date: item.date ?? todayIso() } : { mode: "advised" })} />
+                {item.mode === "report" && (
+                  <>
+                    <NoteInput compact width={84} label="Result" placeholder="Result" value={item.value} onSave={(value) => set({ value: value || undefined })} />
+                    <NoteInput compact width={70} label="Unit" placeholder="Unit" value={item.unit} onSave={(unit) => set({ unit: unit || undefined })} />
+                    <DateCell label="Report date" value={item.date} onChange={(date) => set({ date })} />
+                    <PickInput label="Flag" width={84} value={item.flag} options={FLAGS} onPick={(v) => set({ flag: (v || undefined) as InvItem["flag"] })} />
+                  </>
+                )}
+                {side && <SidePicker value={item.side} onChange={(v) => set({ side: v })} />}
+              </>
+            ),
+            note: { section: "inv", item: item.label, value: item.note, onSave: (note) => set({ note: note || undefined }) },
+            below: <TeethPicker ui={ui} value={item.teeth} onChange={(teeth) => set({ teeth })} />,
+          };
+        }}
+      />
       {!ui.forGroup && (
         <TransferBar
           title="Move to history"
@@ -76,40 +101,6 @@ export const InvestigationEditor = observer(function InvestigationEditor(props: 
           action={(n) => (n ? `Move ${n} to History → Investigation` : "Tick the tests to move")}
           onApply={moveToHistory}
         />
-      )}
-      {item && (
-        <div className="rxe-line-editor">
-          <div className="rxe-line-editor-head">
-            <strong>{item.label}</strong>
-          </div>
-          <div className="rxe-field">
-            <span>Type</span>
-            <Chips
-              options={[...MODES]}
-              value={item.mode}
-              onPick={(v) => set(v === "report" ? { mode: "report", date: item.date ?? todayIso() } : { mode: "advised" })}
-            />
-          </div>
-          {item.mode === "report" && (
-            <>
-              <div className="rxe-field-row">
-                <NoteInput label="Result" placeholder="e.g. 8.2" value={item.value} onSave={(value) => set({ value: value || undefined })} />
-                <NoteInput label="Unit" placeholder="e.g. %" value={item.unit} onSave={(unit) => set({ unit: unit || undefined })} />
-                <label className="rxe-field">
-                  <span>Date</span>
-                  <input className="rxe-input" type="date" value={item.date ?? ""} onChange={(e) => set({ date: e.target.value || undefined })} />
-                </label>
-              </div>
-              <div className="rxe-field">
-                <span>Flag</span>
-                <Chips options={[...FLAGS]} value={item.flag} onPick={(flag) => set({ flag })} />
-              </div>
-            </>
-          )}
-          <TeethPicker key={i} ui={ui} value={item.teeth} onChange={(teeth) => set({ teeth })} />
-          <SidePicker ui={ui} value={item.side} onChange={(side) => set({ side })} />
-          <NoteInput suggest={{ section: "inv", item: item.label }} value={item.note} onSave={(note) => set({ note: note || undefined })} />
-        </div>
       )}
     </div>
   );
