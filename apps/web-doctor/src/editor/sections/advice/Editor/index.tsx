@@ -22,6 +22,7 @@ export const AdviceEditor = observer(function AdviceEditor(props: SectionEditorP
     <div className="rxe-panel-stack">
       <AddBox
         recentKey="adv"
+        added={doc.content.adv.map((x) => x.label)}
         catalog={CATALOG}
         common={ADV_COMMON}
         placeholder="Type advice in Bangla or English and press Enter"

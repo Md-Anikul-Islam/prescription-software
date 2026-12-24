@@ -57,6 +57,7 @@ export const InvestigationEditor = observer(function InvestigationEditor(props: 
     <div className="rxe-panel-stack">
       <AddBox
         recentKey="inv"
+        added={doc.content.inv.map((x) => x.label)}
         catalog={CATALOG}
         common={INV_COMMON}
         placeholder="Type a test, e.g. CBC, and press Enter"

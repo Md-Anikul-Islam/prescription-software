@@ -66,4 +66,12 @@ test("follow-ups", () => {
   assert.equal(followUpState(list[0], "2026-12-19").text, "booked");
 });
 
+test("follow-ups with the appointment statuses", () => {
+  const list = [fu("2026-12-30", "confirmed"), fu("2026-12-21", "completed"), fu("2026-12-25", "room_in"), fu("2026-12-10", "no_show")];
+  assert.equal(nextFollowUp(list, "2026-12-19")?.date, "2026-12-25");
+  assert.equal(followUpState(list[1], "2026-12-22").text, "seen again");
+  assert.deepEqual(followUpState(list[3], "2026-12-19"), { text: "not seen since", late: true });
+  assert.equal(followUpState(list[0], "2026-12-19").text, "booked");
+});
+
 test("splitList", () => assert.deepEqual(splitList("Penicillin, , penicillin\nSulfa "), ["Penicillin", "Sulfa"]));

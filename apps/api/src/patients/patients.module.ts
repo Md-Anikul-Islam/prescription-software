@@ -13,9 +13,10 @@ import {
   ServiceUnavailableException,
   UseGuards,
 } from "@nestjs/common";
-import { IsArray, IsInt, IsNumber, IsOptional, IsString } from "class-validator";
+import { ArrayMaxSize, IsArray, IsInt, IsNumber, IsOptional, IsString, IsUUID, MaxLength, ValidateIf } from "class-validator";
 import { Prisma, Role, User } from "@prisma/client";
 import { asDate, clinicDay } from "../appointments/follow-up";
+import { OPEN_STATUSES, shownStatus } from "../appointments/status";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { Roles } from "../auth/roles.decorator";
 import { RolesGuard } from "../auth/roles.guard";
@@ -57,7 +58,8 @@ class CreatePatientDto {
   @IsOptional() @IsArray() chronicMeds?: string[];
   @IsOptional() @IsArray() allergies?: string[];
   @IsOptional() @IsArray() conditions?: string[];
-  /** Chamber used for intake — resolves ownerDoctorId for assistant creates. */
+  @IsOptional() @IsArray() @ArrayMaxSize(20) @IsString({ each: true }) @MaxLength(120, { each: true }) referredBy?: string[];
+  /** Chamber used for intake: the patient's home chamber, and resolves ownerDoctorId for assistant creates. */
   @IsOptional() @IsString() chamberId?: string;
 }
 
@@ -74,6 +76,9 @@ class UpdatePatientDto {
   @IsOptional() @IsArray() chronicMeds?: string[];
   @IsOptional() @IsArray() allergies?: string[];
   @IsOptional() @IsArray() conditions?: string[];
+  @IsOptional() @IsArray() @ArrayMaxSize(20) @IsString({ each: true }) @MaxLength(120, { each: true }) referredBy?: string[];
+  /** Move the patient to another chamber; null clears it. */
+  @IsOptional() @ValidateIf((_, v) => v !== null) @IsUUID() chamberId?: string | null;
 }
 
 @Controller("patients")
@@ -118,6 +123,8 @@ class PatientsController {
           chronicMeds: true,
           allergies: true,
           conditions: true,
+          referredBy: true,
+          chamberId: true,
           updatedAt: true,
         }
       : {
@@ -128,6 +135,8 @@ class PatientsController {
           ageYears: true,
           sex: true,
           address: true,
+          referredBy: true,
+          chamberId: true,
           updatedAt: true,
         };
 
@@ -149,6 +158,27 @@ class PatientsController {
       take: takeN,
       pageCount: Math.max(1, Math.ceil(total / takeN)),
     };
+  }
+
+  /** Referrers already written on patients this caller can see, most used first, for suggestions. */
+  @Get("referrers")
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.DOCTOR, Role.ASSISTANT)
+  async referrers(@Req() req: { user: User }) {
+    const rows = await this.prisma.patient.findMany({
+      where: { AND: [patientWhereFor(req.user), { referredBy: { isEmpty: false } }] },
+      orderBy: { updatedAt: "desc" },
+      take: 2000,
+      select: { referredBy: true },
+    });
+    const count = new Map<string, { name: string; n: number }>();
+    for (const r of rows) {
+      for (const name of r.referredBy) {
+        const k = name.toLowerCase();
+        const was = count.get(k);
+        count.set(k, { name: was?.name ?? name, n: (was?.n ?? 0) + 1 });
+      }
+    }
+    return [...count.values()].sort((a, b) => b.n - a.n).slice(0, 200).map((c) => c.name);
   }
 
   /**
@@ -201,7 +231,7 @@ class PatientsController {
           select: { diagnosis: true },
         },
         appointments: {
-          where: { doctorId, status: "booked", date: { gte: asDate(clinicDay(new Date())) } },
+          where: { doctorId, status: { in: OPEN_STATUSES }, date: { gte: asDate(clinicDay(new Date())) } },
           orderBy: { date: "asc" },
           take: 1,
           select: { date: true },
@@ -290,7 +320,7 @@ class PatientsController {
         id: a.id,
         date: a.date.toISOString().slice(0, 10),
         fromDay: a.fromDay?.toISOString().slice(0, 10) ?? null,
-        status: a.status,
+        status: shownStatus(a.status, a.date.toISOString().slice(0, 10), clinicDay(new Date())),
         chamber: a.chamber,
         prescriptionId: a.prescriptionId,
         createdAt: a.createdAt,
@@ -389,6 +419,8 @@ class PatientsController {
     return this.prisma.patient.create({
       data: {
         ...fields,
+        referredBy: tidyList(fields.referredBy),
+        chamberId: chamberId || null,
         ownerDoctorId,
       },
     });
@@ -415,6 +447,7 @@ class PatientsController {
       where: Object.keys(visible).length ? { AND: [{ id }, visible] } : { id },
     });
     if (!existing) throw new NotFoundException("Patient not found");
+    if (dto.chamberId) await assertChamberAccess(this.prisma, req.user, dto.chamberId);
 
     const clinicalOk =
       req.user.role === Role.DOCTOR ||
@@ -444,9 +477,19 @@ class PatientsController {
         ...(clinicalOk && dto.chronicMeds !== undefined ? { chronicMeds: dto.chronicMeds } : {}),
         ...(clinicalOk && dto.allergies !== undefined ? { allergies: dto.allergies } : {}),
         ...(clinicalOk && dto.conditions !== undefined ? { conditions: dto.conditions } : {}),
+        ...(dto.referredBy !== undefined ? { referredBy: tidyList(dto.referredBy) } : {}),
+        ...(dto.chamberId !== undefined ? { chamberId: dto.chamberId } : {}),
       },
     });
   }
+}
+
+/** Trimmed names, without blanks or repeats (case ignored). */
+function tidyList(list: string[] | undefined): string[] {
+  const seen = new Set<string>();
+  return (list ?? [])
+    .map((x) => x.trim().replace(/\s+/g, " "))
+    .filter((x) => x && !seen.has(x.toLowerCase()) && seen.add(x.toLowerCase()));
 }
 
 @Module({ controllers: [PatientsController] })

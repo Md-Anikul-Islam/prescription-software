@@ -2,6 +2,8 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { createPatient, searchPatients } from "../api/client";
 import type { Patient } from "../api/types";
 import { patientFacts } from "../editor/visit/pastVisit";
+import { useAuth } from "../lib/auth";
+import { ReferrerInput, rememberReferrers } from "../patients/ReferrerInput";
 
 /** Finds a patient or registers one, for a serial or an appointment. */
 export function PatientPicker({
@@ -9,16 +11,21 @@ export function PatientPicker({
   action,
   onRegistered,
   submitText,
+  requireContact,
 }: {
   chamberId: string;
   /** The button (or note) beside a found patient. */
   action: (p: Patient) => ReactNode;
   onRegistered: (p: Patient) => void | Promise<void>;
   submitText: string;
+  /** Mobile number and age are needed too (booking an appointment). */
+  requireContact?: boolean;
 }) {
   const [q, setQ] = useState("");
   const [found, setFound] = useState<Patient[] | null>(null);
-  const [form, setForm] = useState<{ name: string; phone: string; age: string; sex: string } | null>(null);
+  const { session } = useAuth();
+  const chambers = session?.chambers ?? [];
+  const [form, setForm] = useState<{ name: string; phone: string; age: string; sex: string; referredBy: string[]; chamberId: string } | null>(null);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -40,11 +47,15 @@ export function PatientPicker({
     if (!form || saving) return;
     const age = form.age.trim() ? Number(form.age) : undefined;
     if (!form.name.trim()) return setError("Write the patient's name.");
+    if (requireContact && !form.phone.trim()) return setError("Write the patient's mobile number.");
+    if (requireContact && age == null) return setError("Write the patient's age.");
     if (age != null && !(age >= 0 && age <= 130)) return setError("Age should be a number of years.");
     if (form.phone.trim() && !/^\+?[0-9 -]{6,16}$/.test(form.phone.trim())) return setError("Mobile number should be digits only, e.g. 01711000000.");
     setSaving(true);
     try {
-      await onRegistered(await createPatient({ name: form.name, phone: form.phone, ageYears: age, sex: form.sex, chamberId }));
+      const p = await createPatient({ name: form.name, phone: form.phone, ageYears: age, sex: form.sex, chamberId: form.chamberId || chamberId, referredBy: form.referredBy });
+      rememberReferrers(form.referredBy);
+      await onRegistered(p);
     } catch (ex) {
       setError(ex instanceof Error ? ex.message : "Could not add the patient");
     } finally {
@@ -57,16 +68,16 @@ export function PatientPicker({
       <form className="qd-form" onSubmit={register}>
         <label>
           Name
-          <input className="q-input" autoFocus value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+          <input className="q-input" autoFocus required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
         </label>
         <label>
-          Mobile
-          <input className="q-input" inputMode="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+          {requireContact ? "Mobile" : "Mobile (optional)"}
+          <input className="q-input" inputMode="tel" required={requireContact} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
         </label>
         <div className="qd-two">
           <label>
-            Age (years)
-            <input className="q-input" inputMode="numeric" value={form.age} onChange={(e) => setForm({ ...form, age: e.target.value })} />
+            {requireContact ? "Age (years)" : "Age (years, optional)"}
+            <input className="q-input" inputMode="numeric" required={requireContact} value={form.age} onChange={(e) => setForm({ ...form, age: e.target.value })} />
           </label>
           <label>
             Sex
@@ -75,6 +86,22 @@ export function PatientPicker({
               <option value="male">Male</option>
               <option value="female">Female</option>
               <option value="other">Other</option>
+            </select>
+          </label>
+        </div>
+        <div className="qd-two">
+          <label>
+            Referred by (optional)
+            <ReferrerInput value={form.referredBy} onChange={(referredBy) => setForm({ ...form, referredBy })} />
+          </label>
+          <label>
+            Chamber
+            <select className="q-input" value={form.chamberId} onChange={(e) => setForm({ ...form, chamberId: e.target.value })}>
+              {chambers.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
             </select>
           </label>
         </div>
@@ -116,7 +143,7 @@ export function PatientPicker({
         ))}
       </ul>
       {found?.length === 0 && <p className="q-muted">No patient found.</p>}
-      <button type="button" className="btn btn-ghost" onClick={() => (setError(""), setForm({ name: digits ? "" : q.trim(), phone: digits ? q.trim() : "", age: "", sex: "" }))}>
+      <button type="button" className="btn btn-ghost" onClick={() => (setError(""), setForm({ name: digits ? "" : q.trim(), phone: digits ? q.trim() : "", age: "", sex: "", referredBy: [], chamberId }))}>
         + Register a new patient
       </button>
     </>

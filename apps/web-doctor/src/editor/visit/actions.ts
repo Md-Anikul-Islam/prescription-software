@@ -135,14 +135,9 @@ export function useVisitActions() {
       }
       visit.close();
       void loadPast(p.id);
-      // Solo intake (no assistant / not present): no "call next" queue status — go straight to chart.
-      // With assistant at the desk: mark waiting → current when the doctor opens the patient.
-      if (
-        queueRow &&
-        queueRow.status === "waiting" &&
-        chamberId &&
-        !doctorDoesOwnIntake(chamberId)
-      ) {
+      // Opening a waiting patient brings them into the room: the queue shows them as "Now seeing"
+      // and their appointment as "Room in". Whoever was in goes back to the front of the queue.
+      if (queueRow && queueRow.status === "waiting" && chamberId) {
         void api.updateQueueStatus(queueRow.id, "current").catch(() => undefined);
       }
     };

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
-import { announce } from "./announce";
+import { announce, announceText } from "./announce";
 import { getScreen, getScreenSetup } from "./api";
 import { ScreenView } from "./ScreenView";
 import { isFreshCall } from "./rules";
@@ -16,6 +16,7 @@ export function ScreenPage() {
   const [error, setError] = useState("");
   const [started, setStarted] = useState(false);
   const lastCall = useRef<string | null | undefined>(undefined);
+  const lastPause = useRef<string | null | undefined>(undefined);
 
   useEffect(() => {
     document.title = "Waiting room";
@@ -40,6 +41,14 @@ export function ScreenPage() {
           if (voice.on && voice.where !== "doctor") void announce(voice, lang, d.now!, d.next[0]);
         }
         if (call || before === undefined) lastCall.current = call;
+        // A new announcement is read once, as the voice setup allows.
+        const p = d.pause ?? null;
+        const pauseKey = p?.startedAt ?? null;
+        if (p && lastPause.current !== undefined && pauseKey !== lastPause.current && p.speak && isFreshCall(p.startedAt, d.serverTime)) {
+          const { voice, lang } = mine!.config;
+          if (voice.on && voice.where !== "doctor") void announceText(voice, lang, p.text, p.textBn);
+        }
+        lastPause.current = pauseKey;
       } catch (e) {
         if (live) setError(e instanceof Error ? e.message : "No connection");
       } finally {
@@ -89,7 +98,7 @@ export function ScreenPage() {
             }
           }}
         >
-          {setup.config.voice.on && setup.config.voice.where !== "doctor" ? "Press to start: full screen and sound" : "Full screen"}
+          <span>{setup.config.voice.on && setup.config.voice.where !== "doctor" ? "Click anywhere for full screen and sound" : "Click anywhere for full screen"}</span>
         </button>
       )}
     </div>

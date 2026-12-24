@@ -51,6 +51,7 @@ export const TreatmentPlanEditor = observer(function TreatmentPlanEditor(props: 
       <AddBox
         key={kind}
         recentKey={physio ? "plan.physio" : "plan"}
+        added={doc.content.plan.map((x) => x.label)}
         catalog={physio ? PHYSIO : ortho ? PLAN : ALL}
         common={physio ? PHYSIO_COMMON : PLAN_COMMON}
         placeholder={physio ? "Type a physiotherapy, e.g. short wave diathermy, and press Enter" : "Type a plan item, e.g. physiotherapy, and press Enter"}

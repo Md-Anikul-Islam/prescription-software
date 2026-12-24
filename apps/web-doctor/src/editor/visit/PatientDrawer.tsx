@@ -422,7 +422,7 @@ function FindPatient({ solo, onNew }: { solo: boolean; onNew: () => void }) {
                     <small className="rxe-muted">{[patientFacts(r.patient!), r.patient!.phone].filter(Boolean).join(" · ")}</small>
                   </span>
                   {!solo && (
-                    <span className={`rxe-status is-${r.status}`}>{r.status === "current" ? "With doctor" : "Waiting"}</span>
+                    <span className={`rxe-status is-${r.status}`}>{r.status === "current" ? "Now seeing" : "Waiting"}</span>
                   )}
                 </button>
               </li>

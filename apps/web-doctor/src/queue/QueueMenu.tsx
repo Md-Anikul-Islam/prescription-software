@@ -12,6 +12,7 @@ export function QueueMenu() {
   const now = currentRow(board);
   const waiting = waitingRows(board);
   const next = waiting[0];
+  const paused = !!board?.pause && (board.pause.until === null || Date.parse(board.pause.until) > Date.now());
 
   return (
     <HeaderMenu
@@ -30,19 +31,28 @@ export function QueueMenu() {
       {(close) => (
         <div className="qm">
           <div className="qm-line">
-            <small>In the room</small>
+            <small>Now seeing</small>
             <strong>{now ? `${now.serial} · ${now.patient?.name ?? ""}` : "Nobody"}</strong>
           </div>
           <div className="qm-line">
             <small>Next</small>
             <span>{next ? `${next.serial} · ${next.patient?.name ?? ""}` : "Nobody waiting"}</span>
           </div>
-          <button type="button" className="btn hdr-wide" disabled={act.busy || !next} onClick={() => void act.callNext()}>
-            Call next
-          </button>
+          {paused ? (
+            <div className="qm-paused">
+              <span>Visits paused for an announcement</span>
+              <button type="button" className="btn btn-secondary btn-sm" disabled={act.busy} onClick={() => void act.resume()}>
+                Resume
+              </button>
+            </div>
+          ) : (
+            <button type="button" className="btn hdr-wide" disabled={act.busy || !next} onClick={() => void act.callNext()}>
+              Call next
+            </button>
+          )}
           {now && (
             <div className="qm-pair">
-              <button type="button" className="btn btn-secondary" disabled={act.busy} onClick={() => void act.callRow(now)}>
+              <button type="button" className="btn btn-secondary" disabled={act.busy || paused} onClick={() => void act.callRow(now)}>
                 Call again
               </button>
               <button

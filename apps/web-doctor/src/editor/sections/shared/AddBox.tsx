@@ -4,6 +4,7 @@ import type { CatalogTerm, TermSection } from "../../../catalog/search";
 import { DictationMic, type SttFieldMode } from "../../../components/DictationMic";
 import type { DictationLang } from "../../../lib/dictationLang";
 import { useItemsVersion } from "../../../doctorData/items";
+import { PickMark } from "./PickMark";
 import { loadRecent, matchSuggestions, mergeSuggestions, rememberRecent, type Suggestion } from "./recentTerms";
 
 /** How many quick-pick chips show with an empty box, and how many matches while typing. */
@@ -36,6 +37,7 @@ export function AddBox({
   autoFocus = true,
   catalog,
   dictate,
+  added,
 }: {
   /** localStorage key for this section's recent terms. */
   recentKey: string;
@@ -48,6 +50,8 @@ export function AddBox({
   catalog?: { sections: TermSection[]; subType?: string };
   /** Optional clinical Mic — fills the type-to-add box (same stack as classic workbench). */
   dictate?: { label: string; sttMode?: SttFieldMode; preferLang?: DictationLang };
+  /** Labels already in the section: their suggestions show ticked. */
+  added: string[];
 }) {
   const [query, setQuery] = useState("");
   const [cursor, setCursor] = useState(0);
@@ -63,6 +67,8 @@ export function AddBox({
   const useCat = !!(catalog && index?.hasTerms && index.top(catalog.sections, 1, catalog.subType).length > 0);
   const recent = useMemo(() => loadRecent(recentKey), [recentKey, itemsVersion]); // eslint-disable-line react-hooks/exhaustive-deps
   const q = query.trim();
+  const addedKeys = new Set(added.map((l) => l.trim().toLowerCase()));
+  const isAdded = (s: Suggestion) => addedKeys.has(s.label.trim().toLowerCase());
 
   // Empty box: recents, then the section's top presets (or the built-in list).
   const quick = useMemo(() => {
@@ -179,7 +185,7 @@ export function AddBox({
               key={`${o.typed ? "typed:" : ""}${o.label}`}
               role="option"
               aria-selected={i === at}
-              className={i === at ? "is-on" : ""}
+              className={`${i === at ? "is-on" : ""}${!o.typed && isAdded(o) ? " is-added" : ""}`}
               onMouseDown={(e) => e.preventDefault()}
               onMouseEnter={() => setCursor(i)}
               onClick={() => add(o)}
@@ -190,6 +196,7 @@ export function AddBox({
                 </span>
               ) : (
                 <>
+                  {isAdded(o) && <PickMark added />}
                   <span>{o.label}</span>
                   {o.labelBn && (
                     <small lang="bn" className="rxe-muted">
@@ -211,8 +218,9 @@ export function AddBox({
           </span>
           <div className="rxe-chips">
             {quick.map((s) => (
-              <button key={s.label} type="button" className="rxe-chip" title={s.labelBn} onClick={() => add(s)}>
-                + {s.label}
+              <button key={s.label} type="button" className={`rxe-chip${isAdded(s) ? " is-added" : ""}`} title={s.labelBn} onClick={() => add(s)}>
+                <PickMark added={isAdded(s)} />
+                <span>{s.label}</span>
               </button>
             ))}
           </div>

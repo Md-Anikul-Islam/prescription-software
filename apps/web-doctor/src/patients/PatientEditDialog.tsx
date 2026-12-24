@@ -2,7 +2,9 @@ import { useState, type FormEvent } from "react";
 import { updatePatient } from "../api/client";
 import type { Patient } from "../api/types";
 import { Modal } from "../editor/visit/Modal";
+import { useAuth } from "../lib/auth";
 import { useToast } from "../lib/toast";
+import { ReferrerInput, rememberReferrers } from "./ReferrerInput";
 import { splitList } from "./timeline";
 
 const BLOOD = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"];
@@ -10,7 +12,11 @@ const BLOOD = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"];
 /** Edits the patient's record. Only fields that were changed are sent. */
 export function PatientEditDialog({ patient: p, onClose, onSaved }: { patient: Patient; onClose: () => void; onSaved: () => void }) {
   const { toast } = useToast();
+  const { session } = useAuth();
+  const chambers = session?.chambers ?? [];
+  const [referredBy, setReferredBy] = useState(p.referredBy ?? []);
   const [start] = useState({
+    chamberId: p.chamberId ?? "",
     name: p.name,
     phone: p.phone,
     ageYears: p.ageYears != null ? String(p.ageYears) : "",
@@ -58,12 +64,15 @@ export function PatientEditDialog({ patient: p, onClose, onSaved }: { patient: P
       conditions: splitList(f.conditions),
       chronicMeds: splitList(f.chronicMeds),
     };
-    const changed = Object.fromEntries(Object.entries(all).filter(([k]) => f[k as Key] !== start[k as Key]));
+    const changed: Record<string, unknown> = Object.fromEntries(Object.entries(all).filter(([k]) => f[k as Key] !== start[k as Key]));
+    if (f.chamberId !== start.chamberId) changed.chamberId = f.chamberId || null;
+    if (referredBy.join("\n") !== (p.referredBy ?? []).join("\n")) changed.referredBy = referredBy;
     if (!Object.keys(changed).length) return onClose();
     setBusy(true);
     setError("");
     try {
       await updatePatient(p.id, changed);
+      rememberReferrers(referredBy);
       toast("Patient updated", "ok");
       onSaved();
     } catch (ex) {
@@ -118,6 +127,25 @@ export function PatientEditDialog({ patient: p, onClose, onSaved }: { patient: P
         {text("weightKg", "Weight (kg)", { inputMode: "decimal" })}
         {text("heightCm", "Height (cm)", { inputMode: "decimal" })}
         <div className="is-wide">{text("address", "Address")}</div>
+        <div className="is-wide field">
+          <label htmlFor="pt-ref">
+            <span>Referred by</span>
+          </label>
+          <ReferrerInput id="pt-ref" value={referredBy} onChange={setReferredBy} />
+        </div>
+        <label className="field">
+          <span>Chamber</span>
+          <select value={f.chamberId} onChange={(e) => setF({ ...f, chamberId: e.target.value })}>
+            <option value="">Not set</option>
+            {/* A chamber this doctor no longer has is kept, not lost. */}
+            {start.chamberId && !chambers.some((c) => c.id === start.chamberId) && <option value={start.chamberId}>Another chamber</option>}
+            {chambers.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </label>
         <div className="is-wide">{text("allergies", "Allergies", { placeholder: "Separate with commas" })}</div>
         <div className="is-wide">{text("conditions", "Conditions", { placeholder: "Separate with commas" })}</div>
         <div className="is-wide">{text("chronicMeds", "Regular medicines", { placeholder: "Separate with commas" })}</div>

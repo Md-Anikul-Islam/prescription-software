@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { listMyPatients, type MyPatient } from "../api/client";
 import { patientFacts, shortDate } from "../editor/visit/pastVisit";
+import { useAuth } from "../lib/auth";
 import { useT } from "../lib/i18n";
 import "./patients.css";
 
@@ -10,6 +11,8 @@ const TAKE = 25;
 /** The doctor's own patients, last seen first. The search is kept in the address, so Back returns to it. */
 export function PatientsPage() {
   const tr = useT();
+  const { session } = useAuth();
+  const chamberName = (id: string) => session?.chambers.find((c) => c.id === id)?.name ?? "Another chamber";
   const [params, setParams] = useSearchParams();
   const [q, setQ] = useState(params.get("q") ?? "");
   const [rows, setRows] = useState<MyPatient[]>([]);
@@ -97,7 +100,10 @@ export function PatientsPage() {
                     <Link to={`/patients/${p.id}`} state={{ fromList: true }} className="pt-name">
                       {p.name}
                     </Link>
-                    <small>{patientFacts(p)}</small>
+                    <small>
+                      {patientFacts(p)} {p.chamberId && <span className="chamber-tag">{chamberName(p.chamberId)}</span>}
+                    </small>
+                    {(p.referredBy?.length ?? 0) > 0 && <small>Referred by {p.referredBy!.join(", ")}</small>}
                     {p.allergies.length > 0 && <span className="pt-allergy">Allergic to {p.allergies.join(", ")}</span>}
                   </td>
                   <td>{p.phone || "—"}</td>

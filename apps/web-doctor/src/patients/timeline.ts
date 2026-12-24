@@ -130,14 +130,18 @@ export function lastVitals(chart: Pick<PatientChart, "visits" | "prescriptions">
 
 /** The next booked follow-up from today on. */
 export function nextFollowUp(followUps: ChartFollowUp[], today: string): ChartFollowUp | null {
-  return followUps.filter((f) => f.status === "booked" && f.date >= today).sort((a, b) => a.date.localeCompare(b.date))[0] ?? null;
+  return followUps.filter((f) => OPEN.includes(f.status) && f.date >= today).sort((a, b) => a.date.localeCompare(b.date))[0] ?? null;
 }
 
-/** What became of a follow-up. A later visit marks it done; past and still booked means no visit since. */
+/** Appointment statuses that still expect the patient (the API also sends the old "booked"). */
+const OPEN = ["confirmed", "room_in", "booked"];
+
+/** What became of a follow-up. A later visit completes it; past and still open means no visit since. */
 export function followUpState(f: ChartFollowUp, today: string): { text: string; late: boolean } {
   if (f.status === "cancelled") return { text: "cancelled", late: false };
-  if (f.status === "done") return { text: "seen again", late: false };
-  return f.date < today ? { text: "not seen since", late: true } : { text: "booked", late: false };
+  if (f.status === "completed" || f.status === "followup" || f.status === "done") return { text: "seen again", late: false };
+  if (f.status === "no_show" || f.date < today) return { text: "not seen since", late: true };
+  return { text: f.status === "room_in" ? "with the doctor" : "booked", late: false };
 }
 
 /** "a, b ,, c" → ["a", "b", "c"], without repeats. */
