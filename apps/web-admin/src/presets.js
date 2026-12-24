@@ -35,6 +35,12 @@ const ui = {
   page: 1,
   take: 50,
   tab: "terms",
+  groupSection: "",
+  groupSpecialty: "*",
+  doseQ: "",
+  doseActive: "all",
+  dosePage: 1,
+  doseTake: 50,
 };
 
 let summaryCache = null;
@@ -80,7 +86,9 @@ export async function renderPresets(ctx) {
     <div class="card list-panel">
       <div class="preset-tabs">
         <button type="button" class="${ui.tab === "terms" ? "" : "secondary"}" data-tab="terms">Terms</button>
-        <button type="button" class="${ui.tab === "groups" ? "" : "secondary"}" data-tab="groups">Advice sets</button>
+        <button type="button" class="${ui.tab === "groups" ? "" : "secondary"}" data-tab="groups">Groups</button>
+        <button type="button" class="${ui.tab === "dose" ? "" : "secondary"}" data-tab="dose">Dose rules</button>
+        <button type="button" class="${ui.tab === "settings" ? "" : "secondary"}" data-tab="settings">Settings</button>
       </div>
       <div id="preset-list"></div>
     </div>`;
@@ -101,6 +109,8 @@ export async function renderPresets(ctx) {
   );
   bindImport(el, ctx);
   if (ui.tab === "groups") await renderGroups(ctx);
+  else if (ui.tab === "dose") await renderDoseRules(ctx);
+  else if (ui.tab === "settings") await renderSettings(ctx);
   else await renderTerms(ctx);
 }
 
@@ -541,24 +551,75 @@ async function renderTerms(ctx) {
 }
 
 // ---------------------------------------------------------------------------
-// Advice sets
+// Preset groups (admin-created & imported)
 // ---------------------------------------------------------------------------
+
+function parseGroupLines(text) {
+  return String(text || "")
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => {
+      const idx = line.indexOf("|");
+      if (idx < 0) return { label: line };
+      const label = line.slice(0, idx).trim();
+      const labelBn = line.slice(idx + 1).trim();
+      return labelBn ? { label, labelBn } : { label };
+    })
+    .filter((x) => x.label);
+}
+
+function formatGroupLines(items) {
+  return (Array.isArray(items) ? items : [])
+    .map((i) => (i?.labelBn ? `${i.label} | ${i.labelBn}` : String(i?.label || "")))
+    .filter(Boolean)
+    .join("\n");
+}
 
 async function renderGroups(ctx) {
   const box = document.getElementById("preset-list");
   const esc = ctx.escHtml;
+  const params = new URLSearchParams();
+  if (ui.groupSection) params.set("section", ui.groupSection);
+  if (ui.groupSpecialty !== "*") params.set("specialty", ui.groupSpecialty);
   let rows;
   try {
-    rows = await ctx.api(`/admin/presets/groups`);
+    rows = await ctx.api(`/admin/presets/groups${params.toString() ? `?${params}` : ""}`);
   } catch (err) {
     box.innerHTML = `<p class="error">${esc(err.message)}</p>`;
     return;
   }
+  const secName = (sec) => summaryCache?.sections.find((x) => x.section === sec)?.label || sec;
+
   box.innerHTML = `
-    <p class="muted small">Advice sets add several advice lines with one click in the doctor's editor.</p>
+    <p class="muted small">Preset groups let doctors insert several lines at once in any prescription section (advice sets, common diagnosis/investigation bundles, etc.).</p>
+    <form id="group-filter" class="list-toolbar preset-toolbar">
+      <label><span>Section</span><select name="section">${sectionOptions(esc, ui.groupSection, true)}</select></label>
+      <label><span>Specialty</span><select name="specialty">${specialtyOptions(esc, ui.groupSpecialty)}</select></label>
+      <div class="panel-actions toolbar-actions"><button type="submit">Apply</button><button type="button" class="secondary" id="group-reset">Reset</button></div>
+    </form>
+    <details class="preset-add">
+      <summary class="small"><strong>+ Create preset group</strong></summary>
+      <form id="group-add" class="stack" style="margin-top:8px;">
+        <div class="form-inline">
+          <select name="section" required>${sectionOptions(esc, ui.groupSection || "adv", false)}</select>
+          <input name="specialty" list="preset-specialties" placeholder="Specialty (empty = all)" value="${ui.groupSpecialty === "*" ? "" : esc(ui.groupSpecialty)}" />
+          <input name="name" placeholder="Group name, e.g. Diabetes lifestyle advice" required />
+          <input name="score" type="number" min="0" max="${MAX_SCORE}" value="50" class="compact-num" title="Score" />
+        </div>
+        <label class="field">
+          <span class="field-label">Items (one per line; optional <code>| Bangla</code>)</span>
+          <textarea name="items" rows="4" placeholder="Avoid sugar and sweets | চিনি ও মিষ্টি খাবার পরিহার করুন&#10;Walk 30 minutes daily | প্রতিদিন ৩০ মিনিট হাঁটুন" required></textarea>
+        </label>
+        <div class="panel-actions">
+          <button type="submit">Create group</button>
+          <span class="muted small" id="group-add-msg"></span>
+        </div>
+      </form>
+    </details>
     <div class="table-wrap">
       <table class="data-table dense">
-        <thead><tr><th>Name</th><th>Specialty</th><th>Lines</th><th class="num">Score</th><th>Doctors</th><th></th></tr></thead>
+        <thead><tr><th>Name</th><th>Section</th><th>Specialty</th><th>Items</th><th class="num">Score</th><th>Doctors</th><th></th></tr></thead>
         <tbody>
           ${
             rows.length
@@ -566,8 +627,14 @@ async function renderGroups(ctx) {
                   .map(
                     (g) => `<tr data-id="${esc(g.id)}" class="${g.isActive ? "" : "is-locked-row"}">
                 <td><input class="name preset-label" value="${esc(g.name)}" /></td>
+                <td class="small nowrap">${esc(secName(g.section))}</td>
                 <td class="small">${esc(g.specialty || "all")}</td>
-                <td class="small">${(Array.isArray(g.items) ? g.items : []).map((i) => esc(i.label)).join("<br/>")}</td>
+                <td class="small">
+                  <details>
+                    <summary>${(Array.isArray(g.items) ? g.items : []).length} item(s) — edit</summary>
+                    <textarea class="items-edit" rows="4" style="width:100%;min-width:240px;margin-top:4px;">${esc(formatGroupLines(g.items))}</textarea>
+                  </details>
+                </td>
                 <td class="num"><input class="score compact-num" type="number" min="0" max="${MAX_SCORE}" value="${Number(g.score) || 0}" /></td>
                 <td>${g.isActive ? '<span class="badge ok">Shown</span>' : '<span class="badge bad">Hidden</span>'}</td>
                 <td class="row-actions dense-actions">
@@ -577,11 +644,53 @@ async function renderGroups(ctx) {
               </tr>`
                   )
                   .join("")
-              : `<tr><td colspan="6" class="muted">No advice sets yet. Upload a preset folder with advice_groups.json.</td></tr>`
+              : `<tr><td colspan="7" class="muted">No preset groups match. Create one above or upload advice_groups.json.</td></tr>`
           }
         </tbody>
       </table>
     </div>`;
+
+  box.querySelector("#group-filter").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    ui.groupSection = String(fd.get("section") || "");
+    ui.groupSpecialty = String(fd.get("specialty") ?? "*");
+    void renderGroups(ctx);
+  });
+  box.querySelector("#group-reset").addEventListener("click", () => {
+    ui.groupSection = "";
+    ui.groupSpecialty = "*";
+    void renderGroups(ctx);
+  });
+
+  box.querySelector("#group-add").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const msg = box.querySelector("#group-add-msg");
+    const items = parseGroupLines(fd.get("items"));
+    if (!items.length) {
+      msg.textContent = "Add at least one item line.";
+      return;
+    }
+    const body = {
+      section: String(fd.get("section")),
+      specialty: String(fd.get("specialty") || "").trim(),
+      name: String(fd.get("name") || "").trim(),
+      score: Number(fd.get("score")) || 50,
+      items,
+    };
+    try {
+      await ctx.api("/admin/presets/groups", { method: "POST", body: JSON.stringify(body) });
+      await renderGroups(ctx);
+      const det = box.querySelector(".preset-add");
+      if (det) det.open = true;
+      const m2 = box.querySelector("#group-add-msg");
+      if (m2) m2.textContent = `Created "${body.name}" (${items.length} items).`;
+    } catch (err) {
+      msg.textContent = err.message;
+    }
+  });
+
   box.querySelectorAll("tr[data-id]").forEach((tr) => {
     const id = tr.dataset.id;
     const patch = (body) => ctx.api(`/admin/presets/groups/${id}`, { method: "PATCH", body: JSON.stringify(body) });
@@ -589,9 +698,11 @@ async function renderGroups(ctx) {
       const btn = e.currentTarget;
       const score = Number(tr.querySelector(".score").value);
       if (!Number.isInteger(score) || score < 0 || score > MAX_SCORE) return alert(`Score must be 0 to ${MAX_SCORE}.`);
+      const items = parseGroupLines(tr.querySelector(".items-edit").value);
+      if (!items.length) return alert("Group must have at least one item.");
       btn.disabled = true;
       try {
-        await patch({ score, name: tr.querySelector(".name").value.trim() });
+        await patch({ score, name: tr.querySelector(".name").value.trim(), items });
         btn.textContent = "Saved";
         setTimeout(() => {
           btn.textContent = "Save";
@@ -610,5 +721,328 @@ async function renderGroups(ctx) {
         alert(err.message);
       }
     });
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Dose rules (standard dose per generic)
+// ---------------------------------------------------------------------------
+
+async function renderDoseRules(ctx) {
+  const box = document.getElementById("preset-list");
+  const esc = ctx.escHtml;
+  const params = new URLSearchParams({
+    page: String(ui.dosePage),
+    take: String(ui.doseTake),
+    active: ui.doseActive,
+  });
+  if (ui.doseQ) params.set("q", ui.doseQ);
+
+  let page;
+  try {
+    page = ctx.asPage(await ctx.api(`/admin/presets/dose-rules?${params}`), ui.doseTake);
+  } catch (err) {
+    box.innerHTML = `<p class="error">${esc(err.message)}</p>`;
+    return;
+  }
+  ui.dosePage = page.page;
+
+  box.innerHTML = `
+    <p class="muted small">Standard doses by generic name (e.g. top 300 generics). Auto-fills dose, duration, and meal instructions when a doctor picks a medicine.</p>
+    <form id="dose-filter" class="list-toolbar preset-toolbar">
+      <label class="grow"><span>Search</span><input name="q" type="search" value="${esc(ui.doseQ)}" placeholder="Generic, form, strength, dose…" /></label>
+      <label><span>Show</span><select name="active">
+        <option value="all" ${ui.doseActive === "all" ? "selected" : ""}>All</option>
+        <option value="active" ${ui.doseActive === "active" ? "selected" : ""}>Shown</option>
+        <option value="inactive" ${ui.doseActive === "inactive" ? "selected" : ""}>Hidden</option>
+      </select></label>
+      <div class="panel-actions toolbar-actions"><button type="submit">Apply</button><button type="button" class="secondary" id="dose-reset">Reset</button></div>
+    </form>
+    <details class="preset-add">
+      <summary class="small"><strong>+ Add dose rule</strong></summary>
+      <form id="dose-add" class="form-inline" style="margin-top:8px;">
+        <input name="generic" placeholder="Generic, e.g. Paracetamol" required />
+        <input name="form" placeholder="Form (Tablet, Syrup)" class="compact" />
+        <input name="strength" placeholder="Strength (500mg)" class="compact" />
+        <input name="dose" placeholder="Dose (1+0+1)" required class="compact" />
+        <input name="duration" placeholder="Duration (5 days)" class="compact" />
+        <input name="meal" placeholder="Meal (After meal)" class="compact" />
+        <input name="route" placeholder="Route (Oral)" class="compact" />
+        <input name="note" placeholder="Note (optional)" />
+        <button type="submit">Add</button>
+        <span class="muted small" id="dose-add-msg"></span>
+      </form>
+    </details>
+    <details class="preset-add">
+      <summary class="small"><strong>Import dose rules JSON (bulk)</strong></summary>
+      <form id="dose-import" class="stack" style="margin-top:8px;">
+        <p class="muted small">Upload a JSON array of <code>[{"generic":"Paracetamol","form":"Tablet","strength":"500mg","dose":"1+1+1","duration":"5 days","meal":"After meal"}]</code>.</p>
+        <div class="form-inline">
+          <input name="file" type="file" accept=".json,application/json" required />
+          <label class="small"><input name="overwrite" type="checkbox" /> Overwrite existing</label>
+          <button type="submit">Import</button>
+          <span class="muted small" id="dose-import-msg"></span>
+        </div>
+      </form>
+    </details>
+    ${ctx.pagerHtml({ ...page, idPrefix: "dose-top" })}
+    <div class="table-wrap">
+      <table class="data-table dense">
+        <thead><tr><th>Generic</th><th>Form / Strength</th><th>Dose</th><th>Duration</th><th>Meal</th><th>Note</th><th>Status</th><th></th></tr></thead>
+        <tbody>
+          ${
+            page.items.length
+              ? page.items
+                  .map(
+                    (r) => `<tr data-id="${esc(r.id)}" class="${r.isActive ? "" : "is-locked-row"}">
+                <td><strong>${esc(r.generic)}</strong></td>
+                <td class="small">${esc([r.form, r.strength].filter(Boolean).join(" · ") || "—")}</td>
+                <td><input class="dose compact" value="${esc(r.dose)}" /></td>
+                <td><input class="duration compact" value="${esc(r.duration)}" /></td>
+                <td><input class="meal compact" value="${esc(r.meal)}" /></td>
+                <td><input class="note" value="${esc(r.note)}" /></td>
+                <td>${r.isActive ? '<span class="badge ok">Shown</span>' : '<span class="badge bad">Hidden</span>'}</td>
+                <td class="row-actions dense-actions">
+                  <button type="button" class="save secondary">Save</button>
+                  <button type="button" class="toggle secondary">${r.isActive ? "Hide" : "Show"}</button>
+                  <button type="button" class="del secondary">Delete</button>
+                </td>
+              </tr>`
+                  )
+                  .join("")
+              : `<tr><td colspan="8" class="muted">No dose rules yet. Add one above or import a JSON file.</td></tr>`
+          }
+        </tbody>
+      </table>
+    </div>
+    ${ctx.pagerHtml({ ...page, idPrefix: "dose-bottom" })}`;
+
+  const reload = () => renderDoseRules(ctx);
+  box.querySelector("#dose-filter").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    ui.doseQ = String(fd.get("q") || "").trim();
+    ui.doseActive = String(fd.get("active") || "all");
+    ui.dosePage = 1;
+    void reload();
+  });
+  box.querySelector("#dose-reset").addEventListener("click", () => {
+    ui.doseQ = "";
+    ui.doseActive = "all";
+    ui.dosePage = 1;
+    void reload();
+  });
+  box.querySelectorAll("[data-page-go]").forEach((b) =>
+    b.addEventListener("click", () => {
+      const next = Number(b.dataset.pageGo);
+      if (!Number.isFinite(next) || next < 1) return;
+      ui.dosePage = next;
+      void reload();
+    })
+  );
+
+  box.querySelector("#dose-add").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const msg = box.querySelector("#dose-add-msg");
+    const body = {
+      generic: String(fd.get("generic") || "").trim(),
+      form: String(fd.get("form") || "").trim(),
+      strength: String(fd.get("strength") || "").trim(),
+      dose: String(fd.get("dose") || "").trim(),
+      duration: String(fd.get("duration") || "").trim(),
+      meal: String(fd.get("meal") || "").trim(),
+      route: String(fd.get("route") || "").trim(),
+      note: String(fd.get("note") || "").trim(),
+    };
+    try {
+      await ctx.api("/admin/presets/dose-rules", { method: "POST", body: JSON.stringify(body) });
+      await reload();
+    } catch (err) {
+      msg.textContent = err.message;
+    }
+  });
+
+  box.querySelector("#dose-import").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const msg = box.querySelector("#dose-import-msg");
+    const file = e.target.file.files[0];
+    if (!file) return;
+    try {
+      const parsed = await readJson(file);
+      const rules = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.rules) ? parsed.rules : null;
+      if (!rules) throw new Error("JSON must be an array of dose rule objects.");
+      const res = await ctx.api("/admin/presets/dose-rules/import", {
+        method: "POST",
+        body: JSON.stringify({ rules, overwrite: !!fd.get("overwrite") }),
+      });
+      await reload();
+      const m2 = box.querySelector("#dose-import-msg");
+      if (m2) m2.textContent = `Imported: ${res.created} new, ${res.updated} updated, ${res.unchanged} unchanged.`;
+    } catch (err) {
+      msg.textContent = err.message;
+    }
+  });
+
+  box.querySelectorAll("tr[data-id]").forEach((tr) => {
+    const id = tr.dataset.id;
+    tr.querySelector(".save").addEventListener("click", async (e) => {
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      try {
+        await ctx.api(`/admin/presets/dose-rules/${id}`, {
+          method: "PATCH",
+          body: JSON.stringify({
+            dose: tr.querySelector(".dose").value.trim(),
+            duration: tr.querySelector(".duration").value.trim(),
+            meal: tr.querySelector(".meal").value.trim(),
+            note: tr.querySelector(".note").value.trim(),
+          }),
+        });
+        btn.textContent = "Saved";
+        setTimeout(() => {
+          btn.textContent = "Save";
+          btn.disabled = false;
+        }, 700);
+      } catch (err) {
+        alert(err.message);
+        btn.disabled = false;
+      }
+    });
+    tr.querySelector(".toggle").addEventListener("click", async () => {
+      try {
+        await ctx.api(`/admin/presets/dose-rules/${id}`, {
+          method: "PATCH",
+          body: JSON.stringify({ isActive: tr.classList.contains("is-locked-row") }),
+        });
+        await reload();
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+    tr.querySelector(".del").addEventListener("click", async () => {
+      if (!window.confirm("Delete this dose rule?")) return;
+      try {
+        await ctx.api(`/admin/presets/dose-rules/${id}`, { method: "DELETE" });
+        await reload();
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Clinical settings (follow-up days, vitals list, ranking weights)
+// ---------------------------------------------------------------------------
+
+async function renderSettings(ctx) {
+  const box = document.getElementById("preset-list");
+  const esc = ctx.escHtml;
+  let s;
+  try {
+    s = await ctx.api("/admin/presets/settings");
+  } catch (err) {
+    box.innerHTML = `<p class="error">${esc(err.message)}</p>`;
+    return;
+  }
+
+  const vitalRowHtml = (v) => `
+    <tr class="vital-row">
+      <td><input class="v-enabled" type="checkbox" ${v.enabled ? "checked" : ""} /></td>
+      <td><input class="v-key compact" value="${esc(v.key)}" placeholder="bp" required /></td>
+      <td><input class="v-label compact" value="${esc(v.label)}" placeholder="BP" required /></td>
+      <td><input class="v-unit compact" value="${esc(v.unit || "")}" placeholder="mmHg" /></td>
+      <td><input class="v-ph compact" value="${esc(v.placeholder || "")}" placeholder="120/80" /></td>
+      <td><button type="button" class="v-del secondary">Remove</button></td>
+    </tr>`;
+
+  box.innerHTML = `
+    <form id="clinical-settings-form" class="stack">
+      <div class="card">
+        <strong>Follow-up day presets</strong>
+        <p class="muted small">Quick-pick follow-up day chips shown in the prescription editor (comma-separated, 1–365).</p>
+        <input name="followUpDays" value="${esc((s.followUpDays || []).join(", "))}" placeholder="3, 5, 7, 10, 14, 21, 30, 60, 90" required />
+      </div>
+
+      <div class="card">
+        <div class="panel-actions" style="justify-content:space-between;">
+          <div>
+            <strong>Vitals list</strong>
+            <p class="muted small">Fields shown in the On Examination / Vitals bar.</p>
+          </div>
+          <button type="button" id="vital-add" class="secondary">+ Add vital</button>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table dense">
+            <thead><tr><th>On</th><th>Key</th><th>Label</th><th>Unit</th><th>Placeholder</th><th></th></tr></thead>
+            <tbody id="vitals-tbody">
+              ${(s.vitals || []).map(vitalRowHtml).join("")}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <strong>Suggestion ranking weights (0–100)</strong>
+        <p class="muted small">Controls how autocomplete ranks doctor history vs platform preset scores vs pharma boost.</p>
+        <div class="form-inline">
+          <label class="field"><span class="field-label">Doctor personal usage</span><input name="rw_doctorPersonal" type="number" min="0" max="100" value="${Number(s.rankingWeights?.doctorPersonal ?? 50)}" class="compact-num" /></label>
+          <label class="field"><span class="field-label">Platform preset score</span><input name="rw_platformScore" type="number" min="0" max="100" value="${Number(s.rankingWeights?.platformScore ?? 30)}" class="compact-num" /></label>
+          <label class="field"><span class="field-label">Pharma / catalog boost</span><input name="rw_pharmaBoost" type="number" min="0" max="100" value="${Number(s.rankingWeights?.pharmaBoost ?? 20)}" class="compact-num" /></label>
+          <label class="field"><span class="field-label">Prefix match bonus</span><input name="rw_prefixMatch" type="number" min="0" max="100" value="${Number(s.rankingWeights?.prefixMatch ?? 15)}" class="compact-num" /></label>
+        </div>
+      </div>
+
+      <div class="panel-actions">
+        <button type="submit">Save settings</button>
+        <span id="settings-msg" class="muted small">${s.updatedAt ? `Last saved: ${esc(new Date(s.updatedAt).toLocaleString())}` : ""}</span>
+      </div>
+    </form>`;
+
+  const tbody = box.querySelector("#vitals-tbody");
+  const bindVitalDel = (tr) => {
+    tr.querySelector(".v-del").addEventListener("click", () => tr.remove());
+  };
+  tbody.querySelectorAll("tr.vital-row").forEach(bindVitalDel);
+  box.querySelector("#vital-add").addEventListener("click", () => {
+    tbody.insertAdjacentHTML("beforeend", vitalRowHtml({ key: "", label: "", unit: "", placeholder: "", enabled: true }));
+    bindVitalDel(tbody.lastElementChild);
+  });
+
+  box.querySelector("#clinical-settings-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const msg = box.querySelector("#settings-msg");
+    const fd = new FormData(e.target);
+    const followUpDays = String(fd.get("followUpDays") || "")
+      .split(/[,\s]+/)
+      .map((x) => Number(x.trim()))
+      .filter((n) => Number.isInteger(n) && n >= 1 && n <= 365);
+    const vitals = [...tbody.querySelectorAll("tr.vital-row")]
+      .map((tr) => ({
+        enabled: tr.querySelector(".v-enabled").checked,
+        key: tr.querySelector(".v-key").value.trim(),
+        label: tr.querySelector(".v-label").value.trim(),
+        unit: tr.querySelector(".v-unit").value.trim(),
+        placeholder: tr.querySelector(".v-ph").value.trim(),
+      }))
+      .filter((v) => v.key && v.label);
+    const rankingWeights = {
+      doctorPersonal: Number(fd.get("rw_doctorPersonal")) || 0,
+      platformScore: Number(fd.get("rw_platformScore")) || 0,
+      pharmaBoost: Number(fd.get("rw_pharmaBoost")) || 0,
+      prefixMatch: Number(fd.get("rw_prefixMatch")) || 0,
+    };
+    msg.textContent = "Saving…";
+    try {
+      const saved = await ctx.api("/admin/presets/settings", {
+        method: "PUT",
+        body: JSON.stringify({ followUpDays, vitals, rankingWeights }),
+      });
+      msg.textContent = `Saved (${new Date(saved.updatedAt).toLocaleTimeString()}).`;
+    } catch (err) {
+      msg.textContent = err.message;
+    }
   });
 }
