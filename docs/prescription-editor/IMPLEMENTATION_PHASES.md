@@ -192,7 +192,12 @@ Dependencies that block others: **F-02 (content types) and F-03 (migration) on d
   - Moving between sections: Investigation has a "Move to history" bar. Tick tests (all start ticked) and they move to History → Investigation with their result, unit, date and flag. History → Drug has a "Copy to Rx" bar. Tick medicines (those still taken start ticked) and they are copied to Rx as the same medicine, with a 1+0+1 schedule as the dose. A medicine already in Rx is not added twice. Neither bar shows while a group is being built.
   - Each history tab has its own presets and built-in list. The tabs are Medical, Surgical, Drug, Allergy (new sub-type, client and server), Family, Personal, Investigation and Other. The DigitalRx history presets carry no type, so the catalogue reads them as Medical and drops their "Notes" placeholder. Medical has Absent ("DM: absent"), surgical has a hospital field, and personal has an amount field.
   - O/E has a calculator row: BSA, BMR (Mifflin–St Jeor), TDEE by activity, ideal body weight, MAP and eGFR (creatinine typed). They use the vitals and the patient's age and sex. A result is added as a finding with `termId: "calc:<id>[:<input>]"` and is worked out again when the vitals change, so no schema change is needed.
-- **Not done yet:** breast examination, eye, oncology, cardiology (systemic), diabetes, endocrine, paediatrics, rheumatology, vascular and surgery editors. The classic pad prints teeth as text and has no diagrams.
+- **Ten more specialties (2026-12-24):** breast, eye, oncology, cardiology, diabetes, endocrine, paediatrics, rheumatology, vascular and surgery. Each has an exam form in O/E, and all but rheumatology, vascular and surgery have a history chip.
+  - These forms show headings that open one at a time; a closed heading shows the line it prints. The eye exam, foot check, pulses and limb are right / left tables. ENT and gynae keep every heading open.
+  - A doctor can have several forms: breast exam also for gynae and surgery, diabetes forms also for endocrine doctors.
+  - Results: target height, ASDAS (CRP under 2 mg/L counts as 2) and carboplatin (Calvert with Cockcroft-Gault, clearance capped at 125 mL/min, adults only). The carboplatin dose is added only on click, follows the weight and age, and is removed when an input is missing.
+  - A new form is also listed in the API (`PATIENT_FORMS` in `doctor-groups/group-input.ts`), so groups never keep it.
+- **Not done yet:** DigitalRx's heart, chest X-ray, rectum and eye pictures, the TNM picker, the oncology treatment section, and the DMARD and vaccination charts. The option lists need a clinical review. The classic pad prints teeth as text and has no diagrams.
 
 ### Phase 4: Save, preview, print (Tier 1 part)
 
