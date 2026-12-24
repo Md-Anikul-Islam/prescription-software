@@ -11,6 +11,7 @@ import type { RxContentV2, RxLine } from "../content";
 import { formatSection } from "../format";
 import { getSpecialtySection, type SectionKey } from "../sections";
 import { entDiagrams, entExam } from "../sections/specialties/ent/exam";
+import { formDiagrams } from "../sections/specialties/forms";
 import { addDays } from "../sections/followUp/model";
 import { formLabel, medName, rxSigPartsBn, rxStepRowsBn } from "../sections/medicine/format";
 import { todayIso } from "../sections/shared/padFormat";
@@ -168,7 +169,7 @@ export function printData(opts: {
     complaint: t.chiefComplaint,
     clinicalHistory: t.history,
     onExamination: t.onExamination,
-    diagrams: entDiagrams(c.specialty?.[entExam.id]),
+    diagrams: [...entDiagrams(c.specialty?.[entExam.id]), ...formDiagrams(c)],
     investigations: t.investigations,
     followUp: t.followUpDate,
     // The doctor's own list sections: "Item, note", split again by the print profile.

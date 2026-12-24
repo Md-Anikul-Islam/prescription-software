@@ -5,7 +5,7 @@ import { useLocale } from "../../../../lib/i18n";
 import { AddBox } from "../../shared/AddBox";
 import { FieldInputs } from "../../shared/FieldInputs";
 import { ItemRows } from "../../shared/ItemRows";
-import { formAtLine, formFor, hasSheet } from "../../specialties/forms";
+import { formAtLine, formsFor, hasSheet } from "../../specialties/forms";
 import { FormEditor } from "../../specialties/forms/FormEditor";
 import type { HxSubType, SectionEditorProps } from "../../types";
 import { formatHistory } from "../format";
@@ -19,7 +19,7 @@ import { parseSlots } from "../../medicine/dose";
 import { rxLineFromPick } from "../../medicine/model";
 import { TransferBar } from "../../shared/TransferBar";
 import { drugLines, historyDrug } from "../transfer";
-import { SubTypeChips } from "./SubTypeChips";
+import { isFormChoice, SubTypeChips, type HxChoice } from "./SubTypeChips";
 
 /** Catalogue sections suggested here (presets from the platform admin). */
 const CATALOG = { sections: ["hx"] as TermSection[] };
@@ -28,19 +28,22 @@ const INV_CATALOG = { sections: ["inv"] as TermSection[] };
 
 /**
  * History: pick the type (medical, drug, family…), type or pick an entry, fill
- * its fields. A gynae doctor also gets the menstrual and obstetric form.
+ * its fields. A specialty with its own history form (gynae, eye, oncology…)
+ * gets a chip for it.
  */
 export const HistoryEditor = observer(function HistoryEditor(props: SectionEditorProps) {
   const { doc, ui } = props;
   const { locale } = useLocale();
   const i = ui.active?.itemIndex;
   const item = i != null && i >= 0 ? doc.content.hx[i] : undefined;
-  const form = ui.forGroup ? undefined : formFor("hx", ui.specialty, doc.content);
-  const [picked, setSubType] = useState<HxSubType | "form">(item?.subType ?? (form && form.specialty === ui.specialty ? "form" : "medical"));
+  const forms = ui.forGroup ? [] : formsFor("hx", ui.specialty, doc.content);
+  const own = forms.find((f) => ui.specialty && f.specialties.includes(ui.specialty));
+  const [picked, setPicked] = useState<HxChoice>(item?.subType ?? (own ? `form:${own.id}` : "medical"));
   // The open line's type wins, so clicking an item shows its own fields.
-  const wanted = item?.subType ?? (formAtLine("hx", i) ? "form" : picked);
-  const showForm = !!form && wanted === "form";
-  const subType: HxSubType = wanted === "form" ? "medical" : wanted;
+  const lineForm = formAtLine("hx", i);
+  const wanted: HxChoice = item?.subType ?? (lineForm ? `form:${lineForm.id}` : picked);
+  const form = forms.find((f) => wanted === `form:${f.id}`);
+  const subType: HxSubType = isFormChoice(wanted) ? "medical" : wanted;
   const sub = HX_SUBTYPES.find((s) => s.key === subType);
   const { toast } = useToast();
   /** Copies medicines the patient takes to Rx, with their schedule when it is one (1+0+1). */
@@ -63,15 +66,15 @@ export const HistoryEditor = observer(function HistoryEditor(props: SectionEdito
   return (
     <div className="rxe-panel-stack">
       <SubTypeChips
-        value={showForm ? "form" : subType}
-        form={form && { label: form.title, filled: hasSheet(doc.content, form) }}
+        value={form ? wanted : subType}
+        forms={forms.map((f) => ({ id: f.id, label: f.title, filled: hasSheet(doc.content, f) }))}
         counts={historyCounts(doc.content)}
         onChange={(t) => {
-          setSubType(t);
+          setPicked(t);
           ui.open("hx", "list");
         }}
       />
-      {showForm ? <FormEditor {...props} form={form} /> : subType === "drug" ? (
+      {form ? <FormEditor key={form.id} {...props} form={form} /> : subType === "drug" ? (
         <DrugSearch
           added={doc.content.hx.filter((x) => x.subType === "drug").map((x) => x.label)}
           onAdd={(m) =>
@@ -102,7 +105,7 @@ export const HistoryEditor = observer(function HistoryEditor(props: SectionEdito
         }}
         onAdd={(s) => ui.open("hx", "list", doc.addItem("hx", newHistoryItem(subType, s.label)))}
       />}
-      {!showForm && (
+      {!form && (
         <ItemRows
           {...props}
           format={formatHistory}
@@ -129,7 +132,7 @@ export const HistoryEditor = observer(function HistoryEditor(props: SectionEdito
           }}
         />
       )}
-      {!showForm && subType === "drug" && !ui.forGroup && (
+      {!form && subType === "drug" && !ui.forGroup && (
         <TransferBar
           title="Copy to Rx"
           items={drugLines(doc.content.hx).map(({ index, item, ticked }) => ({

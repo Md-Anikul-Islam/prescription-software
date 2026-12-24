@@ -34,7 +34,7 @@ export const gyneHistory: SpecialtyForm = {
   id: "gyne-history",
   title: "Gynae & obstetric",
   section: "hx",
-  specialty: "gyne",
+  specialties: ["gyne"],
   lineBase: -300,
   blocks: [
     {

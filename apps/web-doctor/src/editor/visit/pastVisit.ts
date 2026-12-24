@@ -33,7 +33,7 @@ export function contentFromPast(rx: Prescription, today = todayIso()): RxContent
     // JSON copy: the stored content may be a MobX observable, which structuredClone rejects.
     const out: RxContentV2 = { ...base, ...(JSON.parse(JSON.stringify(c)) as Partial<RxContentV2>) } as RxContentV2;
     out.oe = { vitals: {}, findings: out.oe?.findings ?? [] };
-    // A specialty examination is that day's finding, like the vitals. The gynae history carries over.
+    // A specialty examination is that day's finding, like the vitals. A specialty history carries over.
     for (const id of EXAM_FORM_IDS) delete out.specialty?.[id];
     // Reports belong to that visit; advised tests may be repeated.
     out.inv = (out.inv ?? []).filter((i) => i.mode === "advised");

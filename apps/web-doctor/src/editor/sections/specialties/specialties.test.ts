@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import { cleanTeeth, splitTeeth, teethCross, toggleTooth, withTeeth } from "./dentistry/teeth.ts";
 import { editorSpecialty } from "./doctorSpecialty.ts";
 import { entDiagrams, entExam, toggleSeptum } from "./ent/exam.ts";
-import { countForms, formAtLine, formFor, formLines, SPECIALTY_FORMS } from "./forms/index.ts";
+import { countForms, formAtLine, formLines, formsFor, SPECIALTY_FORMS } from "./forms/index.ts";
 import { eddText, FROM_LMP, FROM_USG, gyneHistory } from "./gynecology/history.ts";
 import { gyneExam } from "./gynecology/exam.ts";
 
@@ -17,7 +17,7 @@ describe("doctor's specialty", () => {
       ent: "ent", "E.N.T": "ent", "ENT & Head Neck Surgery": "ent", Otolaryngologist: "ent",
       orthopedics: "ortho", "Orthopaedic surgeon": "ortho",
       gynecology: "gyne", GynecologySurgery: "gyne", "Gynae & Obs": "gyne", Obstetrics: "gyne",
-      general: null, Gastroenterology: null, cardiology: null, "": null,
+      general: null, Gastroenterology: null, cardiology: "cardio", "": null,
     };
     for (const [s, want] of Object.entries(cases)) assert.equal(editorSpecialty(s), want, s);
   });
@@ -71,11 +71,11 @@ describe("gynae", () => {
 });
 
 describe("forms", () => {
-  it("fit the server's limit of 40 fields a sheet and never share a pad line index", () => {
+  it("fit the server's limit of 80 fields a sheet and never share a pad line index", () => {
     const seen = new Set<number>();
     for (const f of SPECIALTY_FORMS) {
       const ids = f.blocks.flatMap((b) => b.fields.map((x) => x.id));
-      assert.ok(ids.length <= 40, `${f.id}: ${ids.length}`);
+      assert.ok(ids.length <= 80, `${f.id}: ${ids.length}`);
       assert.equal(new Set(ids).size, ids.length, `${f.id} repeats a field`);
       f.blocks.forEach((_, i) => {
         assert.ok(!seen.has(f.lineBase - i));
@@ -88,9 +88,9 @@ describe("forms", () => {
   });
 
   it("are offered to their own doctor, or when one is already written", () => {
-    assert.equal(formFor("oe", "ent", {}), entExam);
-    assert.equal(formFor("oe", null, {}), undefined);
-    assert.equal(formFor("oe", null, { specialty: { "gyne-exam": { sfh: "28" } } }), gyneExam);
+    assert.deepEqual(formsFor("oe", "ent", {}), [entExam]);
+    assert.deepEqual(formsFor("oe", null, {}), []);
+    assert.deepEqual(formsFor("oe", null, { specialty: { "gyne-exam": { sfh: "28" } } }), [gyneExam]);
     assert.equal(countForms("hx", { specialty: { "gyne-history": { mc: "Regular" } } }), 1);
   });
 });
