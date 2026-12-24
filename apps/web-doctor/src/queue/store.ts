@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import type { QueueRow } from "../api/types";
-import { announce } from "./announce";
+import { announce, announceText } from "./announce";
 import * as api from "./api";
 import { isFreshCall, movedOrder, publicName } from "./rules";
 import type { PublicPatient, QueueBoard, QueueSetup, VisitType } from "./types";
@@ -19,6 +19,8 @@ let state: State = { chamberId: null, board: null, error: "" };
 let setup: { version: string; config: QueueSetup } | null = null;
 /** When the newest call already handled was made; null until the first load. */
 let heard: number | null = null;
+/** The announcement already read (its start time); null until the first load. */
+let heardPause: string | null = null;
 /** Bumped by every change: an answer asked for before it is out of date. */
 let edits = 0;
 let timer = 0;
@@ -73,6 +75,19 @@ async function hearCalls(chamberId: string, b: QueueBoard) {
   void announce(s.voice, s.lang, toPublic(now, s.names), next && toPublic(next, s.names));
 }
 
+/** Reads a new announcement aloud on the doctor's computer, as the voice setup allows. */
+async function hearPause(chamberId: string, b: QueueBoard) {
+  const p = b.pause;
+  const first = heardPause === null;
+  const key = p?.startedAt ?? "";
+  if (key === heardPause) return;
+  heardPause = key;
+  if (first || !p?.speak || !isFreshCall(p.startedAt, b.serverTime) || !claim(`pause:${key}`)) return;
+  const s = await freshSetup(chamberId, b.setupVersion).catch(() => null);
+  if (!s?.voice.on || s.voice.where === "screen") return;
+  void announceText(s.voice, s.lang, p.text, p.textBn);
+}
+
 export async function refreshQueue() {
   const { chamberId } = state;
   if (!chamberId) return;
@@ -82,6 +97,7 @@ export async function refreshQueue() {
     if (asked !== edits || chamberId !== state.chamberId) return;
     set({ board, error: "" });
     void hearCalls(chamberId, board);
+    void hearPause(chamberId, board);
   } catch (e) {
     if (chamberId === state.chamberId) set({ error: e instanceof Error ? e.message : "Could not load the queue" });
   }
@@ -91,6 +107,7 @@ export async function refreshQueue() {
 export function watchQueue(chamberId: string | null): () => void {
   if (chamberId !== state.chamberId) {
     heard = null;
+    heardPause = null;
     setup = null;
     edits += 1;
     set({ chamberId, board: null, error: "" });
@@ -147,6 +164,26 @@ export function move(id: string, to: { beforeId?: string; afterId?: string; visi
     set({ board: { ...board, rows: [...board.rows.filter((r) => r.status !== "waiting"), ...rows] } });
   }
   return change(() => api.moveRow(id, to));
+}
+
+/** Saves the order of today's list; booked patients in it get serials in that order. */
+export function saveOrder(items: string[]) {
+  const { chamberId } = state;
+  if (!chamberId) return Promise.reject(new Error("Choose a chamber first"));
+  return change(() => api.saveQueueOrder(chamberId, items));
+}
+
+/** Shows an announcement on the screen and pauses visits; `minutes` null = until resumed. */
+export function pause(p: { text: string; textBn?: string; minutes: number | null; speak: boolean }) {
+  const { chamberId } = state;
+  if (!chamberId) return Promise.reject(new Error("Choose a chamber first"));
+  return change(() => api.pauseQueue({ chamberId, ...p }));
+}
+
+export function resume() {
+  const { chamberId } = state;
+  if (!chamberId) return Promise.reject(new Error("Choose a chamber first"));
+  return change(() => api.resumeQueue(chamberId));
 }
 
 export function useQueue(): State {

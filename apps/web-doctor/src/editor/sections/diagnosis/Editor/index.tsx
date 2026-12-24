@@ -30,6 +30,7 @@ export const DiagnosisEditor = observer(function DiagnosisEditor(props: SectionE
     <div className="rxe-panel-stack">
       <AddBox
         recentKey="dx"
+        added={doc.content.dx.map((x) => x.label)}
         catalog={CATALOG}
         common={DX_COMMON}
         placeholder="Type a diagnosis or ICD-10 code and press Enter"

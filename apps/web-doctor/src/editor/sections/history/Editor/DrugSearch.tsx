@@ -4,6 +4,7 @@ import { useCatalog } from "../../../../catalog/catalog";
 import { listUsage } from "../../../../catalog/medicineDb";
 import { withOwnMedicines } from "../../../../catalog/ownMedicines";
 import { getOrgPublicCached } from "../../../../lib/orgControls";
+import { PickMark } from "../../shared/PickMark";
 import { formLabel } from "../../medicine/format";
 import { normalizeForm } from "../../medicine/model";
 
@@ -19,13 +20,22 @@ export function drugLabel(m: Pick<DrugPick, "brand" | "strength" | "form">): str
   return [formLabel(normalizeForm(m.form)), m.brand, m.strength].filter(Boolean).join(" ");
 }
 
+/** The history line a pick becomes; a name typed by hand stays as typed. */
+export function drugItemLabel(m: DrugPick): string {
+  return m.generic ? drugLabel(m) : m.brand;
+}
+
 /**
  * History → Drug: the medicine catalogue, as in the Medicine section (DigitalRx
  * D/H). Online it asks the API, so pharma-bind order is kept; offline, the
  * local catalogue. With an empty box: the doctor's most used medicines. Enter
  * adds the highlighted medicine, or the text as typed.
  */
-export function DrugSearch({ onAdd }: { onAdd: (m: DrugPick) => void }) {
+export function DrugSearch({ onAdd, added }: {
+  onAdd: (m: DrugPick) => void;
+  /** Labels already in the drug history: their suggestions show ticked. */
+  added: string[];
+}) {
   const { index } = useCatalog();
   const local = !!index?.hasMedicines;
   const [query, setQuery] = useState("");
@@ -37,6 +47,8 @@ export function DrugSearch({ onAdd }: { onAdd: (m: DrugPick) => void }) {
   const input = useRef<HTMLInputElement>(null);
   const listId = useId();
   const q = query.trim();
+  const addedKeys = new Set(added.map((l) => l.trim().toLowerCase()));
+  const isAdded = (m: DrugPick) => addedKeys.has(drugItemLabel(m).trim().toLowerCase());
 
   useEffect(() => {
     setServer(null);
@@ -155,7 +167,7 @@ export function DrugSearch({ onAdd }: { onAdd: (m: DrugPick) => void }) {
               key={o.typed ? `typed:${o.brand}` : `${o.id ?? ""}|${o.brand}|${o.form}|${o.strength}`}
               role="option"
               aria-selected={i === at}
-              className={i === at ? "is-on" : ""}
+              className={`${i === at ? "is-on" : ""}${!o.typed && isAdded(o) ? " is-added" : ""}`}
               onMouseDown={(e) => e.preventDefault()}
               onMouseEnter={() => setCursor(i)}
               onClick={() => add(o)}
@@ -167,6 +179,7 @@ export function DrugSearch({ onAdd }: { onAdd: (m: DrugPick) => void }) {
               ) : (
                 <>
                   <span>
+                    {isAdded(o) && <PickMark added />}
                     <strong>{[formLabel(normalizeForm(o.form)), o.brand].filter(Boolean).join(" ")}</strong> {o.strength}
                     {o.sponsored && <small className="rxe-sponsored">Sponsored</small>}
                   </span>
@@ -182,8 +195,9 @@ export function DrugSearch({ onAdd }: { onAdd: (m: DrugPick) => void }) {
           <span className="rxe-quick-label">Your most used, then suggested</span>
           <div className="rxe-chips">
             {quick.map((m) => (
-              <button key={`${m.brand}|${m.form}|${m.strength}`} type="button" className="rxe-chip" title={m.generic} onClick={() => add(m)}>
-                + {drugLabel(m)}
+              <button key={`${m.brand}|${m.form}|${m.strength}`} type="button" className={`rxe-chip${isAdded(m) ? " is-added" : ""}`} title={m.generic} onClick={() => add(m)}>
+                <PickMark added={isAdded(m)} />
+                <span>{drugLabel(m)}</span>
               </button>
             ))}
           </div>

@@ -7,12 +7,13 @@ import { useAuth } from "../lib/auth";
 import { getDialog } from "../lib/dialog";
 import { useToast } from "../lib/toast";
 import { announce, hasBanglaVoice } from "./announce";
-import { getSetup, newScreenLink, saveSetup } from "./api";
+import { getSetup, newScreenLink, openLiveScreen, saveSetup, screenUrl } from "./api";
 import { publicName } from "./rules";
 import { ScreenView } from "./ScreenView";
 import { slideImage } from "./slideImage";
 import { useQueue } from "./store";
-import { MAX_SLIDES, type QueueSetup, type QueueSlide, type ScreenData, type SetupResult } from "./types";
+import { DEFAULT_THEME, LAYOUTS, sameTheme, THEMES } from "./themes";
+import { MAX_SLIDES, type QueueSetup, type QueueSlide, type ScreenData, type ScreenDoctor, type ScreenTheme, type SetupResult } from "./types";
 import "./queue.css";
 
 const SAMPLE = [
@@ -67,10 +68,21 @@ export function QueueSetupPage() {
       </div>
     );
   }
-  return <SetupForm key={chamberId} chamberId={chamberId} chamberName={chamberName} initial={loaded} />;
+  const doctor = session?.doctor;
+  const chamber = session?.chambers.find((c) => c.id === chamberId);
+  const profile: ScreenDoctor = {
+    photo: doctor?.avatarUrl ?? "",
+    name: doctor?.name ?? "",
+    degrees: doctor?.qualification ?? "",
+    specialty: doctor?.specialty && doctor.specialty !== "general" ? doctor.specialty : "",
+    info: [doctor?.bmdc && `BMDC ${doctor.bmdc}`, chamber?.name, chamber?.hours].filter(Boolean).join("\n"),
+  };
+  // No doctor card saved yet: start from the doctor's profile (also what the TV shows until it is saved).
+  const initial = loaded.config.doctor.name ? loaded : { ...loaded, config: { ...loaded.config, doctor: profile } };
+  return <SetupForm key={chamberId} chamberId={chamberId} chamberName={chamberName} initial={initial} profile={profile} />;
 }
 
-function SetupForm({ chamberId, chamberName, initial }: { chamberId: string; chamberName: string; initial: SetupResult }) {
+function SetupForm({ chamberId, chamberName, initial, profile }: { chamberId: string; chamberName: string; initial: SetupResult; profile: ScreenDoctor }) {
   const { toast } = useToast();
   const [saved, setSaved] = useState(initial);
   const [c, setC] = useState<QueueSetup>(() => drafts.get(chamberId) ?? initial.config);
@@ -94,6 +106,9 @@ function SetupForm({ chamberId, chamberName, initial }: { chamberId: string; cha
 
   const put = (p: Partial<QueueSetup>) => setC((x) => ({ ...x, ...p }));
   const voice = (p: Partial<QueueSetup["voice"]>) => setC((x) => ({ ...x, voice: { ...x.voice, ...p } }));
+  const doctor = (p: Partial<ScreenDoctor>) => setC((x) => ({ ...x, doctor: { ...x.doctor, ...p } }));
+  const theme = (p: Partial<ScreenTheme>) => setC((x) => ({ ...x, theme: { ...x.theme, ...p } }));
+  const sponsor = (p: Partial<QueueSetup["sponsor"]>) => setC((x) => ({ ...x, sponsor: { ...x.sponsor, ...p } }));
 
   const save = async () => {
     setSaving(true);
@@ -114,7 +129,7 @@ function SetupForm({ chamberId, chamberName, initial }: { chamberId: string; cha
 
   // A packaged desktop app runs from a file, which a TV cannot open.
   const shareable = window.location.protocol.startsWith("http");
-  const link = `${window.location.href.split("#")[0]}#/screen/${saved.screenKey}`;
+  const link = screenUrl(saved.screenKey);
 
   const copy = async () => {
     try {
@@ -162,6 +177,14 @@ function SetupForm({ chamberId, chamberName, initial }: { chamberId: string; cha
         </div>
         <div className="q-tools">
           {dirty && <span className="q-muted">Not saved yet</span>}
+          <button
+            type="button"
+            className="btn btn-secondary"
+            title={dirty ? "Shows the saved setup. Save first to see your changes there." : "Opens the waiting-room screen in a new tab"}
+            onClick={() => void openLiveScreen(chamberId, saved.screenKey)}
+          >
+            Live preview ↗
+          </button>
           <button type="button" className="btn" disabled={!dirty || saving} onClick={() => void save()}>
             {saving ? "Saving…" : "Save setup"}
           </button>
@@ -170,7 +193,91 @@ function SetupForm({ chamberId, chamberName, initial }: { chamberId: string; cha
 
       <div className="qs">
         <div className="qs-form">
-          <Slides slides={c.slides} onChange={(f) => setC((x) => ({ ...x, slides: f(x.slides) }))} />
+          <section className="q-card qs-card">
+            <h2>Layout and colours</h2>
+            <div className="qs-layouts" role="radiogroup" aria-label="Layout">
+              {LAYOUTS.map((l) => (
+                <button key={l.id} type="button" role="radio" aria-checked={c.layout === l.id} className={`qs-layout${c.layout === l.id ? " is-on" : ""}`} onClick={() => put({ layout: l.id })}>
+                  <LayoutSketch id={l.id} />
+                  <strong>{l.name}</strong>
+                  <small>{l.hint}</small>
+                </button>
+              ))}
+            </div>
+            <div className="qs-themes" role="radiogroup" aria-label="Colours">
+              {THEMES.map((t) => (
+                <button key={t.id} type="button" role="radio" aria-checked={sameTheme(c.theme, t.theme)} className={`qs-theme${sameTheme(c.theme, t.theme) ? " is-on" : ""}`} onClick={() => put({ theme: t.theme })}>
+                  <span className="qs-swatch" style={{ background: `linear-gradient(90deg, ${t.theme.bg} 0 34%, ${t.theme.panel} 34% 78%, ${t.theme.accent} 78%)` }} />
+                  {t.name}
+                </button>
+              ))}
+            </div>
+            <div className="qs-colors">
+              <ColorPick label="Queue panel" value={c.theme.panel} onChange={(panel) => theme({ panel })} />
+              <ColorPick label="Highlight" value={c.theme.accent} onChange={(accent) => theme({ accent })} />
+              <ColorPick label="Background" value={c.theme.bg} onChange={(bg) => theme({ bg })} />
+              <ColorPick label="Text" value={c.theme.ink} onChange={(ink) => theme({ ink })} />
+              {!sameTheme(c.theme, DEFAULT_THEME) && (
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => put({ theme: DEFAULT_THEME })}>
+                  Reset to default
+                </button>
+              )}
+            </div>
+          </section>
+
+          {(c.layout === "doctor-left" || c.layout === "doctor-right") && (
+            <section className="q-card qs-card">
+              <h2>Doctor details</h2>
+              <div className="qs-doc">
+                <ImagePick label="Photo" round value={c.doctor.photo} onChange={(photo) => doctor({ photo })} />
+                <div className="qs-doc-fields">
+                  <label className="qs-field">
+                    Name
+                    <input className="q-input" maxLength={80} value={c.doctor.name} onChange={(e) => doctor({ name: e.target.value })} />
+                  </label>
+                  <label className="qs-field">
+                    Degrees
+                    <input className="q-input" maxLength={160} value={c.doctor.degrees} placeholder="e.g. MBBS, FCPS (Medicine)" onChange={(e) => doctor({ degrees: e.target.value })} />
+                  </label>
+                  <label className="qs-field">
+                    Specialty
+                    <input className="q-input" maxLength={120} value={c.doctor.specialty} placeholder="e.g. Medicine specialist" onChange={(e) => doctor({ specialty: e.target.value })} />
+                  </label>
+                </div>
+              </div>
+              <label className="qs-field">
+                More lines
+                <textarea className="q-input" rows={3} maxLength={400} value={c.doctor.info} placeholder={"BMDC number, chamber, visiting hours"} onChange={(e) => doctor({ info: e.target.value })} />
+              </label>
+              <div>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => put({ doctor: profile })}>
+                  Fill from my profile
+                </button>
+              </div>
+            </section>
+          )}
+
+          <section className="q-card qs-card">
+            <h2>Top of the screen</h2>
+            <label className="qs-field">
+              Software name (top left)
+              <input className="q-input" maxLength={40} value={c.brand} placeholder="Left empty, nothing is shown" onChange={(e) => put({ brand: e.target.value })} />
+            </label>
+            <label className="qs-field">
+              Line under it
+              <input className="q-input" maxLength={80} value={c.heading} placeholder={chamberName} onChange={(e) => put({ heading: e.target.value })} />
+            </label>
+            <div className="qs-doc">
+              <ImagePick label="Sponsor logo" value={c.sponsor.logo} onChange={(logo) => sponsor({ logo })} />
+              <label className="qs-field qs-doc-fields">
+                Sponsor (top right)
+                <input className="q-input" maxLength={80} value={c.sponsor.text} placeholder="e.g. Sponsored by ABC Pharma" onChange={(e) => sponsor({ text: e.target.value })} />
+              </label>
+            </div>
+            <p className="q-muted">The clock sits in the middle, in large numbers.</p>
+          </section>
+
+          {c.layout === "slides" && <Slides slides={c.slides} onChange={(f) => setC((x) => ({ ...x, slides: f(x.slides) }))} />}
 
           <section className="q-card qs-card">
             <h2>Screen</h2>
@@ -183,13 +290,11 @@ function SetupForm({ chamberId, chamberName, initial }: { chamberId: string; cha
             <Row label="Patients shown as next">
               <Choice value={String(c.nextCount)} onChange={(n) => put({ nextCount: Number(n) })} options={["2", "3", "4", "5", "6"].map((n) => [n, n])} />
             </Row>
-            <Row label="Change slide every">
-              <Choice value={String(c.slideSeconds)} onChange={(n) => put({ slideSeconds: Number(n) })} options={["5", "10", "20", "30"].map((n) => [n, `${n} s`])} />
-            </Row>
-            <label className="qs-field">
-              Name at the bottom
-              <input className="q-input" maxLength={80} value={c.heading} placeholder={chamberName} onChange={(e) => put({ heading: e.target.value })} />
-            </label>
+            {c.layout === "slides" && (
+              <Row label="Change slide every">
+                <Choice value={String(c.slideSeconds)} onChange={(n) => put({ slideSeconds: Number(n) })} options={["5", "10", "20", "30"].map((n) => [n, `${n} s`])} />
+              </Row>
+            )}
             <label className="qs-field">
               Notice at the bottom
               <input className="q-input" maxLength={200} value={c.notice} placeholder="e.g. Please keep your phone silent" onChange={(e) => put({ notice: e.target.value })} />
@@ -243,7 +348,7 @@ function SetupForm({ chamberId, chamberName, initial }: { chamberId: string; cha
           <div className="qs-preview" aria-label="Preview of the waiting-room screen">
             <ScreenView config={c} chamberName={chamberName} data={sample} />
           </div>
-          <p className="q-muted">Preview with sample patients</p>
+          <p className="q-muted">Live preview with sample patients. The screen has no buttons: calling and announcements are on the Queue page.</p>
           <section className="q-card qs-card">
             <h2>Waiting-room screen</h2>
             <p className="q-muted">
@@ -420,3 +525,73 @@ const Words = ({ lang, label, value, onChange }: { lang: "en" | "bn"; label: str
     <textarea className="q-input" rows={2} lang={lang} maxLength={200} value={value} onChange={(e) => onChange(e.target.value)} />
   </label>
 );
+
+/** A tiny drawing of a layout, for its picker. */
+function LayoutSketch({ id }: { id: QueueSetup["layout"] }) {
+  const parts = id === "doctor-left" ? ["doc", "queue"] : id === "doctor-right" ? ["queue", "doc"] : id === "slides" ? ["queue", "slide"] : ["queue"];
+  return (
+    <span className="qs-sketch" aria-hidden="true">
+      <i className="qs-sketch-top" />
+      <span>
+        {parts.map((p, i) => (
+          <i key={i} className={`qs-sketch-${p}`} />
+        ))}
+      </span>
+    </span>
+  );
+}
+
+function ColorPick({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  return (
+    <label className="qs-color">
+      <input type="color" value={value} onChange={(e) => onChange(e.target.value)} />
+      {label}
+    </label>
+  );
+}
+
+/** A picture kept in the setup: the doctor's photo or a sponsor's logo. */
+function ImagePick({ label, value, round, onChange }: { label: string; value: string; round?: boolean; onChange: (v: string) => void }) {
+  const { toast } = useToast();
+  const file = useRef<HTMLInputElement>(null);
+  const pick = async (f?: File) => {
+    if (!f) return;
+    try {
+      onChange(await slideImage(f));
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Could not use this image", "err");
+    }
+  };
+  return (
+    <div className="qs-pic">
+      <button
+        type="button"
+        className={`qs-image${round ? " is-round" : ""}`}
+        aria-label={value ? `Change ${label.toLowerCase()}` : `Add ${label.toLowerCase()}`}
+        onClick={() => file.current?.click()}
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={(e) => {
+          e.preventDefault();
+          void pick(e.dataTransfer.files[0]);
+        }}
+      >
+        {value ? <img src={value} alt="" style={{ objectFit: round ? "cover" : "contain" }} /> : `+ ${label}`}
+      </button>
+      <input
+        ref={file}
+        type="file"
+        hidden
+        accept="image/png,image/jpeg,image/webp"
+        onChange={(e) => {
+          void pick(e.target.files?.[0]);
+          e.target.value = "";
+        }}
+      />
+      {value && (
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => onChange("")}>
+          Remove
+        </button>
+      )}
+    </div>
+  );
+}

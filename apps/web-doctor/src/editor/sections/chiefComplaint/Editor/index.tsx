@@ -20,6 +20,7 @@ export const ChiefComplaintEditor = observer(function ChiefComplaintEditor(props
     <div className="rxe-panel-stack">
       <AddBox
         recentKey="cc"
+        added={doc.content.cc.map((x) => x.label)}
         catalog={CATALOG}
         common={CC_COMMON}
         placeholder="Type a complaint, e.g. fever, and press Enter"

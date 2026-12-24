@@ -18,7 +18,11 @@ export interface Chamber {
   phone: string;
   hours: string;
   fee: number;
+  /** New-patient fee. */
   feeBdt: number;
+  /** Follow-up and report fees; null = same as feeBdt. */
+  feeFollowupBdt: number | null;
+  feeReportBdt: number | null;
   logoUrl: string;
   padAccent: string;
   paperDefault: string;
@@ -55,6 +59,10 @@ export interface Patient {
   bloodGroup: string;
   address: string;
   chronicMeds: string[];
+  /** Who sent the patient; several allowed. */
+  referredBy?: string[];
+  /** Home chamber; staff can move the patient. */
+  chamberId?: string | null;
 }
 
 export interface QueueRow {
@@ -67,8 +75,8 @@ export interface QueueRow {
   vitals: Record<string, unknown> | null;
   checkedInAt: string;
   chamberId: string;
-  /** New or follow-up: chosen by staff, else worked out by the API from past prescriptions. */
-  visitType?: "new" | "followup";
+  /** New, follow-up or report: chosen by staff, else worked out by the API from past prescriptions. */
+  visitType?: "new" | "followup" | "report";
   /** ISO time the patient joined the queue. */
   queuedAt?: string;
   /** ISO time of the last call into the room. */
@@ -192,19 +200,26 @@ export interface RxLineDraft {
 /** What saving did to the visit's follow-up appointment (A-01). */
 export type FollowUpResult = { status: "booked" | "cancelled" | "none"; date?: string };
 
+/** Mirrors apps/api/src/appointments/status.ts. */
+export type AppointmentStatus = "confirmed" | "room_in" | "completed" | "followup" | "no_show" | "cancelled";
+
 /** A booked visit (GET /appointments): a follow-up from a prescription, or booked directly. */
 export type Appointment = {
   id: string;
   date: string;
   /** The visit that set this follow-up; null when booked directly. */
   fromDay: string | null;
-  status: string;
+  status: AppointmentStatus;
   time: string | null;
-  visitType: "new" | "followup";
+  visitType: "new" | "followup" | "report";
+  /** Visit fee agreed at booking, in taka. */
+  feeBdt: number | null;
+  /** Taka off the fee; 0 = none. */
+  discountBdt: number;
   note: string;
   /** Already has a serial on that day. */
   arrived: boolean;
-  chamberId: string | null;
+  chamberId?: string | null;
   prescriptionId: string | null;
   patient: { id: string; name: string; nameBn?: string | null; phone?: string | null; ageYears?: number | null; sex?: string | null };
   doctor: { id: string; fullName: string };

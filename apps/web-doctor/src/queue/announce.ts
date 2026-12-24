@@ -113,3 +113,33 @@ export async function announce(voice: QueueSetup["voice"], lang: QueueSetup["lan
   });
   for (const u of speaking) s.speak(u);
 }
+
+/** Reads an announcement (not a call) in the screen's languages: Bangla text in Bangla, the rest in English. */
+export async function announceText(voice: QueueSetup["voice"], lang: QueueSetup["lang"], text: string, textBn = "") {
+  const mine = ++turn;
+  const s = synth();
+  s?.cancel();
+  const voices = await loadVoices();
+  if (mine === turn && voice.chime) await chime().catch(() => undefined);
+  if (mine !== turn || !s) return;
+  const bn = pickVoice(voices, "bn");
+  const en = pickVoice(voices, "en");
+  const isBangla = (t: string) => /[\u0980-\u09ff]/.test(t);
+  const lines: Array<{ text: string; lang: "en" | "bn" }> = [];
+  if (lang !== "en" && bn) {
+    const b = textBn || (isBangla(text) ? text : "");
+    if (b) lines.push({ text: b, lang: "bn" });
+  }
+  if (lang !== "bn" || !bn) {
+    if (text && !isBangla(text)) lines.push({ text, lang: "en" });
+  }
+  speaking = lines.map((line) => {
+    const u = new SpeechSynthesisUtterance(line.text);
+    const v = line.lang === "bn" ? bn : en;
+    if (v) u.voice = v;
+    u.lang = v?.lang ?? (line.lang === "bn" ? "bn-BD" : "en-US");
+    u.rate = voice.rate;
+    return u;
+  });
+  for (const u of speaking) s.speak(u);
+}

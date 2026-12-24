@@ -11,6 +11,8 @@ type FormState = {
   address: string;
   phone: string;
   feeBdt: string;
+  feeFollowupBdt: string;
+  feeReportBdt: string;
 };
 
 const emptyForm = (): FormState => ({
@@ -18,6 +20,8 @@ const emptyForm = (): FormState => ({
   address: "",
   phone: "",
   feeBdt: "",
+  feeFollowupBdt: "",
+  feeReportBdt: "",
 });
 
 function formFromChamber(c: Chamber): FormState {
@@ -26,8 +30,16 @@ function formFromChamber(c: Chamber): FormState {
     address: c.address || "",
     phone: c.phone || "",
     feeBdt: c.feeBdt ? String(c.feeBdt) : "",
+    feeFollowupBdt: c.feeFollowupBdt != null ? String(c.feeFollowupBdt) : "",
+    feeReportBdt: c.feeReportBdt != null ? String(c.feeReportBdt) : "",
   };
 }
+
+/** Whole taka, or null when the box is empty. */
+const taka = (raw: string) => {
+  const n = raw.trim() ? Number(raw) : NaN;
+  return Number.isInteger(n) && n >= 0 ? n : null;
+};
 
 function bodyFromForm(f: FormState): CreateChamberBody {
   const fee = f.feeBdt.trim() ? Number(f.feeBdt) : undefined;
@@ -36,6 +48,9 @@ function bodyFromForm(f: FormState): CreateChamberBody {
     address: f.address.trim() || undefined,
     phone: f.phone.trim() || undefined,
     feeBdt: fee != null && Number.isFinite(fee) ? fee : undefined,
+    // Empty = same as the new-patient fee.
+    feeFollowupBdt: taka(f.feeFollowupBdt),
+    feeReportBdt: taka(f.feeReportBdt),
   };
 }
 
@@ -185,12 +200,30 @@ export function ChambersPage() {
             />
           </label>
           <label className="field">
-            <span>Visit fee (BDT)</span>
+            <span>New patient fee (BDT)</span>
             <input
               value={form.feeBdt}
               onChange={(e) => setField("feeBdt", e.target.value)}
               inputMode="numeric"
               placeholder="e.g. 800"
+            />
+          </label>
+          <label className="field">
+            <span>Follow-up fee (BDT)</span>
+            <input
+              value={form.feeFollowupBdt}
+              onChange={(e) => setField("feeFollowupBdt", e.target.value)}
+              inputMode="numeric"
+              placeholder={form.feeBdt.trim() ? `Same as new: ${form.feeBdt.trim()}` : "e.g. 500"}
+            />
+          </label>
+          <label className="field">
+            <span>Report fee (BDT)</span>
+            <input
+              value={form.feeReportBdt}
+              onChange={(e) => setField("feeReportBdt", e.target.value)}
+              inputMode="numeric"
+              placeholder={form.feeBdt.trim() ? `Same as new: ${form.feeBdt.trim()}` : "e.g. 300"}
             />
           </label>
         </div>
@@ -221,7 +254,7 @@ export function ChambersPage() {
                   <strong>{c.name}</strong>
                   {session?.activeChamberId === c.id ? <span className="badge ok">Active</span> : null}
                   <small className="muted">
-                    {[c.address, c.phone, c.feeBdt ? `Fee ${c.feeBdt} BDT` : null].filter(Boolean).join(" · ") ||
+                    {[c.address, c.phone, c.feeBdt ? `Fee ${[c.feeBdt, c.feeFollowupBdt ?? c.feeBdt, c.feeReportBdt ?? c.feeBdt].join(" / ")} BDT (new / follow-up / report)` : null].filter(Boolean).join(" · ") ||
                       "No address / fee set"}
                   </small>
                 </div>

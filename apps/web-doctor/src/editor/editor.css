@@ -1134,6 +1134,32 @@ ul.rxe-rows {
   border-style: dashed;
 }
 
+/* A suggestion already in the section: ticked, on a tinted background. */
+.rxe-quick .rxe-chip.is-added {
+  border-style: solid;
+  border-color: var(--brand);
+  background: color-mix(in srgb, var(--brand) 16%, var(--surface));
+  color: var(--brand);
+  font-weight: 600;
+}
+
+.rxe-suggest li.is-added {
+  background: color-mix(in srgb, var(--brand) 16%, var(--surface));
+}
+
+.rxe-suggest li.is-added.is-on {
+  background: color-mix(in srgb, var(--brand) 26%, var(--surface));
+}
+
+.rxe-pick-tick {
+  color: var(--brand);
+  font-weight: 700;
+}
+
+.rxe-suggest .rxe-pick-tick {
+  margin-right: 6px;
+}
+
 /* O/E calculators: pills, with the TDEE activity and eGFR creatinine beside theirs. */
 .rxe-calc .rxe-chip {
   border-style: solid;

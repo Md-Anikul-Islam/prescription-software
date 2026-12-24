@@ -11,6 +11,7 @@ import { getOrgPublicCached } from "../../../../lib/orgControls";
 import { useToast } from "../../../../lib/toast";
 import type { RxLine } from "../../../content";
 import type { SectionEditorProps } from "../../types";
+import { PickMark } from "../../shared/PickMark";
 import { formLabel, rxSigBn } from "../format";
 import { normalizeForm, rxLineFromPick } from "../model";
 
@@ -199,6 +200,16 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
   const at = Math.min(cursor, Math.max(0, options.length - 1));
   const loadMore = () => setLimit((n) => n + (genericMode && !picked ? GENERIC_PAGE : MATCH_PAGE));
 
+  /** In Rx already: same brand and strength, as RxDocument.addItem compares them. */
+  const isAdded = (m: { brand: string; strength: string }) => {
+    const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+    return doc.content.rx.some((l) => same(l.brand, m.brand) && same(l.strength, m.strength));
+  };
+  const optionAdded = (o: Option) => {
+    const m = o.hit ?? o.recent;
+    return !!m && isAdded(m);
+  };
+
   /** A name typed by hand has no generic: the catalogue knows it when the brand is the same. */
   const genericOf = (m: { brand: string; generic: string }) =>
     m.generic || index?.searchMedicines(m.brand, 5).find((c) => c.b === m.brand.trim().toLowerCase())?.generic || "";
@@ -223,8 +234,7 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
       ? rxLineFromPick({ id: h.id, brand: h.brand, generic: h.generic, form: h.form, strength: h.strength })
       : rxLineFromPick({ brand: (o as Option).typed ?? "", generic: "", form: "", strength: "" });
     if (!line.brand.trim() || asking.current) return;
-    const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
-    if (doc.content.rx.some((l) => same(l.brand, line.brand) && same(l.strength, line.strength))) {
+    if (isAdded(line)) {
       // Never listed twice: the one already there is shown instead.
       toast(`${[line.brand, line.strength].filter(Boolean).join(" ")} is already added`, "ok");
       focusBox();
@@ -359,15 +369,15 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
                 key={o.hit ? o.hit.id || `own:${o.hit.brand}|${o.hit.form}|${o.hit.strength}` : o.recent ? `r:${o.recent.brand}|${o.recent.form}|${o.recent.strength}` : o.generic ? `g:${o.generic.generic}` : `typed:${o.typed}`}
                 role="option"
                 aria-selected={i === at}
-                className={i === at ? "is-on" : ""}
+                className={`${i === at ? "is-on" : ""}${optionAdded(o) ? " is-added" : ""}`}
                 onMouseDown={(e) => e.preventDefault()}
                 onMouseEnter={() => setCursor(i)}
                 onClick={() => choose(o)}
               >
                 {o.hit ? (
-                  <MedLine m={o.hit} />
+                  <MedLine m={o.hit} added={optionAdded(o)} />
                 ) : o.recent ? (
-                  <MedLine m={o.recent} used={o.recent.used} />
+                  <MedLine m={o.recent} used={o.recent.used} added={optionAdded(o)} />
                 ) : o.generic ? (
                   <>
                     <span>
@@ -403,11 +413,14 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
               <button
                 key={`${m.brand}|${m.form}|${m.strength}`.toLowerCase()}
                 type="button"
-                className="rxe-chip"
+                className={`rxe-chip${isAdded(m) ? " is-added" : ""}`}
                 title={[m.generic, m.used ? `prescribed ${m.used}×` : ""].filter(Boolean).join(" · ")}
                 onClick={() => void add({ hit: m })}
               >
-                + {medName(m)} {m.strength}
+                <PickMark added={isAdded(m)} />
+                <span>
+                  {medName(m)} {m.strength}
+                </span>
               </button>
             ))}
           </div>
@@ -436,10 +449,11 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
 
 const medName = (m: RecentMed) => [formLabel(normalizeForm(m.form)), m.brand].filter(Boolean).join(" ");
 
-function MedLine({ m, used }: { m: Hit; used?: number }) {
+function MedLine({ m, used, added }: { m: Hit; used?: number; added: boolean }) {
   return (
     <>
       <span>
+        {added && <PickMark added />}
         <strong>{medName(m)}</strong> {m.strength}
         {m.sponsored && <small className="rxe-sponsored">Sponsored</small>}
       </span>

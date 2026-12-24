@@ -14,7 +14,7 @@ import { HX_SUBTYPES } from "../meta";
 import { historyCounts, newHistoryItem } from "../model";
 import { INV_COMMON } from "../../investigation/suggestions";
 import { HX_COMMON } from "../suggestions";
-import { DrugSearch, drugLabel } from "./DrugSearch";
+import { DrugSearch, drugItemLabel } from "./DrugSearch";
 import { useToast } from "../../../../lib/toast";
 import { parseSlots } from "../../medicine/dose";
 import { rxLineFromPick } from "../../medicine/model";
@@ -74,12 +74,13 @@ export const HistoryEditor = observer(function HistoryEditor(props: SectionEdito
       />
       {showForm ? <FormEditor {...props} form={form} /> : subType === "drug" ? (
         <DrugSearch
+          added={doc.content.hx.filter((x) => x.subType === "drug").map((x) => x.label)}
           onAdd={(m) =>
             ui.open(
               "hx",
               "list",
               doc.addItem("hx", {
-                ...newHistoryItem("drug", m.generic ? drugLabel(m) : m.brand),
+                ...newHistoryItem("drug", drugItemLabel(m)),
                 // Kept so the line can be copied to Rx as the same medicine.
                 fields: m.generic
                   ? { generic: m.generic, brand: m.brand, form: m.form, strength: m.strength, ...(m.id ? { medicineId: m.id } : {}) }
@@ -91,6 +92,7 @@ export const HistoryEditor = observer(function HistoryEditor(props: SectionEdito
       ) : <AddBox
         key={subType}
         recentKey={`hx.${subType}`}
+        added={doc.content.hx.filter((x) => x.subType === subType).map((x) => x.label)}
         catalog={subType === "investigation" ? INV_CATALOG : { ...CATALOG, subType }}
         common={subType === "investigation" ? INV_COMMON : HX_COMMON[subType] ?? []}
         placeholder={`Type ${sub?.label.toLowerCase() ?? ""} history and press Enter`}
