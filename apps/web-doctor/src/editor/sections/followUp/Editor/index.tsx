@@ -37,6 +37,7 @@ export const FollowUpEditor = observer(function FollowUpEditor(props: SectionEdi
         <span>Add a line</span>
         <AddBox
           recentKey="fu"
+          added={texts}
           catalog={CATALOG}
           common={FU_COMMON}
           autoFocus={false}

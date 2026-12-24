@@ -29,6 +29,7 @@ export const OnExaminationEditor = observer(function OnExaminationEditor(props: 
       <CalcRow {...props} />
       <AddBox
         recentKey="oe"
+        added={doc.content.oe.findings.map((x) => x.label)}
         catalog={CATALOG}
         common={OE_COMMON}
         chipsLabel="Findings"
