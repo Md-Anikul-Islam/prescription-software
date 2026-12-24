@@ -25,6 +25,13 @@ describe("doctor items", () => {
     assert.throws(() => cleanData("prefs", { big: "x".repeat(30_000) }), /too large/);
   });
 
+  it("keeps recent doses, and lets the default be removed", () => {
+    const recent = [{ dose: "1+0+1", unit: "tablet", x: 1 }, { dose: "" }, "bad"];
+    assert.deepEqual(cleanData("dose", { dose: "1+1+1", recent }), { dose: "1+1+1", recent: [{ dose: "1+0+1", unit: "tablet" }] });
+    assert.deepEqual(cleanData("dose", { dose: "", recent }), { recent: [{ dose: "1+0+1", unit: "tablet" }] });
+    assert.deepEqual(cleanData("dose", { dose: "", recent: [] }), { recent: [] });
+  });
+
   it("reads counts safely", () => {
     assert.equal(cleanCount("7"), 7);
     assert.equal(cleanCount(-1), undefined);

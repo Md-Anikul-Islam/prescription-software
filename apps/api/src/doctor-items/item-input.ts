@@ -10,7 +10,7 @@ export type ItemKind = (typeof ITEM_KINDS)[number];
 
 export const MAX_ITEMS_PER_DOCTOR = 20_000;
 const MAX_KEY = 300;
-const MAX_DATA_BYTES: Record<ItemKind, number> = { term: 2_000, dose: 2_000, med: 2_000, prefs: 20_000 };
+const MAX_DATA_BYTES: Record<ItemKind, number> = { term: 2_000, dose: 6_000, med: 2_000, prefs: 20_000 };
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj | undefined => (v && typeof v === "object" && !Array.isArray(v) ? (v as Obj) : undefined);
@@ -24,6 +24,18 @@ function str(v: unknown, max: number): string | undefined {
 function compact(o: Obj): Obj {
   for (const k of Object.keys(o)) if (o[k] === undefined) delete o[k];
   return o;
+}
+
+const MAX_RECENT_DOSES = 5;
+
+/** The last few doses kept next to the usual one, newest first. */
+function recentDoses(v: unknown): Obj[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  return v
+    .map((r) => obj(r) ?? {})
+    .map((r) => compact({ dose: str(r.dose, 120), unit: str(r.unit, 40), timing: str(r.timing, 120), duration: str(r.duration, 120) }))
+    .filter((r) => r.dose)
+    .slice(0, MAX_RECENT_DOSES);
 }
 
 export function cleanKind(v: unknown): ItemKind {
@@ -56,8 +68,10 @@ export function cleanData(kind: ItemKind, v: unknown): Obj {
         timing: str(o.timing, 120),
         duration: str(o.duration, 120),
         note: str(o.note, 500),
+        recent: recentDoses(o.recent),
       });
-      if (!out.dose) throw new ContentError("a dose needs a dose");
+      // No dose but a recent list: the doctor removed their default.
+      if (!out.dose && !out.recent) throw new ContentError("a dose needs a dose");
       break;
     case "med":
       out = compact({ id: str(o.id, 80), brand: str(o.brand, 200), generic: str(o.generic, 300), strength: str(o.strength, 120), form: str(o.form, 40) });
