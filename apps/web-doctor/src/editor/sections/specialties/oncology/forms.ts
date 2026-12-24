@@ -1,7 +1,7 @@
 import type { SpecialtySheet } from "../../../content.ts";
 import { dateDmy } from "../../shared/padFormat.ts";
 import { LUMP_FEATURES } from "../breast/forms.ts";
-import { fieldsText, join, lineOf, named, num, val } from "../forms/text.ts";
+import { dateRange, fieldsText, join, lineOf, named, num, repeated, repeatsText, val } from "../forms/text.ts";
 import type { FormField, FormPatient, SpecialtyForm } from "../forms/types.ts";
 
 const ECOG: Record<string, string> = {
@@ -65,18 +65,47 @@ export const oncologyExam: SpecialtyForm = {
   ],
 };
 
-const SYSTEMIC = [
+/** The four systemic therapies, in History and in Treatment plan. */
+export const SYSTEMIC = [
   ["chemo", "Chemotherapy"],
   ["immuno", "Immunotherapy"],
   ["targeted", "Targeted therapy"],
   ["hormonal", "Hormonal therapy"],
 ] as const;
-const RADIO = [
+export const RADIO = [
   ["curative", "Curative"],
   ["palliative", "Palliative"],
 ] as const;
 
-/** Oncology history (DigitalRx's Oncological History), with the site, stage and intent. */
+/** Site, dose, fractions and dates of curative and palliative radiotherapy. */
+export const radioFields = (visit: boolean): FormField[] =>
+  RADIO.flatMap(([id, label]): FormField[] => [
+    { id: `${id}Site`, label: "Site", kind: "text", row: label, visit },
+    { id: `${id}Dose`, label: "Total dose", kind: "text", placeholder: "e.g. 50 Gy", row: label, visit },
+    { id: `${id}Fractions`, label: "Fractions", kind: "number", row: label, visit },
+    { id: `${id}From`, label: "From", kind: "date", row: label, visit },
+    { id: `${id}To`, label: "To", kind: "date", row: label, visit },
+  ]);
+
+export const radioText = (s: SpecialtySheet) =>
+  join(
+    RADIO.map(([id, label]) => {
+      const n = val(s, `${id}Fractions`);
+      const t = join([val(s, `${id}Site`), val(s, `${id}Dose`), n && `${n} fraction${n === "1" ? "" : "s"}`, dateRange(s, `${id}From`, `${id}To`)]);
+      return t && `${label.toLowerCase()} ${t}`;
+    }),
+    "; ",
+  );
+
+const reports = repeated("report", 3, [
+  { id: "finding", label: "Finding", kind: "text", bare: true, placeholder: "e.g. Invasive ductal carcinoma, grade 2" },
+  { id: "site", label: "Site", kind: "text" },
+  { id: "date", label: "Date", kind: "date", bare: true },
+  { id: "type", label: "Cancer type", kind: "text", bare: true },
+  { id: "note", label: "Note", kind: "text", bare: true },
+]);
+
+/** Oncology history (DigitalRx's Oncological History and Histopathology Report), with the site and intent. The stage is in Diagnosis. */
 export const oncologyHistory: SpecialtyForm = {
   id: "oncology-history",
   title: "Oncology history",
@@ -90,21 +119,23 @@ export const oncologyHistory: SpecialtyForm = {
       title: "Disease",
       fields: [
         { id: "site", label: "Primary site", kind: "text" },
-        { id: "tnm", label: "TNM", kind: "text", placeholder: "e.g. T2N1M0" },
         { id: "intent", label: "Intent", kind: "chips", options: ["Curative", "Adjuvant", "Palliative", "Surveillance"], lower: true },
       ],
     },
+    { id: "histopathology", title: "Histopathology report", fields: reports, repeat: { noun: "Report", max: 3 }, text: (s) => repeatsText(reports, s) },
     {
       id: "systemic",
       title: "Systemic therapy",
       fields: SYSTEMIC.flatMap(([id, label]): FormField[] => [
-        { id: `${id}Drug`, label, kind: "text", placeholder: "Drug" },
-        { id: `${id}Cycle`, label: `${label.split(" ")[0]} cycles`, kind: "text", placeholder: "e.g. 4 of 6" },
+        { id: `${id}Drug`, label: "Drug", kind: "text", row: label },
+        { id: `${id}Cycle`, label: "Cycles", kind: "text", row: label },
+        { id: `${id}From`, label: "From", kind: "date", row: label },
+        { id: `${id}To`, label: "To", kind: "date", row: label },
       ]),
       text: (s) =>
         join(
           SYSTEMIC.map(([id, label]) => {
-            const t = join([val(s, `${id}Drug`), val(s, `${id}Cycle`) && `cycles ${val(s, `${id}Cycle`)}`]);
+            const t = join([val(s, `${id}Drug`), val(s, `${id}Cycle`) && `cycles ${val(s, `${id}Cycle`)}`, dateRange(s, `${id}From`, `${id}To`)]);
             return t && `${label.toLowerCase()} ${t}`;
           }),
           "; ",
@@ -113,19 +144,8 @@ export const oncologyHistory: SpecialtyForm = {
     {
       id: "radio",
       title: "Radiotherapy",
-      fields: RADIO.flatMap(([id, label]): FormField[] => [
-        { id: `${id}Site`, label: `${label} site`, kind: "text" },
-        { id: `${id}Dose`, label: `${label} total dose`, kind: "text", placeholder: "e.g. 50 Gy" },
-        { id: `${id}Fractions`, label: `${label} fractions`, kind: "number" },
-      ]),
-      text: (s) =>
-        join(
-          RADIO.map(([id, label]) => {
-            const t = join([val(s, `${id}Site`), val(s, `${id}Dose`), val(s, `${id}Fractions`) && `${val(s, `${id}Fractions`)} fractions`]);
-            return t && `${label.toLowerCase()} ${t}`;
-          }),
-          "; ",
-        ),
+      fields: radioFields(false),
+      text: radioText,
     },
     {
       id: "surgery",

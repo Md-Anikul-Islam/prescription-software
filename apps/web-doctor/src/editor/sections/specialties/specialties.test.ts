@@ -157,7 +157,11 @@ describe("oncology", () => {
     assert.deepEqual(staleResults({ specialty: { [oncologyExam.id]: s } }, man), []); // never added by itself
   });
   it("writes past treatment", () => {
-    assert.deepEqual(texts(oncologyHistory, { tnm: "T2N1M0", chemoDrug: "AC", chemoCycle: "4 of 4", surgery: "MRM", surgeryDate: "2026-05-02" }), ["TNM T2N1M0", "chemotherapy AC, cycles 4 of 4", "MRM, 02/05/2026"]);
+    assert.deepEqual(texts(oncologyHistory, { report1finding: "IDC, grade 2", report1site: "left breast", report1date: "2026-04-20", chemoDrug: "AC", chemoCycle: "4 of 4", chemoFrom: "2026-01-05", chemoTo: "2026-03-20", surgery: "MRM", surgeryDate: "2026-05-02" }), [
+      "IDC, grade 2, site left breast, 20/04/2026",
+      "chemotherapy AC, cycles 4 of 4, from 05/01/2026 to 20/03/2026",
+      "MRM, 02/05/2026",
+    ]);
   });
 });
 
