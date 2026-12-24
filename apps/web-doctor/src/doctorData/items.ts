@@ -13,9 +13,9 @@
 import { useSyncExternalStore } from "react";
 import { request } from "../api/client";
 import { readLegacyUsage } from "../catalog/medicineDb";
-import { enqueue } from "../sync/engine";
+import { enqueue, enqueueMany } from "../sync/engine";
 import { idbOk, openDoctorDb, reqDone, txDone } from "./db";
-import { itemScore, labelKey, mergeItem, type DoctorItem, type ItemKind } from "./itemRules";
+import { addUse, itemScore, labelKey, mergeItem, type DoctorItem, type ItemKind } from "./itemRules";
 
 export type { DoctorItem, ItemKind };
 
@@ -223,6 +223,7 @@ export function putItem(kind: ItemKind, key: string, data: Record<string, unknow
   const prev = items.get(id(kind, key));
   const at = new Date().toISOString();
   const it: DoctorItem = {
+    ...prev,
     kind,
     key,
     data,
@@ -236,25 +237,46 @@ export function putItem(kind: ItemKind, key: string, data: Record<string, unknow
   enqueue("doctorItem.put", { kind, key, data, updatedAt: at, ...(counts.useCount ? { useCount: it.useCount } : {}), ...(it.lastUsedAt ? { lastUsedAt: it.lastUsedAt } : {}) });
 }
 
-export function deleteItem(kind: ItemKind, key: string): void {
-  const prev = items.get(id(kind, key));
-  if (!prev) return;
-  items.delete(id(kind, key));
-  persist({ ...prev, deleted: true });
+/** Stops suggesting these items, on all the doctor's computers. */
+export function deleteItems(list: Pick<DoctorItem, "kind" | "key">[]): void {
+  const gone = list.map((it) => items.get(id(it.kind, it.key))).filter((it): it is DoctorItem => !!it);
+  if (!doctorId || !gone.length) return;
+  const at = new Date().toISOString();
+  for (const it of gone) items.delete(id(it.kind, it.key));
+  void idbWrite(gone.map((it) => ({ ...it, deleted: true }))).catch(() => undefined);
   emit();
-  enqueue("doctorItem.delete", { kind, key, updatedAt: new Date().toISOString() });
+  enqueueMany(gone.map(({ kind, key }) => ({ type: "doctorItem.delete", payload: { kind, key, updatedAt: at } })));
 }
 
-/** One more use: ranks the item higher. Creates it when new (e.g. a term typed for the first time). */
-export function useItem(kind: ItemKind, key: string, data: Record<string, unknown>): void {
-  if (!doctorId) return;
-  const prev = items.get(id(kind, key));
+/** Puts deleted items back as they were, with their uses and score (Undo on My items). */
+export function restoreItems(list: DoctorItem[]): void {
+  if (!doctorId || !list.length) return;
   const at = new Date().toISOString();
-  const it: DoctorItem = prev
-    ? { ...prev, useCount: prev.useCount + 1, lastUsedAt: at }
-    : { kind, key, data, useCount: 1, lastUsedAt: at, updatedAt: at };
-  items.set(id(kind, key), it);
-  persist(it);
+  const back = list.map((it) => ({ ...it, updatedAt: at, deleted: undefined }));
+  for (const it of back) items.set(id(it.kind, it.key), it);
+  void idbWrite(back).catch(() => undefined);
   emit();
-  enqueue("doctorItem.used", { kind, key, data: prev?.data ?? data, at, updatedAt: at });
+  enqueueMany(
+    back.map((it) => ({
+      type: "doctorItem.put",
+      payload: { kind: it.kind, key: it.key, data: it.data, updatedAt: at, useCount: it.useCount, ...(it.lastUsedAt ? { lastUsedAt: it.lastUsedAt } : {}) },
+    })),
+  );
+}
+
+/**
+ * One more use of each item (when a prescription is saved): ranks them higher.
+ * Creates the new ones, e.g. a term typed for the first time.
+ */
+export function countUses(uses: { kind: ItemKind; key: string; data: Record<string, unknown> }[]): void {
+  if (!doctorId || !uses.length) return;
+  const at = new Date().toISOString();
+  const changed = uses.map(({ kind, key, data }) => {
+    const it = addUse(items.get(id(kind, key)) ?? { kind, key, data, useCount: 0, lastUsedAt: null, updatedAt: at }, at);
+    items.set(id(kind, key), it);
+    return it;
+  });
+  void idbWrite(changed).catch(() => undefined);
+  emit();
+  enqueueMany(changed.map((it) => ({ type: "doctorItem.used", payload: { kind: it.kind, key: it.key, data: it.data, at, updatedAt: at } })));
 }

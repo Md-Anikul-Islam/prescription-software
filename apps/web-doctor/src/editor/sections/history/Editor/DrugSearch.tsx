@@ -2,12 +2,13 @@ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 
 import { searchMedicines } from "../../../../api/client";
 import { useCatalog } from "../../../../catalog/catalog";
 import { listUsage } from "../../../../catalog/medicineDb";
+import { withOwnMedicines } from "../../../../catalog/ownMedicines";
 import { getOrgPublicCached } from "../../../../lib/orgControls";
 import { PickMark } from "../../shared/PickMark";
 import { formLabel } from "../../medicine/format";
 import { normalizeForm } from "../../medicine/model";
 
-export type DrugPick = { id?: string; brand: string; generic: string; strength: string; form: string; company?: string };
+export type DrugPick = { id?: string; brand: string; generic: string; strength: string; form: string; company?: string; sponsored?: boolean };
 
 const LIMIT = 20;
 const QUICK = 12;
@@ -68,10 +69,10 @@ export function DrugSearch({ onAdd, added }: {
 
   const hits = useMemo<DrugPick[]>(() => {
     if (q.length < 2) return [];
-    const rows = server ?? (local && !loading ? index!.searchMedicines(q, LIMIT, getOrgPublicCached().searchBlocklist) : []);
+    const rows = server ?? (local && !loading ? index!.searchMedicines(q, LIMIT, getOrgPublicCached().searchBlocklist, getOrgPublicCached().pharmaBinds) : []);
     const seen = new Set<string>();
-    return rows.filter((m) => {
-      const k = `${m.brand}|${m.form}|${m.strength}`.toLowerCase();
+    return withOwnMedicines<DrugPick>(rows, q).filter((m) => {
+      const k = `${m.brand}|${normalizeForm(m.form)}|${m.strength}`.toLowerCase();
       if (seen.has(k)) return false;
       seen.add(k);
       return true;
@@ -84,7 +85,7 @@ export function DrugSearch({ onAdd, added }: {
     const seen = new Set<string>();
     return [...listUsage(), ...(local ? index!.topMedicines(OPEN_LIMIT) : [])]
       .filter((m) => {
-        const k = `${m.brand}|${m.form}|${m.strength}`.toLowerCase();
+        const k = `${m.brand}|${normalizeForm(m.form)}|${m.strength}`.toLowerCase();
         if (seen.has(k)) return false;
         seen.add(k);
         return true;
@@ -180,6 +181,7 @@ export function DrugSearch({ onAdd, added }: {
                   <span>
                     {isAdded(o) && <PickMark added />}
                     <strong>{[formLabel(normalizeForm(o.form)), o.brand].filter(Boolean).join(" ")}</strong> {o.strength}
+                    {o.sponsored && <small className="rxe-sponsored">Sponsored</small>}
                   </span>
                   <small className="rxe-muted">{[o.generic, o.company].filter(Boolean).join(" · ")}</small>
                 </>

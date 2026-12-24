@@ -10,6 +10,7 @@ import {
   pharmaBindsForDoctor,
   type PharmaBind,
 } from "../org/org.module";
+import { scoreNow } from "../doctor-items/item-score";
 import { PrismaService } from "../prisma/prisma.service";
 import {
   BulkRankingDto,
@@ -17,6 +18,7 @@ import {
   SearchQueryDto,
   UpdateRankingDto,
 } from "./dto/medicine.dto";
+import { isBoundProduct, orderMedicines } from "./medicine-order";
 
 function normalizeDiscipline(raw?: string | null): string {
   const d = (raw || "general").trim().toLowerCase().slice(0, 64);
@@ -87,23 +89,9 @@ function genericMatchesBind(
   return g === bg || g.includes(bg) || bg.includes(g);
 }
 
-/** Higher = closer to the bound product (exact brand wins hard). */
-function boundProductScore(
-  brand: string | null | undefined,
-  generic: string | null | undefined,
-  bind: PharmaBind
-): number {
-  const b = norm(brand);
-  const g = norm(generic);
-  const bb = norm(bind.brand);
-  const bg = norm(bind.generic);
-  let score = 0;
-  if (bb && b === bb) score += 100;
-  else if (bb && (b.includes(bb) || bb.includes(b))) score += 40;
-  if (bg && genericMatchesBind(g, bind)) score += 10;
-  if (bb && bg && b === bb && g === bg) score += 20;
-  return score;
-}
+/** The doctor's name key for a medicine used without a catalogue id (web-doctor usageKey). */
+const nameKey = (m: { brand: string; strength: string | null; form: string | null }) =>
+  `${m.brand}|${m.strength ?? ""}|${m.form ?? ""}`.toLowerCase();
 
 @Injectable()
 export class MedicinesService {
@@ -223,8 +211,17 @@ export class MedicinesService {
       }
     }
 
+    const isSponsored = (m: (typeof rows)[number]) => activeBinds.some((bind) => isBoundProduct(m, bind));
+
+    // The doctor's own medicines (about 200, not the whole catalogue) with their
+    // scores. Matching ones are read by id, so none is cut off by `take` above.
+    const own = doctorId && q ? await this.ownScores(doctorId) : new Map<string, number>();
+    const ownRows = own.size
+      ? await this.prisma.medicine.findMany({ where: { AND: [where, { id: { in: [...own.keys()] } }] } })
+      : [];
+
     const byId = new Map<string, (typeof rows)[number]>();
-    for (const m of [...pinnedRows, ...exactBrand, ...rows]) byId.set(m.id, m);
+    for (const m of [...pinnedRows.filter(isSponsored), ...exactBrand, ...ownRows, ...rows]) byId.set(m.id, m);
     let filtered = [...byId.values()];
 
     if (controls.searchBlocklist.length) {
@@ -260,16 +257,7 @@ export class MedicinesService {
         : null;
       const fav = new Set(prefs?.favorites || []);
       const recent = new Set(prefs?.recent || []);
-      const scoreFor = (brand: string | null, generic: string | null) =>
-        activeBinds.reduce(
-          (max, bind) => Math.max(max, boundProductScore(brand, generic, bind)),
-          0
-        );
       filtered = [...filtered].sort((a, b) => {
-        if (pinActive) {
-          const pinDelta = scoreFor(b.brand, b.generic) - scoreFor(a.brand, a.generic);
-          if (pinDelta !== 0) return pinDelta;
-        }
         if (q) {
           const tierDelta = matchTier(a.brand, a.generic) - matchTier(b.brand, b.generic);
           if (tierDelta !== 0) return tierDelta;
@@ -282,9 +270,27 @@ export class MedicinesService {
         if (a.searchRank !== b.searchRank) return a.searchRank - b.searchRank;
         return a.brand.localeCompare(b.brand);
       });
+      filtered = orderMedicines(filtered, q, {
+        sponsored: isSponsored,
+        own: (m) => own.get(m.id) ?? own.get(nameKey(m)) ?? 0,
+      });
     }
 
-    return filtered.slice(0, limit).map(jsonMedicine);
+    return filtered
+      .slice(0, limit)
+      .map((m) => (isSponsored(m) ? { ...jsonMedicine(m), sponsored: true } : jsonMedicine(m)));
+  }
+
+  /** This doctor's medicines, by catalogue id (or name key), with today's score. */
+  private async ownScores(doctorId: string): Promise<Map<string, number>> {
+    const items = await this.prisma.doctorItem.findMany({
+      where: { doctorId, kind: "med", deletedAt: null, score: { gt: 0 } },
+      select: { key: true, score: true, scoreAt: true },
+      orderBy: { lastUsedAt: "desc" },
+      take: 1000,
+    });
+    const now = new Date();
+    return new Map(items.map((it) => [it.key, scoreNow(it, now)]));
   }
 
   async getPrefs(doctorId: string, disciplineRaw?: string) {

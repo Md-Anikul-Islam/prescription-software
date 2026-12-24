@@ -5,7 +5,8 @@ import { DictationMic, type SttFieldMode } from "../../../components/DictationMi
 import type { DictationLang } from "../../../lib/dictationLang";
 import { useItemsVersion } from "../../../doctorData/items";
 import { PickMark } from "./PickMark";
-import { loadRecent, matchSuggestions, mergeSuggestions, rememberRecent, type Suggestion } from "./recentTerms";
+import { rankTerms } from "./rankTerms";
+import { loadRecent, mergeSuggestions, type Suggestion } from "./recentTerms";
 
 /** How many quick-pick chips show with an empty box, and how many matches while typing. */
 export const QUICK_LIMIT = 25;
@@ -39,7 +40,7 @@ export function AddBox({
   dictate,
   added,
 }: {
-  /** localStorage key for this section's recent terms. */
+  /** Section key of the doctor's own terms here (doctorData/learn.ts counts under the same keys). */
   recentKey: string;
   common: Suggestion[];
   placeholder: string;
@@ -77,14 +78,11 @@ export function AddBox({
     return mergeSuggestions(recent, base).slice(0, QUICK_LIMIT);
   }, [useCat, index, sections, catalog?.subType, common, recent]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Typing: matching recents first, then catalogue matches.
+  // Typing: the full text, then the doctor's own by score, then catalogue matches.
   const matches = useMemo(() => {
     if (!q) return [];
-    const mine = matchSuggestions(recent, q, 5);
-    const rest = useCat
-      ? mergeSuggestions(index!.search(catalog!.sections, q, MATCH_LIMIT, catalog!.subType).map(termSuggestion), matchSuggestions(common, q, MATCH_LIMIT))
-      : matchSuggestions(common, q, MATCH_LIMIT);
-    return mergeSuggestions(mine, rest).slice(0, MATCH_LIMIT);
+    const presets = useCat ? index!.search(catalog!.sections, q, MATCH_LIMIT, catalog!.subType).map(termSuggestion) : [];
+    return rankTerms(recent, mergeSuggestions(presets, common), q, MATCH_LIMIT);
   }, [q, useCat, index, sections, catalog?.subType, common, recent]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const exact = matches.some((m) => m.label.toLowerCase() === q.toLowerCase());
@@ -102,7 +100,6 @@ export function AddBox({
     const label = s.label.trim();
     if (!label) return;
     onAdd({ ...s, label });
-    rememberRecent(recentKey, { ...s, label });
     setQuery("");
     setCursor(0);
     setOpen(false);

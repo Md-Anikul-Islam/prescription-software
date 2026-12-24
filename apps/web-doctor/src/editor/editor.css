@@ -786,6 +786,7 @@ ul.rxe-rows {
 }
 
 .rxe-field > span:first-child,
+.rxe-field > label:first-child,
 .rxe-vitals legend {
   font-size: 0.78rem;
   font-weight: 600;
@@ -857,22 +858,6 @@ ul.rxe-rows {
 
 .rxe-vital-input input[readonly] {
   background: var(--surface-2);
-}
-
-.rxe-line-editor {
-  display: grid;
-  gap: 12px;
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: #fbfcfc;
-}
-
-.rxe-line-editor-head {
-  display: flex;
-  gap: 10px;
-  align-items: baseline;
-  flex-wrap: wrap;
 }
 
 .rxe-sig-preview {
@@ -1105,6 +1090,35 @@ ul.rxe-rows {
   background: var(--brand-soft);
 }
 
+.rxe-sponsored {
+  margin-left: 6px;
+  padding: 0 5px;
+  border: 1px solid var(--line, #d5dcd9);
+  border-radius: 4px;
+  font-size: 10px;
+}
+
+.rxe-suggest.is-notes {
+  max-height: 220px;
+}
+
+.rxe-suggest.is-notes li {
+  align-items: center;
+  flex-wrap: nowrap;
+}
+
+/* Hover only tints: Enter keeps the typed text unless ↑ ↓ chose a note. */
+.rxe-suggest.is-notes li[role="option"]:hover {
+  background: var(--surface-2);
+}
+
+.rxe-suggest.is-notes li.is-head {
+  padding: 4px 10px 2px;
+  color: var(--ink-2);
+  font-size: 0.72rem;
+  cursor: default;
+}
+
 .rxe-suggest-hint {
   margin-left: auto;
 }
@@ -1215,14 +1229,6 @@ ul.rxe-rows {
   width: auto;
   max-width: 9.5rem;
   font-size: 0.8rem;
-}
-
-.rxe-row-text.is-clickable {
-  cursor: pointer;
-}
-
-.rxe-row-text.is-clickable:hover {
-  color: var(--brand);
 }
 
 .rxe-field-row {
@@ -3447,4 +3453,276 @@ body:has(.rxe-panel) .helper-dock {
 }
 .rxe-list-add input {
   font-size: 13px;
+}
+
+/* --- Item rows: every item filled in on its own line ------------------------ */
+
+.rxe-row.is-item {
+  gap: 4px;
+  padding: 5px 0 5px 8px;
+}
+
+.rxe-row-cells,
+.rxe-row-heads {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* The titles line up only while each row fits on one line. */
+.rxe-rows {
+  container-type: inline-size;
+}
+
+.rxe-row-heads {
+  padding: 0 58px 4px 8px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+@container (max-width: 520px) {
+  .rxe-row-heads {
+    display: none;
+  }
+}
+
+.rxe-row-name {
+  flex: 1 1 160px;
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.rxe-row.is-item .rxe-row-name {
+  padding-top: 5px;
+  font-weight: 500;
+}
+
+.rxe-row-name small {
+  margin-left: 6px;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.rxe-row-num {
+  flex: none;
+  min-width: 14px;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.rxe-pick {
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+.rxe-notecell {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
+.rxe-row-cells .rxe-input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 32px;
+  padding: 0 8px;
+  border-color: var(--line);
+  background-color: var(--surface);
+  font-size: var(--fs-ui);
+}
+
+.rxe-row-cells .rxe-input:hover {
+  border-color: var(--line-strong);
+}
+
+.rxe-row-cells .rxe-input.is-set {
+  border-color: color-mix(in srgb, var(--brand) 35%, var(--line));
+  background-color: var(--brand-soft);
+}
+
+/* Narrow: the name on its own line, its boxes together under it. */
+@container (max-width: 400px) {
+  .rxe-row-cells > .rxe-row-name {
+    flex-basis: 100%;
+  }
+
+  .rxe-row-cells > .rxe-notecell {
+    flex-basis: 90px;
+  }
+}
+
+/* An arrow says "there is a list here". */
+.rxe-pick .rxe-input,
+.rxe-notecell textarea.rxe-input {
+  padding-right: 20px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5' fill='none' stroke='%235f7169' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-position: right 5px top 10px;
+  background-size: 12px;
+  background-repeat: no-repeat;
+  text-overflow: ellipsis;
+}
+
+.rxe-notecell textarea.rxe-input {
+  height: 32px;
+  padding-block: 6px;
+  line-height: 18px;
+  resize: none;
+  overflow: hidden;
+}
+
+/* A long note grows instead of hiding its end. */
+@supports (field-sizing: content) {
+  .rxe-notecell textarea.rxe-input {
+    height: auto;
+    field-sizing: content;
+  }
+}
+
+.rxe-row-cells .rxe-datecell {
+  flex: 0 0 128px;
+  width: 128px;
+}
+
+.rxe-row.is-item .rxe-row-actions {
+  align-items: center;
+  width: 54px;
+  min-height: 32px;
+  justify-content: flex-end;
+}
+
+.rxe-row-move {
+  display: grid;
+}
+
+.rxe-row-move button {
+  width: 22px;
+  height: 15px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 8px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.rxe-row-move button:hover:not(:disabled) {
+  color: var(--brand);
+}
+
+.rxe-row-move button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+/* With a mouse, the arrows wait until the row is in use. */
+@media (hover: hover) {
+  .rxe-row-move {
+    opacity: 0;
+  }
+
+  .rxe-row:hover .rxe-row-move,
+  .rxe-row:focus-within .rxe-row-move {
+    opacity: 1;
+  }
+}
+
+.rxe-icon-btn.is-remove:hover {
+  border-color: transparent;
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.rxe-row-edit {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.rxe-row-edit span {
+  color: var(--muted);
+}
+
+.rxe-row-edit:hover {
+  color: var(--brand);
+}
+
+.rxe-rowteeth.is-wide {
+  display: grid;
+  gap: 6px;
+  padding-left: 22px;
+}
+
+.rxe-rowteeth.is-wide,
+.rxe-row-below {
+  flex: 1 1 100%;
+}
+
+.rxe-row-below {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 22px;
+}
+
+.rxe-row-below > span {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.rxe-row-below.is-stack {
+  display: grid;
+  align-items: stretch;
+}
+
+.rxe-float {
+  position: fixed;
+  inset: auto;
+  z-index: 60;
+  max-width: min(420px, calc(100vw - 8px));
+  color: var(--ink);
+  font-size: var(--fs-ui);
+}
+
+.rxe-float.is-two {
+  grid-template-columns: 1fr 1fr;
+}
+
+.rxe-float.is-two:popover-open {
+  display: grid;
+}
+
+.rxe-float li {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+
+.rxe-float.is-notes li {
+  white-space: normal;
+}
+
+.rxe-float li:hover {
+  background: var(--surface-2);
+}
+
+.rxe-float li.is-on {
+  background: var(--brand-soft);
+}
+
+.rxe-float li.is-clear {
+  grid-column: 1 / -1;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  color: var(--muted);
 }

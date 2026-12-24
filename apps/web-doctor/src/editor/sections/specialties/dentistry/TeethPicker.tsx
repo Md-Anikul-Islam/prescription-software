@@ -5,17 +5,16 @@ import { TeethCrossView } from "./TeethText";
 
 /**
  * Tooth chart for one item. Shown to dentists, and to anyone opening an item
- * that already has teeth. One line until opened, so the item editor stays short.
+ * that already has teeth. A button in the item's row until opened or filled in.
  */
 export function TeethPicker({ ui, value, onChange }: { ui: EditorUi; value: string[] | undefined; onChange: (teeth: string[] | undefined) => void }) {
   const [open, setOpen] = useState(false);
   if (ui.forGroup || (ui.specialty !== "dental" && !value?.length)) return null;
   return (
-    <div className="rxe-field">
-      <span>Teeth</span>
+    <div className={`rxe-rowteeth${open || value?.length ? " is-wide" : ""}`}>
       <div className="rxe-teeth-bar">
         <button type="button" className={`rxe-chip${open ? " is-on" : ""}`} aria-expanded={open} onClick={() => setOpen(!open)}>
-          {value?.length ? "Change teeth" : "Select teeth"}
+          {value?.length ? "Change teeth" : "Teeth"}
         </button>
         {!!value?.length && (
           <>

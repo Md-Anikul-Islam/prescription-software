@@ -1,4 +1,5 @@
-import { apiBase, getToken } from "../api/client";
+import { apiBase, getSession, getToken } from "../api/client";
+import type { Bind } from "../catalog/medicineOrder";
 
 export type OrgSponsor = {
   enabled: boolean;
@@ -30,6 +31,8 @@ export type OrgPublic = {
   maxRxLines: number;
   sponsor: OrgSponsor;
   searchBlocklist: string[];
+  /** This doctor's pharma-bound products, for offline search. */
+  pharmaBinds: Bind[];
 };
 
 const DEFAULT_SPONSOR: OrgSponsor = {
@@ -62,7 +65,33 @@ const DEFAULTS: OrgPublic = {
   maxRxLines: 20,
   sponsor: DEFAULT_SPONSOR,
   searchBlocklist: [],
+  pharmaBinds: [],
 };
+
+/** The last binds from the server, kept per doctor so they still rank after an offline start. */
+const bindsKey = () => {
+  const id = getSession()?.doctor?.id;
+  return id ? `cos.doctor.pharmaBinds.${id}` : "";
+};
+
+function keepBinds(raw: unknown): Bind[] {
+  const list = (Array.isArray(raw) ? raw : []).map((b) => ({ brand: String(b?.brand ?? ""), generic: String(b?.generic ?? ""), company: String(b?.company ?? "") }));
+  try {
+    if (bindsKey()) localStorage.setItem(bindsKey(), JSON.stringify(list));
+  } catch {
+    /* storage full: kept in memory */
+  }
+  return list;
+}
+
+function storedBinds(): Bind[] {
+  try {
+    const list = JSON.parse((bindsKey() && localStorage.getItem(bindsKey())) || "[]");
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
+  }
+}
 
 let cached: OrgPublic | null = null;
 const listeners = new Set<() => void>();
@@ -187,6 +216,7 @@ export async function loadOrgPublic(): Promise<OrgPublic> {
             : DEFAULTS.maxRxLines,
         sponsor: asSponsor(body.sponsor),
         searchBlocklist: Array.isArray(body.searchBlocklist) ? body.searchBlocklist : [],
+        pharmaBinds: keepBinds(body.pharmaBinds),
       };
       applyOrgBrand(cached.brand);
       if (orgSignature(cached) !== prevSig) notifyOrgPublic();
@@ -198,7 +228,7 @@ export async function loadOrgPublic(): Promise<OrgPublic> {
   // Keep last good cache if we already loaded once; don't wipe locks on a blip.
   if (cached) return cached;
   void lastErr;
-  cached = DEFAULTS;
+  cached = { ...DEFAULTS, pharmaBinds: storedBinds() };
   applyOrgBrand(DEFAULTS.brand);
   notifyOrgPublic();
   return cached;

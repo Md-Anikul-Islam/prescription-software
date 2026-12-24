@@ -1,13 +1,13 @@
 /**
- * The doctor's own terms per section: every term they add (picked or typed
- * as new) is kept with a use count, synced to all their computers
- * (doctorData/items.ts, kind "term"). They come first in the section's quick
- * picks and search, ranked by use with a half-life, so a doctor's usual
+ * The doctor's own terms per section: every term on a prescription they save
+ * (picked or typed as new) counts one use (doctorData/learn.ts), synced to all
+ * their computers (doctorData/items.ts, kind "term"). They come first in the
+ * section's quick picks and search, ranked by use with a half-life, so a doctor's usual
  * words are one click away and their own words are searchable everywhere.
  */
 
-import { listItems, useItem } from "../../../doctorData/items";
-import { labelKey } from "../../../doctorData/itemRules";
+import { listItems } from "../../../doctorData/items";
+import { notePrefix } from "../../../doctorData/notes";
 
 export type Suggestion = {
   label: string;
@@ -25,12 +25,13 @@ export function loadRecent(key: string): Suggestion[] {
   }).filter((s) => s.label.trim());
 }
 
-/** Counts one more use of a term in a section; a new label becomes the doctor's own term. */
-export function rememberRecent(key: string, s: Suggestion): void {
-  const label = s.label.trim();
-  if (!label) return;
-  useItem("term", `${key}|${labelKey(label)}`, { label, ...(s.labelBn ? { labelBn: s.labelBn } : {}), ...(s.hint ? { hint: s.hint } : {}) });
-}
+const noteTexts = (prefix: string) => listItems("note", prefix).map((it) => String(it.data.label ?? ""));
+
+/** This doctor's notes for one item, best first. */
+export const notesFor = (section: string, item: string): string[] => noteTexts(notePrefix(section, item));
+
+/** Their notes for every item of a section, best first. */
+export const notesInSection = (section: string): string[] => noteTexts(`${section}|`);
 
 /** Recents first, then the section's common list, without repeats. */
 export function mergeSuggestions(recent: Suggestion[], common: Suggestion[]): Suggestion[] {
@@ -43,16 +44,4 @@ export function mergeSuggestions(recent: Suggestion[], common: Suggestion[]): Su
     out.push(s);
   }
   return out;
-}
-
-/** Case-insensitive match on the label, Bangla text or hint; words may come in any order. */
-export function matchSuggestions(list: Suggestion[], query: string, limit = 8): Suggestion[] {
-  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  if (!words.length) return list.slice(0, limit);
-  const hay = (s: Suggestion) => `${s.label} ${s.labelBn ?? ""} ${s.hint ?? ""}`.toLowerCase();
-  const scored = list
-    .filter((s) => words.every((w) => hay(s).includes(w)))
-    .map((s) => ({ s, starts: s.label.toLowerCase().startsWith(words[0]) ? 0 : 1 }));
-  scored.sort((a, b) => a.starts - b.starts);
-  return scored.slice(0, limit).map((x) => x.s);
 }

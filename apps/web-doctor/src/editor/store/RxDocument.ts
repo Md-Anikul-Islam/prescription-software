@@ -88,6 +88,13 @@ export class RxDocument {
     [l[index], l[j]] = [l[j], l[index]];
   }
 
+  /** Swaps two items: neighbours in a sub-list (History → Family) may be apart in the section's list. */
+  swapItems(key: ListKey, i: number, j: number) {
+    const l = this.list(key);
+    if (i < 0 || j < 0 || i >= l.length || j >= l.length) return;
+    [l[i], l[j]] = [l[j], l[i]];
+  }
+
   updateItem<K extends ListKey>(key: K, index: number, patch: Partial<ItemOf<K>>) {
     const item = this.list(key)[index];
     if (item && typeof item === "object") Object.assign(item, patch);

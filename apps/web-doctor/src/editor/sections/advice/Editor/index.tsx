@@ -1,5 +1,7 @@
 import { observer } from "mobx-react-lite";
+import { useState } from "react";
 import { useCatalog } from "../../../../catalog/catalog";
+import type { AdvItem } from "../../../content";
 import type { TermSection } from "../../../../catalog/search";
 import { AddBox } from "../../shared/AddBox";
 import { ItemRows } from "../../shared/ItemRows";
@@ -16,8 +18,8 @@ const CATALOG = { sections: ["adv"] as TermSection[] };
 /** Advice: search in English, Bangla or Banglish; the Bangla line prints. */
 export const AdviceEditor = observer(function AdviceEditor(props: SectionEditorProps) {
   const { doc, ui } = props;
-  const i = ui.active?.itemIndex;
-  const item = i != null && i >= 0 ? doc.content.adv[i] : undefined;
+  /** The line whose wording is being changed. */
+  const [editing, setEditing] = useState<AdvItem | null>(null);
   return (
     <div className="rxe-panel-stack">
       <AddBox
@@ -30,18 +32,33 @@ export const AdviceEditor = observer(function AdviceEditor(props: SectionEditorP
       />
       <DictateAdvice {...props} />
       <AdviceGroups {...props} />
-      <ItemRows format={formatAdvice} listKey="adv" {...props} />
-      {item && i != null && (
-        <div className="rxe-line-editor">
-          <NoteInput
-            label="Printed text (Bangla)"
-            placeholder="Bangla wording; empty prints the English"
-            value={item.labelBn}
-            onSave={(labelBn) => doc.updateItem("adv", i, { labelBn: labelBn || undefined })}
-          />
-          <NoteInput label="English" value={item.label} onSave={(label) => label && doc.updateItem("adv", i, { label })} />
-        </div>
-      )}
+      <ItemRows
+        {...props}
+        format={formatAdvice}
+        listKey="adv"
+        row={(i) => {
+          const item = doc.content.adv[i];
+          const open = editing === item;
+          return {
+            label: (
+              <button type="button" className="rxe-row-edit" aria-expanded={open} title="Click to change the wording" onClick={() => setEditing(open ? null : item)}>
+                {item.labelBn || item.label} <span aria-hidden="true">✎</span>
+              </button>
+            ),
+            below: open && (
+              <div className="rxe-row-below is-stack">
+                <NoteInput
+                  label="Printed text (Bangla)"
+                  placeholder="Bangla wording; empty prints the English"
+                  value={item.labelBn}
+                  onSave={(labelBn) => doc.updateItem("adv", i, { labelBn: labelBn || undefined })}
+                />
+                <NoteInput label="English" value={item.label} onSave={(label) => label && doc.updateItem("adv", i, { label })} />
+              </div>
+            ),
+          };
+        }}
+      />
     </div>
   );
 });

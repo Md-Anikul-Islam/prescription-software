@@ -448,6 +448,7 @@ export async function searchMedicines(query: string, limit = 12): Promise<Medici
     useFor: String(m.useFor || ""),
     priceBdt: (m.priceBdt as number | null) ?? null,
     tags: clinicalTags(String(m.generic || ""), String(m.system || ""), String(m.form || "")),
+    ...(m.sponsored ? { sponsored: true } : {}),
   }));
 }
 

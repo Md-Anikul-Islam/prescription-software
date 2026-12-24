@@ -7,8 +7,9 @@
  *   doctorItem.put     { kind, key, data, updatedAt, useCount?, lastUsedAt? }   last edit wins;
  *                      useCount / lastUsedAt only raise the stored values (moving old local counts up)
  *   doctorItem.delete  { kind, key, updatedAt }                                 tombstone
- *   doctorItem.used    { kind, key, data, at }                                  use count + 1, once per op;
- *                      creates the item when it is new
+ *   doctorItem.used    { kind, key, data, at }                                  use count and score + 1, once per op
+ *                      (sent when a prescription is saved); creates the item when it is new.
+ *                      A deleted item starts again from one use, and a use from before the deletion is ignored
  */
 
 import { BadRequestException, Controller, Get, Injectable, Module, Query, Req, UseGuards } from "@nestjs/common";
@@ -18,6 +19,7 @@ import { Roles } from "../auth/roles.decorator";
 import { RolesGuard } from "../auth/roles.guard";
 import { cleanStamp } from "../doctor-groups/group-input";
 import { PrismaService } from "../prisma/prisma.service";
+import { addUse, higherScore } from "./item-score";
 import { cleanCount, cleanData, cleanKey, cleanKind, MAX_ITEMS_PER_DOCTOR } from "./item-input";
 
 export type ItemOpResult = { conflict?: { reason: string } };
@@ -47,12 +49,13 @@ export class DoctorItemsService {
     const prev = await this.prisma.doctorItem.findUnique({ where: this.where(doctorId, kind, key) });
     if (!prev) {
       await this.roomFor(doctorId);
-      await this.prisma.doctorItem.create({ data: { doctorId, kind, key, data, clientUpdatedAt: at, useCount: count ?? 0, lastUsedAt: lastUsed } });
+      await this.prisma.doctorItem.create({ data: { doctorId, kind, key, data, clientUpdatedAt: at, useCount: count ?? 0, lastUsedAt: lastUsed, ...(count ? { score: count, scoreAt: lastUsed ?? at } : {}) } });
       return {};
     }
     const raise = {
       useCount: Math.max(prev.useCount, count ?? 0),
       lastUsedAt: maxDate(prev.lastUsedAt, lastUsed),
+      ...(count && count > prev.useCount ? higherScore({ score: prev.score, scoreAt: prev.scoreAt }, { score: count, scoreAt: lastUsed ?? at }) : {}),
     };
     if (prev.clientUpdatedAt > at) {
       // An older edit: keep the stored data, but still take a higher count.
@@ -81,19 +84,34 @@ export class DoctorItemsService {
     const at = cleanStamp(p.at ?? p.updatedAt);
     const seen = await this.prisma.auditLog.findFirst({ where: { entityType: "SyncOp", entityId: opId }, select: { id: true } });
     if (seen) return { conflict: { reason: "Use already counted" } };
-    const prev = await this.prisma.doctorItem.findUnique({ where: this.where(doctorId, kind, key) });
-    if (!prev) {
-      await this.roomFor(doctorId);
-      const data = cleanData(kind, p.data) as Prisma.InputJsonObject;
-      await this.prisma.doctorItem.create({ data: { doctorId, kind, key, data, clientUpdatedAt: at, useCount: 1, lastUsedAt: at } });
-      return {};
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const prev = await this.prisma.doctorItem.findUnique({ where: this.where(doctorId, kind, key) });
+      if (!prev) {
+        await this.roomFor(doctorId);
+        const data = cleanData(kind, p.data) as Prisma.InputJsonObject;
+        await this.prisma.doctorItem.create({ data: { doctorId, kind, key, data, clientUpdatedAt: at, useCount: 1, lastUsedAt: at, score: 1, scoreAt: at } });
+        return {};
+      }
+      if (prev.deletedAt) {
+        // A use saved offline before the doctor removed the item does not bring it back.
+        if (at <= prev.clientUpdatedAt) return {};
+        // Used again after that: it is new, and does not return to its old place.
+        const data = cleanData(kind, p.data) as Prisma.InputJsonObject;
+        const back = await this.prisma.doctorItem.updateMany({
+          where: { id: prev.id, deletedAt: prev.deletedAt },
+          data: { data, useCount: 1, lastUsedAt: at, score: 1, scoreAt: at, deletedAt: null },
+        });
+        if (back.count) return {};
+        continue;
+      }
+      const done = await this.prisma.doctorItem.updateMany({
+        // Counted again from the start if another computer counted a use, or removed the item, in between.
+        where: { id: prev.id, useCount: prev.useCount, deletedAt: null },
+        data: { useCount: { increment: 1 }, lastUsedAt: maxDate(prev.lastUsedAt, at), ...addUse({ score: prev.score, scoreAt: prev.scoreAt }, at) },
+      });
+      if (done.count) return {};
     }
-    await this.prisma.doctorItem.update({
-      where: { id: prev.id },
-      // Using an item brings it back if it was deleted on another computer.
-      data: { useCount: { increment: 1 }, lastUsedAt: maxDate(prev.lastUsedAt, at), deletedAt: null },
-    });
-    return {};
+    throw new Error("This item is being updated on another computer; it will be sent again");
   }
 
   /** Items changed after `since`, deleted ones included, read from one snapshot. */
@@ -113,6 +131,8 @@ export class DoctorItemsService {
         data: r.data,
         useCount: r.useCount,
         lastUsedAt: r.lastUsedAt?.toISOString() ?? null,
+        score: r.score,
+        scoreAt: r.scoreAt?.toISOString() ?? null,
         updatedAt: r.clientUpdatedAt.toISOString(),
         deleted: !!r.deletedAt,
       })),

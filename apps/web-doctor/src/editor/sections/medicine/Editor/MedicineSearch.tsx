@@ -3,7 +3,8 @@ import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type
 import { searchMedicines } from "../../../../api/client";
 import { DictationMic } from "../../../../components/DictationMic";
 import { useCatalog } from "../../../../catalog/catalog";
-import { listUsage, onUsageChange, recordUsage } from "../../../../catalog/medicineDb";
+import { listUsage, onUsageChange } from "../../../../catalog/medicineDb";
+import { withOwnMedicines } from "../../../../catalog/ownMedicines";
 import { getDialog } from "../../../../lib/dialog";
 import { sharedWith } from "../../../../lib/ingredients";
 import { getOrgPublicCached } from "../../../../lib/orgControls";
@@ -15,7 +16,7 @@ import { formLabel, rxSigBn } from "../format";
 import { normalizeForm, rxLineFromPick } from "../model";
 
 type RecentMed = { id?: string; brand: string; generic: string; strength: string; form: string };
-type Hit = RecentMed & { id: string; company?: string; priceBdt?: number | null };
+type Hit = RecentMed & { company?: string; priceBdt?: number | null; sponsored?: boolean };
 type Generic = { generic: string; brands: number };
 type Option = { hit?: Hit; typed?: string; generic?: Generic; recent?: RecentMed & { used?: number } };
 
@@ -96,7 +97,7 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
 
   const localHits = useMemo<Hit[]>(() => {
     if (!local || !brandSearch) return [];
-    return index!.searchMedicines(q, limit, getOrgPublicCached().searchBlocklist);
+    return index!.searchMedicines(q, limit, getOrgPublicCached().searchBlocklist, getOrgPublicCached().pharmaBinds);
   }, [local, index, q, brandSearch, limit]);
 
   // Prefer live API so pharma-bind / doctor-targeted ranking stay intact.
@@ -120,7 +121,7 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
       searchMedicines(q, n)
         .then((rows) => {
           if (!live) return;
-          // Keep the API order so pharma-bind pins stay first; only drop duplicate brand/form/strength.
+          // The API ranks like the local catalogue (medicineOrder.ts); only drop duplicate brand/form/strength.
           const seen = new Set<string>();
           const hits = rows.filter((h) => {
             const k = `${h.brand}|${h.form}|${h.strength}`.toLowerCase();
@@ -151,7 +152,7 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
     const boosted = local ? index!.topMedicines(QUICK_MAX).map((m) => ({ ...m, used: 0 })) : [];
     const seen = new Set<string>();
     const chipKey = (m: { brand: string; strength: string; form: string }) =>
-      `${m.brand}|${m.form}|${m.strength}`.toLowerCase();
+      `${m.brand}|${normalizeForm(m.form)}|${m.strength}`.toLowerCase();
     return [...used, ...boosted]
       .filter((m) => {
         const k = chipKey(m);
@@ -183,9 +184,9 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
   let options: Option[] = [];
   let more = false;
   if (brandSearch) {
-    // Online: keep the API order (bound brands first). Local catalogue only after the API fails.
+    // Online: the API's hits. Local catalogue only after the API fails. Both get this computer's latest scores.
     const hits = preferServer ? serverHits : loading ? [] : localHits;
-    options = [...hits.map((hit) => ({ hit })), { typed: q }];
+    options = [...withOwnMedicines<Hit>(hits, q).map((hit) => ({ hit })), { typed: q }];
     more = hits.length >= limit && limit < matchMax;
   } else if (genericMode && picked) {
     options = genericMeds.slice(0, limit).map((hit) => ({ hit }));
@@ -246,7 +247,6 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
       focusBox();
       return;
     }
-    if (h) recordUsage({ id: h.id, brand: h.brand, generic: h.generic, strength: h.strength, form: h.form });
     ui.open("rx", "list", doc.addItem("rx", line));
     setOpen(false);
     setPicked(null);
@@ -366,7 +366,7 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
           <ul id={listId} className="rxe-suggest is-meds" role="listbox">
             {options.map((o, i) => (
               <li
-                key={o.hit ? o.hit.id : o.recent ? `r:${o.recent.brand}|${o.recent.form}|${o.recent.strength}` : o.generic ? `g:${o.generic.generic}` : `typed:${o.typed}`}
+                key={o.hit ? o.hit.id || `own:${o.hit.brand}|${o.hit.form}|${o.hit.strength}` : o.recent ? `r:${o.recent.brand}|${o.recent.form}|${o.recent.strength}` : o.generic ? `g:${o.generic.generic}` : `typed:${o.typed}`}
                 role="option"
                 aria-selected={i === at}
                 className={`${i === at ? "is-on" : ""}${optionAdded(o) ? " is-added" : ""}`}
@@ -377,7 +377,7 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
                 {o.hit ? (
                   <MedLine m={o.hit} added={optionAdded(o)} />
                 ) : o.recent ? (
-                  <MedLine m={{ ...o.recent, id: o.recent.id ?? "" }} used={o.recent.used} added={optionAdded(o)} />
+                  <MedLine m={o.recent} used={o.recent.used} added={optionAdded(o)} />
                 ) : o.generic ? (
                   <>
                     <span>
@@ -455,6 +455,7 @@ function MedLine({ m, used, added }: { m: Hit; used?: number; added: boolean }) 
       <span>
         {added && <PickMark added />}
         <strong>{medName(m)}</strong> {m.strength}
+        {m.sponsored && <small className="rxe-sponsored">Sponsored</small>}
       </span>
       <small className="rxe-muted">
         {[m.generic, m.company].filter(Boolean).join(" · ")}

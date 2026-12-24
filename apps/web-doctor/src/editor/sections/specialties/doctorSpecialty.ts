@@ -18,7 +18,7 @@ export function editorSpecialty(specialty: string | null | undefined): EditorSpe
   return RULES.find(([, re]) => re.test(s))?.[0] ?? null;
 }
 
-/** Specialties that mark left / right on complaints, investigations and diagnoses. */
+/** Specialties that mark left / right on investigations and diagnoses. Complaints offer it to every doctor. */
 export function marksSide(s: EditorSpecialty | null): boolean {
   return s === "ortho" || s === "ent";
 }

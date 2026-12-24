@@ -10,7 +10,8 @@
  * stores and loads. Plain IndexedDB, no library.
  */
 
-import { getItem, listItems, subscribeItems, useItem, type DoctorItem } from "../doctorData/items";
+import { getItem, listItems, subscribeItems, type DoctorItem } from "../doctorData/items";
+import { itemScore, usageKey } from "../doctorData/itemRules";
 
 const DB_NAME = "clinicalos-medicines";
 const DB_VERSION = 1;
@@ -164,9 +165,6 @@ export async function applyMedicineChanges(version: string, changed: MedicineRow
 // counts built up before that.
 // ---------------------------------------------------------------------------
 
-export const usageKey = (m: { id?: string; brand: string; strength: string; form: string }) =>
-  m.id || `${m.brand}|${m.strength}|${m.form}`.toLowerCase();
-
 /** Usage kept in this computer's medicine database (before it was synced). */
 export async function readLegacyUsage(): Promise<MedicineUsage[]> {
   const rows = await all<MedicineUsage>("usage");
@@ -202,13 +200,10 @@ export function listUsage(): MedicineUsage[] {
   return listItems("med").map(toUsage);
 }
 
-export function usageCount(key: string): number {
-  return getItem("med", key)?.useCount ?? 0;
-}
-
-/** Counts one more use of a medicine (when it is added to a prescription). */
-export function recordUsage(m: { id?: string; brand: string; generic: string; strength: string; form: string }): void {
-  useItem("med", usageKey(m), { id: m.id, brand: m.brand, generic: m.generic, strength: m.strength, form: m.form });
+/** This doctor's score for a medicine, 0 when they never prescribed it. */
+export function ownScore(m: { id?: string; brand: string; strength: string; form: string }): number {
+  const it = getItem("med", usageKey(m));
+  return it ? itemScore(it) : 0;
 }
 
 export function onUsageChange(l: () => void): () => void {
