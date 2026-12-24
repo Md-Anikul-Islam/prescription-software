@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { addUse, HALF_LIFE_DAYS, itemScore, labelKey, mergeItem, type DoctorItem } from "./itemRules.ts";
+import { addUse, HALF_LIFE_DAYS, itemHidden, itemScore, labelKey, mergeItem, rankItems, type DoctorItem } from "./itemRules.ts";
 
 const DAY = 86_400_000;
 const now = Date.parse("2026-12-17T00:00:00Z");
@@ -64,5 +64,36 @@ describe("mergeItem", () => {
 
   it("normalises term labels for keys", () => {
     assert.equal(labelKey("  Chest   Pain "), "chest pain");
+  });
+
+  it("always takes admin pin / boost from the server, even when the local edit wins", () => {
+    const m = mergeItem(item({ updatedAt: "2026-12-16T12:00:00Z", pinned: false }), item({ pinned: true, adminAdjust: 10 }));
+    assert.equal(m?.pinned, true);
+    assert.equal(m?.adminAdjust, 10);
+    const cleared = mergeItem(item({ pinned: true, adminAdjust: 10 }), item({ updatedAt: "2026-12-16T11:00:00Z" }));
+    assert.equal(cleared?.pinned, false);
+    assert.equal(cleared?.adminAdjust, 0);
+  });
+});
+
+describe("admin pin / boost (M-05)", () => {
+  it("adds the admin boost to the decayed use", () => {
+    assert.equal(itemScore({ useCount: 2, lastUsedAt: ago(0), adminAdjust: 5 }, now), 7);
+    assert.equal(itemScore({ useCount: 0, lastUsedAt: null, adminAdjust: 5 }, now), 5);
+  });
+
+  it("puts pins first, then boosted items above more-used ones", () => {
+    const a = item({ key: "cc|a", useCount: 20 });
+    const b = item({ key: "cc|b", useCount: 1, pinned: true });
+    const c = item({ key: "cc|c", useCount: 3, adminAdjust: 25 });
+    assert.deepEqual(rankItems([a, b, c], now).map((x) => x.key), ["cc|b", "cc|c", "cc|a"]);
+  });
+
+  it("drops an item lowered to nothing, but not a pinned one", () => {
+    const low = item({ key: "cc|low", useCount: 2, adminAdjust: -5 });
+    assert.equal(itemHidden(low, now), true);
+    assert.equal(itemHidden({ ...low, pinned: true }, now), false);
+    assert.equal(itemHidden(item({ useCount: 10, adminAdjust: -5 }), now), false);
+    assert.deepEqual(rankItems([low, item()], now).map((x) => x.key), ["cc|fever"]);
   });
 });

@@ -19,6 +19,7 @@ import { Roles } from "../auth/roles.decorator";
 import { RolesGuard } from "../auth/roles.guard";
 import { cleanStamp } from "../doctor-groups/group-input";
 import { PrismaService } from "../prisma/prisma.service";
+import { DoctorScoresController, DoctorScoresService } from "./doctor-scores";
 import { addUse, higherScore } from "./item-score";
 import { cleanCount, cleanData, cleanKey, cleanKind, MAX_ITEMS_PER_DOCTOR } from "./item-input";
 
@@ -133,6 +134,8 @@ export class DoctorItemsService {
         lastUsedAt: r.lastUsedAt?.toISOString() ?? null,
         score: r.score,
         scoreAt: r.scoreAt?.toISOString() ?? null,
+        adminAdjust: r.adminAdjust,
+        pinned: r.pinned,
         updatedAt: r.clientUpdatedAt.toISOString(),
         deleted: !!r.deletedAt,
       })),
@@ -153,8 +156,8 @@ class DoctorItemsController {
 }
 
 @Module({
-  controllers: [DoctorItemsController],
-  providers: [DoctorItemsService],
-  exports: [DoctorItemsService],
+  controllers: [DoctorItemsController, DoctorScoresController],
+  providers: [DoctorItemsService, DoctorScoresService],
+  exports: [DoctorItemsService, DoctorScoresService],
 })
 export class DoctorItemsModule {}

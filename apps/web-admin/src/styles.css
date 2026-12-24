@@ -1704,7 +1704,43 @@ button.btn-primary:hover {
   gap: 18px;
   margin: 12px 0;
 }
-.preset-tabs { display: flex; gap: 8px; }
+.preset-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+.ds-picker { position: relative; max-width: 520px; margin: 10px 0; }
+.ds-doc-list {
+  position: absolute;
+  z-index: 20;
+  left: 0;
+  right: 0;
+  max-height: 320px;
+  overflow: auto;
+  margin: 2px 0 0;
+  padding: 4px;
+  list-style: none;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
+}
+.ds-doc-list li { padding: 2px 0; }
+.ds-doc {
+  display: grid;
+  width: 100%;
+  gap: 2px;
+  text-align: left;
+  background: transparent;
+  color: inherit;
+  border: 0;
+  padding: 6px 8px;
+}
+.ds-doc:hover { background: #f1f6f4; }
+.ds-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 8px; }
+.ds-head strong { margin-right: 8px; }
+.ds-sections { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+#ds-add { display: flex; gap: 8px; align-items: center; }
+#ds-add input { flex: 1; max-width: 420px; }
+#ds-add button { width: auto; }
+.ds-table .row-actions { white-space: nowrap; }
+.ds-table .row-actions button:disabled { opacity: 0.4; }
 .preset-add summary { cursor: pointer; }
 .preset-add .form-inline { margin-top: 8px; flex-wrap: wrap; }
 .preset-add .compact { width: 110px; }

@@ -335,6 +335,8 @@ Security defaults: `contextIsolation: true`, `nodeIntegration: false`, `sandbox:
 
 `ORDER BY boost_score DESC, search_rank ASC, brand ASC` — endpoints `GET /medicines/search`, `PATCH /medicines/:id/ranking` (SUPER_ADMIN only).
 
+**Per-doctor ranking (M-05):** `doctor_items` (kind `term` / `med`) carries `use_count`, `last_used_at`, the stored decayed `score`/`score_at`, and the admin-owned `admin_adjust` (−100…100) and `pinned` (migration `20261224120000_doctor_item_admin_adjust`). In medicine search the admin nudge (+1000 pin, 10 × `admin_adjust`) is part of the doctor's own score in group (3) below.
+
 For a signed-in doctor, results are then grouped: (1) pharma-bound products related to the search (`sponsored: true`, always first), (2) the brand typed in full, (3) the doctor's own medicines by score, (4) the rest. The rule is `apps/api/src/medicines/medicine-order.ts`, with an offline copy in `apps/web-doctor/src/catalog/medicineOrder.ts`: change both together.
 
 **Doctor score (`doctor_items.score`, `score_at`):** saving a prescription (online or offline) counts one use of each medicine, term, item note (kind `note`) and medicine remark (`term` under `rxnote`) on it, except text with the patient's name or a phone number (`apps/web-doctor/src/doctorData/learn.ts`, sent as `doctorItem.used`). Each use adds 1, and the score halves for every 60 days without use. Correcting a saved prescription counts only what is new. Clicking a suggestion does not count.
@@ -476,6 +478,7 @@ Doctor React workbench mirrors the same L-shape (clinical left / Rx right) and f
 - **Admin plain language:** Chambers / dashboard messaging status never shows `dry-run`, `.env`, or provider `console` labels — practice vs live wording for clinic staff.
 - **Demo seed bind:** `prisma/seed.ts` turns pharma bind on for Dr Ayesha Rahman with Amodis / Amlodipine / Square. Search `amlodipine`, `amlod`, or a rival brand such as `camlodin` shows Amodis first. A reseed keeps that pin.
 - **Pharma bind (multi-product):** `org.controls.v1.pharmaBindRules[]` — each rule is brand + generic + optional company + doctor targeting. One doctor may appear on many rules (e.g. Ayesha → Amodis + Seclo). A brand typed in full stays above the pin. Search activates a pin only when the query relates to that brand/generic, or a **rival brand** sharing the bound generic is typed — not from incidental generics in the result page. Spotlight ad fields never auto-create search binds. Flat `pharmaBind*` fields sync from rule `[0]`; legacy flat PUT only applies when no rules exist yet. Admin: compact product table (brand/generic/company/doctors per row) scrolls in a capped region so more products do not grow the page; Spotlight body and chip stacks scroll the same way; **bound doctors** use searchable typeahead chips (`GET /users?role=DOCTOR&q=…`) — never a full clinic card grid; enabled+empty rules / selected+no doctors blocked.
+- **Doctor pin / boost (M-05):** Clinical presets → **Doctor pin / boost** tab (`apps/web-admin/src/doctor-scores.js`). Pick a doctor, then an editor list (cc, `hx.<subtype>`, oe, inv, dx, plan, adv, fu, or medicines). The table shows that doctor's own items in the order they see them. **Pin** (always first), **Boost** / **Lower** (±5 to `DoctorItem.adminAdjust`, −100…100), **Reset**, plus "Reset this section" / "Reset all for this doctor". Items the doctor has not used can be added from the catalogue (`/admin/presets/terms`, `/medicines`) or as typed, pinned or boosted (`useCount` 0, `clientUpdatedAt` epoch so the doctor's own edits win). API: `apps/api/src/doctor-items/doctor-scores.ts` → `GET /admin/doctor-scores/sections`, `GET /admin/doctor-scores/:doctorId`, `GET …/items?section&q&take`, `POST …/adjust { section, key | item, action: pin|unpin|boost|lower|reset }`, `POST …/reset?section`. SUPER_ADMIN and ADMIN; a clinic ADMIN only sees doctors of their clinic. Audit: `doctorScores.*`. `adminAdjust` / `pinned` are admin-owned (doctor sync never writes them). Any update bumps the row `rev`, so the doctor's `GET /doctors/me/items` pull (sign-in, every 5 min, back online) carries them, with the stored `score`/`scoreAt`. Doctor ranking (`itemRules.ts`): score = stored decayed score (60-day half-life, `item-score.ts`) + `adminAdjust`; pinned first; an item lowered to ≤ 0 drops out of the doctor's own list (platform order applies). Medicines: the admin nudge (+1000 pin, 10 × `adminAdjust`) is added to the doctor's own score in `orderMedicines` on both the server (`ownScores`) and the offline client (`ownScore`), after sponsored and brand-typed-in-full.
 - **Spotlight image upload:** Super Admin uploads the creative file (`POST /org/controls/sponsor-image`). **Bytes are never stored in the database** — originals live only under `apps/api/uploads/sponsor/` (`current.json` + `spotlight-*.{png,jpg,…}`; override with `SPONSOR_UPLOAD_DIR`). `org.controls.v1` stores enable/targeting flags only; image URL for doctor/admin is **resolved from disk** via `GET /org/sponsor-image`. Same file serves **desktop + web** (no per-panel copy). Admin **Browse folder (thumbnails)** for Downloads-style picks; the enable checkbox **saves immediately**. Doctor panels poll `/org/public` (~2s) so unchecking hides the ad without restarting Electron.
 - **Panel cache busting:** Admin Vite sets `VITE_APP_BUILD`, hashed production assets, `Cache-Control: no-store` in dev/preview, and one hard reload when the build stamp changes. Production hosts must serve `index.html` with `no-cache` and hashed `/assets/*` as immutable.
 - Unused vendor UI kits were removed from `app-templates/` to keep clones lean.
@@ -666,6 +669,7 @@ Update the **narrative** sections (not only run the script) if you:
 <!-- AUTO:CHANGELOG:START -->
 | Date | Change |
 |---|---|
+| 2026-12-24 | M-05 Doctor pin / boost: admin per-doctor ranking of terms and medicines (DoctorItem.adminAdjust / pinned) |
 | 2026-12-24 | Always put pharma-bound medicines first in search results (online and offline) |
 | 2026-12-24 | Bring Anik Tier 2 preset admin (groups, dose rules, clinical settings) onto main; platform-only guard on new mutations |
 | 2026-12-24 | Add Tier 2 Admin features: preset Groups CRUD, Dose rules, and Clinical settings |
@@ -955,7 +959,7 @@ Full list: [`DEFERRED_FEATURES.md`](./DEFERRED_FEATURES.md).
 <!-- AUTO:SNAPSHOT:START -->
 _Generated snapshot — regenerated by `scripts/sync-developer-doc.py`._
 
-- Snapshot time (UTC): `2026-12-24T12:37:51Z`
+- Snapshot time (UTC): `2026-12-24T12:56:32Z`
 - Desktop package name/version: `clinical-os-desktop@0.1.1`
 - Electron: `^33.2.1`
 - TypeScript: `^5.7.2`

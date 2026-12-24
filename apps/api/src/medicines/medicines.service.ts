@@ -281,16 +281,21 @@ export class MedicinesService {
       .map((m) => (isSponsored(m) ? { ...jsonMedicine(m), sponsored: true } : jsonMedicine(m)));
   }
 
-  /** This doctor's medicines, by catalogue id (or name key), with today's score. */
+  /**
+   * This doctor's medicines, by catalogue id (or name key), with today's score.
+   * An admin pin / boost for this doctor is included (M-05): pin = +1000,
+   * boost = 10 per point — the same nudge as the doctor client's ownScore.
+   * Pinned or boosted medicines the doctor has never used are included too.
+   */
   private async ownScores(doctorId: string): Promise<Map<string, number>> {
     const items = await this.prisma.doctorItem.findMany({
-      where: { doctorId, kind: "med", deletedAt: null, score: { gt: 0 } },
-      select: { key: true, score: true, scoreAt: true },
+      where: { doctorId, kind: "med", deletedAt: null, OR: [{ score: { gt: 0 } }, { pinned: true }, { adminAdjust: { not: 0 } }] },
+      select: { key: true, score: true, scoreAt: true, pinned: true, adminAdjust: true },
       orderBy: { lastUsedAt: "desc" },
       take: 1000,
     });
     const now = new Date();
-    return new Map(items.map((it) => [it.key, scoreNow(it, now)]));
+    return new Map(items.map((it) => [it.key, scoreNow(it, now) + (it.pinned ? 1000 : 0) + 10 * it.adminAdjust]));
   }
 
   async getPrefs(doctorId: string, disciplineRaw?: string) {

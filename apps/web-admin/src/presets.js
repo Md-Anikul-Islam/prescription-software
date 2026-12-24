@@ -9,6 +9,8 @@
  * "overwrite scores" is ticked, and nothing is deleted.
  */
 
+import { renderDoctorScores } from "./doctor-scores.js";
+
 const SECTION_FOLDERS = {
   chief_complaints: "cc",
   history: "hx",
@@ -88,6 +90,7 @@ export async function renderPresets(ctx) {
         <button type="button" class="${ui.tab === "terms" ? "" : "secondary"}" data-tab="terms">Terms</button>
         <button type="button" class="${ui.tab === "groups" ? "" : "secondary"}" data-tab="groups">Groups</button>
         <button type="button" class="${ui.tab === "dose" ? "" : "secondary"}" data-tab="dose">Dose rules</button>
+        <button type="button" class="${ui.tab === "doctor" ? "" : "secondary"}" data-tab="doctor">Doctor pin / boost</button>
         <button type="button" class="${ui.tab === "settings" ? "" : "secondary"}" data-tab="settings">Settings</button>
       </div>
       <div id="preset-list"></div>
@@ -111,6 +114,7 @@ export async function renderPresets(ctx) {
   if (ui.tab === "groups") await renderGroups(ctx);
   else if (ui.tab === "dose") await renderDoseRules(ctx);
   else if (ui.tab === "settings") await renderSettings(ctx);
+  else if (ui.tab === "doctor") await renderDoctorScores(ctx, document.getElementById("preset-list"));
   else await renderTerms(ctx);
 }
 

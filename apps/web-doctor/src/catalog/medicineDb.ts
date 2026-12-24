@@ -11,7 +11,7 @@
  */
 
 import { getItem, listItems, subscribeItems, type DoctorItem } from "../doctorData/items";
-import { itemScore, usageKey } from "../doctorData/itemRules";
+import { ownItemScore, usageKey } from "../doctorData/itemRules";
 
 const DB_NAME = "clinicalos-medicines";
 const DB_VERSION = 1;
@@ -200,10 +200,18 @@ export function listUsage(): MedicineUsage[] {
   return listItems("med").map(toUsage);
 }
 
-/** This doctor's score for a medicine, 0 when they never prescribed it. */
+/** Admin pin / boost of a medicine for this doctor (M-05): a pin outranks any use, a boost adds to it. Same nudge as the server's ownScores. */
+export function adminNudge(key: string): number {
+  const it = getItem("med", key);
+  if (!it || it.deleted) return 0;
+  return (it.pinned ? 1000 : 0) + 10 * (it.adminAdjust ?? 0);
+}
+
+/** This doctor's score for a medicine, 0 when they never prescribed it. An admin pin / boost for this doctor is included (M-05). */
 export function ownScore(m: { id?: string; brand: string; strength: string; form: string }): number {
-  const it = getItem("med", usageKey(m));
-  return it ? itemScore(it) : 0;
+  const key = usageKey(m);
+  const it = getItem("med", key);
+  return it && !it.deleted ? ownItemScore(it) + adminNudge(key) : 0;
 }
 
 export function onUsageChange(l: () => void): () => void {

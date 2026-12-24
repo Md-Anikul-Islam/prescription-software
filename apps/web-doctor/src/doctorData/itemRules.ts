@@ -16,12 +16,16 @@ export type DoctorItem = {
   /** Last edit, on any computer: the latest edit wins. */
   updatedAt: string;
   deleted?: boolean;
+  /** Admin nudge for this doctor (M-05), added to the decayed use. Set only by the server. */
+  adminAdjust?: number;
+  /** Admin pin (M-05): first in its list. Set only by the server. */
+  pinned?: boolean;
 };
 
 /** Days after which an unused item counts half (C-04, FEATURE_PLAN §7.2). */
 export const HALF_LIFE_DAYS = 60;
 
-type Scored = Pick<DoctorItem, "useCount" | "lastUsedAt" | "score" | "scoreAt">;
+type Scored = Pick<DoctorItem, "useCount" | "lastUsedAt" | "score" | "scoreAt" | "adminAdjust">;
 
 const fade = (ms: number) => 0.5 ** (Math.max(0, ms) / 86_400_000 / HALF_LIFE_DAYS);
 
@@ -30,7 +34,11 @@ const fade = (ms: number) => 0.5 ** (Math.max(0, ms) / 86_400_000 / HALF_LIFE_DA
  * times last year ranks below one used 4 times this month. An item stored
  * before scores were kept starts from its use count.
  */
-export function itemScore(it: Scored, now = Date.now()): number {
+/**
+ * The doctor's own score, without any admin nudge: the stored score faded to
+ * now. An item stored before scores were kept starts from its use count.
+ */
+export function ownItemScore(it: Scored, now = Date.now()): number {
   const at = Date.parse(it.scoreAt ?? "");
   if (it.score != null && Number.isFinite(at)) return it.score * fade(now - at);
   if (!it.useCount) return 0;
@@ -38,17 +46,36 @@ export function itemScore(it: Scored, now = Date.now()): number {
   return it.useCount * (Number.isFinite(last) ? fade(now - last) : 0.5 ** 4);
 }
 
-/** The item after one more use: old use fades before the new one is added (apps/api item-score.ts). */
+/** What the doctor's suggestions sort by: the own score plus any admin boost (M-05). */
+export function itemScore(it: Scored, now = Date.now()): number {
+  return ownItemScore(it, now) + (it.adminAdjust ?? 0);
+}
+
+/** The item after one more use: old use fades before the new one is added (apps/api item-score.ts). The stored score stays admin-free. */
 export function addUse<T extends Scored>(it: T, at: string): T {
-  return { ...it, useCount: it.useCount + 1, lastUsedAt: at, score: itemScore(it, Date.parse(at)) + 1, scoreAt: at };
+  return { ...it, useCount: it.useCount + 1, lastUsedAt: at, score: ownItemScore(it, Date.parse(at)) + 1, scoreAt: at };
 }
 
 /** The higher score of two copies of an item: uses still in the outbox are not on the server yet. */
 function higherScore(a: Scored, b: Scored): Pick<DoctorItem, "score" | "scoreAt"> {
   const at = Math.max(Date.parse(a.scoreAt ?? "") || 0, Date.parse(b.scoreAt ?? "") || 0);
   if (!at) return {};
-  const [x, y] = [itemScore(a, at), itemScore(b, at)];
+  const [x, y] = [ownItemScore(a, at), ownItemScore(b, at)];
   return { score: Math.max(x, y), scoreAt: new Date(at).toISOString() };
+}
+
+/** An admin lowered it to nothing: leave it out of the doctor's own list (the platform order applies). */
+export function itemHidden(it: Pick<DoctorItem, "useCount" | "lastUsedAt" | "score" | "scoreAt" | "adminAdjust" | "pinned">, now = Date.now()): boolean {
+  return !it.pinned && (it.adminAdjust ?? 0) < 0 && itemScore(it, now) <= 0;
+}
+
+/** Best first: admin pins, then score, then most recent use. */
+export function rankItems<T extends DoctorItem>(list: T[], now = Date.now()): T[] {
+  return list
+    .filter((it) => !itemHidden(it, now))
+    .map((it) => ({ it, s: itemScore(it, now) }))
+    .sort((a, b) => Number(!!b.it.pinned) - Number(!!a.it.pinned) || b.s - a.s || (b.it.lastUsedAt ?? "").localeCompare(a.it.lastUsedAt ?? ""))
+    .map((x) => x.it);
 }
 
 /**
@@ -62,9 +89,11 @@ export function mergeItem(local: DoctorItem | undefined, server: DoctorItem): Do
   const useCount = Math.max(local.useCount, server.useCount);
   const lastUsedAt = [local.lastUsedAt, server.lastUsedAt].filter(Boolean).sort().pop() ?? null;
   const uses = { useCount, lastUsedAt, ...higherScore(local, server) };
-  if (local.updatedAt > server.updatedAt) return { ...local, ...uses };
+  // Admin pin / boost is the server's alone, whichever copy of the data wins.
+  const admin = { adminAdjust: server.adminAdjust ?? 0, pinned: !!server.pinned };
+  if (local.updatedAt > server.updatedAt) return { ...local, ...uses, ...admin };
   if (server.deleted) return null;
-  return { ...server, ...uses, deleted: undefined };
+  return { ...server, ...uses, ...admin, deleted: undefined };
 }
 
 /** "Fever  " → "fever": the label part of a term key. */
