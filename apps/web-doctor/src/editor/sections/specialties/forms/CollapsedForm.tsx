@@ -1,5 +1,6 @@
 import { observer } from "mobx-react-lite";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { TreatmentSafety } from "../../../safety/SafetyAlerts";
 import { useEditor } from "../../../store/context";
 import { NoteInput } from "../../shared/NoteInput";
 import { todayIso } from "../../shared/padFormat";
@@ -207,6 +208,7 @@ function Drugs({ block, title, sheet, cell, set }: { block: FormBlock; title: st
   };
   return (
     <>
+      <TreatmentSafety />
       {filled.length > 0 && (
         <ul className="rxe-fold-drugs" aria-label={`${title} medicines`}>
           {filled.map((n) => (

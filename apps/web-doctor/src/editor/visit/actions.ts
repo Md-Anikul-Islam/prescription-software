@@ -270,8 +270,10 @@ export function useVisitActions() {
         const alerts = rxAlerts(visit.patient, doc.content);
         const stop = blocking(alerts);
         if (stop.length) {
-          toast(`${stop[0].message}. Remove the medicine or give a reason in Rx.`, "err");
-          ui.open("rx", "list");
+          const { treatment } = stop[0];
+          toast(`${stop[0].message}. Remove the medicine or give a reason in ${treatment ? "Oncology treatment" : "Rx"}.`, "err");
+          if (treatment) ui.open("plan", "exam", treatment.line);
+          else ui.open("rx", "list");
           return null;
         }
         const warn = warnings(alerts);
