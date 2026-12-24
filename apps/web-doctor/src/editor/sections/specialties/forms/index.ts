@@ -11,6 +11,8 @@ import { gyneExam } from "../gynecology/exam.ts";
 import { gyneHistory } from "../gynecology/history.ts";
 import { oncologyExam, oncologyHistory } from "../oncology/forms.ts";
 import { childExam, childHistory } from "../paediatrics/forms.ts";
+import { rheumatologyExam } from "../rheumatology/forms.ts";
+import { surgeryExam } from "../surgery/forms.ts";
 import { vascularExam } from "../vascular/forms.ts";
 import { blockAt, formLines, formSheet, hasSheet, type FormLine } from "./lines.ts";
 import type { FormPatient, SpecialtyForm } from "./types.ts";
@@ -41,7 +43,9 @@ export const SPECIALTY_FORMS: readonly SpecialtyForm[] = [
   endocrineHistory,
   childExam,
   childHistory,
+  rheumatologyExam,
   vascularExam,
+  surgeryExam,
 ];
 
 /** Examination forms: findings of one visit, so they are not repeated with "last visit". */
