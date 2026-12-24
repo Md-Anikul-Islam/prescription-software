@@ -15,7 +15,7 @@ import { rheumatologyExam } from "../rheumatology/forms.ts";
 import { surgeryExam } from "../surgery/forms.ts";
 import { vascularExam } from "../vascular/forms.ts";
 import { blockAt, formLines, formSheet, hasSheet, type FormLine } from "./lines.ts";
-import type { FormPatient, SpecialtyForm } from "./types.ts";
+import type { FormPatient, FormSection, SpecialtyForm } from "./types.ts";
 
 export * from "./lines.ts";
 export type * from "./types.ts";
@@ -52,13 +52,32 @@ export const SPECIALTY_FORMS: readonly SpecialtyForm[] = [
 export const EXAM_FORM_IDS: readonly string[] = SPECIALTY_FORMS.filter((f) => f.section === "oe").map((f) => f.id);
 
 /**
+ * Takes out what belongs to one visit: the examinations, and in the other
+ * forms the fields marked `visit` (cycle number, therapy dates). Changes `c`.
+ */
+export function dropVisitFields(c: Pick<RxContentV2, "specialty">): void {
+  if (!c.specialty) return;
+  for (const form of SPECIALTY_FORMS) {
+    const sheet = c.specialty[form.id];
+    if (!sheet) continue;
+    for (const f of form.blocks.flatMap((b) => b.fields)) if (f.visit) delete sheet[f.id];
+    if (form.section === "oe" || !Object.keys(sheet).length) delete c.specialty[form.id];
+  }
+}
+
+/**
  * The forms a section shows: the doctor's own, then any that already have data
  * (a prescription started by a colleague), so their lines can still be opened.
  */
-export function formsFor(section: "oe" | "hx", specialty: EditorSpecialty | null, c: Pick<RxContentV2, "specialty">): SpecialtyForm[] {
+export function formsFor(section: FormSection, specialty: EditorSpecialty | null, c: Pick<RxContentV2, "specialty">): SpecialtyForm[] {
   const forms = SPECIALTY_FORMS.filter((f) => f.section === section);
   const own = forms.filter((f) => specialty && f.specialties.includes(specialty));
   return [...own, ...forms.filter((f) => !own.includes(f) && hasSheet(c, f))];
+}
+
+/** The forms shown as a section's own tab; History shows its forms as chips. */
+export function tabForms(section: string, specialty: EditorSpecialty | null, c: Pick<RxContentV2, "specialty">): SpecialtyForm[] {
+  return section === "oe" || section === "plan" || section === "dx" ? formsFor(section, specialty, c) : [];
 }
 
 /** The form a pad line belongs to, by its index. */
@@ -67,12 +86,12 @@ export function formAtLine(section: string, index: number | undefined): Specialt
 }
 
 /** Pad lines of every filled form in a section. */
-export function sectionFormLines(section: "oe" | "hx", c: Pick<RxContentV2, "specialty">, today: string): FormLine[] {
+export function sectionFormLines(section: FormSection, c: Pick<RxContentV2, "specialty">, today: string): FormLine[] {
   return SPECIALTY_FORMS.filter((f) => f.section === section).flatMap((f) => formLines(c, f, today));
 }
 
 /** How many forms in a section have data; each counts as one item, like the vitals. */
-export function countForms(section: "oe" | "hx", c: Pick<RxContentV2, "specialty">): number {
+export function countForms(section: FormSection, c: Pick<RxContentV2, "specialty">): number {
   return SPECIALTY_FORMS.filter((f) => f.section === section && hasSheet(c, f)).length;
 }
 

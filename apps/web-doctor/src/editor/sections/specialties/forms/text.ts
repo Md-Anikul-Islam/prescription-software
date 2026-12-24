@@ -1,4 +1,5 @@
 import type { SpecialtySheet } from "../../../content.ts";
+import { dateDmy } from "../../shared/padFormat.ts";
 import type { FormField } from "./types.ts";
 
 export const PRESENT = ["Present", "Absent"] as const;
@@ -27,7 +28,7 @@ export function isShown(f: FormField, sheet: SpecialtySheet): boolean {
 export function fieldText(f: FormField, sheet: SpecialtySheet, withLabel = !f.bare): string {
   const raw = val(sheet, f.id);
   if (!raw || !isShown(f, sheet) || f.kind === "diagram") return "";
-  const value = f.kind === "multi" ? multiOf(raw).join(", ") : raw;
+  const value = f.kind === "multi" ? multiOf(raw).join(", ") : f.kind === "date" ? dateDmy(raw) : raw;
   const lower = f.lower && (f.kind === "multi" || f.options?.includes(raw));
   return join([withLabel && f.label, lower ? value.toLowerCase() : value, f.unit ?? ""], " ");
 }
@@ -76,6 +77,10 @@ export const bySide = (title: string, rows: readonly FormField[]) => (s: Special
       "; ",
     ),
   );
+
+/** "from 01/12/2026 to 05/01/2027", or the one date there is. */
+export const dateRange = (s: SpecialtySheet, from: string, to: string) =>
+  join([val(s, from) && `from ${dateDmy(val(s, from))}`, val(s, to) && `${val(s, from) ? "to" : "until"} ${dateDmy(val(s, to))}`], " ");
 
 /** Fields for repeats 1…max: "side" → "lump1side", "lump2side"… */
 export const repeated = (prefix: string, max: number, fields: readonly FormField[]): FormField[] =>

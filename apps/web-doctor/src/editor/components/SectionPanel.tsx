@@ -3,7 +3,7 @@ import { useEffect, useRef } from "react";
 import type { RxContentV2 } from "../content";
 import { getModule, type SectionKey } from "../sections";
 import { contentForGroup } from "../../groups/apply";
-import { formsFor, hasSheet, SPECIALTY_FORMS } from "../sections/specialties/forms";
+import { hasSheet, SPECIALTY_FORMS, tabForms } from "../sections/specialties/forms";
 import { ExamTab } from "../sections/specialties/forms/ExamTab";
 import { useEditor } from "../store/context";
 import type { RxDocument } from "../store/RxDocument";
@@ -29,12 +29,14 @@ function copySection(doc: RxDocument, key: SectionKey, past: RxContentV2): numbe
   return doc.count(key) - before;
 }
 
+const SHORT_TITLE: Partial<Record<SectionKey, string>> = { oe: "O/E", plan: "Plan" };
+
 /**
  * The section editor: opens over the other column, so the section being
  * edited stays in view. Two tabs (FEATURE_PLAN §3.2): the section itself
  * (the section folder's `Editor`) and its groups (save and apply groups).
- * Alt+L and Alt+G switch between them. On examination has a third for the
- * doctor's specialty (ENT, gynae, eye, breast…; Alt+E).
+ * Alt+L and Alt+G switch between them. On examination, Treatment plan and
+ * Diagnosis have a third for some specialties (ENT, eye, oncology…; Alt+E).
  */
 export const SectionPanel = observer(function SectionPanel() {
   const { doc, ui, visit } = useEditor();
@@ -72,12 +74,12 @@ export const SectionPanel = observer(function SectionPanel() {
   const titleId = `rxe-panel-${active.section}`;
   const last = visit.lastVisit;
   const pastCount = last ? mod.count(contentFromPast(last)) : 0;
-  const exams = active.section === "oe" ? formsFor("oe", ui.specialty, doc.content) : [];
+  const exams = tabForms(active.section, ui.specialty, doc.content);
   const exam = exams.length > 0;
   // The specialty tab was open last time but is not offered now: show the section.
   const tab = active.tab === "exam" && !exam ? "list" : active.tab;
   // Three tabs need short names to fit beside the title.
-  const tabTitle = exam ? "O/E" : mod.def.title;
+  const tabTitle = (exam && SHORT_TITLE[active.section]) || mod.def.title;
   const tabId = (t: string) => `rxe-tab-${active.section}-${t}`;
 
   return (

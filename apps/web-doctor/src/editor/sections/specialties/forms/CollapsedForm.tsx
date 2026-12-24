@@ -4,11 +4,12 @@ import { useEditor } from "../../../store/context";
 import { NoteInput } from "../../shared/NoteInput";
 import { todayIso } from "../../shared/padFormat";
 import { fixedOptions, PickInput } from "../../shared/PickInput";
+import { drugItemLabel, DrugSearch } from "../../history/Editor/DrugSearch";
 import type { SectionEditorProps } from "../../types";
 import { DIAGRAMS } from "../diagrams";
 import { blockAt, blockText, formSheet, isShown } from "./lines";
 import { formPatient } from "./patient";
-import { filledRepeats, multiOf, toggleMulti, withoutRepeat } from "./text";
+import { filledRepeats, multiOf, toggleMulti, val, withoutRepeat } from "./text";
 import type { FormBlock, FormField, SpecialtyForm } from "./types";
 
 type Cell = { value: string; onChange: (v: string) => void };
@@ -32,6 +33,7 @@ export const CollapsedForm = observer(function CollapsedForm({ form, doc, ui }: 
   return (
     <div ref={root} className="rxe-fold-list">
       {form.blocks.map((b) => {
+        if (b.shown && !b.shown(sheet)) return null;
         const isOpen = open === b.id;
         const text = blockText(b, sheet, todayIso());
         const bodyId = `${form.id}-${b.id}`;
@@ -44,7 +46,7 @@ export const CollapsedForm = observer(function CollapsedForm({ form, doc, ui }: 
                 <span className="rxe-fold-title">{b.title}</span>
                 {!isOpen && (
                   <span className="rxe-fold-text" title={text || undefined}>
-                    {text.replace(/^[^:;,]+: /, "") || "not filled"}
+                    {(text.startsWith(b.title) ? text.slice(b.title.length).replace(/^:?\s*/, "") : text.replace(/^[^:;,]+: /, "")) || "not filled"}
                   </span>
                 )}
               </button>
@@ -55,8 +57,9 @@ export const CollapsedForm = observer(function CollapsedForm({ form, doc, ui }: 
                   <Repeats block={b} sheet={sheet} cell={cell} set={(id, v) => doc.setSpecialtyField(form.id, id, v)} />
                 ) : (
                   <>
+                    {b.drugs && <Drugs block={b} title={b.title} sheet={sheet} cell={cell} set={(id, v) => doc.setSpecialtyField(form.id, id, v)} />}
                     {b.sides && <SidesTable block={b} heads={b.sides} cell={cell} />}
-                    <Fields fields={b.fields.filter((f) => !f.side && isShown(f, sheet))} cell={cell} />
+                    <Fields fields={b.fields.filter((f) => !f.side && !(b.drugs && f.nth) && isShown(f, sheet)).map((f) => (f.optionsFor ? { ...f, options: f.optionsFor(sheet) } : f))} cell={cell} />
                   </>
                 )}
                 {b.calc && <CalcResult block={b} sheet={sheet} set={(v) => doc.setSpecialtyField(form.id, b.calc!.field, v)} />}
@@ -76,6 +79,30 @@ function Fields({ fields, cell }: { fields: FormField[]; cell: (f: FormField) =>
   for (let i = 0; i < fields.length; i++) {
     const f = fields[i];
     if (f.kind === "result") continue;
+    if (f.row) {
+      const run = [f];
+      while (fields[i + 1]?.row === f.row) run.push(fields[++i]);
+      const small = (c: FormField) => (
+        <span key={c.id} className="rxe-fold-cell">
+          {/* A date box shows no placeholder, so it is named in front. */}
+          {c.kind === "date" && <small aria-hidden="true">{c.label}</small>}
+          <Control field={{ ...c, placeholder: c.placeholder ? `${c.label}, ${c.placeholder}` : c.label }} label={`${f.row}, ${c.label}`} {...cell(c)} />
+        </span>
+      );
+      rows.push(
+        <div key={f.id} className="rxe-fold-row" role="group" aria-label={f.row}>
+          <span className="rxe-fold-label" aria-hidden="true">
+            {f.row}
+          </span>
+          <div className="rxe-fold-cells">
+            {run.filter((c) => c.kind !== "date").map(small)}
+            {/* From and To stay together. */}
+            <span className="rxe-fold-dates">{run.filter((c) => c.kind === "date").map(small)}</span>
+          </div>
+        </div>,
+      );
+      continue;
+    }
     if (f.kind === "pick") {
       const run = [f];
       while (fields[i + 1]?.kind === "pick") run.push(fields[++i]);
@@ -164,6 +191,60 @@ function Repeats({ block, sheet, cell, set }: { block: FormBlock; sheet: Record<
         <button type="button" className="rxe-link rxe-fold-add" onClick={() => setAdded(shown + 1)}>
           + Add {noun.toLowerCase()}
         </button>
+      )}
+    </>
+  );
+}
+
+/** Medicines from the catalogue, each with its dose and schedule as typed. */
+function Drugs({ block, title, sheet, cell, set }: { block: FormBlock; title: string; sheet: Record<string, string>; cell: (f: FormField) => Cell; set: (id: string, v: string) => void }) {
+  const { prefix, max, dose, when } = block.drugs!;
+  const filled = filledRepeats(block.fields, sheet);
+  const names = filled.map((n) => val(sheet, `${prefix}${n}name`));
+  const box = (n: number, part: string, placeholder: string) => {
+    const f = block.fields.find((x) => x.nth === n && x.part === part)!;
+    return <Control field={{ ...f, placeholder }} label={`${f.label} of ${val(sheet, `${prefix}${n}name`)}`} {...cell(f)} />;
+  };
+  return (
+    <>
+      {filled.length > 0 && (
+        <ul className="rxe-fold-drugs" aria-label={`${title} medicines`}>
+          {filled.map((n) => (
+            <li key={n}>
+              <span className="rxe-fold-drug">{val(sheet, `${prefix}${n}name`)}</span>
+              {box(n, "dose", `Dose, e.g. ${dose}`)}
+              {box(n, "when", `e.g. ${when}`)}
+              <button
+                type="button"
+                className="rxe-icon-btn is-remove"
+                aria-label={`Remove ${val(sheet, `${prefix}${n}name`)}`}
+                title="Remove"
+                onClick={() => {
+                  for (const [id, v] of Object.entries(withoutRepeat(block.fields, sheet, n))) set(id, v);
+                }}
+              >
+                ×
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {filled.length < max ? (
+        <DrugSearch
+          bare
+          label={`Search a medicine for ${title.toLowerCase()}`}
+          placeholder="Type a medicine (brand or generic) and press Enter"
+          added={names}
+          onAdd={(m) => {
+            const name = drugItemLabel(m);
+            if (names.some((x) => x.toLowerCase() === name.toLowerCase())) return;
+            const n = Math.max(0, ...filled) + 1;
+            set(`${prefix}${n}name`, name);
+            set(`${prefix}${n}generic`, m.generic);
+          }}
+        />
+      ) : (
+        <p className="rxe-muted">Up to {max} medicines in one therapy.</p>
       )}
     </>
   );

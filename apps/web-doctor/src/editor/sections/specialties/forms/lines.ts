@@ -14,16 +14,21 @@ export function hasSheet(c: Pick<RxContentV2, "specialty">, form: SpecialtyForm)
 
 /** A block's pad line, "" while it is empty. */
 export function blockText(b: FormBlock, sheet: SpecialtySheet, today: string): string {
-  return b.text ? b.text(sheet, today) : fieldsText(b.fields, sheet);
+  const items = blockItems(b, sheet);
+  return items.length ? `${blockHead(b, sheet, today)}: ${items.join("; ")}` : blockHead(b, sheet, today);
 }
 
-export type FormLine = { index: number; title: string; text: string };
+const blockHead = (b: FormBlock, sheet: SpecialtySheet, today: string) => (b.shown && !b.shown(sheet) ? "" : b.text ? b.text(sheet, today) : fieldsText(b.fields, sheet));
+const blockItems = (b: FormBlock, sheet: SpecialtySheet) => (b.shown && !b.shown(sheet) ? [] : b.items?.(sheet) ?? []);
+
+/** `text` is the whole line; `head` and `items` are its parts, for one line per medicine. */
+export type FormLine = { index: number; title: string; text: string; head: string; items: string[] };
 
 /** One line per filled block. */
 export function formLines(c: Pick<RxContentV2, "specialty">, form: SpecialtyForm, today: string): FormLine[] {
   const sheet = formSheet(c, form);
   return form.blocks
-    .map((b, i) => ({ index: form.lineBase - i, title: b.title, text: blockText(b, sheet, today) }))
+    .map((b, i) => ({ index: form.lineBase - i, title: b.title, text: blockText(b, sheet, today), head: blockHead(b, sheet, today), items: blockItems(b, sheet) }))
     .filter((l) => l.text);
 }
 

@@ -3528,6 +3528,69 @@ body:has(.rxe-panel) .helper-dock {
   min-width: 0;
 }
 
+/* Several small boxes on one labelled row: site, dose, dates. */
+.rxe-fold-cells {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.rxe-fold-cell {
+  display: flex;
+  flex: 1 1 110px;
+  gap: 4px;
+  align-items: center;
+  min-width: 0;
+}
+
+.rxe-fold-dates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.rxe-fold-dates .rxe-fold-cell {
+  flex: none;
+}
+
+.rxe-fold-cell .rxe-notecell {
+  flex: 1;
+}
+
+.rxe-fold-row .rxe-fold-cell .rxe-fold-number {
+  width: 100%;
+}
+
+.rxe-fold-row .rxe-fold-dates .rxe-fold-number {
+  width: 136px;
+}
+
+.rxe-fold-drugs {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rxe-fold-drugs li {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1.2fr) auto;
+  gap: 6px;
+  align-items: center;
+}
+
+.rxe-fold-drugs .rxe-input {
+  width: 100%;
+  min-width: 0;
+}
+
+.rxe-fold-drug {
+  overflow-wrap: anywhere;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
 .rxe-fold-table {
   width: 100%;
   border-collapse: collapse;

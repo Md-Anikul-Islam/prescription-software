@@ -63,7 +63,7 @@ export const SectionCard = observer(function SectionCard({ sectionKey }: { secti
                   line={line}
                   highlighted={ui.isHighlighted(sectionKey, line.index)}
                   // A medicine opens in place, under its line (DigitalRx); other sections open their panel.
-                  onOpen={() => (sectionKey === "rx" && line.index >= 0 ? ui.openRxLine(line.index) : ui.open(sectionKey, sectionKey === "oe" && formAtLine("oe", line.index) ? "exam" : "list", line.index))}
+                  onOpen={() => (sectionKey === "rx" && line.index >= 0 ? ui.openRxLine(line.index) : ui.open(sectionKey, sectionKey !== "hx" && formAtLine(sectionKey, line.index) ? "exam" : "list", line.index))}
                   inPlace={sectionKey === "rx" && ui.rxLine === line.index}
                   onRemove={() => {
                     doc.removePadLine(sectionKey, line.index);

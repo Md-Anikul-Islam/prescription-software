@@ -1,7 +1,7 @@
 /**
  * Specialty forms: structured examination and history sheets that sit inside
- * On examination (their own tab) and History (their own chip), as in
- * DigitalRx. Values are strings in `RxContentV2.specialty[form.id][field.id]`.
+ * On examination, Treatment plan and Diagnosis (their own tab) and History
+ * (their own chip), as in DigitalRx. Values are strings in `RxContentV2.specialty[form.id][field.id]`.
  */
 import type { SpecialtySheet } from "../../../content.ts";
 import type { DiagramId } from "../diagrams.ts";
@@ -13,10 +13,12 @@ export type FormField = {
   /**
    * chips: pick one, or type another when `free`. multi: pick several, kept
    * "|"-joined. pick: a dropdown that also takes typed text. diagram: a line
-   * drawing to print. result: filled by the block's `calc`, not typed.
+   * drawing to print. result: filled by the block's `calc` or `drugs`, not typed.
    */
   kind: "chips" | "multi" | "pick" | "text" | "number" | "date" | "diagram" | "result";
   options?: readonly string[];
+  /** Choices that depend on another field (T stages of the chosen cancer). */
+  optionsFor?: (sheet: SpecialtySheet) => readonly string[];
   free?: boolean;
   unit?: string;
   placeholder?: string;
@@ -31,6 +33,10 @@ export type FormField = {
   /** Which repeat this field belongs to, from 1 (lump 1, lump 2…), and its name in that repeat. */
   nth?: number;
   part?: string;
+  /** Fields next to each other with the same row name share one row. */
+  row?: string;
+  /** True for one visit only (cycle number, dates): "Repeat last visit" leaves it out. */
+  visit?: boolean;
   diagram?: DiagramId;
 };
 
@@ -55,6 +61,12 @@ export type FormBlock = {
   text?: (sheet: SpecialtySheet, today: string) => string;
   /** Computed help under the fields, e.g. the EDD. */
   hint?: (sheet: SpecialtySheet, today: string) => string;
+  /** Lines under the block's own line, one per medicine. */
+  items?: (sheet: SpecialtySheet) => string[];
+  /** Medicines picked from the catalogue: fields "<prefix>1name", "<prefix>1dose"… up to `max`. */
+  drugs?: { prefix: string; max: number; dose: string; when: string };
+  /** The heading is offered, and prints, only while this holds (prostate cancer). */
+  shown?: (sheet: SpecialtySheet) => boolean;
   /** Column headings of a right / left table. */
   sides?: readonly [string, string];
   /** Fields come in repeats: "Lump 1", "Lump 2"… */
@@ -62,11 +74,14 @@ export type FormBlock = {
   calc?: FormCalc;
 };
 
+/** Sections with specialty forms. In History they are chips, elsewhere a tab. */
+export type FormSection = "oe" | "hx" | "plan" | "dx";
+
 export type SpecialtyForm = {
   id: string;
   title: string;
   /** Section the form belongs to. */
-  section: "oe" | "hx";
+  section: FormSection;
   /** Doctors it is offered to. */
   specialties: readonly EditorSpecialty[];
   /** Pad line index of the first block; the next ones count down from it. */

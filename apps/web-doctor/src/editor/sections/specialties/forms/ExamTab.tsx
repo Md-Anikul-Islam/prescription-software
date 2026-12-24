@@ -8,19 +8,20 @@ import { formAtLine, hasSheet } from "./index";
 import type { SpecialtyForm } from "./types";
 
 /**
- * Body of the specialty tab in On examination. With more than one form
+ * Body of the specialty tab in On examination, Treatment plan and Diagnosis. With more than one form
  * (a surgeon's own and the breast), chips switch between them.
  */
 export const ExamTab = observer(function ExamTab({ forms, ...props }: SectionEditorProps & { forms: SpecialtyForm[] }) {
   const { doc, ui } = props;
+  const { section } = forms[0];
   const [picked, setPicked] = useState(forms[0].id);
   // The open pad line's form wins, so clicking a line shows its own fields.
-  const wanted = formAtLine("oe", ui.active?.itemIndex)?.id ?? picked;
+  const wanted = formAtLine(section, ui.active?.itemIndex)?.id ?? picked;
   const form = forms.find((f) => f.id === wanted) ?? forms[0];
   return (
     <div className="rxe-panel-stack">
       {forms.length > 1 && (
-        <div className="rxe-chips" role="radiogroup" aria-label="Examination">
+        <div className="rxe-chips" role="radiogroup" aria-label="Specialty form">
           {forms.map((f) => (
             <button
               key={f.id}
@@ -30,7 +31,7 @@ export const ExamTab = observer(function ExamTab({ forms, ...props }: SectionEdi
               className={`rxe-chip${f === form ? " is-on" : ""}`}
               onClick={() => {
                 setPicked(f.id);
-                ui.open("oe", "exam");
+                ui.open(section, "exam");
               }}
             >
               {f.title}
