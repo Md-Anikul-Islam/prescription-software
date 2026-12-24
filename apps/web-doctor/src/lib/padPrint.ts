@@ -9,7 +9,7 @@ import {
 import { loadPadLayoutLocal, type PadLayoutV1 } from "./padLayout";
 import { resolveDefaultProfile } from "../print-profiles/api";
 import { printWithProfile } from "../print-profiles/print";
-import type { EntDiagramId } from "../editor/sections/specialties/ent/diagrams";
+import type { DiagramId } from "../editor/sections/specialties/diagrams";
 
 type PadCtx = {
   patient: Record<string, unknown> | null;
@@ -21,7 +21,7 @@ type PadCtx = {
   clinicalHistory?: string;
   onExamination?: string;
   /** Diagrams printed under On examination (print profiles only). */
-  diagrams?: EntDiagramId[];
+  diagrams?: DiagramId[];
   investigations?: string | string[];
   labs?: Array<{
     name?: string | null;

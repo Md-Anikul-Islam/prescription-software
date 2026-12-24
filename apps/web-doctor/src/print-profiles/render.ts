@@ -6,7 +6,7 @@
 
 import DOMPurify from "dompurify";
 import { splitTeeth, teethCross } from "../editor/sections/specialties/dentistry/teeth";
-import { ENT_DIAGRAMS } from "../editor/sections/specialties/ent/diagrams";
+import { DIAGRAMS } from "../editor/sections/specialties/diagrams";
 import type { buildPayload } from "../lib/padPrint";
 import { BANGLA_FONTS_URL, pageSizeMm } from "./defaults";
 import { resolveParts } from "./style";
@@ -301,7 +301,7 @@ function escTeeth(s: string): string {
 
 /** Diagrams the doctor chose, in rows under the findings. */
 function renderDiagrams(d: SheetData): string {
-  const figs = d.rx.diagrams.filter((id) => id in ENT_DIAGRAMS).map((id) => `<figure class="${id === "drumBoth" ? "is-wide" : ""}">${ENT_DIAGRAMS[id].svg}<figcaption>${esc(ENT_DIAGRAMS[id].title)}</figcaption></figure>`);
+  const figs = d.rx.diagrams.filter((id) => id in DIAGRAMS).map((id) => `<figure class="${DIAGRAMS[id].wide ? "is-wide" : ""}">${DIAGRAMS[id].svg}<figcaption>${esc(DIAGRAMS[id].title)}</figcaption></figure>`);
   return figs.length ? `<div class="pp-diagrams">${figs.join("")}</div>` : "";
 }
 
