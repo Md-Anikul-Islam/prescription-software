@@ -50,6 +50,7 @@ export const PATIENT_FORMS = [
   "eye-history",
   "oncology-exam",
   "oncology-history",
+  "oncology-treatment",
   "oncology-staging",
   "cardiac-exam",
   "cardiac-history",

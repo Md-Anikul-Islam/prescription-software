@@ -22,6 +22,8 @@ type PadCtx = {
   onExamination?: string;
   /** Diagrams printed under On examination (print profiles only). */
   diagrams?: DiagramId[];
+  /** Oncology treatment lines; `line` is also in the advice text, for readers without this heading. */
+  treatment?: { line: string; head: string; items: string[] }[];
   investigations?: string | string[];
   labs?: Array<{
     name?: string | null;
@@ -207,6 +209,7 @@ export function buildPayload(ctx: PadCtx) {
       clinicalHistory: clinicalHistory || "",
       onExamination: onExamination || "",
       diagrams: ctx.diagrams ?? [],
+      treatment: ctx.treatment ?? [],
       custom: ctx.custom ?? {},
       investigations,
       advice: advice || "",

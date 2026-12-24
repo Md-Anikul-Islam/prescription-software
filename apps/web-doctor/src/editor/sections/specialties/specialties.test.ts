@@ -7,10 +7,11 @@ import { entDiagrams, entExam, toggleSeptum } from "./ent/exam.ts";
 import { breastExam } from "./breast/forms.ts";
 import { targetHeight } from "./endocrinology/forms.ts";
 import { dioptre, eyeExam } from "./eye/forms.ts";
-import { countForms, EXAM_FORM_IDS, formAtLine, formDiagrams, formLines, formsFor, SPECIALTY_FORMS, staleResults, type FormPatient } from "./forms/index.ts";
+import { countForms, EXAM_FORM_IDS, formAtLine, formDiagrams, formLines, formsFor, dropVisitFields, SPECIALTY_FORMS, staleResults, type FormPatient } from "./forms/index.ts";
 import { toggleMulti, withoutRepeat } from "./forms/text.ts";
 import { carboplatin, oncologyExam, oncologyHistory } from "./oncology/forms.ts";
 import { oncologyStaging, tnmCode } from "./oncology/staging.ts";
+import { oncologyTreatment, treatmentDrugs } from "./oncology/treatment.ts";
 import { asdas, rheumatologyExam } from "./rheumatology/forms.ts";
 import { eddText, FROM_LMP, FROM_USG, gyneHistory } from "./gynecology/history.ts";
 import { gyneExam } from "./gynecology/exam.ts";
@@ -84,11 +85,14 @@ describe("gynae", () => {
 });
 
 describe("forms", () => {
-  it("fit the server's limit of 80 fields a sheet and never share a pad line index", () => {
+  it("fit the server's limit of fields a sheet and never share a pad line index", async () => {
+    const api = await readFile(new URL("../../../../../api/src/prescriptions/content.ts", import.meta.url), "utf8");
+    const limit = Number(/MAX_SHEET_KEYS = (\d+)/.exec(api)?.[1]);
+    assert.ok(limit > 0);
     const seen = new Set<number>();
     for (const f of SPECIALTY_FORMS) {
       const ids = f.blocks.flatMap((b) => b.fields.map((x) => x.id));
-      assert.ok(ids.length <= 80, `${f.id}: ${ids.length}`);
+      assert.ok(ids.length <= limit, `${f.id}: ${ids.length}`);
       assert.equal(new Set(ids).size, ids.length, `${f.id} repeats a field`);
       f.blocks.forEach((_, i) => {
         assert.ok(!seen.has(f.lineBase - i));
@@ -163,6 +167,45 @@ describe("oncology", () => {
       "chemotherapy AC, cycles 4 of 4, from 05/01/2026 to 20/03/2026",
       "MRM, 02/05/2026",
     ]);
+  });
+});
+
+describe("oncology treatment", () => {
+  const s = {
+    chemoMed1name: "Inj. Paclitaxel 300 mg", chemoMed1generic: "Paclitaxel", chemoMed1dose: "175 mg/m2", chemoMed1when: "Day 1",
+    chemoMed2name: "Inj. Carboplatin 450 mg", chemoMed2generic: "Carboplatin", chemoMed2dose: "AUC 5",
+    chemoCycle: "2 of 6", chemoFrom: "2026-12-01",
+    curativeSite: "chest wall", curativeDose: "50 Gy", curativeFractions: "25", surgery: "MRM", surgeryDate: "2026-11-02",
+  };
+  it("writes a therapy with one item per medicine", () => {
+    const [chemo, radio, surgery] = formLines({ specialty: { [oncologyTreatment.id]: s } }, oncologyTreatment, "2026-12-24");
+    assert.equal(chemo.head, "Chemotherapy (cycle 2 of 6, from 01/12/2026)");
+    assert.deepEqual(chemo.items, ["Inj. Paclitaxel 300 mg, 175 mg/m2, Day 1", "Inj. Carboplatin 450 mg, AUC 5"]);
+    assert.equal(chemo.text, `${chemo.head}: ${chemo.items.join("; ")}`);
+    assert.equal(radio.text, "Radiotherapy: curative chest wall, 50 Gy, 25 fractions");
+    assert.equal(surgery.text, "Surgery: MRM, 02/11/2026");
+    assert.deepEqual(texts(oncologyTreatment, {}), []);
+  });
+  it("repeats the medicines with their doses, not the cycle, dates, radiotherapy or surgery", () => {
+    const c = { specialty: { [oncologyTreatment.id]: { ...s }, [oncologyStaging.id]: { cancer: "Breast" }, "oncology-exam": { ecog: "1" } } as Record<string, Record<string, string>> };
+    dropVisitFields(c);
+    assert.deepEqual(texts(oncologyTreatment, c.specialty[oncologyTreatment.id]), ["Chemotherapy: Inj. Paclitaxel 300 mg, 175 mg/m2, Day 1; Inj. Carboplatin 450 mg, AUC 5"]);
+    assert.deepEqual(Object.keys(c.specialty).sort(), ["oncology-staging", "oncology-treatment"]);
+  });
+  it("keeps an override reason with its medicine, unprinted, for one visit", () => {
+    const over = { ...s, chemoMed2reason: "Tolerated before" };
+    const at = (sheet: Record<string, string>) => treatmentDrugs({ specialty: { [oncologyTreatment.id]: sheet } });
+    assert.deepEqual(at(over).map((d) => [d.reason, d.reasonField, d.line]), [["", "chemoMed1reason", -640], ["Tolerated before", "chemoMed2reason", -640]]);
+    // Removing the first medicine moves the reason up with the second.
+    const moved = { ...over, ...withoutRepeat(oncologyTreatment.blocks[0].fields, over, 1) };
+    assert.deepEqual(at(moved).map((d) => [d.name, d.reason]), [["Inj. Carboplatin 450 mg", "Tolerated before"]]);
+    assert.deepEqual(texts(oncologyTreatment, over), texts(oncologyTreatment, s));
+    const c = { specialty: { [oncologyTreatment.id]: { ...over } } };
+    dropVisitFields(c);
+    assert.equal(at(c.specialty[oncologyTreatment.id])[1].reason, "");
+  });
+  it("gives every medicine to the safety checks", () => {
+    assert.deepEqual(treatmentDrugs({ specialty: { [oncologyTreatment.id]: { ...s, hormonalMed1name: "Tab. Tamoxifen 20 mg" } } }).map((d) => d.generic || d.name), ["Paclitaxel", "Carboplatin", "Tab. Tamoxifen 20 mg"]);
   });
 });
 

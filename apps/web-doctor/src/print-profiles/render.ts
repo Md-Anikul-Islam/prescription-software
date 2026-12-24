@@ -7,6 +7,7 @@
 import DOMPurify from "dompurify";
 import { splitTeeth, teethCross } from "../editor/sections/specialties/dentistry/teeth";
 import { DIAGRAMS } from "../editor/sections/specialties/diagrams";
+import { ONCOLOGY_TREATMENT } from "../editor/sections/treatmentPlan/format";
 import type { buildPayload } from "../lib/padPrint";
 import { BANGLA_FONTS_URL, pageSizeMm } from "./defaults";
 import { resolveParts } from "./style";
@@ -398,7 +399,7 @@ function builtinBody(b: BuiltinSection, d: SheetData, st: SectionStyle, c: Ctx):
     case "diagnosis":
       return list(lines(rx.diagnosis));
     case "advice":
-      return list(lines(rx.adviceBn || rx.advice));
+      return list(lines(rx.adviceBn || rx.advice).filter((l) => !(rx.treatment ?? []).some((t) => t.line === l)));
     case "followUp": {
       if (!rx.followUpDate) return "";
       const e = c.p.entity;
@@ -428,7 +429,28 @@ const LIST_SAMPLE = ["Low salt diet, 3 months", "Walk 30 minutes daily"];
 
 const writingLines = (n: number) => `<div class="pp-lines" style="height:${(n * 6).toFixed(1)}mm"></div>`;
 
-function renderSection(s: BodySection, cfg: PrintProfileConfig, d: SheetData, opts: RenderOptions): string {
+/**
+ * The oncology treatment, above Advice in the same style. It prints even when
+ * the profile hides Advice: it holds medicines.
+ */
+function renderTreatment(advice: BodySection, cfg: PrintProfileConfig, d: SheetData, opts: RenderOptions): string {
+  const rows = d.rx.treatment ?? [];
+  if (!rows.length) return "";
+  return renderSection({ ...advice, id: `${advice.id}-treatment`, title: ONCOLOGY_TREATMENT, show: true }, cfg, d, opts, (st, c) =>
+    renderItems(
+      rows.map((r) => {
+        // The whole head in the entity style: its commas are not an "item, note".
+        const [head] = listItems([r.head], st, { ...c, p: { ...c.p, note: undefined as never } });
+        const meds = r.items.map((t) => `<li>${mark(c.p.entity, esc(t))}</li>`).join("");
+        return meds ? `${head}<ul class="pp-treatment">${meds}</ul>` : head;
+      }),
+      { ...st, itemLayout: "stacked" },
+      c,
+    ),
+  );
+}
+
+function renderSection(s: BodySection, cfg: PrintProfileConfig, d: SheetData, opts: RenderOptions, bodyOf?: (st: SectionStyle, c: Ctx) => string): string {
   if (!s.show) return "";
   const [, pageH] = pageSizeMm(cfg.page);
   const st = s.style;
@@ -436,7 +458,8 @@ function renderSection(s: BodySection, cfg: PrintProfileConfig, d: SheetData, op
   const c: Ctx = { p, font: p.section?.font || cfg.page.fontFamily, pageH };
   let body = "";
   const isSignature = s.kind === "builtin" && s.builtin === "signature";
-  if (isSignature) body = renderSignature(s, d, c);
+  if (bodyOf) body = bodyOf(st, c);
+  else if (isSignature) body = renderSignature(s, d, c);
   else if (s.kind === "builtin") body = builtinBody(s.builtin, d, st, c);
   else if (s.kind === "list") {
     // The designer's preview has no prescription: sample lines show the style.
@@ -475,7 +498,7 @@ function renderBody(cfg: PrintProfileConfig, d: SheetData, opts: RenderOptions) 
   const col = (c: 0 | 1) =>
     b.sections
       .filter((s) => (b.columns === 1 ? true : s.column === c))
-      .map((s) => renderSection(s, cfg, d, opts))
+      .map((s) => (s.kind === "builtin" && s.builtin === "advice" ? renderTreatment(s, cfg, d, opts) : "") + renderSection(s, cfg, d, opts))
       .join("");
   if (b.columns === 1) return `<div class="pp-body is-one"><div class="pp-col">${col(0)}</div></div>`;
   const gap = lenMm(b.gap, w).toFixed(2);
@@ -545,6 +568,7 @@ export const SHEET_CSS = `
 .pp-teeth > span { min-width: 2.5mm; min-height: 1.2em; padding: 0 0.8mm; }
 .pp-teeth > span:nth-child(odd) { border-right: 0.75px solid currentColor; text-align: right; }
 .pp-teeth > span:nth-child(-n+2) { border-bottom: 0.75px solid currentColor; }
+.pp-treatment { margin: 0; padding-left: 3.5mm; list-style-type: "– "; }
 .pp-diagrams { display: flex; flex-wrap: wrap; gap: 1.5mm 3mm; margin-top: 1mm; }
 .pp-diagrams figure { width: 20mm; margin: 0; text-align: center; font-size: 0.7em; line-height: 1.15; break-inside: avoid; }
 .pp-diagrams figure.is-wide { width: 40mm; }
