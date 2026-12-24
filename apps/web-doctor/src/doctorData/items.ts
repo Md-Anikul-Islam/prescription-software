@@ -237,13 +237,31 @@ export function putItem(kind: ItemKind, key: string, data: Record<string, unknow
   enqueue("doctorItem.put", { kind, key, data, updatedAt: at, ...(counts.useCount ? { useCount: it.useCount } : {}), ...(it.lastUsedAt ? { lastUsedAt: it.lastUsedAt } : {}) });
 }
 
-export function deleteItem(kind: ItemKind, key: string): void {
-  const prev = items.get(id(kind, key));
-  if (!prev) return;
-  items.delete(id(kind, key));
-  persist({ ...prev, deleted: true });
+/** Stops suggesting these items, on all the doctor's computers. */
+export function deleteItems(list: Pick<DoctorItem, "kind" | "key">[]): void {
+  const gone = list.map((it) => items.get(id(it.kind, it.key))).filter((it): it is DoctorItem => !!it);
+  if (!doctorId || !gone.length) return;
+  const at = new Date().toISOString();
+  for (const it of gone) items.delete(id(it.kind, it.key));
+  void idbWrite(gone.map((it) => ({ ...it, deleted: true }))).catch(() => undefined);
   emit();
-  enqueue("doctorItem.delete", { kind, key, updatedAt: new Date().toISOString() });
+  enqueueMany(gone.map(({ kind, key }) => ({ type: "doctorItem.delete", payload: { kind, key, updatedAt: at } })));
+}
+
+/** Puts deleted items back as they were, with their uses and score (Undo on My items). */
+export function restoreItems(list: DoctorItem[]): void {
+  if (!doctorId || !list.length) return;
+  const at = new Date().toISOString();
+  const back = list.map((it) => ({ ...it, updatedAt: at, deleted: undefined }));
+  for (const it of back) items.set(id(it.kind, it.key), it);
+  void idbWrite(back).catch(() => undefined);
+  emit();
+  enqueueMany(
+    back.map((it) => ({
+      type: "doctorItem.put",
+      payload: { kind: it.kind, key: it.key, data: it.data, updatedAt: at, useCount: it.useCount, ...(it.lastUsedAt ? { lastUsedAt: it.lastUsedAt } : {}) },
+    })),
+  );
 }
 
 /**
