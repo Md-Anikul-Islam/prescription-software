@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { Prisma, type User } from "@prisma/client";
+import { randomUUID } from "node:crypto";
 import { gzipSync } from "node:zlib";
 import { PrismaService } from "../prisma/prisma.service";
 import {
@@ -46,6 +47,83 @@ export type ImportReport = {
   specialties: string[];
   skipped: { source: string; reason: string }[];
 };
+
+export type GroupItem = { label: string; labelBn?: string };
+
+export type DoseRule = {
+  id: string;
+  generic: string;
+  genericKey: string;
+  form: string;
+  strength: string;
+  dose: string;
+  duration: string;
+  meal: string;
+  route: string;
+  note: string;
+  isActive: boolean;
+  updatedAt: string;
+};
+
+export type VitalDef = {
+  key: string;
+  label: string;
+  unit: string;
+  placeholder: string;
+  enabled: boolean;
+};
+
+export type RankingWeights = {
+  doctorPersonal: number;
+  platformScore: number;
+  pharmaBoost: number;
+  prefixMatch: number;
+};
+
+export type ClinicalSettings = {
+  followUpDays: number[];
+  vitals: VitalDef[];
+  rankingWeights: RankingWeights;
+  updatedAt: string;
+};
+
+const DOSE_RULES_KEY = "clinical.dose_rules.v1";
+const CLINICAL_SETTINGS_KEY = "clinical.settings.v1";
+
+const DEFAULT_VITALS: VitalDef[] = [
+  { key: "bp", label: "BP", unit: "mmHg", placeholder: "120/80", enabled: true },
+  { key: "pulse", label: "Pulse", unit: "bpm", placeholder: "72", enabled: true },
+  { key: "temp", label: "Temp", unit: "°F", placeholder: "98.6", enabled: true },
+  { key: "spo2", label: "SpO2", unit: "%", placeholder: "98", enabled: true },
+  { key: "weight", label: "Weight", unit: "kg", placeholder: "65", enabled: true },
+  { key: "height", label: "Height", unit: "cm", placeholder: "168", enabled: true },
+  { key: "rr", label: "Resp. rate", unit: "/min", placeholder: "16", enabled: true },
+  { key: "rbs", label: "RBS", unit: "mmol/L", placeholder: "6.2", enabled: false },
+];
+
+const DEFAULT_RANKING_WEIGHTS: RankingWeights = {
+  doctorPersonal: 50,
+  platformScore: 30,
+  pharmaBoost: 20,
+  prefixMatch: 15,
+};
+
+const DEFAULT_FOLLOW_UP_DAYS = [3, 5, 7, 10, 14, 21, 30, 60, 90];
+
+function cleanGroupItems(items: GroupItem[]): GroupItem[] {
+  const out: GroupItem[] = [];
+  for (const it of items) {
+    const label = String(it?.label ?? "").trim();
+    if (!label) continue;
+    const labelBn = String(it?.labelBn ?? "").trim();
+    out.push(labelBn ? { label, labelBn } : { label });
+  }
+  return out;
+}
+
+function doseRuleKey(generic: string, form: string, strength: string): string {
+  return `${labelKey(generic)}|${labelKey(form)}|${labelKey(strength)}`;
+}
 
 /** A gzipped JSON body, built once per catalogue version. */
 type Packed = { version: string; gz: Buffer; json: string };
@@ -309,20 +387,69 @@ export class PresetsService {
 
   async listGroups(q: { section?: string; specialty?: string }) {
     const rows = await this.prisma.presetGroup.findMany({
-      where: { ...(q.section ? { section: q.section } : {}), ...(q.specialty ? { specialty: normSpecialty(q.specialty) } : {}) },
+      where: {
+        ...(q.section ? { section: q.section } : {}),
+        ...(q.specialty !== undefined && q.specialty !== "*" ? { specialty: normSpecialty(q.specialty) } : {}),
+      },
       orderBy: [{ score: "desc" }, { nameKey: "asc" }],
       take: 500,
     });
     return rows.map(jsonRev);
   }
 
-  async updateGroup(user: User, id: string, b: { score?: number; isActive?: boolean; name?: string }) {
+  async createGroup(
+    user: User,
+    b: { section: string; specialty?: string; name: string; items: GroupItem[]; score?: number },
+  ) {
+    if (!isSection(b.section)) throw new BadRequestException(`Unknown section "${b.section}"`);
+    const name = b.name.trim();
+    if (!name) throw new BadRequestException("Group name is required");
+    const items = cleanGroupItems(b.items ?? []);
+    if (!items.length) throw new BadRequestException("Add at least one item to the group");
+    const specialty = normSpecialty(b.specialty);
+    const nameKey = labelKey(name);
+    const score = clampScore(b.score ?? 50);
+    const exists = await this.prisma.presetGroup.findUnique({
+      where: { section_specialty_nameKey: { section: b.section, specialty, nameKey } },
+    });
+    if (exists) throw new ConflictException(`Group "${name}" already exists in this section/specialty`);
+    const row = await this.prisma.presetGroup.create({
+      data: {
+        section: b.section,
+        specialty,
+        name,
+        nameKey,
+        items: items as unknown as Prisma.InputJsonValue,
+        score,
+        source: "admin",
+      },
+    });
+    this.termsPack = null;
+    await this.audit(user, "presets.group.create", row.id, { section: b.section, specialty, name, itemCount: items.length, score });
+    return jsonRev(row);
+  }
+
+  async updateGroup(
+    user: User,
+    id: string,
+    b: { section?: string; specialty?: string; score?: number; isActive?: boolean; name?: string; items?: GroupItem[] },
+  ) {
     const data: Prisma.PresetGroupUpdateInput = {};
+    if (b.section !== undefined) {
+      if (!isSection(b.section)) throw new BadRequestException(`Unknown section "${b.section}"`);
+      data.section = b.section;
+    }
+    if (b.specialty !== undefined) data.specialty = normSpecialty(b.specialty);
     if (b.score != null) data.score = clampScore(b.score);
     if (b.isActive != null) data.isActive = b.isActive;
     if (b.name?.trim()) {
       data.name = b.name.trim();
       data.nameKey = labelKey(b.name);
+    }
+    if (b.items !== undefined) {
+      const items = cleanGroupItems(b.items);
+      if (!items.length) throw new BadRequestException("Group must have at least one item");
+      data.items = items as unknown as Prisma.InputJsonValue;
     }
     const row = await this.prisma.presetGroup.update({ where: { id }, data }).catch(() => {
       throw new NotFoundException("Group not found");
@@ -330,6 +457,288 @@ export class PresetsService {
     this.termsPack = null;
     await this.audit(user, "presets.group.update", id, b);
     return jsonRev(row);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Dose rules (standard dose per generic)
+  // ---------------------------------------------------------------------------
+
+  private async loadDoseRules(): Promise<DoseRule[]> {
+    const row = await this.prisma.orgSetting.findUnique({ where: { key: DOSE_RULES_KEY } });
+    const raw = row?.value;
+    if (!Array.isArray(raw)) return [];
+    return (raw as unknown[])
+      .filter((x): x is Record<string, unknown> => !!x && typeof x === "object")
+      .map((x) => ({
+        id: String(x.id || randomUUID()),
+        generic: String(x.generic || "").trim(),
+        genericKey: labelKey(String(x.generic || "")),
+        form: String(x.form || "").trim(),
+        strength: String(x.strength || "").trim(),
+        dose: String(x.dose || "").trim(),
+        duration: String(x.duration || "").trim(),
+        meal: String(x.meal || "").trim(),
+        route: String(x.route || "").trim(),
+        note: String(x.note || "").trim(),
+        isActive: x.isActive !== false,
+        updatedAt: String(x.updatedAt || new Date().toISOString()),
+      }))
+      .filter((x) => !!x.generic);
+  }
+
+  private async saveDoseRules(rules: DoseRule[]): Promise<void> {
+    await this.prisma.orgSetting.upsert({
+      where: { key: DOSE_RULES_KEY },
+      update: { value: rules as unknown as Prisma.InputJsonValue },
+      create: { key: DOSE_RULES_KEY, value: rules as unknown as Prisma.InputJsonValue },
+    });
+  }
+
+  async listDoseRules(q: { q?: string; active?: string; page?: number; take?: number }) {
+    const all = await this.loadDoseRules();
+    const needle = String(q.q ?? "").trim().toLowerCase();
+    const filtered = all
+      .filter((r) => {
+        if (q.active === "active" && !r.isActive) return false;
+        if (q.active === "inactive" && r.isActive) return false;
+        if (!needle) return true;
+        return (
+          r.generic.toLowerCase().includes(needle) ||
+          r.form.toLowerCase().includes(needle) ||
+          r.strength.toLowerCase().includes(needle) ||
+          r.dose.toLowerCase().includes(needle) ||
+          r.note.toLowerCase().includes(needle)
+        );
+      })
+      .sort((a, b) => a.genericKey.localeCompare(b.genericKey) || a.form.localeCompare(b.form) || a.strength.localeCompare(b.strength));
+    const take = Math.min(200, Math.max(10, Number(q.take) || 50));
+    const total = filtered.length;
+    const totalPages = Math.max(1, Math.ceil(total / take));
+    const page = Math.min(totalPages, Math.max(1, Number(q.page) || 1));
+    const items = filtered.slice((page - 1) * take, page * take);
+    return { items, total, page, take, totalPages };
+  }
+
+  async activeDoseRules(): Promise<DoseRule[]> {
+    const all = await this.loadDoseRules();
+    return all.filter((r) => r.isActive);
+  }
+
+  async createDoseRule(
+    user: User,
+    b: { generic: string; form?: string; strength?: string; dose: string; duration?: string; meal?: string; route?: string; note?: string },
+  ) {
+    const generic = b.generic.trim();
+    const dose = b.dose.trim();
+    if (!generic) throw new BadRequestException("Generic name is required");
+    if (!dose) throw new BadRequestException("Standard dose is required");
+    const form = String(b.form ?? "").trim();
+    const strength = String(b.strength ?? "").trim();
+    const rules = await this.loadDoseRules();
+    const key = doseRuleKey(generic, form, strength);
+    if (rules.some((r) => doseRuleKey(r.generic, r.form, r.strength) === key)) {
+      throw new ConflictException(`Dose rule for "${generic}${form ? ` (${form})` : ""}${strength ? ` ${strength}` : ""}" already exists`);
+    }
+    const rule: DoseRule = {
+      id: randomUUID(),
+      generic,
+      genericKey: labelKey(generic),
+      form,
+      strength,
+      dose,
+      duration: String(b.duration ?? "").trim(),
+      meal: String(b.meal ?? "").trim(),
+      route: String(b.route ?? "").trim(),
+      note: String(b.note ?? "").trim(),
+      isActive: true,
+      updatedAt: new Date().toISOString(),
+    };
+    rules.push(rule);
+    await this.saveDoseRules(rules);
+    await this.audit(user, "presets.dose_rule.create", rule.id, { generic, form, strength, dose });
+    return rule;
+  }
+
+  async updateDoseRule(
+    user: User,
+    id: string,
+    b: { generic?: string; form?: string; strength?: string; dose?: string; duration?: string; meal?: string; route?: string; note?: string; isActive?: boolean },
+  ) {
+    const rules = await this.loadDoseRules();
+    const idx = rules.findIndex((r) => r.id === id);
+    if (idx < 0) throw new NotFoundException("Dose rule not found");
+    const cur = rules[idx];
+    const next: DoseRule = {
+      ...cur,
+      generic: b.generic !== undefined ? b.generic.trim() || cur.generic : cur.generic,
+      form: b.form !== undefined ? b.form.trim() : cur.form,
+      strength: b.strength !== undefined ? b.strength.trim() : cur.strength,
+      dose: b.dose !== undefined ? b.dose.trim() || cur.dose : cur.dose,
+      duration: b.duration !== undefined ? b.duration.trim() : cur.duration,
+      meal: b.meal !== undefined ? b.meal.trim() : cur.meal,
+      route: b.route !== undefined ? b.route.trim() : cur.route,
+      note: b.note !== undefined ? b.note.trim() : cur.note,
+      isActive: b.isActive !== undefined ? b.isActive : cur.isActive,
+      updatedAt: new Date().toISOString(),
+    };
+    next.genericKey = labelKey(next.generic);
+    rules[idx] = next;
+    await this.saveDoseRules(rules);
+    await this.audit(user, "presets.dose_rule.update", id, b);
+    return next;
+  }
+
+  async deleteDoseRule(user: User, id: string) {
+    const rules = await this.loadDoseRules();
+    const next = rules.filter((r) => r.id !== id);
+    if (next.length === rules.length) throw new NotFoundException("Dose rule not found");
+    await this.saveDoseRules(next);
+    await this.audit(user, "presets.dose_rule.delete", id, {});
+    return { deleted: true };
+  }
+
+  async importDoseRules(
+    user: User,
+    rows: Array<{ generic: string; form?: string; strength?: string; dose: string; duration?: string; meal?: string; route?: string; note?: string }>,
+    overwrite = false,
+  ) {
+    if (!Array.isArray(rows) || !rows.length) throw new BadRequestException("Provide at least one dose rule");
+    const rules = await this.loadDoseRules();
+    const byKey = new Map(rules.map((r) => [doseRuleKey(r.generic, r.form, r.strength), r]));
+    let created = 0;
+    let updated = 0;
+    let unchanged = 0;
+    const now = new Date().toISOString();
+    for (const r of rows) {
+      const generic = String(r?.generic ?? "").trim();
+      const dose = String(r?.dose ?? "").trim();
+      if (!generic || !dose) continue;
+      const form = String(r?.form ?? "").trim();
+      const strength = String(r?.strength ?? "").trim();
+      const key = doseRuleKey(generic, form, strength);
+      const existing = byKey.get(key);
+      if (!existing) {
+        const added: DoseRule = {
+          id: randomUUID(),
+          generic,
+          genericKey: labelKey(generic),
+          form,
+          strength,
+          dose,
+          duration: String(r?.duration ?? "").trim(),
+          meal: String(r?.meal ?? "").trim(),
+          route: String(r?.route ?? "").trim(),
+          note: String(r?.note ?? "").trim(),
+          isActive: true,
+          updatedAt: now,
+        };
+        rules.push(added);
+        byKey.set(key, added);
+        created++;
+      } else if (overwrite) {
+        existing.dose = dose;
+        existing.duration = String(r?.duration ?? "").trim();
+        existing.meal = String(r?.meal ?? "").trim();
+        existing.route = String(r?.route ?? "").trim();
+        existing.note = String(r?.note ?? "").trim();
+        existing.updatedAt = now;
+        updated++;
+      } else {
+        unchanged++;
+      }
+    }
+    await this.saveDoseRules(rules);
+    await this.audit(user, "presets.dose_rule.import", null, { created, updated, unchanged, overwrite });
+    return { created, updated, unchanged, total: rules.length };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Clinical settings (follow-up days, vitals list, ranking weights)
+  // ---------------------------------------------------------------------------
+
+  async getClinicalSettings(): Promise<ClinicalSettings> {
+    const row = await this.prisma.orgSetting.findUnique({ where: { key: CLINICAL_SETTINGS_KEY } });
+    const raw = (row?.value && typeof row.value === "object" ? row.value : {}) as Partial<ClinicalSettings>;
+    const followUpDays =
+      Array.isArray(raw.followUpDays) && raw.followUpDays.length
+        ? [...new Set(raw.followUpDays.map((n) => Math.floor(Number(n))).filter((n) => Number.isFinite(n) && n >= 1 && n <= 365))].sort((a, b) => a - b)
+        : [...DEFAULT_FOLLOW_UP_DAYS];
+    const vitals =
+      Array.isArray(raw.vitals) && raw.vitals.length
+        ? raw.vitals
+            .filter((v): v is VitalDef => !!v && typeof v === "object" && !!String(v.key ?? "").trim() && !!String(v.label ?? "").trim())
+            .map((v) => ({
+              key: String(v.key).trim().toLowerCase().replace(/[^a-z0-9_]/g, "_"),
+              label: String(v.label).trim(),
+              unit: String(v.unit ?? "").trim(),
+              placeholder: String(v.placeholder ?? "").trim(),
+              enabled: v.enabled !== false,
+            }))
+        : DEFAULT_VITALS.map((v) => ({ ...v }));
+    const rw = (raw.rankingWeights && typeof raw.rankingWeights === "object" ? raw.rankingWeights : {}) as Partial<RankingWeights>;
+    const rankingWeights: RankingWeights = {
+      doctorPersonal: clampScore(rw.doctorPersonal ?? DEFAULT_RANKING_WEIGHTS.doctorPersonal),
+      platformScore: clampScore(rw.platformScore ?? DEFAULT_RANKING_WEIGHTS.platformScore),
+      pharmaBoost: clampScore(rw.pharmaBoost ?? DEFAULT_RANKING_WEIGHTS.pharmaBoost),
+      prefixMatch: clampScore(rw.prefixMatch ?? DEFAULT_RANKING_WEIGHTS.prefixMatch),
+    };
+    return {
+      followUpDays,
+      vitals,
+      rankingWeights,
+      updatedAt: String(raw.updatedAt || ""),
+    };
+  }
+
+  async updateClinicalSettings(
+    user: User,
+    b: { followUpDays?: number[]; vitals?: VitalDef[]; rankingWeights?: Partial<RankingWeights> },
+  ): Promise<ClinicalSettings> {
+    const cur = await this.getClinicalSettings();
+    const followUpDays =
+      b.followUpDays !== undefined
+        ? [...new Set(b.followUpDays.map((n) => Math.floor(Number(n))).filter((n) => Number.isFinite(n) && n >= 1 && n <= 365))].sort((a, b) => a - b)
+        : cur.followUpDays;
+    if (!followUpDays.length) throw new BadRequestException("Provide at least one follow-up day (1–365)");
+
+    const vitals =
+      b.vitals !== undefined
+        ? b.vitals
+            .map((v) => ({
+              key: String(v?.key ?? "").trim().toLowerCase().replace(/[^a-z0-9_]/g, "_"),
+              label: String(v?.label ?? "").trim(),
+              unit: String(v?.unit ?? "").trim(),
+              placeholder: String(v?.placeholder ?? "").trim(),
+              enabled: v?.enabled !== false,
+            }))
+            .filter((v) => !!v.key && !!v.label)
+        : cur.vitals;
+    if (!vitals.length) throw new BadRequestException("Provide at least one vital");
+
+    const rankingWeights: RankingWeights = {
+      doctorPersonal: clampScore(b.rankingWeights?.doctorPersonal ?? cur.rankingWeights.doctorPersonal),
+      platformScore: clampScore(b.rankingWeights?.platformScore ?? cur.rankingWeights.platformScore),
+      pharmaBoost: clampScore(b.rankingWeights?.pharmaBoost ?? cur.rankingWeights.pharmaBoost),
+      prefixMatch: clampScore(b.rankingWeights?.prefixMatch ?? cur.rankingWeights.prefixMatch),
+    };
+
+    const next: ClinicalSettings = {
+      followUpDays,
+      vitals,
+      rankingWeights,
+      updatedAt: new Date().toISOString(),
+    };
+    await this.prisma.orgSetting.upsert({
+      where: { key: CLINICAL_SETTINGS_KEY },
+      update: { value: next as unknown as Prisma.InputJsonValue },
+      create: { key: CLINICAL_SETTINGS_KEY, value: next as unknown as Prisma.InputJsonValue },
+    });
+    await this.audit(user, "presets.settings.update", null, {
+      followUpDaysCount: followUpDays.length,
+      vitalsCount: vitals.length,
+      rankingWeights,
+    });
+    return next;
   }
 
   private audit(user: User, action: string, entityId: string | null, meta: unknown) {

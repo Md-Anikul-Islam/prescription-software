@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Module, Param, Patch, Post, Query, Req, Res, UseGuards } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Delete, Get, Module, Param, Patch, Post, Put, Query, Req, Res, UseGuards } from "@nestjs/common";
 import { Role, type User } from "@prisma/client";
 import { Type } from "class-transformer";
 import { Allow, ArrayMaxSize, IsArray, IsBoolean, IsInt, IsNotEmpty, IsOptional, IsString, Max, MaxLength, Min, ValidateNested } from "class-validator";
@@ -47,10 +47,75 @@ class BulkUpdateDto {
   @IsOptional() @IsBoolean() isActive?: boolean;
 }
 
+class GroupItemDto {
+  @IsString() @IsNotEmpty() @MaxLength(500) label!: string;
+  @IsOptional() @IsString() @MaxLength(500) labelBn?: string;
+}
+
+class CreateGroupDto {
+  @IsString() @IsNotEmpty() @MaxLength(20) section!: string;
+  @IsOptional() @IsString() @MaxLength(80) specialty?: string;
+  @IsString() @IsNotEmpty() @MaxLength(200) name!: string;
+  @IsArray() @ArrayMaxSize(200) @ValidateNested({ each: true }) @Type(() => GroupItemDto) items!: GroupItemDto[];
+  @IsOptional() @IsInt() @Min(0) @Max(100) score?: number;
+}
+
 class UpdateGroupDto {
+  @IsOptional() @IsString() @MaxLength(20) section?: string;
+  @IsOptional() @IsString() @MaxLength(80) specialty?: string;
   @IsOptional() @IsString() @MaxLength(200) name?: string;
+  @IsOptional() @IsArray() @ArrayMaxSize(200) @ValidateNested({ each: true }) @Type(() => GroupItemDto) items?: GroupItemDto[];
   @IsOptional() @IsInt() @Min(0) @Max(100) score?: number;
   @IsOptional() @IsBoolean() isActive?: boolean;
+}
+
+class CreateDoseRuleDto {
+  @IsString() @IsNotEmpty() @MaxLength(200) generic!: string;
+  @IsOptional() @IsString() @MaxLength(80) form?: string;
+  @IsOptional() @IsString() @MaxLength(80) strength?: string;
+  @IsString() @IsNotEmpty() @MaxLength(120) dose!: string;
+  @IsOptional() @IsString() @MaxLength(120) duration?: string;
+  @IsOptional() @IsString() @MaxLength(120) meal?: string;
+  @IsOptional() @IsString() @MaxLength(80) route?: string;
+  @IsOptional() @IsString() @MaxLength(500) note?: string;
+}
+
+class UpdateDoseRuleDto {
+  @IsOptional() @IsString() @MaxLength(200) generic?: string;
+  @IsOptional() @IsString() @MaxLength(80) form?: string;
+  @IsOptional() @IsString() @MaxLength(80) strength?: string;
+  @IsOptional() @IsString() @MaxLength(120) dose?: string;
+  @IsOptional() @IsString() @MaxLength(120) duration?: string;
+  @IsOptional() @IsString() @MaxLength(120) meal?: string;
+  @IsOptional() @IsString() @MaxLength(80) route?: string;
+  @IsOptional() @IsString() @MaxLength(500) note?: string;
+  @IsOptional() @IsBoolean() isActive?: boolean;
+}
+
+class ImportDoseRulesDto {
+  @IsArray() @ArrayMaxSize(1000) @ValidateNested({ each: true }) @Type(() => CreateDoseRuleDto) rules!: CreateDoseRuleDto[];
+  @IsOptional() @IsBoolean() overwrite?: boolean;
+}
+
+class VitalDefDto {
+  @IsString() @IsNotEmpty() @MaxLength(40) key!: string;
+  @IsString() @IsNotEmpty() @MaxLength(80) label!: string;
+  @IsOptional() @IsString() @MaxLength(40) unit?: string;
+  @IsOptional() @IsString() @MaxLength(80) placeholder?: string;
+  @IsOptional() @IsBoolean() enabled?: boolean;
+}
+
+class RankingWeightsDto {
+  @IsOptional() @IsInt() @Min(0) @Max(100) doctorPersonal?: number;
+  @IsOptional() @IsInt() @Min(0) @Max(100) platformScore?: number;
+  @IsOptional() @IsInt() @Min(0) @Max(100) pharmaBoost?: number;
+  @IsOptional() @IsInt() @Min(0) @Max(100) prefixMatch?: number;
+}
+
+class UpdateClinicalSettingsDto {
+  @IsOptional() @IsArray() @ArrayMaxSize(50) @IsInt({ each: true }) followUpDays?: number[];
+  @IsOptional() @IsArray() @ArrayMaxSize(50) @ValidateNested({ each: true }) @Type(() => VitalDefDto) vitals?: VitalDefDto[];
+  @IsOptional() @ValidateNested() @Type(() => RankingWeightsDto) rankingWeights?: RankingWeightsDto;
 }
 
 /** Platform admin: upload preset JSON (merge), list and edit terms and scores. */
@@ -104,9 +169,64 @@ class AdminPresetsController {
     return this.presets.listGroups({ section, specialty });
   }
 
+  @Post("groups")
+  createGroup(@Req() req: { user: User }, @Body() dto: CreateGroupDto) {
+    return this.presets.createGroup(req.user, dto);
+  }
+
   @Patch("groups/:id")
   updateGroup(@Req() req: { user: User }, @Param("id") id: string, @Body() dto: UpdateGroupDto) {
     return this.presets.updateGroup(req.user, id, dto);
+  }
+
+  @Get("dose-rules")
+  listDoseRules(
+    @Query("q") q?: string,
+    @Query("active") active?: string,
+    @Query("page") page?: string,
+    @Query("take") take?: string,
+  ) {
+    return this.presets.listDoseRules({ q, active, page: Number(page), take: Number(take) });
+  }
+
+  @Post("dose-rules")
+  createDoseRule(@Req() req: { user: User }, @Body() dto: CreateDoseRuleDto) {
+    return this.presets.createDoseRule(req.user, dto);
+  }
+
+  @Post("dose-rules/import")
+  importDoseRules(@Req() req: { user: User }, @Body() dto: ImportDoseRulesDto) {
+    return this.presets.importDoseRules(req.user, dto.rules, !!dto.overwrite);
+  }
+
+  @Patch("dose-rules/:id")
+  updateDoseRule(@Req() req: { user: User }, @Param("id") id: string, @Body() dto: UpdateDoseRuleDto) {
+    return this.presets.updateDoseRule(req.user, id, dto);
+  }
+
+  @Delete("dose-rules/:id")
+  deleteDoseRule(@Req() req: { user: User }, @Param("id") id: string) {
+    return this.presets.deleteDoseRule(req.user, id);
+  }
+
+  @Get("settings")
+  getSettings() {
+    return this.presets.getClinicalSettings();
+  }
+
+  @Put("settings")
+  updateSettings(@Req() req: { user: User }, @Body() dto: UpdateClinicalSettingsDto) {
+    return this.presets.updateClinicalSettings(req.user, {
+      followUpDays: dto.followUpDays,
+      vitals: dto.vitals?.map((v) => ({
+        key: v.key,
+        label: v.label,
+        unit: v.unit ?? "",
+        placeholder: v.placeholder ?? "",
+        enabled: v.enabled !== false,
+      })),
+      rankingWeights: dto.rankingWeights,
+    });
   }
 }
 
@@ -156,6 +276,16 @@ class CatalogController {
   changes(@Query("kind") kind: string, @Query("since") since: string) {
     if (kind !== "terms" && kind !== "medicines") throw new BadRequestException('kind must be "terms" or "medicines"');
     return this.presets.changes(kind, Number(since));
+  }
+
+  @Get("dose-rules")
+  doseRules() {
+    return this.presets.activeDoseRules();
+  }
+
+  @Get("settings")
+  settings() {
+    return this.presets.getClinicalSettings();
   }
 }
 
