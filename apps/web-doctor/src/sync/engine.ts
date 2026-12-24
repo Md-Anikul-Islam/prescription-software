@@ -3,24 +3,18 @@
  * (JWT push/pull, encrypted SQLite outbox via Electron preload when present).
  */
 
-import { clearAuth } from "../api/client";
+import { clearAuth, getSession } from "../api/client";
 import { applyPullToEhr, hydrateEhr } from "../lib/ehr";
 import { recordError } from "../lib/errorJournal";
 import { getOrgPublicCached } from "../lib/orgControls";
+import { afterPush, claimOps, opsFor, type OutboxOp } from "./outboxRules";
 
 const OUTBOX_KEY = "clinicalos.sync.outbox.v1";
 const META_KEY = "clinicalos.sync.meta.v1";
 const CONFLICTS_KEY = "clinicalos.sync.conflicts.v1";
 const MAX_ATTEMPTS = 8;
 
-export type SyncOp = {
-  id: string;
-  type: string;
-  payload: Record<string, unknown>;
-  createdAt: string;
-  attempts?: number;
-  lastError?: string;
-};
+export type SyncOp = OutboxOp;
 
 export type SyncStatus = {
   state: "offline" | "syncing" | "online" | "error";
@@ -157,7 +151,7 @@ async function hydrateOutbox(): Promise<SyncOp[]> {
       }
     }
     // Re-read live cache + hydrateBuffer after the async gap so enqueues are not lost.
-    const merged = mergeOutboxById(fromDesktop, before, loadOutbox(), hydrateBuffer);
+    const merged = claimOps(mergeOutboxById(fromDesktop, before, loadOutbox(), hydrateBuffer), signedInDoctor());
     hydrateBuffer = [];
     outboxHydrated = true;
     hydrateInFlight = null;
@@ -167,6 +161,11 @@ async function hydrateOutbox(): Promise<SyncOp[]> {
 
   return hydrateInFlight;
 }
+
+const signedInDoctor = () => getSession()?.doctor?.id;
+
+/** The signed-in doctor's waiting ops. Another doctor's stay in the outbox until they sign in. */
+const myOps = () => opsFor(loadOutbox(), signedInDoctor());
 
 function loadMeta(): Record<string, unknown> {
   try {
@@ -218,7 +217,7 @@ function rememberConflicts(rows: Array<Record<string, unknown>>) {
 }
 
 function emit() {
-  status.pendingOps = loadOutbox().length;
+  status.pendingOps = myOps().length;
   const meta = loadMeta();
   if (typeof meta.lastSyncedAt === "string") status.lastSyncedAt = meta.lastSyncedAt;
   if (typeof meta.lastPullAt === "string") status.lastPullAt = meta.lastPullAt;
@@ -241,7 +240,7 @@ function emit() {
 }
 
 export function getStatus(): SyncStatus {
-  status.pendingOps = loadOutbox().length;
+  status.pendingOps = myOps().length;
   return { ...status };
 }
 
@@ -258,33 +257,39 @@ export function pendingPrescriptionSign(id: string): boolean {
 }
 
 export function enqueue(type: string, payload: Record<string, unknown>): string {
-  const op: SyncOp = {
-    id: uuid(),
-    type,
-    payload: {
-      ...payload,
-      updatedAt: payload.updatedAt || new Date().toISOString(),
-    },
-    createdAt: new Date().toISOString(),
-    attempts: 0,
-  };
+  return enqueueMany([{ type, payload }])[0];
+}
+
+/** Queues several ops at once, so they go out in one push. */
+export function enqueueMany(list: { type: string; payload: Record<string, unknown> }[]): string[] {
+  const now = new Date().toISOString();
+  const doctorId = signedInDoctor();
+  const ops = list.map(
+    ({ type, payload }): SyncOp => ({
+      id: uuid(),
+      type,
+      payload: { ...payload, updatedAt: payload.updatedAt || now },
+      createdAt: now,
+      attempts: 0,
+      ...(doctorId ? { doctorId } : {}),
+    })
+  );
   // While desktop hydrate is async, buffer so the merge pass cannot drop this op.
   if (!outboxHydrated || hydrateInFlight) {
-    hydrateBuffer.push(op);
+    hydrateBuffer.push(...ops);
   }
-  const items = loadOutbox();
-  items.push(op);
-  saveOutbox(items);
+  saveOutbox([...loadOutbox(), ...ops]);
+  const waiting = myOps().length;
   status.message =
     status.state === "online"
-      ? `Queued ${items.length} pending — syncing…`
-      : `Offline · ${items.length} pending`;
+      ? `Queued ${waiting} pending — syncing…`
+      : `Offline · ${waiting} pending`;
   emit();
   if (outboxHydrated && status.apiReachable && authToken()) void flush();
   else if (!outboxHydrated) void hydrateOutbox().then(() => {
     if (status.apiReachable && authToken()) void flush();
   });
-  return op.id;
+  return ops.map((op) => op.id);
 }
 
 export function isAuthError(err: unknown): boolean {
@@ -331,7 +336,7 @@ async function pull(depth = 0): Promise<{
 }> {
   if (!(await probe())) {
     status.state = "offline";
-    status.message = `Offline · ${loadOutbox().length} pending`;
+    status.message = `Offline · ${myOps().length} pending`;
     emit();
     return { pulled: false, reason: "offline" };
   }
@@ -425,13 +430,14 @@ export async function flush(): Promise<{
   pull?: Awaited<ReturnType<typeof pull>>;
 }> {
   if (flushing) {
-    return { flushed: 0, remaining: loadOutbox().length, deferred: true };
+    return { flushed: 0, remaining: myOps().length, deferred: true };
   }
   flushing = true;
   try {
     await hydrateOutbox();
     await hydrateMeta();
-    let items = loadOutbox();
+    const owner = signedInDoctor();
+    const items = myOps();
 
     if (!items.length) {
       const pullResult = await pull();
@@ -457,6 +463,9 @@ export async function flush(): Promise<{
       emit();
       return { flushed: 0, remaining: items.length, error: status.lastError ?? undefined };
     }
+
+    // Another doctor signed in while we waited: these ops are not theirs to send.
+    if (signedInDoctor() !== owner) return { flushed: 0, remaining: myOps().length, deferred: true };
 
     if (getOrgPublicCached().features.syncPush === false) {
       status.state = "online";
@@ -510,31 +519,20 @@ export async function flush(): Promise<{
     };
     const acked = new Set(body.ackedIds || []);
     const failedMap = new Map((body.errors || []).map((e) => [e.id, e.message]));
-    const dead: Array<Record<string, unknown>> = [];
-    const remaining: SyncOp[] = [];
 
-    items.forEach((op) => {
-      if (acked.has(op.id)) return;
-      const next: SyncOp = {
-        ...op,
-        attempts: (op.attempts || 0) + 1,
-        lastError: failedMap.get(op.id) || op.lastError,
-      };
-      if ((next.attempts || 0) >= MAX_ATTEMPTS) {
-        dead.push({
-          opId: next.id,
-          type: next.type,
-          reason: next.lastError || "Exceeded max sync attempts",
-          resolution: "dead_letter",
-        });
-        return;
-      }
-      remaining.push(next);
-    });
+    // Read the outbox again: ops added while the push was running must stay.
+    const after = afterPush(loadOutbox(), new Set(items.map((op) => op.id)), acked, failedMap, MAX_ATTEMPTS);
+    const dead = after.dead.map((op) => ({
+      opId: op.id,
+      type: op.type,
+      reason: op.lastError || "Exceeded max sync attempts",
+      resolution: "dead_letter",
+    }));
 
     if (dead.length) rememberConflicts(dead);
     if (body.conflicts?.length) rememberConflicts(body.conflicts);
-    saveOutbox(remaining);
+    saveOutbox(after.remaining);
+    const remaining = myOps();
 
     const now = body.serverTime || new Date().toISOString();
     saveMeta({
@@ -561,7 +559,7 @@ export async function flush(): Promise<{
       pull: pullResult,
     };
   } catch (err) {
-    const items = loadOutbox();
+    const items = myOps();
     const msg = err instanceof Error ? err.message : String(err);
     status.lastError = msg;
     if (isAuthError(err)) {
@@ -631,7 +629,7 @@ export function start(intervalMs = 8000): () => void {
   const onOffline = () => {
     status.state = "offline";
     status.apiReachable = false;
-    status.message = `Offline · ${loadOutbox().length} pending`;
+    status.message = `Offline · ${myOps().length} pending`;
     emit();
   };
   window.addEventListener("online", onOnline);
