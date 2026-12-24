@@ -10,6 +10,7 @@ import { eyeExam, eyeHistory } from "../eye/forms.ts";
 import { gyneExam } from "../gynecology/exam.ts";
 import { gyneHistory } from "../gynecology/history.ts";
 import { oncologyExam, oncologyHistory } from "../oncology/forms.ts";
+import { oncologyStaging } from "../oncology/staging.ts";
 import { childExam, childHistory } from "../paediatrics/forms.ts";
 import { rheumatologyExam } from "../rheumatology/forms.ts";
 import { surgeryExam } from "../surgery/forms.ts";
@@ -35,6 +36,7 @@ export const SPECIALTY_FORMS: readonly SpecialtyForm[] = [
   eyeHistory,
   oncologyExam,
   oncologyHistory,
+  oncologyStaging,
   cardiacExam,
   cardiacHistory,
   diabeticFootExam,

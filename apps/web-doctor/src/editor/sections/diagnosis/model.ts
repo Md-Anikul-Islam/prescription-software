@@ -1,4 +1,5 @@
 import type { DxItem, RxContentV2 } from "../../content";
+import { countForms } from "../specialties/forms";
 
 export type { DxItem };
 
@@ -7,5 +8,5 @@ export function newDiagnosis(label: string, code?: string, termId?: string): DxI
 }
 
 export function countDiagnoses(c: RxContentV2): number {
-  return c.dx.length;
+  return c.dx.length + countForms("dx", c);
 }

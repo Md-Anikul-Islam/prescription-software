@@ -10,6 +10,7 @@ import { dioptre, eyeExam } from "./eye/forms.ts";
 import { countForms, EXAM_FORM_IDS, formAtLine, formDiagrams, formLines, formsFor, SPECIALTY_FORMS, staleResults, type FormPatient } from "./forms/index.ts";
 import { toggleMulti, withoutRepeat } from "./forms/text.ts";
 import { carboplatin, oncologyExam, oncologyHistory } from "./oncology/forms.ts";
+import { oncologyStaging, tnmCode } from "./oncology/staging.ts";
 import { asdas, rheumatologyExam } from "./rheumatology/forms.ts";
 import { eddText, FROM_LMP, FROM_USG, gyneHistory } from "./gynecology/history.ts";
 import { gyneExam } from "./gynecology/exam.ts";
@@ -162,6 +163,20 @@ describe("oncology", () => {
       "chemotherapy AC, cycles 4 of 4, from 05/01/2026 to 20/03/2026",
       "MRM, 02/05/2026",
     ]);
+  });
+});
+
+describe("cancer staging", () => {
+  it("writes one prefix for the code", () => {
+    assert.equal(tnmCode({ classification: "Pathological", t: "T2", n: "N1", m: "M0" }), "pT2N1M0");
+    assert.equal(tnmCode({ classification: "Pathological after treatment", t: "pT1a", n: "N0" }), "ypT1aN0");
+    assert.equal(tnmCode({ t: "T2" }), "T2");
+    assert.equal(tnmCode({ classification: "Clinical" }), "");
+  });
+  it("prints the stages the doctor chose, and Gleason only for prostate", () => {
+    const s = { cancer: "Prostate", t: "T2a", n: "N0", m: "M0", psa: "12", gleason1: "3", gleason2: "4", gradeGroup: "2", ajccStage: "Stage IIB", ajccEdition: "8th edition" };
+    assert.deepEqual(texts(oncologyStaging, s), ["Prostate cancer, T2aN0M0", "PSA 12 ng/mL, Gleason 7 (3 + 4), grade group 2", "AJCC stage IIB (8th edition)"]);
+    assert.deepEqual(texts(oncologyStaging, { ...s, cancer: "Breast", figoStage: "IB1" }), ["Breast cancer, T2aN0M0", "AJCC stage IIB (8th edition)", "FIGO stage IB1"]);
   });
 });
 
