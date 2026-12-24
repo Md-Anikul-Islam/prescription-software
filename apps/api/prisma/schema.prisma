@@ -868,8 +868,13 @@ model DoctorItem {
   data            Json
   useCount        Int       @default(0) @map("use_count")
   lastUsedAt      DateTime? @map("last_used_at")
-  score           Float     @default(0)
+score           Float     @default(0)
   scoreAt         DateTime? @map("score_at")
+  /// Admin nudge to this doctor's ranking (M-05), -100..100, added to the decayed score.
+  /// Admin-owned: doctor sync never writes it.
+  adminAdjust     Int       @default(0) @map("admin_adjust")
+  /// Admin pin (M-05): always first in this doctor's suggestions for the section.
+  pinned          Boolean   @default(false)
   clientUpdatedAt DateTime  @map("client_updated_at")
   deletedAt       DateTime? @map("deleted_at")
   /// Doctor data revision (see DoctorGroup.rev).

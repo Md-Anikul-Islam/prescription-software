@@ -15,7 +15,7 @@ import { request } from "../api/client";
 import { readLegacyUsage } from "../catalog/medicineDb";
 import { enqueue, enqueueMany } from "../sync/engine";
 import { idbOk, openDoctorDb, reqDone, txDone } from "./db";
-import { addUse, itemScore, labelKey, mergeItem, type DoctorItem, type ItemKind } from "./itemRules";
+import { addUse, labelKey, mergeItem, rankItems, type DoctorItem, type ItemKind } from "./itemRules";
 
 export type { DoctorItem, ItemKind };
 
@@ -191,14 +191,13 @@ export function getItem(kind: ItemKind, key: string): DoctorItem | undefined {
   return items.get(id(kind, key));
 }
 
-/** Items of a kind (optionally with a key prefix), best first: use count with a half-life. */
+/** Items of a kind (optionally with a key prefix), best first: admin pins, then use count with a half-life plus any admin boost. */
 export function listItems(kind: ItemKind, keyPrefix = ""): DoctorItem[] {
-  const now = Date.now();
-  const out: { it: DoctorItem; s: number }[] = [];
+  const out: DoctorItem[] = [];
   for (const it of items.values()) {
-    if (it.kind === kind && !it.deleted && it.key.startsWith(keyPrefix)) out.push({ it, s: itemScore(it, now) });
+    if (it.kind === kind && !it.deleted && it.key.startsWith(keyPrefix)) out.push(it);
   }
-  return out.sort((a, b) => b.s - a.s || (b.it.lastUsedAt ?? "").localeCompare(a.it.lastUsedAt ?? "")).map((x) => x.it);
+  return rankItems(out);
 }
 
 export function subscribeItems(l: () => void): () => void {
@@ -230,6 +229,8 @@ export function putItem(kind: ItemKind, key: string, data: Record<string, unknow
     useCount: Math.max(prev?.useCount ?? 0, counts.useCount ?? 0),
     lastUsedAt: [prev?.lastUsedAt, counts.lastUsedAt].filter(Boolean).sort().pop() ?? null,
     updatedAt: at,
+    ...(prev?.adminAdjust ? { adminAdjust: prev.adminAdjust } : {}),
+    ...(prev?.pinned ? { pinned: true } : {}),
   };
   items.set(id(kind, key), it);
   persist(it);
