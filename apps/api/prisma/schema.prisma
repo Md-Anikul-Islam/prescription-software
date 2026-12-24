@@ -827,7 +827,8 @@ model DoctorGroup {
 ///   dose   key "b:<brand strength>" or "g:<generic strength>"   their usual dose
 ///   med    key medicine id or "brand|strength|form"             how often they prescribe it
 ///   prefs  key "editor"                     editor layout and tab memory
-/// `useCount` + `lastUsedAt` rank suggestions (the client applies a half-life).
+/// `score` ranks suggestions and medicine search: +1 per use, halved for every
+/// 60 days without use, as of `scoreAt` (doctor-items/item-score.ts).
 /// Written through the sync outbox, last edit wins; deleting sets `deletedAt`.
 model DoctorItem {
   id              String    @id @default(uuid())
@@ -837,6 +838,8 @@ model DoctorItem {
   data            Json
   useCount        Int       @default(0) @map("use_count")
   lastUsedAt      DateTime? @map("last_used_at")
+  score           Float     @default(0)
+  scoreAt         DateTime? @map("score_at")
   clientUpdatedAt DateTime  @map("client_updated_at")
   deletedAt       DateTime? @map("deleted_at")
   /// Doctor data revision (see DoctorGroup.rev).

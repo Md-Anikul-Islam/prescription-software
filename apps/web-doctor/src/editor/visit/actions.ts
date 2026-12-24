@@ -14,6 +14,8 @@ import { builtInConfig } from "../../print-profiles/defaults";
 import { printWithProfile } from "../../print-profiles/print";
 import type { PrintProfileConfig } from "../../print-profiles/types";
 import { flush, isNetworkError, pendingPrescriptionSign } from "../../sync/engine";
+import { countUses } from "../../doctorData/items";
+import { newUses } from "../../doctorData/learn";
 import { rememberDose } from "../sections/medicine/model";
 import { useEditor } from "../store/context";
 import type { RxContentV2 } from "../content";
@@ -305,12 +307,14 @@ export function useVisitActions() {
         const content = doc.toContent();
         const signChamberId = visit.chamberId || chamberId;
         const previousId = visit.saved?.id;
+        const previous = visit.saved ? (JSON.parse(visit.saved.snapshot) as typeof content) : undefined;
         // An earlier offline save must land first, or the server would keep two signed copies.
         if (previousId && pendingPrescriptionSign(previousId)) await flushPendingSign(previousId);
         const keepLocal = (saved: SavedRx) => {
           visit.setSaved(saved);
           void deleteDraft(doctorId, visit.patient!.id);
           content.rx.forEach(rememberDose);
+          countUses(newUses(content, previous));
           markQueueDoneLocal(visit);
           return saved;
         };

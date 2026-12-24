@@ -1105,6 +1105,14 @@ ul.rxe-rows {
   background: var(--brand-soft);
 }
 
+.rxe-sponsored {
+  margin-left: 6px;
+  padding: 0 5px;
+  border: 1px solid var(--line, #d5dcd9);
+  border-radius: 4px;
+  font-size: 10px;
+}
+
 .rxe-suggest-hint {
   margin-left: auto;
 }

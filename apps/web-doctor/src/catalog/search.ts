@@ -11,11 +11,12 @@
  * A linear scan over precomputed lower-case strings: ~16k investigation terms
  * or ~44k medicines answer a keystroke in a few milliseconds.
  *
- * Medicines rank by match, then their score: the platform boost (admin) plus
- * this doctor's own use (each time prescribed adds 10, up to 100).
+ * Medicines: the brand typed in full, then sponsored, then this doctor's own
+ * by score, then the rest by match and platform boost (medicineOrder.ts).
  */
 
-import { usageCount, usageKey, type MedicineRow } from "./medicineDb";
+import { ownScore, type MedicineRow } from "./medicineDb";
+import { activeBinds, isBoundProduct, orderMedicines, type Bind } from "./medicineOrder";
 
 export type TermSection = "cc" | "hx" | "oe" | "inv" | "dx" | "plan" | "physio" | "adv" | "fu" | "rxnote" | "sheet";
 
@@ -58,6 +59,8 @@ export type CatalogMedicine = {
   boost: number;
   rank: number;
   priceBdt: number | null;
+  /** Pharma-bound product shown for this search. */
+  sponsored?: boolean;
   b: string;
   g: string;
 };
@@ -209,7 +212,7 @@ export class CatalogIndex {
   }
 
   /** Medicines matching the query: brand exact, brand starts, generic starts, word starts; contains only from 4 letters so "ace" is not every Paracetamol. */
-  searchMedicines(query: string, limit = 50, blocklist: string[] = []): CatalogMedicine[] {
+  searchMedicines(query: string, limit = 50, blocklist: string[] = [], binds: Bind[] = []): CatalogMedicine[] {
     const q = query.trim().toLowerCase();
     if (!q || blocklist.some((b) => b && q.includes(b.toLowerCase()))) return [];
     const hits: { m: CatalogMedicine; t: number }[] = [];
@@ -226,14 +229,20 @@ export class CatalogIndex {
       else continue;
       hits.push({ m, t });
     }
-    hits.sort((a, b) => a.t - b.t || medScore(b.m) - medScore(a.m) || a.m.rank - b.m.rank || formOrder(a.m.form) - formOrder(b.m.form) || a.m.b.localeCompare(b.m.b));
+    // A rival brand of a bound generic also brings up the bound product.
+    const active = binds.length ? activeBinds(binds, q, hits.filter((h) => h.m.b.includes(q)).map((h) => h.m)) : [];
+    const sponsored = new Set(active.length ? this.meds.filter((m) => active.some((b) => isBoundProduct(m, b))) : []);
+    const found = new Set(hits.map((h) => h.m));
+    for (const m of sponsored) if (!found.has(m)) hits.push({ m, t: 6 });
+    hits.sort((a, b) => a.t - b.t || b.m.boost - a.m.boost || a.m.rank - b.m.rank || formOrder(a.m.form) - formOrder(b.m.form) || a.m.b.localeCompare(b.m.b));
     const seen = new Set<string>();
     const out: CatalogMedicine[] = [];
-    for (const h of hits) {
-      const k = `${h.m.b}|${h.m.form.toLowerCase()}|${h.m.strength.toLowerCase()}`;
+    const ordered = orderMedicines(hits.map((h) => h.m), q, { sponsored: (m) => sponsored.has(m), own: ownScore });
+    for (const m of ordered) {
+      const k = `${m.b}|${m.form.toLowerCase()}|${m.strength.toLowerCase()}`;
       if (seen.has(k)) continue;
       seen.add(k);
-      out.push(h.m);
+      out.push(sponsored.has(m) ? { ...m, sponsored: true } : m);
       if (out.length >= limit) break;
     }
     return out;
@@ -244,8 +253,8 @@ export class CatalogIndex {
     const seen = new Set<string>();
     const out: CatalogMedicine[] = [];
     const ranked = this.meds
-      .filter((m) => medScore(m) > 0 || m.rank < 1000)
-      .sort((a, b) => medScore(b) - medScore(a) || a.rank - b.rank || formOrder(a.form) - formOrder(b.form));
+      .filter((m) => m.boost > 0 || m.rank < 1000)
+      .sort((a, b) => b.boost - a.boost || a.rank - b.rank || formOrder(a.form) - formOrder(b.form));
     for (const m of ranked) {
       const k = `${m.b}|${m.form.toLowerCase()}|${m.strength.toLowerCase()}`;
       if (seen.has(k)) continue;
@@ -289,13 +298,15 @@ export class CatalogIndex {
     return [...starts, ...has].slice(0, limit);
   }
 
-  /** Every medicine of one generic, best-ranked first (one row per brand + form + strength). */
+  /** Every medicine of one generic: this doctor's own by score, then best-ranked (one row per brand + form + strength). */
   medicinesForGeneric(generic: string, limit = 50): CatalogMedicine[] {
     const g = generic.trim().toLowerCase();
     const seen = new Set<string>();
     return this.meds
       .filter((m) => m.g === g)
-      .sort((a, b) => medScore(b) - medScore(a) || a.rank - b.rank || formOrder(a.form) - formOrder(b.form) || a.b.localeCompare(b.b))
+      .map((m) => ({ m, own: ownScore(m) }))
+      .sort((x, y) => y.own - x.own || y.m.boost - x.m.boost || x.m.rank - y.m.rank || formOrder(x.m.form) - formOrder(y.m.form) || x.m.b.localeCompare(y.m.b))
+      .map((x) => x.m)
       .filter((m) => {
         const k = `${m.b}|${m.form.toLowerCase()}|${m.strength.toLowerCase()}`;
         if (seen.has(k)) return false;
@@ -308,11 +319,6 @@ export class CatalogIndex {
   medicineById(id: string): CatalogMedicine | undefined {
     return this.meds.find((m) => m.id === id);
   }
-}
-
-/** Platform boost plus this doctor's use (10 per prescription, up to 100). */
-export function medScore(m: CatalogMedicine): number {
-  return m.boost + 10 * Math.min(10, usageCount(usageKey(m)));
 }
 
 const FORMS = ["tab", "cap", "syr", "susp", "drop", "inj", "cream", "oint", "inhal", "supp"];

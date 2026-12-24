@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { useCatalog } from "../../../../catalog/catalog";
+import { getOrgPublicCached } from "../../../../lib/orgControls";
 import type { CatalogMedicine } from "../../../../catalog/search";
 import type { RxMed } from "../../../content";
 import { formLabel } from "../format";
-import { normalizeForm, rankMedicineHits } from "../model";
+import { normalizeForm } from "../model";
 import { sameMed } from "../steps";
 import { useFitPopover } from "./Pill";
 
@@ -98,10 +99,11 @@ function PickerBody({
   const norm = (s: string) => s.toLowerCase().replace(/\s+/g, "");
 
   const used = (m: RxMed) => exclude.some((e) => sameMed(e, m));
+  const sponsored = (m: RxMed) => pool.some((p) => p.sponsored && p.id === m.medicineId);
   const pool: CatalogMedicine[] = !catalog
     ? []
     : query
-      ? rankMedicineHits(catalog.searchMedicines(query, 80), query, 30)
+      ? catalog.searchMedicines(query, 30, getOrgPublicCached().searchBlocklist, getOrgPublicCached().pharmaBinds)
       : generic
         ? catalog
             .medicinesForGeneric(generic, 300)
@@ -162,6 +164,7 @@ function PickerBody({
               <>
                 <span>
                   <strong>{[formLabel(m.form), m.brand].filter(Boolean).join(" ")}</strong> {m.strength}
+                  {sponsored(m) && <small className="rxe-sponsored">Sponsored</small>}
                 </span>
                 {m.generic && <small className="rxe-muted">{m.generic}</small>}
               </>

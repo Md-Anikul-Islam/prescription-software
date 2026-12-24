@@ -719,6 +719,8 @@ class OrgController {
       maxRxLines: controls.maxRxLines,
       sponsor: sponsorPayload(controls, req.user?.id || null),
       searchBlocklist: controls.searchBlocklist,
+      // This doctor's bound products, so offline search ranks like the server.
+      pharmaBinds: user ? pharmaBindsForDoctor(controls, user.id) : [],
       subscription:
         user &&
         (user.role === Role.DOCTOR ||

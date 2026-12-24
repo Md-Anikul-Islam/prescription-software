@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { HALF_LIFE_DAYS, itemScore, labelKey, mergeItem, type DoctorItem } from "./itemRules.ts";
+import { addUse, HALF_LIFE_DAYS, itemScore, labelKey, mergeItem, type DoctorItem } from "./itemRules.ts";
 
 const DAY = 86_400_000;
 const now = Date.parse("2026-12-17T00:00:00Z");
@@ -25,6 +25,21 @@ describe("itemScore", () => {
 
   it("ranks recent use above old heavy use", () => {
     assert.ok(itemScore({ useCount: 4, lastUsedAt: ago(10) }, now) > itemScore({ useCount: 10, lastUsedAt: ago(365) }, now));
+  });
+});
+
+describe("addUse", () => {
+  it("fades old use before adding one, so an old habit does not jump back", () => {
+    const old = addUse(item({ useCount: 100, lastUsedAt: ago(365) }), ago(0));
+    assert.ok(itemScore(old, now) < 3);
+    assert.equal(old.useCount, 101);
+  });
+
+  it("keeps the higher score when the server copy misses a use still in the outbox", () => {
+    const local = addUse(item({ useCount: 3, score: 3, scoreAt: ago(0) }), ago(0));
+    const m = mergeItem(local, item({ useCount: 3, score: 3, scoreAt: ago(0) }));
+    assert.equal(m?.score, 4);
+    assert.equal(mergeItem(local, item({ useCount: 9, score: 8, scoreAt: ago(0) }))?.score, 8);
   });
 });
 

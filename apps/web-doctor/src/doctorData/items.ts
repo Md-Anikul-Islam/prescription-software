@@ -13,9 +13,9 @@
 import { useSyncExternalStore } from "react";
 import { request } from "../api/client";
 import { readLegacyUsage } from "../catalog/medicineDb";
-import { enqueue } from "../sync/engine";
+import { enqueue, enqueueMany } from "../sync/engine";
 import { idbOk, openDoctorDb, reqDone, txDone } from "./db";
-import { itemScore, labelKey, mergeItem, type DoctorItem, type ItemKind } from "./itemRules";
+import { addUse, itemScore, labelKey, mergeItem, type DoctorItem, type ItemKind } from "./itemRules";
 
 export type { DoctorItem, ItemKind };
 
@@ -223,6 +223,7 @@ export function putItem(kind: ItemKind, key: string, data: Record<string, unknow
   const prev = items.get(id(kind, key));
   const at = new Date().toISOString();
   const it: DoctorItem = {
+    ...prev,
     kind,
     key,
     data,
@@ -245,16 +246,19 @@ export function deleteItem(kind: ItemKind, key: string): void {
   enqueue("doctorItem.delete", { kind, key, updatedAt: new Date().toISOString() });
 }
 
-/** One more use: ranks the item higher. Creates it when new (e.g. a term typed for the first time). */
-export function useItem(kind: ItemKind, key: string, data: Record<string, unknown>): void {
-  if (!doctorId) return;
-  const prev = items.get(id(kind, key));
+/**
+ * One more use of each item (when a prescription is saved): ranks them higher.
+ * Creates the new ones, e.g. a term typed for the first time.
+ */
+export function countUses(uses: { kind: ItemKind; key: string; data: Record<string, unknown> }[]): void {
+  if (!doctorId || !uses.length) return;
   const at = new Date().toISOString();
-  const it: DoctorItem = prev
-    ? { ...prev, useCount: prev.useCount + 1, lastUsedAt: at }
-    : { kind, key, data, useCount: 1, lastUsedAt: at, updatedAt: at };
-  items.set(id(kind, key), it);
-  persist(it);
+  const changed = uses.map(({ kind, key, data }) => {
+    const it = addUse(items.get(id(kind, key)) ?? { kind, key, data, useCount: 0, lastUsedAt: null, updatedAt: at }, at);
+    items.set(id(kind, key), it);
+    return it;
+  });
+  void idbWrite(changed).catch(() => undefined);
   emit();
-  enqueue("doctorItem.used", { kind, key, data: prev?.data ?? data, at, updatedAt: at });
+  enqueueMany(changed.map((it) => ({ type: "doctorItem.used", payload: { kind: it.kind, key: it.key, data: it.data, at, updatedAt: at } })));
 }
