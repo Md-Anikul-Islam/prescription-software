@@ -3414,3 +3414,11 @@ body:has(.rxe-panel) .helper-dock {
   height: 64px;
   max-width: 100%;
 }
+
+/* The doctor's own list sections (print profile → Body → + List section): add inline. */
+.rxe-list-add {
+  margin-top: 4px;
+}
+.rxe-list-add input {
+  font-size: 13px;
+}

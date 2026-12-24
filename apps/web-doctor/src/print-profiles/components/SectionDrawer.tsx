@@ -1,42 +1,70 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useAuth } from "../../lib/auth";
 import { clearDoctorSignature, fileToSignatureDataUrl, loadDoctorSignature, saveDoctorSignature } from "../../lib/doctorSignature";
 import { useToast } from "../../lib/toast";
 import { defaultSectionStyle, MARKERS, pageSizeMm, sectionParts, SIG_LABELS } from "../defaults";
 import { columnWidthMm, sectionKindLabel } from "../layout";
-import type { BodySection, PartStyle, SectionStyle, SigPart } from "../types";
-import { LenInput, NumberInput, Segmented, TextStyleControls, Toggle } from "./fields";
+import { hasTitleRule, partFamily, resolveParts, TITLE_RULE } from "../style";
+import type { BodySection, ElementStyle, Len, PartStyle, SectionStyle, SigPart } from "../types";
+import { LenInput, NumberInput, Segmented, Toggle } from "./fields";
 import { RichTextEditor } from "./RichTextEditor";
+import { StyleEditor, type StyleTarget } from "./StyleEditor";
 import type { TabProps } from "./tabs";
 
-/** Parts whose width can be fixed (so they line up). */
-const WIDTH_PARTS = new Set(["entity", "note", "generic", "dose", "duration", "remarks"]);
+const SIG_PARTS: SigPart[] = ["dose", "duration", "remarks"];
 
 /**
- * Everything about one body section: title, include, column, what happens when
- * it's empty, list style, ℞ instruction layout, and a font/size/style/width
- * for each part (title, entity, note… or medicine name, schedule, duration,
- * remarks). Changes show in the live preview as you make them.
+ * One body section, as a row of tabs: Section, Title, List, Item, Note (℞: Medicine
+ * name, Generic name, Instructions). Each tab holds that part's own settings and,
+ * under them, its style. Parts follow "Style for all sections" until changed here.
+ * Changes show in the live preview as you make them.
  */
-export function SectionDrawer({ cfg, update, section: s, onClose }: TabProps & { section: BodySection; onClose: () => void }) {
+export function SectionDrawer({
+  cfg,
+  update,
+  section: s,
+  onClose,
+  onPart,
+}: TabProps & { section: BodySection; onClose: () => void; onPart: (key: string | null) => void }) {
   const head = useRef<HTMLHeadingElement>(null);
-  const [open, setOpen] = useState<string>("title");
+  const [selected, setSelected] = useState<string>("section");
+  const [hover, setHover] = useState<string | null>(null);
   const st = s.style;
-  const isRx = s.kind === "builtin" && s.builtin === "rx";
-  const isSignature = s.kind === "builtin" && s.builtin === "signature";
-  const isList = s.kind === "builtin" && !isRx && !isSignature && s.builtin !== "followUp";
+  const builtin = s.kind === "builtin" ? s.builtin : undefined;
+  const isRx = builtin === "rx";
+  const isSignature = builtin === "signature";
+  const isOwnList = s.kind === "list";
+  const isList = isOwnList || (!!builtin && !isRx && !isSignature && builtin !== "followUp");
   const [, pageH] = pageSizeMm(cfg.page);
   const colMm = columnWidthMm(cfg, cfg.body.columns === 1 ? 0 : s.column);
-  const parts = sectionParts(s.kind === "builtin" ? { kind: s.kind, builtin: s.builtin } : { kind: s.kind });
+  const kind = builtin ? { kind: s.kind, builtin } : { kind: s.kind };
+  const resolved = resolveParts(cfg, s);
 
+  // The part being styled is marked in the preview.
+  const marked = hover ?? selected;
+  useEffect(() => {
+    onPart(marked);
+    return () => onPart(null);
+  }, [marked, onPart]);
+
+  // The parent passes a new onClose on every render; read it through a ref so the
+  // effects below run only when another section opens. Otherwise every keystroke
+  // re-ran the focus effect and pulled focus off the input being typed in.
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+
+  // Focus the heading once, when a section opens.
   useEffect(() => {
     head.current?.focus();
+  }, [s.id]);
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !(e.target as HTMLElement)?.closest?.(".ProseMirror")) onClose();
+      if (e.key === "Escape" && !(e.target as HTMLElement)?.closest?.(".ProseMirror")) closeRef.current();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, s.id]);
+  }, []);
 
   /** Edits this section in the config. */
   const edit = (fn: (x: BodySection) => void) =>
@@ -45,7 +73,17 @@ export function SectionDrawer({ cfg, update, section: s, onClose }: TabProps & {
       if (x) fn(x);
     });
   const setStyle = (patch: Partial<SectionStyle>) => edit((x) => void Object.assign(x.style, patch));
-  const setPart = (key: string, p: PartStyle) => edit((x) => void (x.style.parts[key] = p));
+  /** The Instructions tab styles schedule, duration and remarks together. */
+  const keysOf = (key: string) => (key === "instructions" ? SIG_PARTS : [key]);
+  const setPartStyle = (key: string, patch: Partial<ElementStyle>) =>
+    edit((x) => {
+      for (const k of keysOf(key)) {
+        const p = x.style.parts[k];
+        if (p) p.style = { ...p.style, ...patch };
+      }
+    });
+  const setPart = (key: string, patch: { show?: boolean; width?: Len | null }) => edit((x) => void Object.assign(x.style.parts[key] ?? {}, patch));
+  const titleRule = !!resolved.title && hasTitleRule(resolved.title);
 
   const moveSig = (i: number, dir: -1 | 1) => {
     const order = [...st.sigOrder];
@@ -54,6 +92,262 @@ export function SectionDrawer({ cfg, update, section: s, onClose }: TabProps & {
     [order[i], order[j]] = [order[j], order[i]];
     setStyle({ sigOrder: order });
   };
+
+  // --- Each tab's own settings --------------------------------------------------
+
+  const sectionTab = (
+    <>
+      <div className="pp-row">
+        <Toggle label="Include in this profile" checked={s.show} onChange={(v) => edit((x) => void (x.show = v))} />
+        {cfg.body.columns === 2 && (
+          <Segmented
+            legend="Column"
+            value={s.column}
+            options={[
+              { value: 0, label: "Left" },
+              { value: 1, label: "Right" },
+            ]}
+            onChange={(v) => edit((x) => void (x.column = v))}
+            compact
+          />
+        )}
+        {isSignature && (
+          <label className="pp-field">
+            <span>Space before</span>
+            <LenInput value={st.spaceBefore} refMm={pageH} maxMm={50} label="Space before the signature" onChange={(l) => setStyle({ spaceBefore: l ?? { v: 0, u: "mm" } })} />
+          </label>
+        )}
+        <label className="pp-field">
+          <span>Space after</span>
+          <LenInput value={st.spaceAfter} refMm={pageH} maxMm={40} label="Space after the section" onChange={(l) => setStyle({ spaceAfter: l ?? { v: 0, u: "mm" } })} />
+        </label>
+      </div>
+      {(builtin || isOwnList) && !isSignature && (
+        <div className="pp-row">
+          <Segmented
+            legend="When the prescription has nothing here"
+            value={st.emptyLines > 0 ? "lines" : "skip"}
+            options={[
+              { value: "skip", label: "Leave it out" },
+              { value: "lines", label: "Print lines to write on" },
+            ]}
+            onChange={(v) => setStyle({ emptyLines: v === "lines" ? Math.max(3, st.emptyLines) : 0 })}
+            compact
+          />
+          {st.emptyLines > 0 && (
+            <label className="pp-field">
+              <span>Lines</span>
+              <NumberInput value={st.emptyLines} min={1} max={20} label="Number of writing lines" onChange={(n) => setStyle({ emptyLines: n })} />
+            </label>
+          )}
+        </div>
+      )}
+    </>
+  );
+
+  const titleTab = (
+    <div className="pp-row">
+      <label className="pp-field pp-grow">
+        <span>{isSignature ? "Label under the signature" : "Title"}</span>
+        <input className="pp-input" value={s.title} maxLength={60} onChange={(e) => edit((x) => void (x.title = e.target.value))} />
+      </label>
+      {!isSignature && (
+        <Toggle label="Line under the title" checked={titleRule} onChange={(v) => setPartStyle("title", v ? TITLE_RULE : { border: null, padding: null })} />
+      )}
+    </div>
+  );
+
+  const listTab = (
+    <div className="pp-row">
+      <Segmented legend={isRx ? "Numbering" : "Marker"} value={st.marker} options={MARKERS} onChange={(v) => setStyle({ marker: v })} compact />
+      {isList && (
+        <Segmented
+          legend="Items"
+          value={st.itemLayout}
+          options={[
+            { value: "stacked", label: "One per line" },
+            { value: "inline", label: "Run on" },
+          ]}
+          onChange={(v) => setStyle({ itemLayout: v })}
+          compact
+        />
+      )}
+      {st.itemLayout === "inline" && isList ? (
+        <label className="pp-field">
+          <span>Between items</span>
+          <input className="pp-input pp-sep-input" value={st.itemSeparator} maxLength={12} onChange={(e) => setStyle({ itemSeparator: e.target.value })} />
+        </label>
+      ) : (
+        <label className="pp-field">
+          <span>Gap between {isRx ? "medicines" : "items"}</span>
+          <LenInput value={st.itemGap} refMm={pageH} maxMm={20} label="Gap between items" onChange={(l) => setStyle({ itemGap: l ?? { v: 0, u: "mm" } })} />
+        </label>
+      )}
+    </div>
+  );
+
+  const noteTab = (
+    <div className="pp-row">
+      <Segmented
+        legend="Place"
+        value={st.notePlacement}
+        options={[
+          { value: "same", label: "Same line" },
+          { value: "below", label: "Below" },
+        ]}
+        onChange={(v) => setStyle({ notePlacement: v })}
+        compact
+      />
+      {st.notePlacement === "same" && (
+        <label className="pp-field">
+          <span>Between item and note</span>
+          <input className="pp-input pp-sep-input" value={st.noteSeparator} maxLength={12} onChange={(e) => setStyle({ noteSeparator: e.target.value })} />
+        </label>
+      )}
+      <p className="pp-hint pp-grow">“Chest pain, 2 days” prints as item “Chest pain” and note “2 days”.</p>
+    </div>
+  );
+
+  const genericTab = (
+    <Segmented
+      legend="Place"
+      value={st.genericPlacement}
+      options={[
+        { value: "same", label: "After the brand" },
+        { value: "below", label: "On its own line" },
+      ]}
+      onChange={(v) => setStyle({ genericPlacement: v })}
+      compact
+    />
+  );
+
+  const sigTotal = st.sigOrder.reduce((a, k) => a + (st.parts[k]?.show && st.parts[k]?.width?.u === "pct" ? st.parts[k].width!.v : 0), 0);
+  const instructionsTab = isRx && (
+    <div className="pp-field">
+      <span>One row under each medicine: order, print and width</span>
+      <ol className="pp-sig-rows">
+        {st.sigOrder.map((k, i) => {
+          const p = st.parts[k];
+          return (
+            <li key={k} className={p.show ? "" : "is-off"}>
+              <input type="checkbox" checked={p.show} aria-label={`Print ${SIG_LABELS[k]}`} onChange={(e) => setPart(k, { show: e.target.checked })} />
+              <strong>{SIG_LABELS[k]}</strong>
+              <LenInput value={p.width} refMm={colMm} maxMm={colMm} label={`${SIG_LABELS[k]} width`} onChange={(l) => setPart(k, { width: l })} />
+              <span className="pp-sig-move">
+                <button type="button" className="pp-icon-btn" aria-label={`Move ${SIG_LABELS[k]} earlier`} disabled={i === 0} onClick={() => moveSig(i, -1)}>
+                  ←
+                </button>
+                <button type="button" className="pp-icon-btn" aria-label={`Move ${SIG_LABELS[k]} later`} disabled={i === st.sigOrder.length - 1} onClick={() => moveSig(i, 1)}>
+                  →
+                </button>
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+      <p className="pp-hint">
+        % widths are shares of the row{sigTotal && Math.round(sigTotal) !== 100 ? ` (now ${Math.round(sigTotal)}%, scaled to fit)` : ""}; mm, px and in are fixed.
+      </p>
+    </div>
+  );
+
+  // --- Tabs for this kind of section ---------------------------------------------
+
+  const defs = sectionParts(kind);
+  const tab = (key: string, extra?: ReactNode, more: Partial<StyleTarget> = {}): StyleTarget => {
+    const d = defs.find((x) => x.key === key);
+    return { key, label: d?.label ?? key, hint: d?.hint, kind: d?.kind, canHide: !!d && d.kind !== "box", extra, ...more };
+  };
+
+  let targets: StyleTarget[];
+  if (isRx) {
+    targets = [
+      tab("section", sectionTab),
+      tab("title", titleTab, { align: true }),
+      tab("list", listTab),
+      tab("entity", undefined, { width: true }),
+      tab("generic", genericTab),
+      { key: "instructions", label: "Instructions", extra: instructionsTab },
+    ];
+  } else if (isSignature) {
+    targets = [
+      tab("section", sectionTab),
+      {
+        key: "image",
+        label: "Signature",
+        styled: false,
+        extra: (
+          <SignatureGroup
+            image={resolved.image}
+            onImage={(p) => {
+              const { align, ...rest } = p;
+              if (align) setPartStyle("image", { align });
+              if (Object.keys(rest).length) setPart("image", rest);
+            }}
+            colMm={colMm}
+          />
+        ),
+      },
+      tab("title", titleTab),
+    ];
+  } else if (s.kind === "text") {
+    targets = [
+      tab("section", sectionTab),
+      tab("title", titleTab, { align: true }),
+      {
+        key: "text",
+        label: "Text",
+        styled: false,
+        extra: (
+          <RichTextEditor
+            label={`${s.title} text`}
+            value={s.html}
+            minHeight={90}
+            placeholder="Printed on every prescription, e.g. Bring your old reports"
+            onChange={(html) => edit((x) => void (x.kind === "text" && (x.html = html)))}
+          />
+        ),
+      },
+    ];
+  } else if (s.kind === "space") {
+    targets = [
+      tab("section", sectionTab),
+      tab("title", titleTab, { align: true }),
+      {
+        key: "space",
+        label: "Space",
+        styled: false,
+        extra: (
+          <div className="pp-row">
+            <label className="pp-field">
+              <span>Height</span>
+              <LenInput
+                value={s.height}
+                refMm={pageH}
+                maxMm={300}
+                label="Space height"
+                onChange={(l) => edit((x) => void (x.kind === "space" && (x.height = l ?? { v: 0, u: "mm" })))}
+              />
+            </label>
+            <Toggle label="Ruled lines" checked={s.ruled} onChange={(v) => edit((x) => void (x.kind === "space" && (x.ruled = v)))} />
+          </div>
+        ),
+      },
+    ];
+  } else if (builtin === "followUp") {
+    targets = [tab("section", sectionTab), tab("title", titleTab, { align: true }), tab("entity", undefined, { align: true })];
+  } else {
+    targets = [
+      tab("section", sectionTab),
+      tab("title", titleTab, { align: true }),
+      tab("list", listTab),
+      tab("entity", undefined, { width: true }),
+      tab("note", noteTab, { width: true }),
+    ];
+  }
+
+  const value = (key: string): PartStyle | undefined => (key === "instructions" ? resolved.dose : resolved[key]);
+  const changed = (key: string) => keysOf(key).some((k) => Object.keys(st.parts[k]?.style ?? {}).length > 0);
 
   return (
     <div className="pp-drawer" role="region" aria-labelledby="pp-drawer-title">
@@ -69,256 +363,34 @@ export function SectionDrawer({ cfg, update, section: s, onClose }: TabProps & {
         </button>
       </div>
 
-      <section className="pp-group">
-        <h3 className="pp-subhead">Section</h3>
-        <div className="pp-row">
-          <label className="pp-field pp-grow">
-            <span>{isSignature ? "Label under the signature" : "Title"}</span>
-            <input className="pp-input" value={s.title} maxLength={60} onChange={(e) => edit((x) => void (x.title = e.target.value))} />
-          </label>
-          <Toggle label="Include in this profile" checked={s.show} onChange={(v) => edit((x) => void (x.show = v))} />
-        </div>
-        <div className="pp-row">
-          {cfg.body.columns === 2 && (
-            <Segmented
-              legend="Column"
-              value={s.column}
-              options={[
-                { value: 0, label: "Left" },
-                { value: 1, label: "Right" },
-              ]}
-              onChange={(v) => edit((x) => void (x.column = v))}
-            />
-          )}
-          {isSignature && (
-            <label className="pp-field">
-              <span>Space before</span>
-              <LenInput value={st.spaceBefore} refMm={pageH} maxMm={50} label="Space before the signature" onChange={(l) => setStyle({ spaceBefore: l ?? { v: 0, u: "mm" } })} />
-            </label>
-          )}
-          <label className="pp-field">
-            <span>Space after</span>
-            <LenInput value={st.spaceAfter} refMm={pageH} maxMm={40} label="Space after the section" onChange={(l) => setStyle({ spaceAfter: l ?? { v: 0, u: "mm" } })} />
-          </label>
-          {!isSignature && <Toggle label="Line under the title" checked={st.titleRule} onChange={(v) => setStyle({ titleRule: v })} />}
-        </div>
-        {s.kind === "builtin" && !isSignature && (
-          <div className="pp-row">
-            <Segmented
-              legend="When the prescription has nothing here"
-              value={st.emptyLines > 0 ? "lines" : "skip"}
-              options={[
-                { value: "skip", label: "Leave it out" },
-                { value: "lines", label: "Print lines to write on" },
-              ]}
-              onChange={(v) => setStyle({ emptyLines: v === "lines" ? Math.max(3, st.emptyLines) : 0 })}
-            />
-            {st.emptyLines > 0 && (
-              <label className="pp-field">
-                <span>Lines</span>
-                <NumberInput value={st.emptyLines} min={1} max={20} label="Number of writing lines" onChange={(n) => setStyle({ emptyLines: n })} />
-              </label>
-            )}
-          </div>
-        )}
-      </section>
-
-      {isSignature && <SignatureGroup image={st.parts.image} onImage={(p) => setPart("image", p)} colMm={colMm} />}
-
-      {s.kind === "text" && (
-        <section className="pp-group">
-          <h3 className="pp-subhead">Text</h3>
-          <RichTextEditor
-            label={`${s.title} text`}
-            value={s.html}
-            minHeight={90}
-            placeholder="Printed on every prescription, e.g. Bring your old reports"
-            onChange={(html) => edit((x) => void (x.kind === "text" && (x.html = html)))}
-          />
-        </section>
-      )}
-
-      {s.kind === "space" && (
-        <section className="pp-group">
-          <h3 className="pp-subhead">Space</h3>
-          <div className="pp-row">
-            <label className="pp-field">
-              <span>Height</span>
-              <LenInput
-                value={s.height}
-                refMm={pageH}
-                maxMm={300}
-                label="Space height"
-                onChange={(l) => edit((x) => void (x.kind === "space" && (x.height = l ?? { v: 0, u: "mm" })))}
-              />
-            </label>
-            <Toggle label="Ruled lines" checked={s.ruled} onChange={(v) => edit((x) => void (x.kind === "space" && (x.ruled = v)))} />
-          </div>
-        </section>
-      )}
-
-      {(isList || isRx) && (
-        <section className="pp-group">
-          <h3 className="pp-subhead">{isRx ? "Medicine list" : "List"}</h3>
-          <div className="pp-row">
-            <Segmented legend={isRx ? "Numbering" : "Marker"} value={st.marker} options={MARKERS} onChange={(v) => setStyle({ marker: v })} compact />
-            {isList && (
-              <Segmented
-                legend="Items"
-                value={st.itemLayout}
-                options={[
-                  { value: "stacked", label: "One per line" },
-                  { value: "inline", label: "Run on" },
-                ]}
-                onChange={(v) => setStyle({ itemLayout: v })}
-                compact
-              />
-            )}
-            {st.itemLayout === "inline" && isList ? (
-              <label className="pp-field">
-                <span>Between items</span>
-                <input className="pp-input pp-sep-input" value={st.itemSeparator} maxLength={12} onChange={(e) => setStyle({ itemSeparator: e.target.value })} />
-              </label>
-            ) : (
-              <label className="pp-field">
-                <span>Gap between {isRx ? "medicines" : "items"}</span>
-                <LenInput value={st.itemGap} refMm={pageH} maxMm={20} label="Gap between items" onChange={(l) => setStyle({ itemGap: l ?? { v: 0, u: "mm" } })} />
-              </label>
-            )}
-          </div>
-          {isList && (
-            <div className="pp-row">
-              <Segmented
-                legend="Note"
-                value={st.notePlacement}
-                options={[
-                  { value: "same", label: "Same line" },
-                  { value: "below", label: "Below" },
-                ]}
-                onChange={(v) => setStyle({ notePlacement: v })}
-                compact
-              />
-              {st.notePlacement === "same" && (
-                <label className="pp-field">
-                  <span>Between item and note</span>
-                  <input className="pp-input pp-sep-input" value={st.noteSeparator} maxLength={12} onChange={(e) => setStyle({ noteSeparator: e.target.value })} />
-                </label>
-              )}
-              <p className="pp-hint pp-grow">
-                A line like “Chest pain, 2 days” prints as item “Chest pain” and note “2 days”. Give the item a width below to line notes up.
-              </p>
-            </div>
-          )}
-          {isRx && (
-            <>
-              <div className="pp-row">
-                <Segmented
-                  legend="Generic name"
-                  value={st.genericPlacement}
-                  options={[
-                    { value: "same", label: "After the brand" },
-                    { value: "below", label: "On its own line" },
-                  ]}
-                  onChange={(v) => setStyle({ genericPlacement: v })}
-                  compact
-                />
-                <Segmented
-                  legend="Instructions"
-                  value={st.sigLayout}
-                  options={[
-                    { value: "flow", label: "One line" },
-                    { value: "columns", label: "Aligned columns" },
-                  ]}
-                  onChange={(v) => setStyle({ sigLayout: v })}
-                  compact
-                />
-              </div>
-              <div className="pp-row pp-align-start">
-                <div className="pp-field">
-                  <span>Instruction order</span>
-                  <ol className="pp-sig-order">
-                    {st.sigOrder.map((k: SigPart, i) => (
-                      <li key={k}>
-                        {SIG_LABELS[k]}
-                        <span>
-                          <button type="button" className="pp-icon-btn" aria-label={`Move ${SIG_LABELS[k]} earlier`} disabled={i === 0} onClick={() => moveSig(i, -1)}>
-                            ↑
-                          </button>
-                          <button type="button" className="pp-icon-btn" aria-label={`Move ${SIG_LABELS[k]} later`} disabled={i === st.sigOrder.length - 1} onClick={() => moveSig(i, 1)}>
-                            ↓
-                          </button>
-                        </span>
-                      </li>
-                    ))}
-                  </ol>
-                </div>
-                {st.sigLayout === "flow" && (
-                  <div className="pp-field">
-                    <label>
-                      <span>Between parts</span>
-                      <input className="pp-input pp-sep-input" value={st.sigSeparator} maxLength={12} onChange={(e) => setStyle({ sigSeparator: e.target.value })} />
-                    </label>
-                    <Toggle label="Remarks on the same line" checked={st.remarksSameLine} onChange={(v) => setStyle({ remarksSameLine: v })} />
-                  </div>
-                )}
-                {st.sigLayout === "columns" && (
-                  <p className="pp-hint pp-grow">Set a width on Schedule, Duration and Remarks below; a part without a width takes the space left.</p>
-                )}
-              </div>
-            </>
-          )}
-        </section>
-      )}
-
-      <section className="pp-group">
-        <h3 className="pp-subhead">Fonts, sizes and widths</h3>
-        <p className="pp-hint">Empty size or font follows the page. Width is in the column’s mm, px or %.</p>
-        <div className="pp-parts">
-          {parts.map((pd) => {
-            const p = st.parts[pd.key];
-            if (!p) return null;
-            const isOpen = open === pd.key;
-            return (
-              <div key={pd.key} className={`pp-part${isOpen ? " is-open" : ""}${p.show ? "" : " is-off"}`}>
-                <div className="pp-part-head">
-                  <input
-                    type="checkbox"
-                    checked={p.show}
-                    aria-label={`Print ${pd.label}`}
-                    onChange={(e) => setPart(pd.key, { ...p, show: e.target.checked })}
-                  />
-                  <button type="button" className="pp-part-toggle" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? "" : pd.key)}>
-                    <strong>{pd.label}</strong>
-                    <span className="pp-part-sample" style={sampleStyle(p)}>
-                      {pd.key === "title" ? s.title || "Title" : pd.example || pd.label}
-                    </span>
-                    <span aria-hidden="true">{isOpen ? "▴" : "▾"}</span>
-                  </button>
-                </div>
-                {isOpen && (
-                  <div className="pp-part-body">
-                    {pd.hint && <p className="pp-hint">{pd.hint}</p>}
-                    <TextStyleControls
-                      name={pd.label}
-                      value={p}
-                      onChange={(np) => setPart(pd.key, np)}
-                      align={(pd.key === "title" && !isSignature) || (s.kind === "builtin" && s.builtin === "followUp")}
-                      width={WIDTH_PARTS.has(pd.key)}
-                      refMm={colMm}
-                    />
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </section>
+      <StyleEditor
+        targets={targets}
+        selected={targets.some((t) => t.key === selected) ? selected : targets[0].key}
+        onSelect={setSelected}
+        value={value}
+        changed={changed}
+        onChange={setPartStyle}
+        onShow={(k, show) => setPart(k, { show })}
+        onWidth={(k, width) => setPart(k, { width })}
+        onReset={(k) =>
+          edit((x) => {
+            for (const key of keysOf(k)) if (x.style.parts[key]) x.style.parts[key].style = {};
+          })
+        }
+        resetLabel={partFamily(kind, selected) ? "Use the style for all sections" : "Reset style"}
+        onHover={setHover}
+        refMm={colMm}
+        inheritFont={selected === "section" ? "Same as page" : "Same as section"}
+      />
+      <p className="pp-hint">
+        Parts follow <strong>Style for all sections</strong> (Body tab) until you change them here; a dot marks a tab this section changes.
+      </p>
 
       <div className="pp-drawer-foot">
         <button
           type="button"
           className="pp-btn"
-          onClick={() => setStyle(structuredClone(defaultSectionStyle(s.kind, s.kind === "builtin" ? s.builtin : undefined)))}
+          onClick={() => setStyle(structuredClone(defaultSectionStyle(s.kind, builtin)))}
         >
           Reset this section’s style
         </button>
@@ -341,7 +413,15 @@ export function SectionDrawer({ cfg, update, section: s, onClose }: TabProps & {
 }
 
 /** Signature image: upload, where it sits and how wide it prints. Saved on this computer, not in the profile. */
-function SignatureGroup({ image, onImage, colMm }: { image: PartStyle; onImage: (p: PartStyle) => void; colMm: number }) {
+function SignatureGroup({
+  image,
+  onImage,
+  colMm,
+}: {
+  image: PartStyle;
+  onImage: (p: { show?: boolean; width?: Len | null; align?: PartStyle["align"] }) => void;
+  colMm: number;
+}) {
   const { session } = useAuth();
   const { toast } = useToast();
   const input = useRef<HTMLInputElement>(null);
@@ -358,8 +438,7 @@ function SignatureGroup({ image, onImage, colMm }: { image: PartStyle; onImage: 
   };
 
   return (
-    <section className="pp-group">
-      <h3 className="pp-subhead">Signature</h3>
+    <div className="pp-se-extra">
       <div className="pp-row">
         <input
           ref={input}
@@ -388,7 +467,7 @@ function SignatureGroup({ image, onImage, colMm }: { image: PartStyle; onImage: 
             Remove
           </button>
         )}
-        <Toggle label="Print the image" checked={image.show} onChange={(v) => onImage({ ...image, show: v })} />
+        <Toggle label="Print the image" checked={image.show} onChange={(v) => onImage({ show: v })} />
       </div>
       <div className="pp-row">
         <Segmented
@@ -399,27 +478,15 @@ function SignatureGroup({ image, onImage, colMm }: { image: PartStyle; onImage: 
             { value: "center", label: "Centre" },
             { value: "right", label: "Right" },
           ]}
-          onChange={(v) => onImage({ ...image, align: v })}
+          onChange={(v) => onImage({ align: v })}
           compact
         />
         <label className="pp-field">
           <span>Image width</span>
-          <LenInput value={image.width} refMm={colMm} maxMm={colMm} label="Signature width" nullable onChange={(l) => onImage({ ...image, width: l })} />
+          <LenInput value={image.width} refMm={colMm} maxMm={colMm} label="Signature width" nullable onChange={(l) => onImage({ width: l })} />
         </label>
       </div>
       <p className="pp-hint">Without an image, a line to sign on is printed. The image is shared by all your profiles on this computer.</p>
-    </section>
+    </div>
   );
-}
-
-/** A small sample of how the part looks, in the part's own style. */
-function sampleStyle(p: PartStyle): CSSProperties {
-  return {
-    fontFamily: p.font || undefined,
-    fontWeight: p.bold ? 700 : 400,
-    fontStyle: p.italic ? "italic" : "normal",
-    textDecoration: p.underline ? "underline" : undefined,
-    textTransform: p.uppercase ? "uppercase" : undefined,
-    color: p.color || undefined,
-  };
 }

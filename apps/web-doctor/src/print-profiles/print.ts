@@ -50,6 +50,8 @@ export async function printWithProfile(cfg: PrintProfileConfig, data: SheetData)
     }
   `;
   await waitForImages(host);
+  // Fonts picked in the profile (e.g. a Bangla font) load with the sheet; don't print the fallback.
+  await Promise.race([document.fonts?.ready, new Promise((r) => setTimeout(r, 1500))]);
   try {
     if (window.clinicalOSDesktop?.print) await window.clinicalOSDesktop.print({ printBackground: true });
     else window.print();

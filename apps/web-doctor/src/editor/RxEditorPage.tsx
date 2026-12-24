@@ -77,7 +77,7 @@ const EditorScreen = observer(function EditorScreen() {
       {chamberId ? <ChamberDayCloseControl chamberId={chamberId} showInfo compact /> : null}
 
       <div className="rxe-stage">
-        <Pad />
+        <Pad chamberId={chamberId} />
         <SectionPanel />
         <LayoutDrawer />
       </div>

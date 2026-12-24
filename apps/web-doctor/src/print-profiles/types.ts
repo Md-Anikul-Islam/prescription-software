@@ -1,5 +1,5 @@
 /**
- * Print profile config, version 4 (FEATURE_PLAN §9.3).
+ * Print profile config, version 5 (FEATURE_PLAN §9.3).
  * Stored as JSON in `PrintProfile.config`. Lengths carry their own unit
  * (mm, px or %). Header/footer/custom-section HTML comes from the rich text
  * editor and is sanitised before it renders. Older versions are upgraded by
@@ -13,10 +13,10 @@ export type Orientation = "portrait" | "landscape";
 export type PageMode = "blank" | "pad";
 
 /** Length units. % is relative to the page (or the column, for widths inside a section). */
-export type LenUnit = "mm" | "px" | "pct";
+export type LenUnit = "mm" | "px" | "pct" | "in";
 export type Len = { v: number; u: LenUnit };
 
-export type FontUnit = "pt" | "px";
+export type FontUnit = "pt" | "px" | "in";
 
 /** Four sides that share one unit. */
 export type Sides = { top: number; right: number; bottom: number; left: number; u: LenUnit };
@@ -54,9 +54,11 @@ export type BandConfig = {
   dividerColor: string;
 };
 
-/** Text look. `size: null` and empty `font`/`color` follow the page defaults. */
+/** Text look. `size: null` and empty `font`/`fontBn`/`color` follow the page defaults. */
 export type TextStyle = {
   font: string;
+  /** Font for Bangla letters; English letters keep `font`. */
+  fontBn: string;
   size: number | null;
   sizeUnit: FontUnit;
   bold: boolean;
@@ -64,13 +66,52 @@ export type TextStyle = {
   underline: boolean;
   uppercase: boolean;
   color: string;
+  /** Marker colour behind the text, like a highlighter pen. "" = none. */
+  highlight: string;
   align: "left" | "center" | "right";
 };
 
-/** One printable part of a section (title, medicine name, duration…). */
-export type PartStyle = TextStyle & {
+export type BorderLine = "solid" | "dashed" | "dotted" | "double";
+
+export type BorderUnit = "px" | "pt" | "mm" | "in";
+
+/** A border on some sides of an element. Empty colour = the text colour. */
+export type BorderStyle = { top: boolean; right: boolean; bottom: boolean; left: boolean; line: BorderLine; width: number; wu: BorderUnit; color: string };
+
+/** The box around an element. null / "" / 0 = the sheet's own spacing, no border, no background. */
+export type BoxStyle = {
+  margin: Sides | null;
+  padding: Sides | null;
+  border: BorderStyle | null;
+  background: string;
+  /** Rounded corners. null = square. */
+  radius: Len | null;
+};
+
+/** Everything about how one element looks. */
+export type ElementStyle = TextStyle & BoxStyle;
+
+/**
+ * Elements every section shares, styled once for the whole body
+ * (`BodyConfig.style`) and changed per section where needed.
+ * section: the box around the section (its font is the default inside it); list: the list of items.
+ */
+export type ElementKey = "section" | "title" | "list" | "entity" | "note";
+
+/** Only what is changed; everything else comes from the level below. */
+export type StyleOverride = Partial<ElementStyle>;
+
+/** One printable part of a section as stored: shown or not, a width, and its own style changes. */
+export type PartSetting = {
   show: boolean;
   /** Fixed width, so parts line up in columns. null = as wide as its text. */
+  width: Len | null;
+  style: StyleOverride;
+};
+
+/** One printable part of a section (title, medicine name, duration…), fully worked out for printing. */
+export type PartStyle = ElementStyle & {
+  show: boolean;
   width: Len | null;
 };
 
@@ -121,8 +162,12 @@ export type SigPart = "dose" | "duration" | "remarks";
 
 /** How a section prints. Fields that don't apply to a section kind are ignored. */
 export type SectionStyle = {
-  /** Keyed by part: title, entity, note (lists); title, entity, generic, dose, duration, remarks (℞); title, image (signature). */
-  parts: Record<string, PartStyle>;
+  /**
+   * Keyed by part: section, title, list, entity, note (lists); section, title, list, entity, generic, dose,
+   * duration, remarks (℞); section, title, image (signature). Each part follows `BodyConfig.style` for its
+   * element and keeps only what this section changes.
+   */
+  parts: Record<string, PartSetting>;
   marker: ListMarker;
   /** "stacked": one item per line. "inline": items run on in one paragraph. */
   itemLayout: "stacked" | "inline";
@@ -133,15 +178,10 @@ export type SectionStyle = {
   noteSeparator: string;
   /** ℞: generic name on the medicine line or on its own line. */
   genericPlacement: "same" | "below";
-  /** ℞: instruction parts on one line ("flow") or in aligned columns. */
-  sigLayout: "flow" | "columns";
+  /** ℞: schedule, duration and remarks share one row under each medicine, in this order (widths on their parts). */
   sigOrder: SigPart[];
-  sigSeparator: string;
-  /** ℞ flow layout: remarks on the instruction line instead of below it. */
-  remarksSameLine: boolean;
   /** Lines to write on when the section has no data. 0 = leave the section out. */
   emptyLines: number;
-  titleRule: boolean;
   /** Signature: space above it. */
   spaceBefore: Len;
   spaceAfter: Len;
@@ -154,7 +194,13 @@ export type BodySection =
   /** Fixed rich text printed on every prescription, e.g. "Bring old reports". */
   | (SectionBase & { kind: "text"; html: string })
   /** Blank space with a title, for handwriting. */
-  | (SectionBase & { kind: "space"; height: Len; ruled: boolean });
+  | (SectionBase & { kind: "space"; height: Len; ruled: boolean })
+  /**
+   * The doctor's own list, filled on each prescription like Chief complaint:
+   * items with an optional note. Items are saved on the prescription under
+   * this section's id (`RxContentV2.custom[id]`).
+   */
+  | (SectionBase & { kind: "list" });
 
 export type BodyConfig = {
   columns: 1 | 2;
@@ -164,11 +210,13 @@ export type BodyConfig = {
   divider: boolean;
   dividerColor: string;
   showTitles: boolean;
+  /** The look every section follows unless the section changes it. */
+  style: Record<ElementKey, StyleOverride>;
   sections: BodySection[];
 };
 
 export type PrintProfileConfig = {
-  version: 4;
+  version: 5;
   page: PageConfig;
   header: BandConfig;
   patient: PatientConfig;

@@ -171,6 +171,10 @@ export function printData(opts: {
     diagrams: entDiagrams(c.specialty?.[entExam.id]),
     investigations: t.investigations,
     followUp: t.followUpDate,
+    // The doctor's own list sections: "Item, note", split again by the print profile.
+    custom: Object.fromEntries(
+      Object.entries(c.custom ?? {}).map(([id, items]) => [id, items.map((it) => (it.note?.trim() ? `${it.label}, ${it.note.trim()}` : it.label))]),
+    ),
     chamber: opts.chamber as unknown as Record<string, unknown>,
     doctor: opts.doctor as unknown as Record<string, unknown>,
     // Vitals are in the O/E lines already, so the queue's copy is left out.

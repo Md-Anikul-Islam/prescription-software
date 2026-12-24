@@ -107,13 +107,14 @@ export class RxDocument {
     this.content.fu = fu.date || fu.days || fu.texts.length ? fu : null;
   }
 
-  addCustomItem(sectionId: string, label: string) {
+  addCustomItem(sectionId: string, label: string, note?: string) {
     const text = label.trim();
     if (!text) return;
     // Assign first, then read back: MobX stores an observable copy of what is assigned.
     if (!this.content.custom) this.content.custom = {};
     if (!this.content.custom[sectionId]) this.content.custom[sectionId] = [];
-    this.content.custom[sectionId].push({ label: text });
+    const n = note?.trim();
+    this.content.custom[sectionId].push(n ? { label: text, note: n } : { label: text });
   }
 
   removeCustomItem(sectionId: string, index: number) {

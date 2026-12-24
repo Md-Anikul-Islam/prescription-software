@@ -12,6 +12,7 @@ export function SheetPreview({
   cfg,
   data,
   highlightId,
+  highlightPart,
   onSectionClick,
   maxScale = 1,
   asPrinted = false,
@@ -19,6 +20,8 @@ export function SheetPreview({
   cfg: PrintProfileConfig;
   data: SheetData;
   highlightId?: string | null;
+  /** A part (title, note…) to mark: in the highlighted section, or in every section. */
+  highlightPart?: string | null;
   onSectionClick?: (id: string) => void;
   maxScale?: number;
   /** Leave empty sections out instead of showing placeholders. */
@@ -53,6 +56,7 @@ export function SheetPreview({
   return (
     <div className={`pp-preview${onSectionClick ? " is-clickable" : ""}`} ref={wrap}>
       <style>{sheet.css}</style>
+      {highlightPart && <style>{partHighlightCss(highlightPart, highlightId)}</style>}
       <div className="pp-preview-stage" style={{ height: sheet.heightMm * PX_PER_MM * scale + pad }}>
         <div
           className="pp-preview-paper"
@@ -64,4 +68,12 @@ export function SheetPreview({
       </div>
     </div>
   );
+}
+
+/** Marks one part in the preview while it is being styled. */
+function partHighlightCss(part: string, sectionId?: string | null): string {
+  const p = CSS.escape(part);
+  const sec = sectionId ? `.pp-section[data-section="${CSS.escape(sectionId)}"]` : ".pp-section";
+  const sel = part === "section" ? `${sec}[data-part="section"]` : `${sec} [data-part="${p}"]`;
+  return `.pp-preview ${sel} { outline: 1.5px solid #f2994a !important; outline-offset: 0.3mm; background-color: rgba(242, 153, 74, 0.14) !important; }`;
 }
