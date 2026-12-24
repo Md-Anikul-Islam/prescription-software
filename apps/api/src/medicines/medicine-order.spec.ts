@@ -13,9 +13,9 @@ describe("medicine order", () => {
     assert.deepEqual(order(list, "amlod"), ["Amodis", "Amdocal", "Camlodin", "Amlocard"]);
   });
 
-  it("keeps the brand typed in full above the sponsored one", () => {
+  it("always puts the sponsored medicine first, even when a rival brand is typed in full", () => {
     const list = [med("Amodis", "Amlodipine"), med("Cab 5", "Amlodipine")];
-    assert.deepEqual(order(list, "cab 5"), ["Cab 5", "Amodis"]);
+    assert.deepEqual(order(list, "cab 5"), ["Amodis", "Cab 5"]);
     assert.deepEqual(order(list, "cab"), ["Amodis", "Cab 5"]);
   });
 
