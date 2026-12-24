@@ -133,7 +133,7 @@ export const HistoryEditor = observer(function HistoryEditor(props: SectionEdito
               doc.updateItem("hx", i, { fields });
             }}
           />
-          <NoteInput value={item.note} onSave={(note) => doc.updateItem("hx", i, { note: note || undefined })} />
+          <NoteInput suggest={{ section: `hx.${item.subType}`, item: item.label }} value={item.note} onSave={(note) => doc.updateItem("hx", i, { note: note || undefined })} />
         </div>
       )}
     </div>

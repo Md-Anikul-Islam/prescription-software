@@ -2,7 +2,7 @@
  * Doctor items as data (pure). See apps/api/src/doctor-items for the server side.
  */
 
-export type ItemKind = "term" | "dose" | "med" | "prefs";
+export type ItemKind = "term" | "note" | "dose" | "med" | "prefs";
 
 export type DoctorItem = {
   kind: ItemKind;

@@ -7,6 +7,7 @@
  */
 
 import { listItems } from "../../../doctorData/items";
+import { notePrefix } from "../../../doctorData/notes";
 
 export type Suggestion = {
   label: string;
@@ -23,6 +24,14 @@ export function loadRecent(key: string): Suggestion[] {
     return { label: String(d.label ?? ""), ...(d.labelBn ? { labelBn: d.labelBn } : {}), ...(d.hint ? { hint: d.hint } : {}) };
   }).filter((s) => s.label.trim());
 }
+
+const noteTexts = (prefix: string) => listItems("note", prefix).map((it) => String(it.data.label ?? ""));
+
+/** This doctor's notes for one item, best first. */
+export const notesFor = (section: string, item: string): string[] => noteTexts(notePrefix(section, item));
+
+/** Their notes for every item of a section, best first. */
+export const notesInSection = (section: string): string[] => noteTexts(`${section}|`);
 
 /** Recents first, then the section's common list, without repeats. */
 export function mergeSuggestions(recent: Suggestion[], common: Suggestion[]): Suggestion[] {

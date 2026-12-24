@@ -59,7 +59,7 @@ export const OnExaminationEditor = observer(function OnExaminationEditor(props: 
             </div>
           )}
           <TeethPicker key={i} ui={ui} value={item.teeth} onChange={(teeth) => doc.updateItem("oe", i, { teeth })} />
-          <NoteInput value={item.note} onSave={(note) => doc.updateItem("oe", i, { note: note || undefined })} />
+          <NoteInput suggest={{ section: "oe", item: item.label }} value={item.note} onSave={(note) => doc.updateItem("oe", i, { note: note || undefined })} />
         </div>
       )}
     </div>

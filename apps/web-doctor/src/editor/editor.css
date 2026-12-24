@@ -786,6 +786,7 @@ ul.rxe-rows {
 }
 
 .rxe-field > span:first-child,
+.rxe-field > label:first-child,
 .rxe-vitals legend {
   font-size: 0.78rem;
   font-weight: 600;
@@ -1111,6 +1112,27 @@ ul.rxe-rows {
   border: 1px solid var(--line, #d5dcd9);
   border-radius: 4px;
   font-size: 10px;
+}
+
+.rxe-suggest.is-notes {
+  max-height: 220px;
+}
+
+.rxe-suggest.is-notes li {
+  align-items: center;
+  flex-wrap: nowrap;
+}
+
+/* Hover only tints: Enter keeps the typed text unless ↑ ↓ chose a note. */
+.rxe-suggest.is-notes li[role="option"]:hover {
+  background: var(--surface-2);
+}
+
+.rxe-suggest.is-notes li.is-head {
+  padding: 4px 10px 2px;
+  color: var(--ink-2);
+  font-size: 0.72rem;
+  cursor: default;
 }
 
 .rxe-suggest-hint {

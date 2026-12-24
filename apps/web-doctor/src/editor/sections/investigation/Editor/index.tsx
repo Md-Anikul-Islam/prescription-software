@@ -108,7 +108,7 @@ export const InvestigationEditor = observer(function InvestigationEditor(props: 
           )}
           <TeethPicker key={i} ui={ui} value={item.teeth} onChange={(teeth) => set({ teeth })} />
           <SidePicker ui={ui} value={item.side} onChange={(side) => set({ side })} />
-          <NoteInput value={item.note} onSave={(note) => set({ note: note || undefined })} />
+          <NoteInput suggest={{ section: "inv", item: item.label }} value={item.note} onSave={(note) => set({ note: note || undefined })} />
         </div>
       )}
     </div>

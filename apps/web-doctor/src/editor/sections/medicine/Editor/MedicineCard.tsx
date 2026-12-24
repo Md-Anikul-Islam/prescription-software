@@ -1,5 +1,5 @@
 import { observer } from "mobx-react-lite";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useCatalog } from "../../../../catalog/catalog";
 import type { RxLine, RxStep } from "../../../content";
 import type { RxDocument } from "../../../store/RxDocument";
@@ -24,6 +24,10 @@ import {
   unitsForForm,
   type DurUnit,
 } from "../dose";
+import { useItemsVersion } from "../../../../doctorData/items";
+import { rankTerms } from "../../shared/rankTerms";
+import { loadRecent, mergeSuggestions } from "../../shared/recentTerms";
+import { joinRemarks, remarkKey, splitRemarks, timingOf } from "../remarks";
 import { isFood, splitTimings, timingLabelBn, toggleTiming } from "../timing";
 import { MedicineMenu } from "./MedicineMenu";
 import { MedicinePicker } from "./MedicinePicker";
@@ -32,24 +36,6 @@ import { Pill, useFitPopover, type PillOption } from "./Pill";
 const toBn = (s: string) => s.replace(/[0-9]/g, (d) => "০১২৩৪৫৬৭৮৯"[Number(d)]);
 const fromBn = (s: string) => s.replace(/[০-৯]/g, (x) => String("০১২৩৪৫৬৭৮৯".indexOf(x)));
 const opts = (values: string[]): PillOption[] => values.map((v) => ({ value: v, label: toBn(v) }));
-
-/** Spelling variants doctors use for the same remark (খাওয়ার / খাবার, extra spaces). */
-const remarkKey = (s: string) => s.trim().replace(/খাওয়ার|খাওয়ার/g, "খাবার").replace(/\s+/g, " ").toLowerCase();
-
-/** The When option a remark really is ("খাওয়ার পরে" → after_food), so it is not kept as a duplicate remark. */
-function timingOf(remark: string): string | null {
-  const k = remarkKey(remark);
-  const hit = RX_TIMING.find((t) => remarkKey(t.labelBn ?? "") === k || t.label.toLowerCase() === k);
-  if (hit) return hit.value;
-  if (/^খাবারের?\s*(পরে|পর)$/.test(k)) return "after_food";
-  if (/^খাবারের?\s*আগে$/.test(k)) return "before_food";
-  if (/^খাবারের?\s*(সাথে|সঙ্গে)$/.test(k)) return "with_food";
-  return null;
-}
-
-/** Remarks live in the line's note, joined with ", " (that is how they print). */
-const splitRemarks = (note?: string) => (note ?? "").split(/\s*,\s*/).map((s) => s.trim()).filter(Boolean);
-const joinRemarks = (list: string[]) => (list.length ? list.join(", ") : undefined);
 
 /**
  * One Rx line as a clean two-line card (plus a row per later dose step) that reads like the prescription:
@@ -422,6 +408,8 @@ const optKey = (o: Opt) => (o.kind === "when" ? `when:${o.value}` : `${o.isNew ?
  */
 const Remarks = observer(function Remarks({ line, set }: { line: RxLine; set: (p: Partial<RxLine>) => void }) {
   const { index: catalog } = useCatalog();
+  const itemsVersion = useItemsVersion();
+  const own = useMemo(() => loadRecent("rxnote"), [itemsVersion]); // eslint-disable-line react-hooks/exhaustive-deps
   const chosen = splitRemarks(line.note);
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
@@ -439,8 +427,11 @@ const Remarks = observer(function Remarks({ line, set }: { line: RxLine; set: (p
     value: t.value,
     label: t.labelBn ?? t.label,
   }));
+  // The doctor's own remarks by score, then the presets.
   const seen = new Set<string>();
-  const remarks: Opt[] = (catalog ? catalog.search(["rxnote"], query, 40).map((t) => t.label) : [])
+  const presets = (catalog?.search(["rxnote"], query, 40) ?? []).map((t) => ({ label: t.label }));
+  const remarks: Opt[] = (query ? rankTerms(own, presets, query) : mergeSuggestions(own, presets).slice(0, 50))
+    .map((s) => s.label)
     .filter((r) => {
       const k = remarkKey(r);
       if (timingOf(r) || seen.has(k)) return false;

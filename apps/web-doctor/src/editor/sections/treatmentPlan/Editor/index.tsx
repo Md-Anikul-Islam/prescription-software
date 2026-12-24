@@ -88,7 +88,10 @@ const PlanItemEditor = observer(function PlanItemEditor({ ui, item, set }: Secti
         </div>
       )}
       {showDate && <DateInput label="Date" value={item.date} onChange={(date) => set({ date })} />}
-      <NoteInput label={showNext ? "Current plan note" : undefined} value={item.note} onSave={(note) => set({ note: note || undefined })} />
+      <NoteInput
+        label={showNext ? "Current plan note" : undefined}
+        suggest={{ section: physio ? "plan.physio" : "plan", item: item.label }}
+        value={item.note} onSave={(note) => set({ note: note || undefined })} />
       {showNext && (
         <div className="rxe-field-row">
           <NoteInput label="Next plan" placeholder="e.g. remove the cast" value={item.nextPlan} onSave={(v) => set({ nextPlan: v || undefined })} />

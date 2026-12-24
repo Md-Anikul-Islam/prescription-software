@@ -54,7 +54,7 @@ export const DiagnosisEditor = observer(function DiagnosisEditor(props: SectionE
           </div>
           <TeethPicker key={i} ui={ui} value={item.teeth} onChange={(teeth) => doc.updateItem("dx", i, { teeth })} />
           <SidePicker ui={ui} value={item.side} onChange={(side) => doc.updateItem("dx", i, { side })} />
-          <NoteInput value={item.note} onSave={(note) => doc.updateItem("dx", i, { note: note || undefined })} />
+          <NoteInput suggest={{ section: "dx", item: item.label }} value={item.note} onSave={(note) => doc.updateItem("dx", i, { note: note || undefined })} />
         </div>
       )}
     </div>

@@ -15,6 +15,7 @@ import { printWithProfile } from "../../print-profiles/print";
 import type { PrintProfileConfig } from "../../print-profiles/types";
 import { flush, isNetworkError, pendingPrescriptionSign } from "../../sync/engine";
 import { countUses } from "../../doctorData/items";
+import { notesInSection } from "../sections/shared/recentTerms";
 import { newUses } from "../../doctorData/learn";
 import { rememberDose } from "../sections/medicine/model";
 import { useEditor } from "../store/context";
@@ -309,7 +310,7 @@ export function useVisitActions() {
           visit.setSaved(saved);
           void deleteDraft(doctorId, visit.patient!.id);
           content.rx.forEach(rememberDose);
-          countUses(newUses(content, previous));
+          countUses(newUses(content, { previous, patient: visit.patient, knownNotes: notesInSection }));
           markQueueDoneLocal(visit);
           return saved;
         };

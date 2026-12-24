@@ -35,7 +35,7 @@ export const ItemEditor = observer(function ItemEditor({ doc, ui }: SectionEdito
         <span>Side</span>
         <Chips options={SIDES} value={item.side} onPick={(v) => set({ side: v })} />
       </div>
-      <NoteInput value={item.note} onSave={(note) => set({ note: note || undefined })} />
+      <NoteInput suggest={{ section: "cc", item: item.label }} value={item.note} onSave={(note) => set({ note: note || undefined })} />
     </div>
   );
 });

@@ -852,7 +852,8 @@ model DoctorGroup {
 
 /// Small per-doctor records the editor keeps in step across computers
 /// (C-03, C-04), one row per (kind, key):
-///   term   key "<section>|<label>"          a term the doctor uses or typed as their own
+///   term   key "<section>|<label>"          a term the doctor uses or typed as their own ("rxnote" = medicine remarks)
+///   note   key "<section>|<item>|<hash>"    a note they write under an item
 ///   dose   key "b:<brand strength>" or "g:<generic strength>"   their usual dose
 ///   med    key medicine id or "brand|strength|form"             how often they prescribe it
 ///   prefs  key "editor"                     editor layout and tab memory

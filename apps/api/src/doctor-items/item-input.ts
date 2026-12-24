@@ -5,12 +5,12 @@
 
 import { ContentError } from "../prescriptions/content";
 
-export const ITEM_KINDS = ["term", "dose", "med", "prefs"] as const;
+export const ITEM_KINDS = ["term", "note", "dose", "med", "prefs"] as const;
 export type ItemKind = (typeof ITEM_KINDS)[number];
 
 export const MAX_ITEMS_PER_DOCTOR = 20_000;
 const MAX_KEY = 300;
-const MAX_DATA_BYTES: Record<ItemKind, number> = { term: 2_000, dose: 6_000, med: 2_000, prefs: 20_000 };
+const MAX_DATA_BYTES: Record<ItemKind, number> = { term: 2_000, note: 2_000, dose: 6_000, med: 2_000, prefs: 20_000 };
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj | undefined => (v && typeof v === "object" && !Array.isArray(v) ? (v as Obj) : undefined);
@@ -47,6 +47,7 @@ export function cleanKey(kind: ItemKind, v: unknown): string {
   const key = typeof v === "string" ? v.trim().slice(0, MAX_KEY) : "";
   if (!key) throw new ContentError("key is required");
   if (kind === "term" && !/^[a-z.]+\|.+/.test(key)) throw new ContentError('a term key is "<section>|<label>"');
+  if (kind === "note" && !/^[a-z.]+\|.+\|[a-z0-9]+$/.test(key)) throw new ContentError('a note key is "<section>|<item>|<hash>"');
   if (kind === "dose" && !/^[bg]:.+/.test(key)) throw new ContentError('a dose key starts with "b:" (brand) or "g:" (generic)');
   if (kind === "prefs" && key !== "editor") throw new ContentError('the prefs key is "editor"');
   return key;
@@ -60,6 +61,10 @@ export function cleanData(kind: ItemKind, v: unknown): Obj {
     case "term":
       out = compact({ label: str(o.label, 500), labelBn: str(o.labelBn, 500), hint: str(o.hint, 60), termId: str(o.termId, 80) });
       if (!out.label) throw new ContentError("a term needs a label");
+      break;
+    case "note":
+      out = compact({ label: str(o.label, 500), item: str(o.item, 500) });
+      if (!out.label) throw new ContentError("a note needs text");
       break;
     case "dose":
       out = compact({
