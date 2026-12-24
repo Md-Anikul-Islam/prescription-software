@@ -8,7 +8,8 @@
  *                      useCount / lastUsedAt only raise the stored values (moving old local counts up)
  *   doctorItem.delete  { kind, key, updatedAt }                                 tombstone
  *   doctorItem.used    { kind, key, data, at }                                  use count and score + 1, once per op
- *                      (sent when a prescription is saved); creates the item when it is new
+ *                      (sent when a prescription is saved); creates the item when it is new.
+ *                      A deleted item starts again from one use, and a use from before the deletion is ignored
  */
 
 import { BadRequestException, Controller, Get, Injectable, Module, Query, Req, UseGuards } from "@nestjs/common";
@@ -91,11 +92,22 @@ export class DoctorItemsService {
         await this.prisma.doctorItem.create({ data: { doctorId, kind, key, data, clientUpdatedAt: at, useCount: 1, lastUsedAt: at, score: 1, scoreAt: at } });
         return {};
       }
+      if (prev.deletedAt) {
+        // A use saved offline before the doctor removed the item does not bring it back.
+        if (at <= prev.clientUpdatedAt) return {};
+        // Used again after that: it is new, and does not return to its old place.
+        const data = cleanData(kind, p.data) as Prisma.InputJsonObject;
+        const back = await this.prisma.doctorItem.updateMany({
+          where: { id: prev.id, deletedAt: prev.deletedAt },
+          data: { data, useCount: 1, lastUsedAt: at, score: 1, scoreAt: at, deletedAt: null },
+        });
+        if (back.count) return {};
+        continue;
+      }
       const done = await this.prisma.doctorItem.updateMany({
-        // Counted again from the start if another computer counted a use in between.
-        where: { id: prev.id, useCount: prev.useCount },
-        // Using an item brings it back if it was deleted on another computer.
-        data: { useCount: { increment: 1 }, lastUsedAt: maxDate(prev.lastUsedAt, at), deletedAt: null, ...addUse({ score: prev.score, scoreAt: prev.scoreAt }, at) },
+        // Counted again from the start if another computer counted a use, or removed the item, in between.
+        where: { id: prev.id, useCount: prev.useCount, deletedAt: null },
+        data: { useCount: { increment: 1 }, lastUsedAt: maxDate(prev.lastUsedAt, at), ...addUse({ score: prev.score, scoreAt: prev.scoreAt }, at) },
       });
       if (done.count) return {};
     }

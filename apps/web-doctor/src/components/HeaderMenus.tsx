@@ -273,6 +273,9 @@ export function DoctorMenu({ session, onSignOut }: { session: DoctorSession; onS
           <Link to="/profile" className="hdr-item" onClick={close}>
             {tr("myProfile")}
           </Link>
+          <Link to="/my-items" className="hdr-item" onClick={close}>
+            {tr("myItems")}
+          </Link>
           <Link to="/billing" className="hdr-item" onClick={close}>
             {tr("clinicPlan")}
           </Link>
