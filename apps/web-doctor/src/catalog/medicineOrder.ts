@@ -1,11 +1,9 @@
 /**
  * The order of medicine search results (pure):
- *   0  the brand typed in full
- *   1  sponsored (pharma bind) medicines related to the search
+ *   0  sponsored (pharma bind) medicines related to the search (always first)
+ *   1  the brand typed in full
  *   2  the doctor's own medicines, highest score first
  *   3  the rest of the catalogue, in the order given (match, platform score)
- * The full brand name comes before a sponsored one, so Enter never adds a
- * different medicine than the one typed.
  * Same rule as apps/api/src/medicines/medicine-order.ts (online search).
  */
 
@@ -49,7 +47,7 @@ export function orderMedicines<T extends Med>(list: T[], query: string, by: { sp
   return list
     .map((m, i) => {
       const own = by.own(m);
-      const group = q && norm(m.brand) === q ? 0 : by.sponsored(m) ? 1 : own > 0 ? 2 : 3;
+      const group = by.sponsored(m) ? 0 : q && norm(m.brand) === q ? 1 : own > 0 ? 2 : 3;
       return { m, i, own, group };
     })
     .sort((a, b) => a.group - b.group || b.own - a.own || a.i - b.i)
