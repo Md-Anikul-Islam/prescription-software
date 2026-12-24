@@ -196,8 +196,10 @@ Dependencies that block others: **F-02 (content types) and F-03 (migration) on d
   - These forms show headings that open one at a time; a closed heading shows the line it prints. The eye exam, foot check, pulses and limb are right / left tables. ENT and gynae keep every heading open.
   - A doctor can have several forms: breast exam also for gynae and surgery, diabetes forms also for endocrine doctors.
   - Results: target height, ASDAS (CRP under 2 mg/L counts as 2) and carboplatin (Calvert with Cockcroft-Gault, clearance capped at 125 mL/min, adults only). The carboplatin dose is added only on click, follows the weight and age, and is removed when an input is missing.
+  - **Oncology, compared again with DigitalRx `new-print`:** Treatment plan has an "Oncology treatment" tab (chemotherapy, immunotherapy, targeted and hormonal therapy with catalogue medicines, dose, schedule, cycle and dates; radiotherapy; surgery). It prints under its own heading above Advice. Diagnosis has a "Cancer staging" tab (TNM, AJCC, FIGO, PSA and Gleason; the doctor chooses the stage). The history has histopathology reports and therapy dates.
+  - Treatment medicines go through the allergy, interaction and duplicate checks. A serious alert about one medicine (allergy, pregnancy, kidney) blocks saving until the doctor gives a reason, kept in the form. One about a pair of medicines is asked about at save. "Repeat last visit" keeps the medicines and doses, and drops the reason, cycle, dates, radiotherapy and surgery.
   - A new form is also listed in the API (`PATIENT_FORMS` in `doctor-groups/group-input.ts`), so groups never keep it.
-- **Not done yet:** DigitalRx's heart, chest X-ray, rectum and eye pictures, the TNM picker, the oncology treatment section, and the DMARD and vaccination charts. The option lists need a clinical review. The classic pad prints teeth as text and has no diagrams.
+- **Not done yet:** DigitalRx's heart, chest X-ray, rectum and eye pictures, the stage worked out from T, N and M, and the DMARD and vaccination charts. The option lists need a clinical review. The classic pad prints teeth as text and has no diagrams.
 
 ### Phase 4: Save, preview, print (Tier 1 part)
 
