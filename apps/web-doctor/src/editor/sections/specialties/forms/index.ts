@@ -1,13 +1,16 @@
 import type { RxContentV2 } from "../../../content.ts";
 import { breastExam, breastHistory } from "../breast/forms.ts";
 import { cardiacExam, cardiacHistory } from "../cardiology/forms.ts";
+import { diabeticFootExam, diabetesHistory } from "../diabetology/forms.ts";
 import type { DiagramId } from "../diagrams.ts";
 import type { EditorSpecialty } from "../doctorSpecialty.ts";
+import { endocrineExam, endocrineHistory } from "../endocrinology/forms.ts";
 import { entExam } from "../ent/exam.ts";
 import { eyeExam, eyeHistory } from "../eye/forms.ts";
 import { gyneExam } from "../gynecology/exam.ts";
 import { gyneHistory } from "../gynecology/history.ts";
 import { oncologyExam, oncologyHistory } from "../oncology/forms.ts";
+import { childExam, childHistory } from "../paediatrics/forms.ts";
 import { vascularExam } from "../vascular/forms.ts";
 import { blockAt, formLines, formSheet, hasSheet, type FormLine } from "./lines.ts";
 import type { FormPatient, SpecialtyForm } from "./types.ts";
@@ -32,6 +35,12 @@ export const SPECIALTY_FORMS: readonly SpecialtyForm[] = [
   oncologyHistory,
   cardiacExam,
   cardiacHistory,
+  diabeticFootExam,
+  diabetesHistory,
+  endocrineExam,
+  endocrineHistory,
+  childExam,
+  childHistory,
   vascularExam,
 ];
 
