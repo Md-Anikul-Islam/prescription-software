@@ -1,9 +1,11 @@
 import type { RxContentV2 } from "../../../content.ts";
+import { breastExam, breastHistory } from "../breast/forms.ts";
 import type { DiagramId } from "../diagrams.ts";
 import type { EditorSpecialty } from "../doctorSpecialty.ts";
 import { entExam } from "../ent/exam.ts";
 import { gyneExam } from "../gynecology/exam.ts";
 import { gyneHistory } from "../gynecology/history.ts";
+import { oncologyExam, oncologyHistory } from "../oncology/forms.ts";
 import { blockAt, formLines, formSheet, hasSheet, type FormLine } from "./lines.ts";
 import type { FormPatient, SpecialtyForm } from "./types.ts";
 
@@ -19,6 +21,10 @@ export const SPECIALTY_FORMS: readonly SpecialtyForm[] = [
   entExam,
   gyneExam,
   gyneHistory,
+  breastExam,
+  breastHistory,
+  oncologyExam,
+  oncologyHistory,
 ];
 
 /** Examination forms: findings of one visit, so they are not repeated with "last visit". */
