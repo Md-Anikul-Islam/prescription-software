@@ -51,6 +51,13 @@ const stage = (id: "ajcc" | "figo", system: string, editions: string[]): FormBlo
   },
 });
 
+/** "ER positive (80%)" */
+const receptor = (s: SpecialtySheet, id: "er" | "pr", name: string) => {
+  const pct = val(s, `${id}Percent`);
+  const v = join([val(s, id).toLowerCase(), pct && (val(s, id) ? `(${pct}%)` : `${pct}%`)], " ");
+  return v && `${name} ${v}`;
+};
+
 const GLEASON = ["3", "4", "5"];
 
 /**
@@ -62,7 +69,7 @@ export const oncologyStaging: SpecialtyForm = {
   id: "oncology-staging",
   title: "Cancer staging",
   section: "dx",
-  specialties: ["oncology"],
+  specialties: ["oncology", "breast"],
   lineBase: -660,
   collapsed: true,
   blocks: [
@@ -94,6 +101,29 @@ export const oncologyStaging: SpecialtyForm = {
         const [a, b] = [num(s, "gleason1"), num(s, "gleason2")];
         return join([val(s, "psa") && `PSA ${val(s, "psa")} ng/mL`, a > 0 && b > 0 && `Gleason ${a + b} (${a} + ${b})`, val(s, "gradeGroup") && `grade group ${val(s, "gradeGroup")}`]);
       },
+    },
+    {
+      id: "receptors",
+      title: "Receptors (ER, PR, HER2)",
+      shown: (s) => val(s, "cancer").toLowerCase() === "breast",
+      fields: [
+        { id: "er", label: "ER", kind: "chips", options: ["Positive", "Negative"], row: "ER" },
+        { id: "erPercent", label: "%", kind: "number", row: "ER" },
+        { id: "pr", label: "PR", kind: "chips", options: ["Positive", "Negative"], row: "PR" },
+        { id: "prPercent", label: "%", kind: "number", row: "PR" },
+        { id: "her2", label: "HER2 (IHC)", kind: "chips", options: ["0", "1+", "2+", "3+"] },
+        { id: "her2Ish", label: "HER2 FISH", kind: "chips", options: ["Amplified", "Not amplified"] },
+        { id: "ki67", label: "Ki-67", kind: "number", unit: "%" },
+      ],
+      hint: (s) => (val(s, "her2") === "2+" && !val(s, "her2Ish") ? "HER2 2+ is equivocal: add the FISH result when it is back." : ""),
+      text: (s) =>
+        join([
+          receptor(s, "er", "ER"),
+          receptor(s, "pr", "PR"),
+          val(s, "her2") && `HER2 ${val(s, "her2")}`,
+          val(s, "her2Ish") && `HER2 FISH ${val(s, "her2Ish").toLowerCase()}`,
+          val(s, "ki67") && `Ki-67 ${val(s, "ki67")}%`,
+        ]),
     },
     stage("ajcc", "AJCC", ["8th edition", "7th edition"]),
     stage("figo", "FIGO", ["2023", "2021", "2018", "2014"]),

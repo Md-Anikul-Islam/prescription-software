@@ -262,6 +262,17 @@ describe("added calculators and fields", () => {
     const one = { appearanceR: "1", pulseR: "2", grimaceR: "1", activityR: "1", respirationR: "2" };
     assert.deepEqual(texts(childExam, { ...one, pulseL: "2" }), ["APGAR: 7/10 at 1 min"]);
   });
+  it("writes receptors for breast cancer only", () => {
+    const s = { cancer: "Breast", er: "Positive", erPercent: "80", pr: "Negative", her2: "2+", her2Ish: "Amplified", ki67: "20" };
+    assert.deepEqual(texts(oncologyStaging, s), ["Breast cancer", "ER positive (80%), PR negative, HER2 2+, HER2 FISH amplified, Ki-67 20%"]);
+    assert.deepEqual(texts(oncologyStaging, { ...s, cancer: "Lung" }), ["Lung cancer"]);
+  });
+  it("writes BI-RADS by side and the glaucoma findings", () => {
+    assert.deepEqual(texts(breastExam, { biradsR: "4A", biradsL: "2", imagingType: "Mammogram", imagingDate: "2026-12-20" }), ["Mammogram, 20/12/2026, BI-RADS: right 4A; left 2"]);
+    assert.deepEqual(texts(eyeExam, { cdrR: "0.7", cdrL: "0.4", cctR: "540", targetIopR: "15" }), ["Glaucoma: Cup:disc ratio R 0.7, L 0.4; Corneal thickness R 540 µm; Target IOP R 15 mmHg"]);
+    const hint = eyeExam.blocks.find((b) => b.id === "glaucoma")!.hint!;
+    assert.equal(hint({ iopR: "22", targetIopR: "15", iopL: "12", targetIopL: "15" }, TODAY), "IOP is above target: R 22 mmHg.");
+  });
 });
 
 describe("cancer staging", () => {

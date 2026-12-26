@@ -1,5 +1,5 @@
 import type { SpecialtySheet } from "../../../content.ts";
-import { byRow, join, named, PRESENT, sided, val } from "../forms/text.ts";
+import { byRow, join, named, num, PRESENT, sided, val } from "../forms/text.ts";
 import type { FormField, SpecialtyForm } from "../forms/types.ts";
 
 const EYES = ["Right (OD)", "Left (OS)"] as const;
@@ -33,6 +33,13 @@ const motility = [
   row("angleAfter", "Angle after indentation", ANGLE),
   row("spt", "SPT", ["Patent", "Blocked"]),
 ];
+const glaucoma = [
+  row("cdr", "Cup:disc ratio", [], { kind: "number", placeholder: "0.3" }),
+  row("cct", "Corneal thickness", [], { kind: "number", unit: "µm" }),
+  row("targetIop", "Target IOP", [], { kind: "number", unit: "mmHg" }),
+];
+/** Eyes whose pressure is above the target, for the doctor to see at once. */
+const overTarget = (s: SpecialtySheet) => (["R", "L"] as const).filter((e) => num(s, `iop${e}`) > num(s, `targetIop${e}`));
 const glasses = [row("sph", "SPH", ["Plano"], { unit: "D", placeholder: "-1.25" }), row("cyl", "CYL", [], { unit: "D", placeholder: "-0.50" }), row("axis", "Axis", [], { kind: "number", unit: "°" }), row("gva", "V/A", ACUITY)];
 
 /** "1.5" → "+1.50 D", "-2" → "-2.00 D"; "Plano" and other words stay as typed. */
@@ -69,6 +76,18 @@ export const eyeExam: SpecialtyForm = {
       title: "Posterior segment",
       fields: [{ id: "posterior", label: "Finding", kind: "text", bare: true }],
       text: (s) => named("Posterior segment", val(s, "posterior")),
+    },
+    {
+      id: "glaucoma",
+      title: "Glaucoma",
+      sides: EYES,
+      fields: sided(glaucoma),
+      text: byRow("Glaucoma", glaucoma),
+      hint: (s) =>
+        join([
+          overTarget(s).length > 0 && `IOP is above target: ${overTarget(s).map((e) => `${e} ${val(s, `iop${e}`)} mmHg`).join(", ")}.`,
+          (["R", "L"] as const).some((e) => num(s, `cdr${e}`) > 1) && "The cup:disc ratio goes from 0 to 1.",
+        ], " "),
     },
     {
       id: "glasses",
