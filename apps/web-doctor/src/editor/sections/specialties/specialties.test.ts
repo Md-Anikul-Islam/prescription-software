@@ -4,6 +4,8 @@ import { describe, it } from "node:test";
 import { cleanTeeth, splitTeeth, teethCross, toggleTooth, withTeeth } from "./dentistry/teeth.ts";
 import { editorSpecialty } from "./doctorSpecialty.ts";
 import { entDiagrams, entExam, toggleSeptum } from "./ent/exam.ts";
+import { cardiacExam, cha2ds2Vasc } from "./cardiology/forms.ts";
+import { childExam } from "./paediatrics/forms.ts";
 import { perSizeDose } from "./oncology/dose.ts";
 import { breastExam } from "./breast/forms.ts";
 import { targetHeight } from "./endocrinology/forms.ts";
@@ -242,6 +244,23 @@ describe("chemotherapy dose", () => {
     const c = at({ chemoMed2mg: "227 mg", chemoMed2percent: "80", chemoRegimen: "AC-T", chemoDay: "1" });
     dropVisitFields(c);
     assert.deepEqual(c.specialty[id], { chemoMed2name: "Paclitaxel", chemoMed2dose: "175 mg/m2", chemoMed2percent: "80", chemoRegimen: "AC-T" });
+  });
+});
+
+describe("added calculators and fields", () => {
+  const p: FormPatient = { ageYears: 70, sex: "female", weightKg: 60, heightCm: 158 };
+  it("counts CHA2DS2-VASc with age and sex from the patient", () => {
+    assert.equal(cha2ds2Vasc({ afRisks: "Hypertension|Stroke, TIA or embolism" }, p).value, "5 (hypertension, stroke, TIA or embolism, age 65-74, female)");
+    assert.equal(cha2ds2Vasc({}, { ...p, ageYears: 50, sex: "male" }).value, "0");
+    assert.deepEqual(cha2ds2Vasc({}, { ...p, ageYears: null, sex: "" }).needs, ["age", "sex"]);
+  });
+  it("writes QTc from QT and rate", () => {
+    assert.deepEqual(texts(cardiacExam, { qt: "400", ecgRate: "75" }), ["ECG: QT 400 ms, rate 75 bpm, QTc 447 ms (Bazett)"]);
+    assert.deepEqual(texts(cardiacExam, { qt: "400" }), ["ECG: QT 400 ms"]);
+  });
+  it("scores APGAR only from a full column", () => {
+    const one = { appearanceR: "1", pulseR: "2", grimaceR: "1", activityR: "1", respirationR: "2" };
+    assert.deepEqual(texts(childExam, { ...one, pulseL: "2" }), ["APGAR: 7/10 at 1 min"]);
   });
 });
 
