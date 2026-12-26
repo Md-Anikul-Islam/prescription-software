@@ -241,6 +241,14 @@ export class AuthService {
         where: { id: owner.id },
         data: { clinicId: clinic.id },
       });
+      if (ownerRole === Role.DOCTOR) {
+        const chamber = await tx.chamber.create({
+          data: { name: dto.clinicName.trim() },
+        });
+        await tx.userChamber.create({
+          data: { userId: owner.id, chamberId: chamber.id },
+        });
+      }
       const subscription = await tx.subscription.create({
         data: {
           clinicId: clinic.id,
@@ -381,13 +389,29 @@ export class AuthService {
       }
       throw err;
     }
+    let chamber = await this.prisma.chamber.findFirst({
+      where: {
+        isActive: true,
+        users: { some: { user: { clinicId: clinic.id } } },
+      },
+      select: { id: true },
+    });
+    if (!chamber) {
+      chamber = await this.prisma.chamber.create({
+        data: { name: clinic.name },
+        select: { id: true },
+      });
+    }
+    await this.prisma.userChamber.create({
+      data: { userId: user.id, chamberId: chamber.id },
+    });
     await this.prisma.auditLog.create({
       data: {
         actorId: user.id,
         action: "user.create",
         entityType: "User",
         entityId: user.id,
-        meta: { via: "store.register-staff", role: user.role, clinicId: clinic.id },
+        meta: { via: "store.register-staff", role: user.role, clinicId: clinic.id, chamberId: chamber.id },
       },
     });
 
