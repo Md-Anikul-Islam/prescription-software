@@ -3154,6 +3154,106 @@ body:has(.rxe-panel) .helper-dock {
   gap: 6px 14px;
 }
 
+/* Dose guide: the line under a medicine, and the tab of the ☰ menu. */
+.rxe-dosehint {
+  display: grid;
+  gap: 4px;
+  padding-left: 27px;
+}
+
+.rxe-dosehint-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-left: 3px solid var(--brand);
+  border-radius: 4px;
+  background: var(--brand-soft);
+  font-size: 0.82rem;
+}
+
+.rxe-dosehint-row.is-check {
+  border-left-color: #b7791f;
+  background: #fdf6e3;
+  color: #6b4a10;
+}
+
+.rxe-dosehint-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.rxe-dosehint-btn {
+  flex: none;
+  min-height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--brand);
+  border-radius: 4px;
+  background: var(--brand);
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+
+.rxe-dosehint-btn.is-plain {
+  background: var(--surface);
+  color: var(--brand);
+}
+
+.rxe-guide {
+  display: grid;
+  gap: 6px;
+}
+
+.rxe-guide-row {
+  display: grid;
+  grid-template-columns: 76px 1fr auto;
+  gap: 10px;
+  align-items: start;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.rxe-guide-row.is-on {
+  border-radius: 6px;
+  background: var(--brand-soft);
+}
+
+.rxe-guide-label {
+  color: var(--ink-2);
+}
+
+.rxe-guide-row.is-on .rxe-guide-label {
+  color: var(--brand);
+  font-weight: 700;
+}
+
+.rxe-guide-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.rxe-guide-missing {
+  color: #8a5a00;
+}
+
+.rxe-guide .rxe-sugg-btn:disabled {
+  background: transparent;
+  color: var(--ink-2);
+  border-color: var(--line);
+  cursor: default;
+}
+
+.rxe-guide-own summary {
+  padding: 4px 8px;
+  color: var(--brand);
+  cursor: pointer;
+}
+
 .rxe-child {
   display: grid;
   gap: 8px;

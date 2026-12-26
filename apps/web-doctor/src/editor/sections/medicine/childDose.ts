@@ -1,5 +1,5 @@
 import type { RxLine } from "../../content";
-import { computePedDose, isPediatricAge } from "../../../lib/pedDose.ts";
+import { computePedDose, isPediatricAge, roundMg, roundMl } from "../../../lib/pedDose.ts";
 import { joinSlots, parseSlots } from "./dose.ts";
 
 export { isPediatricAge };
@@ -13,10 +13,14 @@ export function mgPerMl(strength: string): number | null {
 
 export type ChildDose = { mg: number; ml: number | null };
 
-/** One dose for this weight: mg, and mL when the strength per mL is known. */
-export function childDose(weightKg: number | null, mgPerKg: number, perMl: number | null): ChildDose | null {
-  const r = weightKg ? computePedDose({ weightKg, mgPerKg, liquidMgPer5ml: perMl ? perMl * 5 : null }) : null;
-  return r && { mg: r.totalMg, ml: perMl ? Math.round((r.totalMg / perMl) * 10) / 10 : null };
+/** One dose for this weight: mg, and mL when the strength per mL is known. Never over `maxMg`. */
+export function childDose(weightKg: number | null, mgPerKg: number, perMl: number | null, maxMg?: number | null): ChildDose | null {
+  if (!weightKg || !computePedDose({ weightKg, mgPerKg })) return null;
+  const exact = weightKg * mgPerKg;
+  const capped = !!maxMg && exact > maxMg;
+  const mg = capped ? maxMg : exact;
+  const d = { mg: roundMg(mg, capped), ml: perMl ? roundMl(mg / perMl, capped) : null };
+  return d.mg > 0 && d.ml !== 0 ? d : null;
 }
 
 /** A child's mL or mg goes with their weight, so it is not kept as the doctor's usual dose for the next patient. */

@@ -29,7 +29,8 @@ import { rankTerms } from "../../shared/rankTerms";
 import { loadRecent, mergeSuggestions } from "../../shared/recentTerms";
 import { joinRemarks, remarkKey, splitRemarks, timingOf } from "../remarks";
 import { isFood, splitTimings, timingLabelBn, toggleTiming } from "../timing";
-import { MedicineMenu } from "./MedicineMenu";
+import { DoseHint } from "./DoseGuide";
+import { MedicineMenu, type MenuTab } from "./MedicineMenu";
 import { MedicinePicker } from "./MedicinePicker";
 import { Pill, useFitPopover, type PillOption } from "./Pill";
 
@@ -65,6 +66,8 @@ export const MedicineCard = observer(function MedicineCard({
   // Bumped when a step is removed, so surviving steps remount instead of
   // inheriting the removed step's DoseField state (its touched slots).
   const [stepEpoch, setStepEpoch] = useState(0);
+  /** The open tab of the ☰ menu; the dose hint opens it at the guide. */
+  const [menu, setMenu] = useState<MenuTab | null>(null);
 
   return (
     <div className={`rxe-mcard${active ? " is-active" : ""}`} data-rx-index={index}>
@@ -126,7 +129,7 @@ export const MedicineCard = observer(function MedicineCard({
               </button>
             </span>
           )}
-          <MedicineMenu doc={doc} index={index} />
+          <MedicineMenu doc={doc} index={index} tab={menu} setTab={setMenu} />
           <button
             type="button"
             className="rxe-mcard-x"
@@ -143,6 +146,7 @@ export const MedicineCard = observer(function MedicineCard({
       </div>
 
       <SigRow line={line} set={set} />
+      <DoseHint doc={doc} index={index} onMore={() => setMenu("guide")} />
 
       {steps.map((_, si) => (
         <StepRow key={`${stepEpoch}-${si}`} doc={doc} index={index} si={si} onRemoved={() => setStepEpoch((e) => e + 1)} />
@@ -159,8 +163,8 @@ export const MedicineCard = observer(function MedicineCard({
   );
 });
 
-/** The sig line in print order: Dose · Unit · For · When & remarks. Shared by the first dose and each later step. */
-function SigRow({ line, set }: { line: RxLine; set: (p: Partial<RxLine>) => void }) {
+/** The sig line in print order: Dose · Unit · For · When & remarks. Shared by the first dose and each later step. An observer, so the unit follows a dose applied from the menu or the dose guide. */
+const SigRow = observer(function SigRow({ line, set }: { line: RxLine; set: (p: Partial<RxLine>) => void }) {
   return (
     <div className="rxe-mcard-sig">
       <DoseField line={line} set={set} />
@@ -182,7 +186,7 @@ function SigRow({ line, set }: { line: RxLine; set: (p: Partial<RxLine>) => void
       </Field>
     </div>
   );
-}
+});
 
 const JOINER_OPTIONS = [...JOINER_CHOICES.map((j) => ({ value: j, label: j })), { value: "", label: "None" }];
 

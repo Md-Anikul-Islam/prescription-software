@@ -1,6 +1,8 @@
 import { getItem, putItem } from "../../../doctorData/items";
 import type { DoseSource, RxContentV2, RxLine } from "../../content";
+import { normalizeForm, unitForForm } from "./forms";
 
+export { normalizeForm, unitForForm };
 export type { DoseSource, RxLine };
 
 /** A new Rx line for a picked medicine; dose fields come from the default resolution order (E-12). */
@@ -27,42 +29,6 @@ export function countMedicines(c: RxContentV2): number {
 /** A dose taken from the standard rule must be confirmed by the doctor (FEATURE_PLAN §5.6). */
 export function needsDoseCheck(line: RxLine): boolean {
   return line.doseSource === "standard" && !line.confirmed;
-}
-
-/** Catalogue form ("Tablet", "Syrup"…) to the pad's short form key. */
-export function normalizeForm(form: string): string {
-  const f = form.trim().toLowerCase();
-  if (!f) return "";
-  if (f.startsWith("tab")) return "tab";
-  if (f.startsWith("cap")) return "cap";
-  if (f.startsWith("syr")) return "syrup";
-  if (f.startsWith("susp")) return "susp";
-  if (f.startsWith("inj")) return "inj";
-  if (f.includes("drop")) return "drop";
-  if (f.startsWith("cream")) return "cream";
-  if (f.startsWith("oint")) return "oint";
-  if (f.includes("inhal")) return "inhaler";
-  if (f.startsWith("supp")) return "supp";
-  return f;
-}
-
-/** The dose unit that goes with a form. */
-export function unitForForm(form: string): string {
-  switch (form) {
-    case "syrup":
-    case "susp":
-      return "teaspoon";
-    case "drop":
-      return "drop";
-    case "inhaler":
-      return "puff";
-    case "inj":
-    case "cream":
-    case "oint":
-      return "";
-    default:
-      return "tablet";
-  }
 }
 
 type UsualDose = Pick<RxLine, "dose" | "unit" | "timing" | "duration">;
