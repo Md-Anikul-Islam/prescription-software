@@ -201,7 +201,7 @@ Dependencies that block others: **F-02 (content types) and F-03 (migration) on d
   - A new form is also listed in the API (`PATIENT_FORMS` in `doctor-groups/group-input.ts`), so groups never keep it.
 - **Dose calculation and missing fields (2026-12-26),** after comparing with other prescription software:
   - Chemotherapy has a regimen name, cycle and day. A dose typed as mg/m2 or mg/kg is worked out from this visit's height and weight (Mosteller BSA, rounded to two decimals), with a percentage to give and its reason. "Use" prints the mg; it is never applied by itself. A used dose follows the vitals, and is removed when it can no longer be worked out. "Repeat last visit" keeps the regimen and the reduction, and drops the mg, cycle and day. Vincristine over 2 mg shows a caution.
-  - The medicine ☰ menu has a "Child dose" tab for patients under 12 (mg/kg per dose, mL from the strength). A child's mL or mg dose is not remembered as the doctor's usual dose.
+  - The medicine ☰ menu has a child dose calculator for patients under 12 (mg/kg per dose, mL from the strength), now inside its **Dose guide** tab. A child's mL or mg dose is not remembered as the doctor's usual dose.
   - The calculators that only the old workbench had: GCS in the O/E row, QTc and CHA2DS2-VASc in the cardiology exam, APGAR in the child exam.
   - Breast: BI-RADS in the breast exam; ER, PR, HER2 and Ki-67 in Cancer staging, now also for breast surgeons. Eye: cup:disc ratio, corneal thickness and target IOP.
 - **Not done yet:** saved chemotherapy regimens, growth charts, the EPI vaccine schedule, trend graphs, DigitalRx's heart, chest X-ray, rectum and eye pictures, the stage worked out from T, N and M, and the DMARD and vaccination charts. The option lists need a clinical review. The classic pad prints teeth as text and has no diagrams.
@@ -241,7 +241,7 @@ Dependencies that block others: **F-02 (content types) and F-03 (migration) on d
 
 | ID | Task | Owner | Est. | Done when |
 |---|---|---|---|---|
-| R-01 | Dose suggestion panel: adult/child (mg/kg → ml by brand concentration and weight), kidney (creatinine), pregnancy; Use standard dose (§5.6). | C | 1.5 | A child dose for a syrup is computed from weight. |
+| R-01 | Dose suggestion panel: adult/child (mg/kg → ml by brand concentration and weight), kidney (creatinine), pregnancy; Use standard dose (§5.6). **Code done 2026-12-27:** hint line under the medicine and **Dose guide** tab, from the admin dose rules (`medicine/doseGuide.ts`, `catalog/doseRules.ts`). No dose is seeded: the clinical reviewer still has to enter the rules (M-04). Not built: filling the standard dose by itself when a medicine is picked. | C | 1.5 | A child dose for a syrup is computed from weight. |
 | R-02 | Alternatives: same generic + form + strength, A–Z or price, Switch keeps dose, Set as usual. | C | 1 | Switching a brand keeps the dose and the "usual" mark moves. |
 | R-03 | Doctor favourites/hide from suggestions (§7.4). | B | 0.5 | A starred item stays on top. A hidden item only appears when searched. |
 
