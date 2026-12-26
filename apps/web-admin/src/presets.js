@@ -732,6 +732,46 @@ async function renderGroups(ctx) {
 // Dose rules (standard dose per generic)
 // ---------------------------------------------------------------------------
 
+/** Child, kidney and pregnancy fields: in the add form, and under a rule in the table. */
+const DOSE_GUIDE_FIELDS = [
+  { title: "Child (under 12)", fields: [
+    { key: "childMgPerKg", label: "mg/kg, one dose", num: true, max: 100 },
+    { key: "childTimes", label: "Times a day", num: true, max: 4 },
+    { key: "childMaxMg", label: "Most mg, one dose", num: true, max: 100000 },
+    { key: "childNote", label: "Note" },
+  ] },
+  { title: "Kidney", fields: [
+    { key: "renalEgfrBelow", label: "Show if eGFR under", num: true, max: 150 },
+    { key: "renalNote", label: "Advice" },
+  ] },
+  { title: "Pregnancy", fields: [{ key: "pregnancyNote", label: "Advice" }] },
+];
+
+function doseGuideFieldsHtml(esc, r = {}) {
+  return `<div class="dose-guide">${DOSE_GUIDE_FIELDS.map(
+    (g) => `<fieldset><legend>${g.title}</legend>${g.fields
+      .map((f) => `<label class="${f.num ? "" : "grow"}"><span>${f.label}</span><input data-guide="${f.key}" ${f.num ? `type="number" step="${f.key === "childTimes" ? 1 : "any"}" min="0" max="${f.max}"` : 'maxlength="500"'} value="${esc(r[f.key] ?? "")}" /></label>`)
+      .join("")}</fieldset>`
+  ).join("")}</div>`;
+}
+
+/** Which advice a rule has, so a missing one is seen without opening the row. */
+function doseGuideBadges(r) {
+  const has = [(r.childMgPerKg || r.childNote) && "Child", r.renalNote && "Kidney", r.pregnancyNote && "Pregnancy"].filter(Boolean);
+  return has.length ? `<div class="muted small">${has.join(" · ")}</div>` : "";
+}
+
+/** The fields as the API takes them: an empty number is null, which clears it. */
+function readDoseGuide(root) {
+  const out = {};
+  for (const input of root.querySelectorAll("[data-guide]")) {
+    if (input.validity.badInput) throw new Error("Child and kidney limits must be numbers.");
+    const v = input.value.trim();
+    out[input.dataset.guide] = input.type === "number" ? (v ? Number(v) : null) : v;
+  }
+  return out;
+}
+
 async function renderDoseRules(ctx) {
   const box = document.getElementById("preset-list");
   const esc = ctx.escHtml;
@@ -752,7 +792,8 @@ async function renderDoseRules(ctx) {
   ui.dosePage = page.page;
 
   box.innerHTML = `
-    <p class="muted small">Standard doses by generic name (e.g. top 300 generics). Auto-fills dose, duration, and meal instructions when a doctor picks a medicine.</p>
+    <p class="muted small">What doctors see in the <strong>Dose guide</strong> of a medicine: the standard dose, and advice for children, kidney disease and pregnancy. Nothing is filled in for the doctor: they press Use, then confirm the dose. Enter only what your clinical reviewer has checked.</p>
+    <p class="muted small">Write the generic exactly as in the medicine list, salt included. A rule without a form gives doses for tablets, capsules, syrups and suspensions only; for an injection, drop or cream write the form.</p>
     <form id="dose-filter" class="list-toolbar preset-toolbar">
       <label class="grow"><span>Search</span><input name="q" type="search" value="${esc(ui.doseQ)}" placeholder="Generic, form, strength, dose…" /></label>
       <label><span>Show</span><select name="active">
@@ -768,11 +809,12 @@ async function renderDoseRules(ctx) {
         <input name="generic" placeholder="Generic, e.g. Paracetamol" required />
         <input name="form" placeholder="Form (Tablet, Syrup)" class="compact" />
         <input name="strength" placeholder="Strength (500mg)" class="compact" />
-        <input name="dose" placeholder="Dose (1+0+1)" required class="compact" />
+        <input name="dose" placeholder="Dose (1+0+1)" class="compact" />
         <input name="duration" placeholder="Duration (5 days)" class="compact" />
         <input name="meal" placeholder="Meal (After meal)" class="compact" />
         <input name="route" placeholder="Route (Oral)" class="compact" />
         <input name="note" placeholder="Note (optional)" />
+        ${doseGuideFieldsHtml(esc)}
         <button type="submit">Add</button>
         <span class="muted small" id="dose-add-msg"></span>
       </form>
@@ -780,7 +822,10 @@ async function renderDoseRules(ctx) {
     <details class="preset-add">
       <summary class="small"><strong>Import dose rules JSON (bulk)</strong></summary>
       <form id="dose-import" class="stack" style="margin-top:8px;">
-        <p class="muted small">Upload a JSON array of <code>[{"generic":"Paracetamol","form":"Tablet","strength":"500mg","dose":"1+1+1","duration":"5 days","meal":"After meal"}]</code>.</p>
+        <p class="muted small">Upload a JSON array of <code>[{"generic":"Paracetamol","form":"Tablet","strength":"500mg","dose":"1+1+1","duration":"5 days","meal":"After meal"}]</code>.
+        Optional for special patients: <code>childMgPerKg</code> (one dose), <code>childTimes</code> (1 to 4 a day), <code>childMaxMg</code> (one dose), <code>childNote</code>, <code>renalEgfrBelow</code>, <code>renalNote</code>, <code>pregnancyNote</code>.
+        Overwriting keeps these when the file does not have them.</p>
+        <ul class="small error" id="dose-import-skipped"></ul>
         <div class="form-inline">
           <input name="file" type="file" accept=".json,application/json" required />
           <label class="small"><input name="overwrite" type="checkbox" /> Overwrite existing</label>
@@ -799,7 +844,7 @@ async function renderDoseRules(ctx) {
               ? page.items
                   .map(
                     (r) => `<tr data-id="${esc(r.id)}" class="${r.isActive ? "" : "is-locked-row"}">
-                <td><strong>${esc(r.generic)}</strong></td>
+                <td><strong>${esc(r.generic)}</strong>${doseGuideBadges(r)}</td>
                 <td class="small">${esc([r.form, r.strength].filter(Boolean).join(" · ") || "—")}</td>
                 <td><input class="dose compact" value="${esc(r.dose)}" /></td>
                 <td><input class="duration compact" value="${esc(r.duration)}" /></td>
@@ -808,10 +853,12 @@ async function renderDoseRules(ctx) {
                 <td>${r.isActive ? '<span class="badge ok">Shown</span>' : '<span class="badge bad">Hidden</span>'}</td>
                 <td class="row-actions dense-actions">
                   <button type="button" class="save secondary">Save</button>
+                  <button type="button" class="guide secondary" aria-expanded="false">Child, kidney, pregnancy</button>
                   <button type="button" class="toggle secondary">${r.isActive ? "Hide" : "Show"}</button>
                   <button type="button" class="del secondary">Delete</button>
                 </td>
-              </tr>`
+              </tr>
+              <tr class="dose-guide-row" hidden><td colspan="8">${doseGuideFieldsHtml(esc, r)}<span class="muted small">Press Save above to keep changes.</span></td></tr>`
                   )
                   .join("")
               : `<tr><td colspan="8" class="muted">No dose rules yet. Add one above or import a JSON file.</td></tr>`
@@ -849,7 +896,7 @@ async function renderDoseRules(ctx) {
     e.preventDefault();
     const fd = new FormData(e.target);
     const msg = box.querySelector("#dose-add-msg");
-    const body = {
+    const body = () => ({
       generic: String(fd.get("generic") || "").trim(),
       form: String(fd.get("form") || "").trim(),
       strength: String(fd.get("strength") || "").trim(),
@@ -858,9 +905,10 @@ async function renderDoseRules(ctx) {
       meal: String(fd.get("meal") || "").trim(),
       route: String(fd.get("route") || "").trim(),
       note: String(fd.get("note") || "").trim(),
-    };
+      ...readDoseGuide(e.target),
+    });
     try {
-      await ctx.api("/admin/presets/dose-rules", { method: "POST", body: JSON.stringify(body) });
+      await ctx.api("/admin/presets/dose-rules", { method: "POST", body: JSON.stringify(body()) });
       await reload();
     } catch (err) {
       msg.textContent = err.message;
@@ -883,7 +931,12 @@ async function renderDoseRules(ctx) {
       });
       await reload();
       const m2 = box.querySelector("#dose-import-msg");
-      if (m2) m2.textContent = `Imported: ${res.created} new, ${res.updated} updated, ${res.unchanged} unchanged.`;
+      if (m2) m2.textContent = `Imported: ${res.created} new, ${res.updated} updated, ${res.unchanged} unchanged${res.skipped.length ? `, ${res.skipped.length} not saved` : ""}.`;
+      const list = box.querySelector("#dose-import-skipped");
+      if (list && res.skipped.length) {
+        list.innerHTML = res.skipped.map((x) => `<li>Row ${x.row}${x.generic ? ` (${esc(x.generic)})` : ""}: ${esc(x.reason)}</li>`).join("");
+        list.closest("details").open = true;
+      }
     } catch (err) {
       msg.textContent = err.message;
     }
@@ -891,6 +944,11 @@ async function renderDoseRules(ctx) {
 
   box.querySelectorAll("tr[data-id]").forEach((tr) => {
     const id = tr.dataset.id;
+    const guideRow = tr.nextElementSibling;
+    tr.querySelector(".guide").addEventListener("click", (e) => {
+      guideRow.hidden = !guideRow.hidden;
+      e.currentTarget.setAttribute("aria-expanded", String(!guideRow.hidden));
+    });
     tr.querySelector(".save").addEventListener("click", async (e) => {
       const btn = e.currentTarget;
       btn.disabled = true;
@@ -902,6 +960,7 @@ async function renderDoseRules(ctx) {
             duration: tr.querySelector(".duration").value.trim(),
             meal: tr.querySelector(".meal").value.trim(),
             note: tr.querySelector(".note").value.trim(),
+            ...readDoseGuide(guideRow),
           }),
         });
         btn.textContent = "Saved";
