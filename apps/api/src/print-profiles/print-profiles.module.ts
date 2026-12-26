@@ -11,6 +11,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Query,
   Req,
   UseGuards,
@@ -20,6 +21,7 @@ import { IsBoolean, IsNotEmpty, IsObject, IsOptional, IsString, MaxLength } from
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { Roles } from "../auth/roles.decorator";
 import { RolesGuard } from "../auth/roles.guard";
+import { assertChamberAccess } from "../common/clinic-scope";
 import { PrismaService } from "../prisma/prisma.service";
 
 /** Images are stored inline as data URLs; keep a profile under 3 MB. */
@@ -35,6 +37,12 @@ class CreatePrintProfileDto {
 class UpdatePrintProfileDto {
   @IsOptional() @IsString() @IsNotEmpty() @MaxLength(80) name?: string;
   @IsOptional() @IsObject() config?: Record<string, unknown>;
+}
+
+class SetChamberDefaultDto {
+  @IsString() @IsNotEmpty() chamberId!: string;
+  /** A doctor's profile in this chamber; its layout is copied. */
+  @IsString() @IsNotEmpty() profileId!: string;
 }
 
 type Actor = Pick<User, "id" | "role">;
@@ -77,14 +85,84 @@ export class PrintProfilesService {
     return p;
   }
 
-  /** The doctor's profiles, optionally for one chamber, defaults first. */
+  /**
+   * The doctor's profiles, defaults first. For one chamber, the profile the
+   * admin set for everyone there (`doctorId` null) follows the doctor's own.
+   */
   async list(actor: Actor, chamberId?: string) {
     if (chamberId) await this.assertChamberAccess(actor, chamberId);
-    return this.prisma.printProfile.findMany({
+    const own = await this.prisma.printProfile.findMany({
       where: { doctorId: actor.id, ...(chamberId ? { chamberId } : {}) },
       orderBy: [{ isDefault: "desc" }, { updatedAt: "desc" }],
       select: SELECT,
     });
+    const shared = chamberId ? await this.chamberDefault(chamberId) : null;
+    return shared ? [...own, shared] : own;
+  }
+
+  private chamberDefault(chamberId: string) {
+    return this.prisma.printProfile.findFirst({
+      where: { chamberId, doctorId: null },
+      orderBy: { updatedAt: "desc" },
+      select: SELECT,
+    });
+  }
+
+  /** Admin: the chamber's shared profile, and the doctors' profiles it can be copied from. */
+  async adminChamber(user: User, chamberId: string) {
+    if (!chamberId) throw new BadRequestException("chamberId is required");
+    await assertChamberAccess(this.prisma, user, chamberId);
+    const [current, sources] = await Promise.all([
+      this.prisma.printProfile.findFirst({
+        where: { chamberId, doctorId: null },
+        orderBy: { updatedAt: "desc" },
+        select: { id: true, name: true, updatedAt: true },
+      }),
+      this.prisma.printProfile.findMany({
+        where: { chamberId, doctorId: { not: null } },
+        orderBy: [{ doctor: { fullName: "asc" } }, { isDefault: "desc" }, { updatedAt: "desc" }],
+        select: { id: true, name: true, isDefault: true, doctor: { select: { fullName: true } } },
+      }),
+    ]);
+    return { current, sources: sources.map(({ doctor, ...p }) => ({ ...p, doctorName: doctor?.fullName ?? "" })) };
+  }
+
+  /** Copies a doctor's profile as the chamber's shared one. Later edits by that doctor don't change the copy. */
+  async setChamberDefault(user: User, dto: SetChamberDefaultDto) {
+    await assertChamberAccess(this.prisma, user, dto.chamberId);
+    const source = await this.prisma.printProfile.findFirst({
+      where: { id: dto.profileId, chamberId: dto.chamberId, doctorId: { not: null } },
+      select: { name: true, config: true },
+    });
+    if (!source) throw new NotFoundException("Print profile not found in this chamber");
+    await this.prisma.$transaction([
+      this.prisma.printProfile.deleteMany({ where: { chamberId: dto.chamberId, doctorId: null } }),
+      this.prisma.printProfile.create({
+        data: {
+          chamberId: dto.chamberId,
+          doctorId: null,
+          name: source.name,
+          isDefault: true,
+          config: source.config as Prisma.InputJsonValue,
+        },
+      }),
+      this.audit(user, "print_profile.chamber_default.set", dto.chamberId, { profileId: dto.profileId }),
+    ]);
+    return this.adminChamber(user, dto.chamberId);
+  }
+
+  async clearChamberDefault(user: User, chamberId: string) {
+    if (!chamberId) throw new BadRequestException("chamberId is required");
+    await assertChamberAccess(this.prisma, user, chamberId);
+    await this.prisma.$transaction([
+      this.prisma.printProfile.deleteMany({ where: { chamberId, doctorId: null } }),
+      this.audit(user, "print_profile.chamber_default.clear", chamberId, {}),
+    ]);
+    return this.adminChamber(user, chamberId);
+  }
+
+  private audit(user: User, action: string, chamberId: string, meta: Prisma.InputJsonObject) {
+    return this.prisma.auditLog.create({ data: { actorId: user.id, action, entityType: "Chamber", entityId: chamberId, meta } });
   }
 
   get(actor: Actor, id: string) {
@@ -196,8 +274,31 @@ export class PrintProfilesController {
   }
 }
 
+/** The chamber's shared profile: used by its doctors who have none of their own. */
+@Controller("admin/print-profiles")
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(Role.ADMIN, Role.SUPER_ADMIN)
+export class AdminPrintProfilesController {
+  constructor(private readonly profiles: PrintProfilesService) {}
+
+  @Get()
+  chamber(@Req() req: { user: User }, @Query("chamberId") chamberId?: string) {
+    return this.profiles.adminChamber(req.user, chamberId ?? "");
+  }
+
+  @Put("default")
+  set(@Req() req: { user: User }, @Body() dto: SetChamberDefaultDto) {
+    return this.profiles.setChamberDefault(req.user, dto);
+  }
+
+  @Delete("default")
+  clear(@Req() req: { user: User }, @Query("chamberId") chamberId?: string) {
+    return this.profiles.clearChamberDefault(req.user, chamberId ?? "");
+  }
+}
+
 @Module({
-  controllers: [PrintProfilesController],
+  controllers: [PrintProfilesController, AdminPrintProfilesController],
   providers: [PrintProfilesService],
 })
 export class PrintProfilesModule {}

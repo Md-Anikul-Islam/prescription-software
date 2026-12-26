@@ -5,6 +5,7 @@ import { useToast } from "../../lib/toast";
 import { createProfile, deleteProfile, listProfiles, setDefaultProfile } from "../api";
 import { SheetPreview } from "../components/SheetPreview";
 import { STARTERS } from "../defaults";
+import { isShared, pickDefault } from "../pick";
 import { samplePayload } from "../sample";
 import type { PrintProfile, PrintProfileConfig } from "../types";
 import "../print-profiles.css";
@@ -64,7 +65,8 @@ export function PrintProfilesPage() {
     }
   }
 
-  const sorted = profiles ? [...profiles].sort((a, b) => Number(b.isDefault) - Number(a.isDefault)) : null;
+  const inUse = profiles ? pickDefault(profiles) : null;
+  const sorted = profiles ? [...profiles].sort((a, b) => Number(b === inUse) - Number(a === inUse)) : null;
 
   return (
     <div className="pp-page">
@@ -102,7 +104,7 @@ export function PrintProfilesPage() {
       {sorted?.length === 0 && !error && (
         <div className="pp-empty-state">
           <p>
-            <strong>{chamber?.name ?? "This chamber"}</strong> has no print profile yet. Prescriptions print with the classic pad until you add
+            <strong>{chamber?.name ?? "This chamber"}</strong> has no print profile yet. Prescriptions print with the standard layout until you add
             one.
           </p>
           <button type="button" className="pp-btn is-primary" disabled={busy} onClick={() => setCreating(true)}>
@@ -115,16 +117,27 @@ export function PrintProfilesPage() {
         <ul className="pp-cards">
           {sorted.map((p) => {
             const shown = p.config.body.sections.filter((s) => s.show).length;
+            const shared = isShared(p);
+            const thumb = <SheetPreview cfg={p.config} data={sample} maxScale={0.6} />;
             return (
-              <li key={p.id} className={`pp-card${p.isDefault ? " is-default" : ""}`}>
-                <button type="button" className="pp-card-thumb" aria-label={`Edit ${p.name}`} onClick={() => navigate(`/print-profiles/${p.id}`)}>
-                  <SheetPreview cfg={p.config} data={sample} maxScale={0.6} />
-                </button>
+              <li key={p.id} className={`pp-card${p === inUse ? " is-default" : ""}`}>
+                {shared ? (
+                  <div className="pp-card-thumb is-static">{thumb}</div>
+                ) : (
+                  <button type="button" className="pp-card-thumb" aria-label={`Edit ${p.name}`} onClick={() => navigate(`/print-profiles/${p.id}`)}>
+                    {thumb}
+                  </button>
+                )}
                 <div className="pp-card-body">
                   <div className="pp-card-title">
                     <strong>{p.name}</strong>
-                    {p.isDefault && <span className="pp-badge">Default</span>}
+                    {p === inUse && <span className="pp-badge">Default</span>}
                   </div>
+                  {shared && (
+                    <p className="pp-muted">
+                      Set by the admin for this chamber. {p === inUse ? "You print with it until you make your own." : "You print with your own default instead."}
+                    </p>
+                  )}
                   <p className="pp-muted">
                     {chamber?.name} · {p.config.page.paper === "custom" ? `${p.config.page.widthMm}×${p.config.page.heightMm} mm` : p.config.page.paper}{" "}
                     {p.config.page.orientation} · {p.config.page.mode === "pad" ? "pre-printed pad" : "blank page"}
@@ -133,10 +146,12 @@ export function PrintProfilesPage() {
                     {p.config.body.columns === 2 ? "Two columns" : "One column"} · {shown} sections · updated {new Date(p.updatedAt).toLocaleDateString()}
                   </p>
                   <div className="pp-row">
-                    <button type="button" className="pp-btn is-primary is-small" onClick={() => navigate(`/print-profiles/${p.id}`)}>
-                      Customise
-                    </button>
-                    {!p.isDefault && (
+                    {!shared && (
+                      <button type="button" className="pp-btn is-primary is-small" onClick={() => navigate(`/print-profiles/${p.id}`)}>
+                        Customise
+                      </button>
+                    )}
+                    {!shared && !p.isDefault && (
                       <button
                         type="button"
                         className="pp-btn is-small"
@@ -152,18 +167,20 @@ export function PrintProfilesPage() {
                       disabled={busy}
                       onClick={() => void create({ chamberId: p.chamberId, name: `${p.name} (copy)`, config: structuredClone(p.config) })}
                     >
-                      Duplicate
+                      {shared ? "Copy and customise" : "Duplicate"}
                     </button>
-                    <button
-                      type="button"
-                      className="pp-btn is-small is-danger"
-                      disabled={busy}
-                      onClick={() => {
-                        if (window.confirm(`Delete the print profile "${p.name}"?`)) void run(() => deleteProfile(p), "Profile deleted");
-                      }}
-                    >
-                      Delete
-                    </button>
+                    {!shared && (
+                      <button
+                        type="button"
+                        className="pp-btn is-small is-danger"
+                        disabled={busy}
+                        onClick={() => {
+                          if (window.confirm(`Delete the print profile "${p.name}"?`)) void run(() => deleteProfile(p), "Profile deleted");
+                        }}
+                      >
+                        Delete
+                      </button>
+                    )}
                   </div>
                 </div>
               </li>
@@ -211,7 +228,7 @@ function NewProfileDialog({
   const [name, setName] = useState(`${chamberName} profile`);
   const [nameTouched, setNameTouched] = useState(false);
   // Profiles are listed for the chamber on the page; copying works into any chamber.
-  const defaultProfile = profiles.find((p) => p.isDefault);
+  const defaultProfile = pickDefault(profiles);
   const [from, setFrom] = useState<string>(defaultProfile ? `p:${defaultProfile.id}` : "s:standard");
 
   useEffect(() => {
@@ -278,9 +295,9 @@ function NewProfileDialog({
               <span>
                 <strong>
                   Copy of {p.name}
-                  {p.isDefault ? " (default)" : ""}
+                  {p === defaultProfile ? " (default)" : ""}
                 </strong>
-                <small>Your existing profile, ready to customise</small>
+                <small>{isShared(p) ? "The chamber's shared profile, ready to customise" : "Your existing profile, ready to customise"}</small>
               </span>
             </label>
           ))}
