@@ -35,13 +35,15 @@ export type FormField = {
   part?: string;
   /** Fields next to each other with the same row name share one row. */
   row?: string;
+  /** In a shared row the name stays in front of the box, when the value alone would not say what it is ("1"). */
+  named?: boolean;
   /** True for one visit only (cycle number, dates): "Repeat last visit" leaves it out. */
   visit?: boolean;
   diagram?: DiagramId;
 };
 
-/** What a calculator may use besides the sheet: the patient, with this visit's weight. */
-export type FormPatient = { ageYears: number | null; sex: "male" | "female" | ""; weightKg: number | null };
+/** What a calculator may use besides the sheet: the patient, with this visit's weight and height. */
+export type FormPatient = { ageYears: number | null; sex: "male" | "female" | ""; weightKg: number | null; heightCm: number | null };
 
 /** A result worked out from the sheet and the patient, added when the doctor asks for it. */
 export type FormCalc = {
@@ -51,6 +53,9 @@ export type FormCalc = {
   /** The value, or what is still missing. */
   run: (sheet: SpecialtySheet, p: FormPatient) => { value: string; needs: string[] };
 };
+
+/** A medicine's dose worked out for this patient: the value, how, what is missing, and a caution. */
+export type DrugWork = { value: string; sum: string; needs: string[]; warn: string };
 
 /** One heading in the form and one line on the pad and in print. */
 export type FormBlock = {
@@ -64,7 +69,16 @@ export type FormBlock = {
   /** Lines under the block's own line, one per medicine. */
   items?: (sheet: SpecialtySheet) => string[];
   /** Medicines picked from the catalogue: fields "<prefix>1name", "<prefix>1dose"… up to `max`. */
-  drugs?: { prefix: string; max: number; dose: string; when: string };
+  drugs?: {
+    prefix: string;
+    max: number;
+    dose: string;
+    when: string;
+    /** What the doses are worked out from: "BSA 1.62 m² (158 cm, 60 kg)". */
+    basis?: (p: FormPatient) => string;
+    /** Works out medicine `n`'s dose, kept in "<prefix>1mg" once the doctor uses it. Null: nothing to work out. */
+    work?: (sheet: SpecialtySheet, n: number, p: FormPatient) => DrugWork | null;
+  };
   /** The heading is offered, and prints, only while this holds (prostate cancer). */
   shown?: (sheet: SpecialtySheet) => boolean;
   /** Column headings of a right / left table. */

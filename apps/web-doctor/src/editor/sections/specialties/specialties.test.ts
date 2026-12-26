@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 import { cleanTeeth, splitTeeth, teethCross, toggleTooth, withTeeth } from "./dentistry/teeth.ts";
 import { editorSpecialty } from "./doctorSpecialty.ts";
 import { entDiagrams, entExam, toggleSeptum } from "./ent/exam.ts";
+import { perSizeDose } from "./oncology/dose.ts";
 import { breastExam } from "./breast/forms.ts";
 import { targetHeight } from "./endocrinology/forms.ts";
 import { dioptre, eyeExam } from "./eye/forms.ts";
@@ -142,7 +143,7 @@ describe("eye", () => {
 });
 
 describe("oncology", () => {
-  const man: FormPatient = { ageYears: 60, sex: "male", weightKg: 72 };
+  const man: FormPatient = { ageYears: 60, sex: "male", weightKg: 72, heightCm: 170 };
   const s = { targetAuc: "5", creatinine: "1" };
   it("works out carboplatin by Calvert with Cockcroft-Gault", () => {
     // CrCl (140 - 60) × 72 / 72 = 80; 5 × (80 + 25) = 525. A woman: 68, so 465.
@@ -151,7 +152,7 @@ describe("oncology", () => {
   });
   it("caps the clearance at 125, and gives no dose without every input or to a child", () => {
     assert.match(carboplatin({ ...s, creatinine: "0.4" }, man).value, /^750 mg .*125 mL\/min \(capped\)/);
-    assert.deepEqual(carboplatin({}, { ageYears: null, sex: "", weightKg: null }).needs, ["target AUC", "creatinine", "age", "sex", "weight in the vitals"]);
+    assert.deepEqual(carboplatin({}, { ageYears: null, sex: "", weightKg: null, heightCm: null }).needs, ["target AUC", "creatinine", "age", "sex", "weight in the vitals"]);
     assert.deepEqual(carboplatin(s, { ...man, ageYears: 9 }), { value: "", needs: ["an adult patient"] });
   });
   it("follows a changed weight, and drops the dose when the weight is gone", () => {
@@ -206,6 +207,41 @@ describe("oncology treatment", () => {
   });
   it("gives every medicine to the safety checks", () => {
     assert.deepEqual(treatmentDrugs({ specialty: { [oncologyTreatment.id]: { ...s, hormonalMed1name: "Tab. Tamoxifen 20 mg" } } }).map((d) => d.generic || d.name), ["Paclitaxel", "Carboplatin", "Tab. Tamoxifen 20 mg"]);
+  });
+});
+
+describe("chemotherapy dose", () => {
+  const p: FormPatient = { ageYears: 52, sex: "female", weightKg: 60, heightCm: 158 }; // BSA 1.62
+  const id = oncologyTreatment.id;
+  it("multiplies by the body surface or the weight, and by the share given", () => {
+    assert.deepEqual(perSizeDose("175 mg/m2", "80", "Paclitaxel", p), { value: "227 mg", sum: "175 × 1.62 m² × 80%", needs: [], warn: "" });
+    assert.equal(perSizeDose("1,000 mg/m²", "", "Gemcitabine", p)!.value, "1620 mg");
+    assert.equal(perSizeDose("6 mg/kg", "", "Trastuzumab", p)!.value, "360 mg");
+    assert.equal(perSizeDose("1.2mg/m2", "", "Vincristine", p)!.value, "1.9 mg");
+  });
+  it("cautions about vincristine over 2 mg", () => {
+    assert.match(perSizeDose("1.4 mg/m2", "", "Vincristine Sulfate", p)!.warn, /2 mg/);
+  });
+  it("works out nothing it cannot read, and says what is missing", () => {
+    for (const d of ["", "AUC 5", "200 mg", "1000 mg/m2 BD", "75 mg/m2/day", "60-80 mg/m2"]) assert.equal(perSizeDose(d, "", "", p), null);
+    assert.deepEqual(perSizeDose("175 mg/m2", "", "", { ...p, weightKg: null, heightCm: null })!.needs, ["weight in the vitals", "height in the vitals"]);
+    assert.equal(perSizeDose("175 mg/m2", "", "", { ...p, heightCm: 5.2 })!.value, ""); // feet
+    for (const share of ["0", "120", "."]) assert.equal(perSizeDose("175 mg/m2", share, "", p)!.value, "");
+  });
+  it("prints the used dose with its reduction, and the reduction also without it", () => {
+    const s = { chemoMed1name: "Paclitaxel", chemoMed1dose: "175 mg/m2", chemoMed1percent: "80", chemoMed1why: "neuropathy", chemoMed1when: "Day 1", chemoRegimen: "AC-T", chemoCycle: "2 of 6", chemoDay: "1" };
+    assert.deepEqual(texts(oncologyTreatment, { ...s, chemoMed1mg: "227 mg" }), ["Chemotherapy (AC-T, cycle 2 of 6, day 1): Paclitaxel, dose 227 mg (175 mg/m2, 80%: neuropathy), Day 1"]);
+    assert.deepEqual(texts(oncologyTreatment, s), ["Chemotherapy (AC-T, cycle 2 of 6, day 1): Paclitaxel, 175 mg/m2, give 80%: neuropathy, Day 1"]);
+  });
+  it("follows the weight once used, goes when it cannot be worked out, and is not repeated next visit", () => {
+    const at = (sheet: Record<string, string>) => ({ specialty: { [id]: { chemoMed2name: "Paclitaxel", chemoMed2dose: "175 mg/m2", ...sheet } } });
+    assert.deepEqual(staleResults(at({}), p), []);
+    assert.deepEqual(staleResults(at({ chemoMed2mg: "284 mg" }), p), []);
+    assert.deepEqual(staleResults(at({ chemoMed2mg: "284 mg" }), { ...p, weightKg: 50 }), [{ formId: id, field: "chemoMed2mg", value: "259 mg" }]);
+    assert.deepEqual(staleResults(at({ chemoMed2mg: "284 mg", chemoMed2dose: "AUC 5" }), p), [{ formId: id, field: "chemoMed2mg", value: "" }]);
+    const c = at({ chemoMed2mg: "227 mg", chemoMed2percent: "80", chemoRegimen: "AC-T", chemoDay: "1" });
+    dropVisitFields(c);
+    assert.deepEqual(c.specialty[id], { chemoMed2name: "Paclitaxel", chemoMed2dose: "175 mg/m2", chemoMed2percent: "80", chemoRegimen: "AC-T" });
   });
 });
 

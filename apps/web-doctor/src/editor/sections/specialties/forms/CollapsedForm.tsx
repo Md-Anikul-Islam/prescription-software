@@ -11,7 +11,7 @@ import { DIAGRAMS } from "../diagrams";
 import { blockAt, blockText, formSheet, isShown } from "./lines";
 import { formPatient } from "./patient";
 import { filledRepeats, multiOf, toggleMulti, val, withoutRepeat } from "./text";
-import type { FormBlock, FormField, SpecialtyForm } from "./types";
+import type { DrugWork, FormBlock, FormField, SpecialtyForm } from "./types";
 
 type Cell = { value: string; onChange: (v: string) => void };
 
@@ -58,9 +58,10 @@ export const CollapsedForm = observer(function CollapsedForm({ form, doc, ui }: 
                   <Repeats block={b} sheet={sheet} cell={cell} set={(id, v) => doc.setSpecialtyField(form.id, id, v)} />
                 ) : (
                   <>
+                    {b.drugs && <Fields fields={b.fields.filter((f) => !f.nth)} cell={cell} />}
                     {b.drugs && <Drugs block={b} title={b.title} sheet={sheet} cell={cell} set={(id, v) => doc.setSpecialtyField(form.id, id, v)} />}
                     {b.sides && <SidesTable block={b} heads={b.sides} cell={cell} />}
-                    <Fields fields={b.fields.filter((f) => !f.side && !(b.drugs && f.nth) && isShown(f, sheet)).map((f) => (f.optionsFor ? { ...f, options: f.optionsFor(sheet) } : f))} cell={cell} />
+                    <Fields fields={b.fields.filter((f) => !f.side && !b.drugs && isShown(f, sheet)).map((f) => (f.optionsFor ? { ...f, options: f.optionsFor(sheet) } : f))} cell={cell} />
                   </>
                 )}
                 {b.calc && <CalcResult block={b} sheet={sheet} set={(v) => doc.setSpecialtyField(form.id, b.calc!.field, v)} />}
@@ -86,8 +87,8 @@ function Fields({ fields, cell }: { fields: FormField[]; cell: (f: FormField) =>
       const small = (c: FormField) => (
         <span key={c.id} className="rxe-fold-cell">
           {/* A date box shows no placeholder, so it is named in front. */}
-          {c.kind === "date" && <small aria-hidden="true">{c.label}</small>}
-          <Control field={{ ...c, placeholder: c.placeholder ? `${c.label}, ${c.placeholder}` : c.label }} label={`${f.row}, ${c.label}`} {...cell(c)} />
+          {(c.kind === "date" || c.named) && <small aria-hidden="true">{c.label}</small>}
+          <Control field={{ ...c, placeholder: c.named ? c.placeholder : c.placeholder ? `${c.label}, ${c.placeholder}` : c.label }} label={`${f.row}, ${c.label}`} {...cell(c)} />
         </span>
       );
       rows.push(
@@ -197,9 +198,11 @@ function Repeats({ block, sheet, cell, set }: { block: FormBlock; sheet: Record<
   );
 }
 
-/** Medicines from the catalogue, each with its dose and schedule as typed. */
-function Drugs({ block, title, sheet, cell, set }: { block: FormBlock; title: string; sheet: Record<string, string>; cell: (f: FormField) => Cell; set: (id: string, v: string) => void }) {
-  const { prefix, max, dose, when } = block.drugs!;
+/** Medicines from the catalogue, each with its dose and schedule as typed, and its worked-out dose. */
+const Drugs = observer(function Drugs({ block, title, sheet, cell, set }: { block: FormBlock; title: string; sheet: Record<string, string>; cell: (f: FormField) => Cell; set: (id: string, v: string) => void }) {
+  const { doc, visit } = useEditor();
+  const { prefix, max, dose, when, work, basis } = block.drugs!;
+  const patient = formPatient(visit.patient, doc.content);
   const filled = filledRepeats(block.fields, sheet);
   const names = filled.map((n) => val(sheet, `${prefix}${n}name`));
   const box = (n: number, part: string, placeholder: string) => {
@@ -209,6 +212,7 @@ function Drugs({ block, title, sheet, cell, set }: { block: FormBlock; title: st
   return (
     <>
       <TreatmentSafety />
+      {basis?.(patient) && <p className="rxe-muted rxe-fold-basis">{basis(patient)}</p>}
       {filled.length > 0 && (
         <ul className="rxe-fold-drugs" aria-label={`${title} medicines`}>
           {filled.map((n) => (
@@ -227,6 +231,7 @@ function Drugs({ block, title, sheet, cell, set }: { block: FormBlock; title: st
               >
                 ×
               </button>
+              {work && <WorkedDose work={work(sheet, n, patient)} name={val(sheet, `${prefix}${n}name`)} used={val(sheet, `${prefix}${n}mg`)} percent={box(n, "percent", "100")} why={val(sheet, `${prefix}${n}percent`) ? box(n, "why", "Reason, e.g. neuropathy") : null} set={(v) => set(`${prefix}${n}mg`, v)} />}
             </li>
           ))}
         </ul>
@@ -249,6 +254,34 @@ function Drugs({ block, title, sheet, cell, set }: { block: FormBlock; title: st
         <p className="rxe-muted">Up to {max} medicines in one therapy.</p>
       )}
     </>
+  );
+});
+
+/** "Give 80 % neuropathy = 175 × 1.62 m² × 80% = 227 mg [Use]", under a medicine dosed per m² or kg. */
+function WorkedDose({ work, name, used, percent, why, set }: { work: DrugWork | null; name: string; used: string; percent: ReactNode; why: ReactNode; set: (v: string) => void }) {
+  if (!work) return null;
+  return (
+    <div className="rxe-fold-worked" role="group" aria-label={`Worked-out dose of ${name}`}>
+      <span className="rxe-fold-give">
+        Give {percent} %
+      </span>
+      {why}
+      <span className="rxe-fold-sum" aria-live="polite">
+        {work.value ? (
+          <>
+            {work.sum} = <strong>{work.value}</strong>
+          </>
+        ) : (
+          `Needs ${work.needs.join(", ")}`
+        )}
+      </span>
+      {(work.value || used) && (
+        <button type="button" className={`rxe-btn${used ? " is-on" : ""}`} aria-pressed={!!used} title={used ? "Printed. Click to take it off." : "Print this dose"} onClick={() => set(used ? "" : work.value)}>
+          {used ? "✓ Used" : "Use"}
+        </button>
+      )}
+      {work.warn && <p className="rxe-form-hint">{work.warn}</p>}
+    </div>
   );
 }
 

@@ -115,10 +115,14 @@ export function formDiagrams(c: Pick<RxContentV2, "specialty">): DiagramId[] {
 export function staleResults(c: Pick<RxContentV2, "specialty">, p: FormPatient): { formId: string; field: string; value: string }[] {
   return SPECIALTY_FORMS.flatMap((form) => {
     const sheet = formSheet(c, form);
-    return form.blocks.flatMap(({ calc }) => {
-      if (!calc || !sheet[calc.field]) return [];
-      const { value } = calc.run(sheet, p);
-      return value === sheet[calc.field] ? [] : [{ formId: form.id, field: calc.field, value }];
+    return form.blocks.flatMap(({ calc, drugs }) => {
+      const results = calc ? [{ field: calc.field, run: () => calc.run(sheet, p).value }] : [];
+      if (drugs?.work) for (let n = 1; n <= drugs.max; n++) results.push({ field: `${drugs.prefix}${n}mg`, run: () => drugs.work!(sheet, n, p)?.value ?? "" });
+      return results.flatMap(({ field, run }) => {
+        if (!sheet[field]) return [];
+        const value = run();
+        return value === sheet[field] ? [] : [{ formId: form.id, field, value }];
+      });
     });
   });
 }
