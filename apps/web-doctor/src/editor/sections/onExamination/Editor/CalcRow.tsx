@@ -17,6 +17,12 @@ import {
   type CalcId,
 } from "../calc";
 
+const GCS_PARTS = [
+  { letter: "E", name: "eye opening", max: 4 },
+  { letter: "V", name: "verbal response", max: 5 },
+  { letter: "M", name: "motor response", max: 6 },
+];
+
 /**
  * Calculators under the vitals grid: one pill each, worked out from height,
  * weight, BP and the patient's age and sex. A click adds the result to O/E
@@ -27,10 +33,12 @@ export const CalcRow = observer(function CalcRow({ doc, ui }: SectionEditorProps
   const vitals = doc.content.oe.vitals;
   const findings = doc.content.oe.findings;
   const patient = calcPatient(visit.patient);
-  // An added TDEE or eGFR brings back its activity level or creatinine.
+  // An added TDEE, eGFR or GCS brings back what it was worked out from.
   const inputOf = (id: CalcId) => findings.map((f) => parseCalcTermId(f.termId)).find((c) => c?.id === id)?.input;
   const [creatinine, setCreatinine] = useState(() => inputOf("egfr") ?? "");
   const [activity, setActivity] = useState(() => inputOf("tdee") ?? DEFAULT_ACTIVITY);
+
+  const [gcs, setGcs] = useState(() => (inputOf("gcs") ?? "--").split("-"));
 
   // Keep added results in step with the vitals.
   const stale = staleCalcFindings(findings, vitals, patient);
@@ -52,7 +60,7 @@ export const CalcRow = observer(function CalcRow({ doc, ui }: SectionEditorProps
     const f = calcFinding(id, input, vitals, patient);
     if (f) doc.addItem("oe", f);
   };
-  /** TDEE activity or eGFR creatinine changed: an added result is updated in place. */
+  /** TDEE activity, eGFR creatinine or GCS points changed: an added result is updated in place. */
   const setInput = (id: CalcId, input: string) => {
     const at = addedAt(id);
     if (at < 0) return;
@@ -69,7 +77,7 @@ export const CalcRow = observer(function CalcRow({ doc, ui }: SectionEditorProps
       <span className="rxe-quick-label">Calculators{who ? ` · from vitals, ${who}` : " · from vitals"}</span>
       <div className="rxe-chips">
         {CALC_IDS.map((id) => {
-          const input = id === "tdee" ? activity : id === "egfr" ? creatinine.trim() : undefined;
+          const input = id === "tdee" ? activity : id === "egfr" ? creatinine.trim() : id === "gcs" ? gcs.join("-") : undefined;
           const value = calcValue(id, input, vitals, patient);
           const needs = calcNeeds(id, vitals, patient);
           const on = addedAt(id) >= 0;
@@ -86,6 +94,8 @@ export const CalcRow = observer(function CalcRow({ doc, ui }: SectionEditorProps
                     ? "Add to O/E"
                     : id === "egfr" && !needs.length
                       ? "Type serum creatinine"
+                      : id === "gcs"
+                        ? "Choose eye, verbal and motor"
                       : `Needs ${needs.join(", ")}`
               }
               onClick={() => toggle(id, input)}
@@ -129,6 +139,37 @@ export const CalcRow = observer(function CalcRow({ doc, ui }: SectionEditorProps
                     setInput("egfr", e.target.value.trim());
                   }}
                 />
+                {pill}
+              </span>
+            );
+          }
+          if (id === "gcs") {
+            return (
+              <span key={id} className="rxe-calc-group">
+                {GCS_PARTS.map(({ letter, name, max }, i) => (
+                  <select
+                    key={letter}
+                    className="rxe-input rxe-calc-input is-gcs"
+                    aria-label={`GCS ${name}`}
+                    title={name}
+                    value={gcs[i]}
+                    onChange={(e) => {
+                      const next = gcs.map((x, k) => (k === i ? e.target.value : x));
+                      setGcs(next);
+                      setInput("gcs", next.join("-"));
+                    }}
+                  >
+                    <option value="" disabled>
+                      {letter}
+                    </option>
+                    {Array.from({ length: max }, (_, k) => max - k).map((n) => (
+                      <option key={n} value={n}>
+                        {letter}
+                        {n}
+                      </option>
+                    ))}
+                  </select>
+                ))}
                 {pill}
               </span>
             );

@@ -22,7 +22,7 @@ function fieldText(subType: string, key: string, raw: string): string {
 /** One group per sub-type: "HTN, uncontrolled, 6 y", "DM: absent" (FEATURE_PLAN §5.3). */
 export function formatHistory(c: RxContentV2, today: string): PadGroup[] {
   // Specialty history (gynae) first, one group per part: "Menstrual", "Obstetric".
-  const groups: PadGroup[] = sectionFormLines("hx", c, today).map((l) => ({ label: l.title, lines: [{ index: l.index, text: l.text }] }));
+  const groups: PadGroup[] = sectionFormLines("hx", c, today).map((l) => ({ label: l.title, lines: [{ index: l.index, text: l.text.charAt(0).toUpperCase() + l.text.slice(1) }] }));
   for (const sub of HX_SUBTYPES) {
     const lines: PadLine[] = [];
     c.hx.forEach((it, index) => {

@@ -1,6 +1,8 @@
 import { configure, reaction } from "mobx";
 import { deleteDraft, putDraft } from "../../doctorData/drafts";
 import type { RxContentV2 } from "../content";
+import { staleResults } from "../sections/specialties/forms";
+import { formPatient } from "../sections/specialties/forms/patient";
 import { loadPrefs, savePrefs } from "./editorPrefs";
 import { EditorUi } from "./EditorUi";
 import { RxDocument } from "./RxDocument";
@@ -60,7 +62,16 @@ export class EditorRoot {
       },
       { delay: 800 },
     );
+    // An added result (carboplatin dose) follows the weight, age and its other
+    // inputs even when its form is closed, and goes when one of them is missing.
+    const stopResults = reaction(
+      () => (this.visit.patient ? staleResults(this.doc.content, formPatient(this.visit.patient, this.doc.content)) : []),
+      (stale) => {
+        for (const s of stale) this.doc.setSpecialtyField(s.formId, s.field, s.value);
+      },
+    );
     return () => {
+      stopResults();
       stopPrefs();
       stopDraft();
     };

@@ -1,5 +1,5 @@
 import type { RxLine } from "../../content";
-import { toBnDigits } from "../shared/padFormat";
+import { toBnDigits } from "../shared/padFormat.ts";
 
 /**
  * Dose schedule helpers for the Rx line editor: per-slot doses

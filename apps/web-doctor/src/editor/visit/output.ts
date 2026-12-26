@@ -11,6 +11,7 @@ import type { RxContentV2, RxLine } from "../content";
 import { formatSection } from "../format";
 import { getSpecialtySection, type SectionKey } from "../sections";
 import { entDiagrams, entExam } from "../sections/specialties/ent/exam";
+import { formDiagrams, sectionFormLines } from "../sections/specialties/forms";
 import { addDays } from "../sections/followUp/model";
 import { formLabel, medName, rxSigPartsBn, rxStepRowsBn } from "../sections/medicine/format";
 import { todayIso } from "../sections/shared/padFormat";
@@ -22,7 +23,9 @@ export function sectionLines(key: SectionKey, c: RxContentV2, today = todayIso()
     for (const l of g.lines) {
       const notes = (l.sub ?? []).filter((s) => s.kind === "note").map((s) => s.text);
       const aside = l.aside && l.aside.tone !== "muted" ? ` [${l.aside.text}]` : "";
-      const text = `${l.text}${aside}${notes.length ? ` (${notes.join("; ")})` : ""}`;
+      // A therapy's medicines follow it on the same line.
+      const meds = key === "plan" ? (l.sub ?? []).filter((s) => s.kind === "med").map((s) => s.text) : [];
+      const text = `${l.text}${meds.length ? `: ${meds.join("; ")}` : ""}${aside}${notes.length ? ` (${notes.join("; ")})` : ""}`;
       out.push(g.label && key === "hx" ? `${g.label}: ${text}` : text);
     }
   }
@@ -44,6 +47,11 @@ function specialtyLines(c: RxContentV2, today: string): string[] {
 /** Custom section items as "Title: item" lines. Titles are the section ids until custom defs are stored. */
 function customLines(c: RxContentV2): string[] {
   return Object.entries(c.custom ?? {}).flatMap(([id, items]) => items.map((it) => `${id}: ${it.label}${it.note ? ` (${it.note})` : ""}`));
+}
+
+/** The oncology treatment for print, where it has its own heading: `line` is its text among the advice. */
+function treatmentPrint(c: RxContentV2, today = todayIso()): { line: string; head: string; items: string[] }[] {
+  return sectionFormLines("plan", c, today).map((l) => ({ line: l.text, head: l.head, items: l.items }));
 }
 
 /** The follow-up date as yyyy-mm-dd, from the date or the day count. */
@@ -165,10 +173,11 @@ export function printData(opts: {
     diagnosis: t.diagnosis,
     advice: t.advice,
     adviceBn: t.adviceBn,
+    treatment: treatmentPrint(c, opts.today),
     complaint: t.chiefComplaint,
     clinicalHistory: t.history,
     onExamination: t.onExamination,
-    diagrams: entDiagrams(c.specialty?.[entExam.id]),
+    diagrams: [...entDiagrams(c.specialty?.[entExam.id]), ...formDiagrams(c)],
     investigations: t.investigations,
     followUp: t.followUpDate,
     // The doctor's own list sections: "Item, note", split again by the print profile.

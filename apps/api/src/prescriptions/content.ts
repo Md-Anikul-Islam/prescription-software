@@ -104,6 +104,8 @@ const MAX_TEXT = 500;
 const MAX_NOTE = 1000;
 const MAX_ITEMS = 100;
 const MAX_KEYS = 40;
+/** Fields of one specialty form (oncology treatment: four therapies of up to five medicines, chemotherapy with its worked-out doses). */
+const MAX_SHEET_KEYS = 180;
 
 const HX_SUBTYPES: HxSubType[] = ["medical", "surgical", "drug", "allergy", "family", "personal", "investigation", "other"];
 const VITALS: VitalKey[] = ["height", "weight", "bmi", "bp", "pulse", "temp", "spo2", "rr", "rbs"];
@@ -141,11 +143,11 @@ function compact<T extends Obj>(o: T): T {
   return o;
 }
 
-function strMap(v: unknown, maxLen = MAX_TEXT): Record<string, string> {
+function strMap(v: unknown, maxLen = MAX_TEXT, maxKeys = MAX_KEYS): Record<string, string> {
   const out: Record<string, string> = {};
   const o = obj(v);
   if (!o) return out;
-  for (const [k, raw] of Object.entries(o).slice(0, MAX_KEYS)) {
+  for (const [k, raw] of Object.entries(o).slice(0, maxKeys)) {
     const key = str(k, 60);
     const val = str(raw, maxLen);
     if (key && val) out[key] = val;
@@ -395,7 +397,7 @@ export function parseContentV2(raw: unknown): RxContentV2 {
   const specialty: Record<string, SpecialtySheet> = {};
   for (const [id, sheet] of Object.entries(obj(c.specialty) ?? {}).slice(0, MAX_KEYS)) {
     const key = str(id, 60);
-    const clean = strMap(sheet);
+    const clean = strMap(sheet, MAX_TEXT, MAX_SHEET_KEYS);
     if (key && Object.keys(clean).length) specialty[key] = clean;
   }
   if (Object.keys(specialty).length) out.specialty = specialty;

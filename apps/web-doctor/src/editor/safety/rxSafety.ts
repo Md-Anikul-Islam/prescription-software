@@ -4,7 +4,8 @@
  * interactions, pregnancy and lactation, kidney and liver, child weight.
  *
  *   high    blocks saving until the doctor overrides it with a reason, kept on
- *           the line (`allergyOverride`) and so in the saved prescription
+ *           the line (`allergyOverride`) or, for an oncology treatment medicine,
+ *           in its form, and so in the saved prescription
  *   medium  asked about once at save
  *   info    shown only
  */
@@ -13,6 +14,7 @@ import type { Patient, RxLineDraft } from "../../api/types";
 import { duplicateAlerts, evaluateCdss, type CdssSeverity } from "../../lib/cdss";
 import type { RxContentV2, RxMed } from "../content";
 import { medsOfLine } from "../sections/medicine/steps";
+import { treatmentDrugs } from "../sections/specialties/oncology/treatment";
 
 export type RxAlert = {
   id: string;
@@ -20,6 +22,8 @@ export type RxAlert = {
   message: string;
   /** The medicine line it is about, when it is about one. */
   line?: number;
+  /** The oncology treatment medicine it is about: its pad line and where the reason is kept. */
+  treatment?: { line: number; reasonField: string };
   /** A high alert the doctor overrode, with their reason. */
   overridden?: string;
 };
@@ -60,7 +64,39 @@ function otherMedAlerts(patient: Patient, c: RxContentV2) {
   );
 }
 
+/**
+ * What the oncology treatment's medicines add. A high alert about one medicine
+ * (allergy, pregnancy, kidney) blocks saving until it is overridden, as in Rx.
+ * One about a pair (methotrexate with an NSAID) has no single medicine to keep
+ * a reason on, so it is asked about at save.
+ */
+export function treatmentAlerts(patient: Patient | null, c: RxContentV2): RxAlert[] {
+  const rx = draftLines(c);
+  const meds = treatmentDrugs(c);
+  const drugs = meds.map((d, i): RxLineDraft => ({ key: `T${i}`, brand: d.name, generic: d.generic, strength: "", form: "", dose: d.dose, frequency: d.when, durationDays: 0, instruction: "" }));
+  if (!drugs.length) return [];
+  const check = (lines: RxLineDraft[]) => (patient ? evaluateCdss(patient, lines) : duplicateAlerts(lines));
+  const known = new Set(check(rx).map((a) => a.id));
+  return check([...rx, ...drugs])
+    .filter((a) => !known.has(a.id))
+    .map((a) => {
+      const med = meds[Number(/-T(\d+)$/.exec(a.id)?.[1] ?? -1)];
+      const high = a.severity === "high";
+      return {
+        id: `treatment:${a.id}`,
+        severity: high && !med ? "medium" : a.severity,
+        ...(med ? { treatment: { line: med.line, reasonField: med.reasonField } } : {}),
+        ...(high && med?.reason ? { overridden: med.reason } : {}),
+        message: `Oncology treatment: ${a.message.replace(/^(High|Medium|Info)\s*·\s*/, "")}`,
+      };
+    });
+}
+
 export function rxAlerts(patient: Patient | null, c: RxContentV2): RxAlert[] {
+  return [...rxLineAlerts(patient, c), ...treatmentAlerts(patient, c)];
+}
+
+function rxLineAlerts(patient: Patient | null, c: RxContentV2): RxAlert[] {
   if (!c.rx.length) return [];
   const lines = draftLines(c);
   // Before a patient is chosen, only the medicines themselves can be compared.

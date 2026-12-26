@@ -1231,6 +1231,10 @@ ul.rxe-rows {
   font-size: 0.8rem;
 }
 
+.rxe-calc-input.is-gcs {
+  padding-inline: 4px;
+}
+
 .rxe-field-row {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
@@ -3150,6 +3154,30 @@ body:has(.rxe-panel) .helper-dock {
   gap: 6px 14px;
 }
 
+.rxe-child {
+  display: grid;
+  gap: 8px;
+}
+
+.rxe-child-row {
+  display: grid;
+  grid-template-columns: 90px auto 1fr;
+  gap: 8px;
+  align-items: center;
+}
+
+.rxe-child-row .rxe-input {
+  width: 90px;
+}
+
+.rxe-child-result {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+
 .rxe-menu-foot {
   padding: 10px 12px;
   border-top: 1px solid var(--line);
@@ -3410,6 +3438,285 @@ body:has(.rxe-panel) .helper-dock {
 .rxe-form-hint {
   margin: 0;
   color: var(--ink-2);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+/* Specialty forms as headings: the open one shows its fields, the others their line. */
+.rxe-fold-list {
+  /* A long summary is cut with "…", it must not widen the panel. */
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.rxe-fold + .rxe-fold {
+  border-top: 1px solid var(--line);
+}
+
+.rxe-fold h3 {
+  margin: 0;
+  font: inherit;
+}
+
+.rxe-fold h3 button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.85rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.rxe-fold h3 button:hover {
+  background: var(--surface-2);
+}
+
+.rxe-fold-mark {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border: solid var(--ink-2);
+  border-width: 0 1.6px 1.6px 0;
+  transform: rotate(-45deg);
+}
+
+.rxe-fold.is-open .rxe-fold-mark {
+  transform: rotate(45deg);
+}
+
+.rxe-fold-title {
+  flex: none;
+  max-width: 60%;
+  font-weight: 700;
+}
+
+.rxe-fold-text {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rxe-fold-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 2px 10px 12px 25px;
+}
+
+.rxe-fold-row {
+  display: grid;
+  grid-template-columns: minmax(84px, 26%) minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+}
+
+.rxe-fold-label,
+.rxe-fold-table th {
+  color: var(--ink-2);
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-align: left;
+}
+
+.rxe-fold-row .rxe-fold-number {
+  width: 150px;
+  max-width: 100%;
+}
+
+.rxe-fold .rxe-chip-input {
+  width: 110px;
+  min-height: 30px;
+}
+
+.rxe-fold-row .rxe-diagram {
+  justify-self: start;
+}
+
+.rxe-fold-picks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 6px;
+}
+
+/* The box fills its cell; at its own width it would cover the next one. */
+.rxe-fold-picks .rxe-input,
+.rxe-fold-row .rxe-notecell .rxe-input {
+  width: 100%;
+  min-width: 0;
+}
+
+/* Several small boxes on one labelled row: site, dose, dates. */
+.rxe-fold-cells {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.rxe-fold-cell {
+  display: flex;
+  flex: 1 1 110px;
+  gap: 4px;
+  align-items: center;
+  min-width: 0;
+}
+
+.rxe-fold-dates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.rxe-fold-dates .rxe-fold-cell {
+  flex: none;
+}
+
+.rxe-fold-cell .rxe-notecell {
+  flex: 1;
+}
+
+.rxe-fold-row .rxe-fold-cell .rxe-fold-number {
+  width: 100%;
+}
+
+.rxe-fold-row .rxe-fold-dates .rxe-fold-number {
+  width: 136px;
+}
+
+.rxe-fold-drugs {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rxe-fold-drugs li {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1.2fr) auto;
+  gap: 6px;
+  align-items: center;
+}
+
+.rxe-fold-drugs .rxe-input {
+  width: 100%;
+  min-width: 0;
+}
+
+/* The dose worked out from height and weight, on its own row under the medicine. */
+.rxe-fold-worked {
+  display: flex;
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  align-items: center;
+  font-size: 0.82rem;
+}
+
+.rxe-fold-give {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.rxe-fold-drugs .rxe-fold-give .rxe-input {
+  width: 52px;
+}
+
+.rxe-fold-worked .rxe-notecell {
+  flex: 1 1 130px;
+}
+
+.rxe-fold-basis {
+  margin: 0;
+  font-size: 0.8rem;
+}
+
+.rxe-fold-sum {
+  margin-left: auto;
+}
+
+.rxe-fold-worked .rxe-form-hint {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.rxe-fold-drug {
+  overflow-wrap: anywhere;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.rxe-fold-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.rxe-fold-table th,
+.rxe-fold-table td {
+  padding: 2px 6px 2px 0;
+  vertical-align: middle;
+}
+
+.rxe-fold-table td:first-child {
+  width: 28%;
+}
+
+.rxe-fold-table .rxe-pick,
+.rxe-fold-table .rxe-input {
+  width: 100%;
+  min-width: 0;
+}
+
+.rxe-fold-repeat {
+  position: relative;
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.rxe-fold-repeat + .rxe-fold-repeat {
+  padding-top: 8px;
+  border-top: 1px dashed var(--line);
+}
+
+.rxe-fold-repeat legend {
+  float: left;
+  padding: 0;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.rxe-fold-remove {
+  position: absolute;
+  top: 0;
+  right: 0;
+}
+
+.rxe-fold-add {
+  justify-self: start;
+}
+
+.rxe-fold-calc {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   font-size: 0.82rem;
   font-weight: 600;
 }

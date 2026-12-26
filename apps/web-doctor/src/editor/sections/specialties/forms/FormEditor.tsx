@@ -3,19 +3,27 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { todayIso } from "../../shared/padFormat";
 import { NoteInput } from "../../shared/NoteInput";
 import type { SectionEditorProps } from "../../types";
+import { CollapsedForm } from "./CollapsedForm";
 import { blockAt, formSheet, isShown } from "./lines";
 import type { FormBlock, FormField, SpecialtyForm } from "./types";
 
+type Props = SectionEditorProps & { form: SpecialtyForm; renderBlock?: (b: FormBlock) => ReactNode };
+
+/** A specialty form: headings that open one at a time, or every heading open (ENT, gynae). */
+export function FormEditor(props: Props) {
+  return props.form.collapsed ? <CollapsedForm {...props} /> : <OpenForm {...props} />;
+}
+
 /**
- * A specialty form: one block per heading. Opening it from a pad line scrolls
- * to that line's block. `renderBlock` replaces a block's fields (ENT diagrams).
+ * One block per heading, all open. Opening it from a pad line scrolls to that
+ * line's block. `renderBlock` replaces a block's fields (ENT diagrams).
  */
-export const FormEditor = observer(function FormEditor({
+const OpenForm = observer(function OpenForm({
   form,
   doc,
   ui,
   renderBlock,
-}: SectionEditorProps & { form: SpecialtyForm; renderBlock?: (b: FormBlock) => ReactNode }) {
+}: Props) {
   const sheet = formSheet(doc.content, form);
   const openId = blockAt(form, ui.active?.itemIndex)?.id;
   const root = useRef<HTMLDivElement>(null);

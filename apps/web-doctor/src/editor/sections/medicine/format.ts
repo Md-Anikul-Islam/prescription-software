@@ -10,6 +10,7 @@ export const UNIT_BN: Record<string, string> = {
   tablet: "টি",
   capsule: "টি",
   ml: "মিলি",
+  mg: "মিগ্রা",
   teaspoon: "চামচ",
   spoon: "চামচ",
   puff: "পাফ",

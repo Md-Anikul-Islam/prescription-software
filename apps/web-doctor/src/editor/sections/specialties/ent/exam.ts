@@ -38,7 +38,7 @@ export const entExam: SpecialtyForm = {
   id: "ent-exam",
   title: "ENT exam",
   section: "oe",
-  specialty: "ent",
+  specialties: ["ent"],
   lineBase: -100,
   blocks: [
     {

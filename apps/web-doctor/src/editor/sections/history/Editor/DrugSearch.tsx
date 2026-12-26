@@ -31,10 +31,14 @@ export function drugItemLabel(m: DrugPick): string {
  * local catalogue. With an empty box: the doctor's most used medicines. Enter
  * adds the highlighted medicine, or the text as typed.
  */
-export function DrugSearch({ onAdd, added }: {
+export function DrugSearch({ onAdd, added, bare = false, label = "Search a medicine the patient takes", placeholder = "Type a medicine the patient takes (brand or generic), e.g. amlodipine" }: {
   onAdd: (m: DrugPick) => void;
   /** Labels already in the drug history: their suggestions show ticked. */
   added: string[];
+  /** The search box alone, without the doctor's most used medicines. */
+  bare?: boolean;
+  label?: string;
+  placeholder?: string;
 }) {
   const { index } = useCatalog();
   const local = !!index?.hasMedicines;
@@ -81,7 +85,7 @@ export function DrugSearch({ onAdd, added }: {
 
   // Most used, then the platform's suggested medicines.
   const top = useMemo<DrugPick[]>(() => {
-    if (q) return [];
+    if (q || bare) return [];
     const seen = new Set<string>();
     return [...listUsage(), ...(local ? index!.topMedicines(OPEN_LIMIT) : [])]
       .filter((m) => {
@@ -91,7 +95,7 @@ export function DrugSearch({ onAdd, added }: {
         return true;
       })
       .slice(0, OPEN_LIMIT);
-  }, [q, local, index]);
+  }, [q, bare, local, index]);
   const quick = listUsage().length ? top.slice(0, QUICK) : [];
 
   const options: Array<DrugPick & { typed?: boolean }> = q
@@ -142,13 +146,13 @@ export function DrugSearch({ onAdd, added }: {
           ref={input}
           type="text"
           value={query}
-          autoFocus
+          autoFocus={!bare}
           role="combobox"
           aria-expanded={options.length > 0}
           aria-controls={listId}
           aria-autocomplete="list"
-          aria-label="Search a medicine the patient takes"
-          placeholder="Type a medicine the patient takes (brand or generic), e.g. amlodipine"
+          aria-label={label}
+          placeholder={placeholder}
           onClick={() => setOpen(true)}
           onBlur={() => setOpen(false)}
           onChange={(e) => {

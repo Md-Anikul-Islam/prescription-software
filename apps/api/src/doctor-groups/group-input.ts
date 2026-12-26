@@ -37,10 +37,33 @@ export type GroupContent = Partial<Omit<RxContentV2, "schemaVersion" | "groupsAp
 export type CleanGroup = { id: string; section: GroupSection; name: string; content: GroupContent; clientUpdatedAt: Date };
 
 /**
- * One patient's findings, never part of a group: the specialty forms (ENT and
- * gynae examination, gynae history), chosen teeth and planned dates.
+ * One patient's findings, never part of a group: the specialty forms (every id
+ * in the doctor app's `SPECIALTY_FORMS`), chosen teeth and planned dates.
  */
-const PATIENT_FORMS = ["ent-exam", "gyne-exam", "gyne-history"];
+export const PATIENT_FORMS = [
+  "ent-exam",
+  "gyne-exam",
+  "gyne-history",
+  "breast-exam",
+  "breast-history",
+  "eye-exam",
+  "eye-history",
+  "oncology-exam",
+  "oncology-history",
+  "oncology-treatment",
+  "oncology-staging",
+  "cardiac-exam",
+  "cardiac-history",
+  "diabetes-exam",
+  "diabetes-history",
+  "endocrine-exam",
+  "endocrine-history",
+  "child-exam",
+  "child-history",
+  "rheumatology-exam",
+  "vascular-exam",
+  "surgery-exam",
+];
 
 function withoutPatientData(c: RxContentV2): RxContentV2 {
   const noTeeth = <T extends { teeth?: string[] }>(items: T[]): T[] =>

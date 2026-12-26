@@ -33,4 +33,10 @@ describe("O/E calculators", () => {
     // Inputs gone: the last value stays.
     assert.deepEqual(staleCalcFindings(findings, {}, man45), []);
   });
+
+  it("scores GCS only when all three are chosen", () => {
+    assert.equal(calcValue("gcs", "3-4-5", {}, calcPatient(null)), "12/15 (E3 V4 M5)");
+    assert.equal(calcValue("gcs", "3--5", {}, calcPatient(null)), "");
+    assert.equal(calcFinding("gcs", "4-5-6", {}, calcPatient(null))?.termId, "calc:gcs:4-5-6");
+  });
 });

@@ -7,6 +7,7 @@ import { LayoutDrawer } from "./components/LayoutDrawer";
 import { Pad } from "./components/Pad";
 import { SectionPanel } from "./components/SectionPanel";
 import { getSection, sectionByShortcut } from "./sections";
+import { tabForms } from "./sections/specialties/forms";
 import { EditorProvider, useEditor } from "./store/context";
 import { ActionBar } from "./visit/ActionBar";
 import { DraftBanner } from "./visit/DraftBanner";
@@ -97,7 +98,7 @@ const EditorScreen = observer(function EditorScreen() {
  * F2 patient, Ctrl+P print preview, Ctrl+Enter save and print.
  */
 function useEditorKeys() {
-  const { ui, visit } = useEditor();
+  const { doc, ui, visit } = useEditor();
   const { saveAndPrint } = useVisitActions();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -129,8 +130,8 @@ function useEditorKeys() {
           ui.open(def.key);
           return;
         }
-        // Alt+E: the specialty examination.
-        if (ui.active?.section === "oe" && e.code === "KeyE") {
+        // Alt+E: the specialty form (examination, oncology treatment, staging).
+        if (ui.active && e.code === "KeyE" && tabForms(ui.active.section, ui.specialty, doc.content).length) {
           e.preventDefault();
           ui.setTab("exam");
           return;

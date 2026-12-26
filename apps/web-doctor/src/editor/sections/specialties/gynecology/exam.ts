@@ -130,4 +130,4 @@ const blocks: FormBlock[] = [
 ];
 
 /** Gynae and obstetric examination (DigitalRx's Gyne Examination and Others tabs). */
-export const gyneExam: SpecialtyForm = { id: "gyne-exam", title: "Gynae exam", section: "oe", specialty: "gyne", lineBase: -200, blocks };
+export const gyneExam: SpecialtyForm = { id: "gyne-exam", title: "Gynae exam", section: "oe", specialties: ["gyne"], lineBase: -200, blocks };

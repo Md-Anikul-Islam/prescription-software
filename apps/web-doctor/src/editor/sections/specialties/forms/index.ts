@@ -1,27 +1,87 @@
 import type { RxContentV2 } from "../../../content.ts";
+import { breastExam, breastHistory } from "../breast/forms.ts";
+import { cardiacExam, cardiacHistory } from "../cardiology/forms.ts";
+import { diabeticFootExam, diabetesHistory } from "../diabetology/forms.ts";
+import type { DiagramId } from "../diagrams.ts";
 import type { EditorSpecialty } from "../doctorSpecialty.ts";
+import { endocrineExam, endocrineHistory } from "../endocrinology/forms.ts";
 import { entExam } from "../ent/exam.ts";
+import { eyeExam, eyeHistory } from "../eye/forms.ts";
 import { gyneExam } from "../gynecology/exam.ts";
 import { gyneHistory } from "../gynecology/history.ts";
-import { blockAt, formLines, hasSheet, type FormLine } from "./lines.ts";
-import type { SpecialtyForm } from "./types.ts";
+import { oncologyExam, oncologyHistory } from "../oncology/forms.ts";
+import { oncologyStaging } from "../oncology/staging.ts";
+import { oncologyTreatment } from "../oncology/treatment.ts";
+import { childExam, childHistory } from "../paediatrics/forms.ts";
+import { rheumatologyExam } from "../rheumatology/forms.ts";
+import { surgeryExam } from "../surgery/forms.ts";
+import { vascularExam } from "../vascular/forms.ts";
+import { blockAt, formLines, formSheet, hasSheet, type FormLine } from "./lines.ts";
+import type { FormPatient, FormSection, SpecialtyForm } from "./types.ts";
 
 export * from "./lines.ts";
 export type * from "./types.ts";
 
-/** Every specialty form. A new specialty adds its form here and its id to `EditorSpecialty`. */
-export const SPECIALTY_FORMS: readonly SpecialtyForm[] = [entExam, gyneExam, gyneHistory];
+/**
+ * Every specialty form. A new specialty adds its form here, its id to
+ * `EditorSpecialty`, and the form id to `PATIENT_FORMS` in the API
+ * (`doctor-groups/group-input.ts`).
+ */
+export const SPECIALTY_FORMS: readonly SpecialtyForm[] = [
+  entExam,
+  gyneExam,
+  gyneHistory,
+  breastExam,
+  breastHistory,
+  eyeExam,
+  eyeHistory,
+  oncologyExam,
+  oncologyHistory,
+  oncologyTreatment,
+  oncologyStaging,
+  cardiacExam,
+  cardiacHistory,
+  diabeticFootExam,
+  diabetesHistory,
+  endocrineExam,
+  endocrineHistory,
+  childExam,
+  childHistory,
+  rheumatologyExam,
+  vascularExam,
+  surgeryExam,
+];
 
 /** Examination forms: findings of one visit, so they are not repeated with "last visit". */
 export const EXAM_FORM_IDS: readonly string[] = SPECIALTY_FORMS.filter((f) => f.section === "oe").map((f) => f.id);
 
 /**
- * The form a section shows: the doctor's own, or one that already has data
- * (a prescription started by a colleague), so its lines can still be opened.
+ * Takes out what belongs to one visit: the examinations, and in the other
+ * forms the fields marked `visit` (cycle number, therapy dates). Changes `c`.
  */
-export function formFor(section: "oe" | "hx", specialty: EditorSpecialty | null, c: Pick<RxContentV2, "specialty">): SpecialtyForm | undefined {
+export function dropVisitFields(c: Pick<RxContentV2, "specialty">): void {
+  if (!c.specialty) return;
+  for (const form of SPECIALTY_FORMS) {
+    const sheet = c.specialty[form.id];
+    if (!sheet) continue;
+    for (const f of form.blocks.flatMap((b) => b.fields)) if (f.visit) delete sheet[f.id];
+    if (form.section === "oe" || !Object.keys(sheet).length) delete c.specialty[form.id];
+  }
+}
+
+/**
+ * The forms a section shows: the doctor's own, then any that already have data
+ * (a prescription started by a colleague), so their lines can still be opened.
+ */
+export function formsFor(section: FormSection, specialty: EditorSpecialty | null, c: Pick<RxContentV2, "specialty">): SpecialtyForm[] {
   const forms = SPECIALTY_FORMS.filter((f) => f.section === section);
-  return forms.find((f) => f.specialty === specialty) ?? forms.find((f) => hasSheet(c, f));
+  const own = forms.filter((f) => specialty && f.specialties.includes(specialty));
+  return [...own, ...forms.filter((f) => !own.includes(f) && hasSheet(c, f))];
+}
+
+/** The forms shown as a section's own tab; History shows its forms as chips. */
+export function tabForms(section: string, specialty: EditorSpecialty | null, c: Pick<RxContentV2, "specialty">): SpecialtyForm[] {
+  return section === "oe" || section === "plan" || section === "dx" ? formsFor(section, specialty, c) : [];
 }
 
 /** The form a pad line belongs to, by its index. */
@@ -30,11 +90,39 @@ export function formAtLine(section: string, index: number | undefined): Specialt
 }
 
 /** Pad lines of every filled form in a section. */
-export function sectionFormLines(section: "oe" | "hx", c: Pick<RxContentV2, "specialty">, today: string): FormLine[] {
+export function sectionFormLines(section: FormSection, c: Pick<RxContentV2, "specialty">, today: string): FormLine[] {
   return SPECIALTY_FORMS.filter((f) => f.section === section).flatMap((f) => formLines(c, f, today));
 }
 
 /** How many forms in a section have data; each counts as one item, like the vitals. */
-export function countForms(section: "oe" | "hx", c: Pick<RxContentV2, "specialty">): number {
+export function countForms(section: FormSection, c: Pick<RxContentV2, "specialty">): number {
   return SPECIALTY_FORMS.filter((f) => f.section === section && hasSheet(c, f)).length;
+}
+
+/** Drawings ticked on the forms' `diagram` fields, in form order. ENT chooses its own in `entDiagrams`. */
+export function formDiagrams(c: Pick<RxContentV2, "specialty">): DiagramId[] {
+  return SPECIALTY_FORMS.flatMap((form) => {
+    const sheet = formSheet(c, form);
+    return form.blocks.flatMap((b) => b.fields).flatMap((f) => (f.diagram && sheet[f.id] ? [f.diagram] : []));
+  });
+}
+
+/**
+ * Added results that no longer match the sheet or the patient (weight, age),
+ * with the new value. "" takes a result off: a dose must not stay when what it
+ * was worked out from is gone.
+ */
+export function staleResults(c: Pick<RxContentV2, "specialty">, p: FormPatient): { formId: string; field: string; value: string }[] {
+  return SPECIALTY_FORMS.flatMap((form) => {
+    const sheet = formSheet(c, form);
+    return form.blocks.flatMap(({ calc, drugs }) => {
+      const results = calc ? [{ field: calc.field, run: () => calc.run(sheet, p).value }] : [];
+      if (drugs?.work) for (let n = 1; n <= drugs.max; n++) results.push({ field: `${drugs.prefix}${n}mg`, run: () => drugs.work!(sheet, n, p)?.value ?? "" });
+      return results.flatMap(({ field, run }) => {
+        if (!sheet[field]) return [];
+        const value = run();
+        return value === sheet[field] ? [] : [{ formId: form.id, field, value }];
+      });
+    });
+  });
 }
