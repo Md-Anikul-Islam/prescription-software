@@ -138,8 +138,8 @@ export function BandTab({ cfg, update, which }: TabProps & { which: "header" | "
         <>
           <ColumnsControl band={b} onChange={set} refMm={contentWidthMm(cfg)} />
           <div className="pp-row">
-            <Field label="Minimum height" hint="Useful to match a pre-printed letterhead">
-              {(id) => <LenInput id={id} value={b.minHeight} refMm={pageH} maxMm={150} label="Minimum height" onChange={(l) => set({ ...b, minHeight: l ?? { v: 0, u: "mm" } })} />}
+            <Field label={cfg.page.mode === "pad" ? "Height" : "Minimum height"} hint={cfg.page.mode === "pad" ? "Blank space kept for your letterhead, exactly this tall" : "Useful to match a pre-printed letterhead"}>
+              {(id) => <LenInput id={id} value={b.minHeight} refMm={pageH} maxMm={150} label={cfg.page.mode === "pad" ? "Height" : "Minimum height"} onChange={(l) => set({ ...b, minHeight: l ?? { v: 0, u: "mm" } })} />}
             </Field>
             <Toggle label="Divider line" checked={b.divider} onChange={(v) => set({ ...b, divider: v })} />
             {b.divider && (
