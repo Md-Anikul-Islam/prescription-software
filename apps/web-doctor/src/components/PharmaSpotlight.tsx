@@ -5,7 +5,7 @@ import { openExternal } from "../lib/desktop";
 
 type Props = {
   /** Large sticky brand unit on workbench/starter; smaller on login. */
-  variant?: "workbench" | "login" | "starter";
+  variant?: "workbench" | "login" | "starter" | "editor";
 };
 
 function resolveSrc(url: string) {
@@ -67,14 +67,23 @@ export function PharmaSpotlight({ variant = "workbench" }: Props) {
       ? "pharma-spotlight-login"
       : variant === "starter"
         ? "pharma-spotlight-starter"
-        : "pharma-spotlight-workbench";
+        : variant === "editor"
+          ? "pharma-spotlight-editor"
+          : "pharma-spotlight-workbench";
 
-  const className = ["pharma-spotlight", variantClass, sponsor.linkUrl ? "is-link" : ""]
+  const official = variant === "login" || variant === "editor";
+  const className = ["pharma-spotlight", variantClass, official ? "is-official" : "", sponsor.linkUrl ? "is-link" : ""]
     .filter(Boolean)
     .join(" ");
 
   const body = (
     <>
+      {official ? (
+        <div className="pharma-spotlight-disclosure">
+          <span>Sponsored</span>
+          <span>Partner information · not printed</span>
+        </div>
+      ) : null}
       {src ? (
         <div className="pharma-spotlight-media">
           <img
@@ -87,14 +96,16 @@ export function PharmaSpotlight({ variant = "workbench" }: Props) {
           />
         </div>
       ) : null}
-      <div className="pharma-spotlight-copy">
-        <span className="pharma-spotlight-eyebrow">{sponsor.eyebrow || "Partner product"}</span>
-        {sponsor.title ? <strong>{sponsor.title}</strong> : null}
-        {sponsor.caption ? <span className="pharma-spotlight-caption">{sponsor.caption}</span> : null}
-        {needsImage ? (
-          <span className="pharma-spotlight-note">Screen branding only · not printed on the pad</span>
-        ) : null}
-      </div>
+      {!official || !src ? (
+        <div className="pharma-spotlight-copy">
+          <span className="pharma-spotlight-eyebrow">{sponsor.eyebrow || "Partner product"}</span>
+          {sponsor.title ? <strong>{sponsor.title}</strong> : null}
+          {sponsor.caption ? <span className="pharma-spotlight-caption">{sponsor.caption}</span> : null}
+          {needsImage ? (
+            <span className="pharma-spotlight-note">Screen branding only · not printed on the pad</span>
+          ) : null}
+        </div>
+      ) : null}
     </>
   );
 

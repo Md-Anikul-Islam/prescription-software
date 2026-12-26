@@ -94,10 +94,15 @@ function storedBinds(): Bind[] {
 }
 
 let cached: OrgPublic | null = null;
+let orgPublicVersion = 0;
 const listeners = new Set<() => void>();
 
 export function getOrgPublicCached(): OrgPublic {
   return cached || DEFAULTS;
+}
+
+export function getOrgPublicVersion(): number {
+  return orgPublicVersion;
 }
 
 /** Re-render doctor panels when Super Admin flips spotlight / locks / banner. */
@@ -107,6 +112,7 @@ export function subscribeOrgPublic(listener: () => void): () => void {
 }
 
 function notifyOrgPublic() {
+  orgPublicVersion += 1;
   listeners.forEach((fn) => {
     try {
       fn();
@@ -148,6 +154,7 @@ function resolveOrgApiBases(): string[] {
   // Desktop file:// / inject race: always try Nest directly as fallback.
   if (!bases.includes("http://127.0.0.1:3001")) bases.push("http://127.0.0.1:3001");
   if (!bases.includes("http://localhost:3001")) bases.push("http://localhost:3001"); // legacy alias
+  if (!bases.includes("http://127.0.0.1:3101")) bases.push("http://127.0.0.1:3101");
   return bases;
 }
 
@@ -165,6 +172,8 @@ function orgSignature(o: OrgPublic): string {
     o.brand.color,
     o.brand.soft,
     o.brand.hover,
+    JSON.stringify(o.pharmaBinds),
+    JSON.stringify(o.searchBlocklist),
   ].join("::");
 }
 

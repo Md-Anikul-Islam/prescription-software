@@ -7,7 +7,7 @@ import { listUsage, onUsageChange } from "../../../../catalog/medicineDb";
 import { withOwnMedicines } from "../../../../catalog/ownMedicines";
 import { getDialog } from "../../../../lib/dialog";
 import { sharedWith } from "../../../../lib/ingredients";
-import { getOrgPublicCached } from "../../../../lib/orgControls";
+import { getOrgPublicCached, getOrgPublicVersion, subscribeOrgPublic } from "../../../../lib/orgControls";
 import { useToast } from "../../../../lib/toast";
 import type { RxLine } from "../../../content";
 import type { SectionEditorProps } from "../../types";
@@ -64,6 +64,7 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
   /** The empty box was clicked: most used, then suggested medicines show as a list. */
   const [open, setOpen] = useState(false);
   const usageTick = useSyncExternalStore(subscribeUsage, getUsageVersion);
+  const orgTick = useSyncExternalStore(subscribeOrgPublic, getOrgPublicVersion, () => 0);
   const input = useRef<HTMLInputElement>(null);
   /** True while the same-generic question is open, so a second Enter adds nothing. */
   const asking = useRef(false);
@@ -98,7 +99,7 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
   const localHits = useMemo<Hit[]>(() => {
     if (!local || !brandSearch) return [];
     return index!.searchMedicines(q, limit, getOrgPublicCached().searchBlocklist, getOrgPublicCached().pharmaBinds);
-  }, [local, index, q, brandSearch, limit]);
+  }, [local, index, q, brandSearch, limit, orgTick]);
 
   // Prefer live API so pharma-bind / doctor-targeted ranking stay intact.
   // Fall back to IndexedDB when offline or the request fails.
@@ -145,7 +146,7 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
       live = false;
       window.clearTimeout(t);
     };
-  }, [q, local, searchAllowed, brandSearch, limit]);
+  }, [q, local, searchAllowed, brandSearch, limit, orgTick]);
 
   const quickAll = useMemo(() => {
     const used = listUsage().map((u) => ({ ...u, used: u.count }));

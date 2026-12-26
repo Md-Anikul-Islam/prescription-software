@@ -2,6 +2,7 @@ import { observer } from "mobx-react-lite";
 import { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { ChamberDayCloseControl } from "../accounts/ChamberDayCloseControl";
+import { PharmaSpotlight } from "../components/PharmaSpotlight";
 import { useAuth } from "../lib/auth";
 import { LayoutDrawer } from "./components/LayoutDrawer";
 import { Pad } from "./components/Pad";
@@ -76,6 +77,9 @@ const EditorScreen = observer(function EditorScreen() {
       </header>
       <DraftBanner />
       {chamberId ? <ChamberDayCloseControl chamberId={chamberId} showInfo compact /> : null}
+      <div className="rxe-spotlight">
+        <PharmaSpotlight variant="editor" />
+      </div>
 
       <div className="rxe-stage">
         <Pad chamberId={chamberId} />

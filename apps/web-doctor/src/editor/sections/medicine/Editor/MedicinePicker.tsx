@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useCatalog } from "../../../../catalog/catalog";
-import { getOrgPublicCached } from "../../../../lib/orgControls";
+import { getOrgPublicCached, getOrgPublicVersion, subscribeOrgPublic } from "../../../../lib/orgControls";
 import type { CatalogMedicine } from "../../../../catalog/search";
 import type { RxMed } from "../../../content";
 import { formLabel } from "../format";
@@ -92,6 +92,7 @@ function PickerBody({
   onPick: (m: RxMed) => void;
 }) {
   const { index: catalog } = useCatalog();
+  const orgTick = useSyncExternalStore(subscribeOrgPublic, getOrgPublicVersion, () => 0);
   const [q, setQ] = useState("");
   const [cursor, setCursor] = useState(0);
   const pop = useRef<HTMLSpanElement>(null);
@@ -100,6 +101,7 @@ function PickerBody({
 
   const used = (m: RxMed) => exclude.some((e) => sameMed(e, m));
   const sponsored = (m: RxMed) => pool.some((p) => p.sponsored && p.id === m.medicineId);
+  void orgTick;
   const pool: CatalogMedicine[] = !catalog
     ? []
     : query
