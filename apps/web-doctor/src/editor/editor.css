@@ -1231,6 +1231,10 @@ ul.rxe-rows {
   font-size: 0.8rem;
 }
 
+.rxe-calc-input.is-gcs {
+  padding-inline: 4px;
+}
+
 .rxe-field-row {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));

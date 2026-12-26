@@ -3,6 +3,7 @@ import {
   calcBmr,
   calcBsa,
   calcEgfr,
+  calcGcs,
   calcIbw,
   calcMap,
   calcTdee,
@@ -14,12 +15,12 @@ import type { VitalKey } from "../types.ts";
 
 /**
  * Calculators in On examination (DigitalRx general examination: BSA, BMR,
- * TDEE, ideal weight; plus MAP and eGFR). A result is added as an O/E finding
+ * TDEE, ideal weight; plus MAP, eGFR and GCS). A result is added as an O/E finding
  * ("BSA: 1.82 m²") whose termId is "calc:<id>[:<input>]", so it is worked out
- * again when the vitals change. The input is the TDEE activity level or the
- * eGFR creatinine. Nothing new is stored: the server keeps findings as they are.
+ * again when the vitals change. The input is the TDEE activity level, the
+ * eGFR creatinine or the GCS points ("4-5-6"). Nothing new is stored: the server keeps findings as they are.
  */
-export type CalcId = "bsa" | "bmr" | "tdee" | "ibw" | "map" | "egfr";
+export type CalcId = "bsa" | "bmr" | "tdee" | "ibw" | "map" | "egfr" | "gcs";
 
 export type CalcPatient = { ageYears: number | null; sex: Sex };
 
@@ -30,10 +31,11 @@ export const CALC_LABEL: Record<CalcId, string> = {
   ibw: "Ideal body weight",
   map: "MAP",
   egfr: "eGFR",
+  gcs: "GCS",
 };
 
 /** Pill order in the editor. */
-export const CALC_IDS: CalcId[] = ["bsa", "bmr", "tdee", "ibw", "map", "egfr"];
+export const CALC_IDS: CalcId[] = ["bsa", "bmr", "tdee", "ibw", "map", "egfr", "gcs"];
 
 export const DEFAULT_ACTIVITY = "sedentary";
 
@@ -101,6 +103,11 @@ export function calcValue(id: CalcId, input: string | undefined, vitals: Partial
       if (!r) return "";
       const stage = r.detail.split("stage ")[1];
       return `${r.value} (${[stage, `Cr ${cr} mg/dL`].filter(Boolean).join(", ")})`;
+    }
+    case "gcs": {
+      const [e, v, m] = (input ?? "").split("-").map(num);
+      const r = calcGcs(e, v, m);
+      return r ? `${r.value} (E${e} V${v} M${m})` : "";
     }
   }
 }
