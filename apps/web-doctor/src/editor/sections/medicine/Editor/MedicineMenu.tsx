@@ -5,24 +5,36 @@ import { useCatalog } from "../../../../catalog/catalog";
 import type { CatalogIndex, CatalogMedicine } from "../../../../catalog/search";
 import { useItemsVersion } from "../../../../doctorData/items";
 import type { RxLine } from "../../../content";
+import { useEditor } from "../../../store/context";
+import { formPatient } from "../../specialties/forms/patient";
 import type { RxDocument } from "../../../store/RxDocument";
 import { RX_FORMS } from "../meta";
 import { formLabel, rxSigPartsBn } from "../format";
 import { clearDefaultDose, normalizeForm, recentDosesFor, setDefaultDose, unitForForm, usualDoseFor } from "../model";
+import { childDose, childDosePatch, isPediatricAge, mgPerMl, timesOf } from "../childDose";
 import { commonFor, sameRegimen, type DoseRegimen } from "../dose";
 
-type Tab = "suggest" | "similar" | "generic" | "formats";
+type Tab = "suggest" | "similar" | "generic" | "formats" | "child";
 const TABS: { key: Tab; label: string }[] = [
   { key: "suggest", label: "Suggestions" },
   { key: "similar", label: "Similar Medicines" },
   { key: "generic", label: "Generic Composition" },
   { key: "formats", label: "Formats & Type" },
 ];
+/** Shorter names, so the fifth tab is not cut off. */
+const CHILD_TABS: { key: Tab; label: string }[] = [
+  { key: "suggest", label: "Suggestions" },
+  { key: "similar", label: "Similar" },
+  { key: "generic", label: "Generic" },
+  { key: "formats", label: "Formats & Type" },
+  { key: "child", label: "Child dose" },
+];
 
 /**
  * The ☰ menu on a medicine card (DigitalRx): Suggestions (the doctor's own
  * doses with Make / Remove Default, and dose recommendations by type),
  * similar medicines, generic composition, formats & type; manufacturer below.
+ * A patient under 12 also gets Child dose (mg/kg).
  */
 export const MedicineMenu = observer(function MedicineMenu({ doc, index }: { doc: RxDocument; index: number }) {
   const [open, setOpen] = useState(false);
@@ -63,6 +75,8 @@ const MenuBody = observer(function MenuBody({ doc, index, close }: { doc: RxDocu
   const [tab, setTab] = useState<Tab>("suggest");
   const pop = useRef<HTMLSpanElement>(null);
   useFitPopover(pop, true, [tab]);
+  const { visit } = useEditor();
+  const child = isPediatricAge(visit.patient?.ageYears);
   const line = doc.content.rx[index];
   if (!line) return null;
   const med = catalog ? findMed(catalog, line) : undefined;
@@ -75,7 +89,7 @@ const MenuBody = observer(function MenuBody({ doc, index, close }: { doc: RxDocu
   return (
     <span ref={pop} className="rxe-pop is-right is-menu" role="dialog" aria-label={`${line.brand} options`}>
       <span className="rxe-menu-tabs" role="tablist">
-        {TABS.map((t) => (
+        {(child ? CHILD_TABS : TABS).map((t) => (
           <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} className={tab === t.key ? "is-on" : ""} onClick={() => setTab(t.key)}>
             {t.label}
           </button>
@@ -86,6 +100,7 @@ const MenuBody = observer(function MenuBody({ doc, index, close }: { doc: RxDocu
         {tab === "similar" && <Similar catalog={catalog} line={line} onPick={(m) => { swap(m); close(); }} />}
         {tab === "generic" && <Generic catalog={catalog} line={line} med={med} />}
         {tab === "formats" && <Formats catalog={catalog} line={line} onPick={(m) => { swap(m); close(); }} onForm={(form) => set({ form, unit: unitForForm(form) })} />}
+        {tab === "child" && <ChildDose line={line} weightKg={formPatient(visit.patient, doc.content).weightKg} apply={(p) => { set({ ...p, doseSource: "manual" }); close(); }} />}
       </span>
       <span className="rxe-menu-foot">
         Manufacturer: <strong>{med?.company || "—"}</strong>
@@ -144,6 +159,48 @@ const Suggestions = observer(function Suggestions({ line, apply }: { line: RxLin
     </>
   );
 });
+
+/** One dose from mg/kg and this visit's weight. The doctor types the mg/kg and chooses how often: nothing is suggested. */
+function ChildDose({ line, weightKg, apply }: { line: RxLine; weightKg: number | null; apply: (p: Pick<RxLine, "dose" | "unit">) => void }) {
+  const known = mgPerMl(line.strength);
+  const liquid = known != null || ["syrup", "susp", "drop"].includes(line.form);
+  const [perKg, setPerKg] = useState("");
+  const [per5, setPer5] = useState(known ? String(Math.round(known * 5 * 100) / 100) : "");
+  const [times, setTimes] = useState(timesOf(line.dose));
+  const d = childDose(weightKg, Number(perKg), Number(per5) > 0 ? Number(per5) / 5 : null);
+  const ready = d && (!liquid || d.ml != null);
+  const box = (label: string, unit: string, value: string, onChange: (v: string) => void) => (
+    <label className="rxe-child-row">
+      <span>{label}</span>
+      <input className="rxe-input" inputMode="decimal" value={value} onChange={(e) => onChange(e.target.value.replace(/[^\d.]/g, ""))} />
+      <span className="rxe-muted">{unit}</span>
+    </label>
+  );
+  return (
+    <span className="rxe-child">
+      <span className="rxe-muted">{weightKg ? `Weight ${weightKg} kg, from the vitals` : "Write the weight in the vitals first."}</span>
+      {box("Dose", "mg/kg per dose", perKg, setPerKg)}
+      {liquid && box("Strength", "mg in 5 mL", per5, setPer5)}
+      <span className="rxe-child-row">
+        <span>Times a day</span>
+        <span className="rxe-chips" role="group" aria-label="Times a day">
+          {[1, 2, 3, 4].map((n) => (
+            <button key={n} type="button" className={`rxe-chip${times === n ? " is-on" : ""}`} aria-pressed={times === n} onClick={() => setTimes(n)}>
+              {n}
+            </button>
+          ))}
+        </span>
+      </span>
+      <span className="rxe-child-result" aria-live="polite">
+        <strong>{d ? `${weightKg} kg × ${perKg} mg/kg = ${d.mg} mg${d.ml != null ? ` = ${d.ml} mL` : ""} per dose${times ? `, ${Math.round(d.mg * times * 10) / 10} mg a day` : ""}` : Number(perKg) > 100 ? "Up to 100 mg/kg." : ""}</strong>
+        <button type="button" className="rxe-btn" disabled={!ready || !times} title={!times ? "Choose how many times a day" : undefined} onClick={() => d && apply(childDosePatch(line, d, times))}>
+          Use {d ? (d.ml != null ? `${d.ml} mL` : `${d.mg} mg`) : "dose"}
+        </button>
+      </span>
+      <span className="rxe-muted">Check it against the usual maximum for this medicine.</span>
+    </span>
+  );
+}
 
 /** "১ + ১ + ১ টি (১১ দিন)" over "খাবার পরে", as DigitalRx shows it. */
 function SigText({ line, r }: { line: RxLine; r: DoseRegimen }) {

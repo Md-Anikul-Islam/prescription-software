@@ -3150,6 +3150,30 @@ body:has(.rxe-panel) .helper-dock {
   gap: 6px 14px;
 }
 
+.rxe-child {
+  display: grid;
+  gap: 8px;
+}
+
+.rxe-child-row {
+  display: grid;
+  grid-template-columns: 90px auto 1fr;
+  gap: 8px;
+  align-items: center;
+}
+
+.rxe-child-row .rxe-input {
+  width: 90px;
+}
+
+.rxe-child-result {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+
 .rxe-menu-foot {
   padding: 10px 12px;
   border-top: 1px solid var(--line);

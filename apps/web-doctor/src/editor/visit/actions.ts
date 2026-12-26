@@ -17,6 +17,7 @@ import { flush, isNetworkError, pendingPrescriptionSign } from "../../sync/engin
 import { countUses } from "../../doctorData/items";
 import { notesInSection } from "../sections/shared/recentTerms";
 import { newUses } from "../../doctorData/learn";
+import { fitsOneChild } from "../sections/medicine/childDose";
 import { rememberDose } from "../sections/medicine/model";
 import { useEditor } from "../store/context";
 import type { RxContentV2 } from "../content";
@@ -311,7 +312,7 @@ export function useVisitActions() {
         const keepLocal = (saved: SavedRx) => {
           visit.setSaved(saved);
           void deleteDraft(doctorId, visit.patient!.id);
-          content.rx.forEach(rememberDose);
+          content.rx.filter((l) => !fitsOneChild(visit.patient?.ageYears, l)).forEach(rememberDose);
           countUses(newUses(content, { previous, patient: visit.patient, knownNotes: notesInSection }));
           markQueueDoneLocal(visit);
           return saved;
