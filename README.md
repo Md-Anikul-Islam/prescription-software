@@ -127,6 +127,7 @@ Details: [`apps/desktop/README.md`](apps/desktop/README.md)
 | [`docs/DEVELOPER.md`](docs/DEVELOPER.md) | **Developer handbook** — architecture, modules, DB, tech |
 | [`docs/BRANCHING.md`](docs/BRANCHING.md) | Git branches, panel slices, demo tags |
 | [`docs/SCALE.md`](docs/SCALE.md) | Load-balance readiness (optional Compose) |
+| [`docs/REDIS_PLAN.md`](docs/REDIS_PLAN.md) | Redis, live updates and sessions: status, handoff and go-live list |
 | [`docs/WORKFLOW.md`](docs/WORKFLOW.md) | Clinical & operational workflow |
 | [`docs/ENTRY_POINTS.md`](docs/ENTRY_POINTS.md) | Mermaid diagrams — roles & visit flow |
 | [`docs/USAGE_GUIDE.md`](docs/USAGE_GUIDE.md) | Usage guide for all user types |

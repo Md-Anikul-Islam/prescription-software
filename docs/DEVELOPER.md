@@ -19,6 +19,7 @@ Related docs:
 | [`BRANCHING.md`](./BRANCHING.md) | Git branches, panel slices, `demo/*` tags |
 | [`bn/README.md`](./bn/README.md) | বাংলা handbook set (মিশ্র বাংলা–ইংরেজি) |
 | [`SCALE.md`](./SCALE.md) | Load-balance readiness (optional Compose) |
+| [`REDIS_PLAN.md`](./REDIS_PLAN.md) | Redis, live updates and sessions: status, handoff and go-live list |
 | [`bn/DEPLOYMENT_SCALING_PLAN.pdf`](./bn/DEPLOYMENT_SCALING_PLAN.pdf) | Bengali starter deployment plan for 100 doctors / 2,000 patients (rebuild: `python scripts/build_deployment_plan_pdf.py`) |
 | [`WORKFLOW.md`](./WORKFLOW.md) | Clinical / operational workflows |
 | [`ENTRY_POINTS.md`](./ENTRY_POINTS.md) | Mermaid diagrams — roles, apps, visit flow |
