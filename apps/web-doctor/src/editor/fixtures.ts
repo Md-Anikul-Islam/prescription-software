@@ -65,6 +65,8 @@ export const SAMPLE_CONTENT: RxContentV2 = {
     { brand: "Rosuva", generic: "Rosuvastatin", form: "tab", strength: "10 mg", dose: "0+0+1", unit: "tablet", timing: "after_food", duration: "cont", doseSource: "standard", confirmed: false },
   ],
   plan: [{ label: "Home BP check twice daily, keep a log" }],
+  physio: [],
+  diet: [],
   adv: [
     { label: "Low salt diet", labelBn: "লবণ কম খাবেন" },
     { label: "Walk 30 minutes daily", labelBn: "নিয়মিত ৩০ মিনিট হাঁটবেন" },
