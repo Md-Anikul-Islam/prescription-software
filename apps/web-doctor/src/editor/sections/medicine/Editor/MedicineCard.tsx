@@ -1,6 +1,7 @@
 import { observer } from "mobx-react-lite";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useCatalog } from "../../../../catalog/catalog";
+import { termDetails } from "../../../../catalog/clinicalRules";
 import type { RxLine, RxStep } from "../../../content";
 import type { RxDocument } from "../../../store/RxDocument";
 import { RX_TIMING } from "../meta";
@@ -433,7 +434,10 @@ const Remarks = observer(function Remarks({ line, set }: { line: RxLine; set: (p
   }));
   // The doctor's own remarks by score, then the presets.
   const seen = new Set<string>();
-  const presets = (catalog?.search(["rxnote"], query, 40) ?? []).map((t) => ({ label: t.label }));
+  const presets = (catalog?.search(["rxnote"], query, 40) ?? []).map((t) => {
+    const synonyms = t.meta?.synonyms ? termDetails(t.meta).synonyms : [];
+    return synonyms.length ? { label: t.label, synonyms } : { label: t.label };
+  });
   const remarks: Opt[] = (query ? rankTerms(own, presets, query) : mergeSuggestions(own, presets).slice(0, 50))
     .map((s) => s.label)
     .filter((r) => {

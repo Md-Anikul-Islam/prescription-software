@@ -117,8 +117,8 @@ export function shouldPreserveStatusWhenOffline(
 
 function installUpdateNow(): void {
   try {
-    // isSilent=false, isForceRunAfter=true — restart into the new build on Windows.
-    autoUpdater.quitAndInstall(false, true);
+    // isSilent=true, isForceRunAfter=true — install without the setup wizard and restart into the new build.
+    autoUpdater.quitAndInstall(true, true);
   } catch {
     autoUpdater.quitAndInstall();
   }

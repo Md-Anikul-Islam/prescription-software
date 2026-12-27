@@ -506,10 +506,15 @@ export class PresetsService {
             ...(it.form ? { form: { equals: it.form, mode: "insensitive" } } : {}),
           },
           select,
-          take: 2,
+          orderBy: [{ boostScore: "desc" }, { searchRank: "asc" }, { id: "asc" }],
+          take: 20,
         });
-        if (same.length !== 1) throw new BadRequestException(`"${it.brand}": pick the medicine from the medicine search.`);
-        med = same[0];
+        // The catalogue repeats some products; copies of one generic are the same medicine.
+        const generic = (it.generic || same[0]?.generic || "").trim().toLowerCase();
+        const copies = same.filter((m) => (m.generic || "").trim().toLowerCase() === generic);
+        const one = new Set(copies.map((m) => `${(m.form || "").toLowerCase()}|${(m.strength || "").toLowerCase()}`)).size === 1;
+        if (!one || (!it.generic && copies.length !== same.length)) throw new BadRequestException(`"${it.brand}": pick the medicine from the medicine search.`);
+        med = copies[0];
       }
       const { medicineId: _i, generic: _g, form: _f, strength: _s, ...rest } = it;
       out.push({

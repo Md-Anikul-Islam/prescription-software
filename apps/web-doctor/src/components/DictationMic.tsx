@@ -24,6 +24,7 @@ import {
   type SpeechRec,
 } from "../lib/voiceDictation";
 import { useToast } from "../lib/toast";
+import { alertVoiceOffline, isVoiceNetworkError, requireVoiceOnline } from "../lib/voiceOnline";
 
 export type SttFieldMode = "clinical" | "name" | "intake" | "chrome" | "drug";
 
@@ -277,7 +278,8 @@ export function DictationMic({
       });
       if (stopRequested.current && !result?.transcript?.trim()) return true;
       if (!result?.ok || !result.transcript?.trim()) {
-        toast(result?.error || "No speech heard — click Mic and speak again", "err");
+        if (!medicine && isVoiceNetworkError(result?.error)) alertVoiceOffline();
+        else toast(result?.error || "No speech heard — click Mic and speak again", "err");
         return true;
       }
       const engine = String(result.engine || "");
@@ -360,6 +362,8 @@ export function DictationMic({
     // One Mic at a time: end any other field that is still listening.
     window.dispatchEvent(new CustomEvent("cos:stop-dictation", { detail: selfRef.current }));
     try {
+      // Medicine voice runs on this PC; every other Mic needs the internet.
+      if (!usesMedicineWhisper() && !(await requireVoiceOnline())) return;
       await startRecognitionInner();
     } finally {
       startingRef.current = false;
@@ -446,10 +450,7 @@ export function DictationMic({
           "err"
         );
       } else if (code === "network") {
-        toast(
-          "Chrome/Edge speech needs an internet connection — check your network and try again",
-          "err"
-        );
+        alertVoiceOffline();
       } else if (code) {
         toast("Dictation error — click Mic to stop, then try again", "err");
         // Unknown errors: stop the restart loop to avoid toast storms.

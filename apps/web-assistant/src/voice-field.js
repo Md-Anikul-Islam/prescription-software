@@ -78,6 +78,38 @@ function showVoiceMsg(message, kind = "err") {
   }, 5200);
 }
 
+const VOICE_OFFLINE_MESSAGE = "No internet connection. Your device must be connected to the internet to use voice input.";
+const ONLINE_PROBES = ["https://www.gstatic.com/generate_204", "https://www.cloudflare.com/cdn-cgi/trace"];
+let onlineAt = 0;
+
+function alertVoiceOffline() {
+  onlineAt = 0;
+  window.alert(VOICE_OFFLINE_MESSAGE);
+}
+
+/** False, after an alert, when the device cannot reach the internet. */
+async function requireVoiceOnline() {
+  if (!navigator.onLine) {
+    alertVoiceOffline();
+    return false;
+  }
+  if (Date.now() - onlineAt < 30000) return true;
+  const ctrl = new AbortController();
+  const timer = window.setTimeout(() => ctrl.abort(), 2500);
+  try {
+    // A LAN without internet still reports navigator.onLine.
+    await Promise.any(ONLINE_PROBES.map((u) => fetch(`${u}?t=${Date.now()}`, { mode: "no-cors", cache: "no-store", signal: ctrl.signal })));
+    onlineAt = Date.now();
+    return true;
+  } catch {
+    alertVoiceOffline();
+    return false;
+  } finally {
+    window.clearTimeout(timer);
+    ctrl.abort();
+  }
+}
+
 function normalizeSex(transcript) {
   const t = String(transcript || "")
     .toLowerCase()
@@ -290,7 +322,8 @@ async function startDesktopDictation(el, btn) {
     // Stopping keeps what was heard; only an empty capture is silent.
     if (mine !== session && !heard) return true;
     if (!result?.ok || !heard) {
-      showVoiceMsg(result?.error || "No speech heard — click Mic and speak again");
+      if (/internet connection/i.test(result?.error || "")) alertVoiceOffline();
+      else showVoiceMsg(result?.error || "No speech heard — click Mic and speak again");
       return true;
     }
     const repaired = repairSpeechTranscript(heard, {
@@ -324,6 +357,7 @@ export async function startDictationFor(el, btn) {
   }
   stopActive();
   const mine = session;
+  if (!(await requireVoiceOnline()) || mine !== session) return;
 
   // Electron: IPC → real Chrome/Edge helper (in-app Web Speech → network errors).
   if (isElectronShell()) {
@@ -391,9 +425,7 @@ export async function startDictationFor(el, btn) {
     } else if (code === "audio-capture") {
       showVoiceMsg("Microphone unavailable. Check Windows Privacy → Microphone.");
     } else if (code === "network") {
-      showVoiceMsg(
-        "Chrome/Edge speech needs an internet connection — check your network and try again."
-      );
+      alertVoiceOffline();
     } else if (code === "no-speech") {
       showVoiceMsg("No speech heard — click Mic and speak again");
     } else if (code && code !== "aborted") {

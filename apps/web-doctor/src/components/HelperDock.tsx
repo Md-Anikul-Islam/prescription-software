@@ -17,6 +17,7 @@ import { collectClientFindings, listErrors } from "../lib/errorJournal";
 import { getOrgPublicCached } from "../lib/orgControls";
 import { getStatus } from "../sync/engine";
 import { useToast } from "../lib/toast";
+import { alertVoiceOffline, isVoiceNetworkError, requireVoiceOnline } from "../lib/voiceOnline";
 
 function speakText(text: string) {
   if (typeof window === "undefined" || !window.speechSynthesis) return;
@@ -357,6 +358,7 @@ export function HelperDock() {
     if (listening || busyRef.current) return;
     window.dispatchEvent(new Event("cos:stop-dictation"));
     void (async () => {
+      if (!(await requireVoiceOnline())) return;
       const inElectron =
         !!window.clinicalOSDesktop || /Electron/i.test(navigator.userAgent || "");
       const desktopDictate = window.clinicalOSDesktop?.dictateOnce;
@@ -368,6 +370,8 @@ export function HelperDock() {
           const result = await desktopDictate({ lang: "en-US", seconds: 10, mode: "chrome" });
           if (result?.ok && String(result.transcript || "").trim()) {
             void send(String(result.transcript).trim());
+          } else if (isVoiceNetworkError(result?.error)) {
+            alertVoiceOffline();
           } else if (result?.error) {
             toast(result.error, "err");
           }
@@ -405,14 +409,16 @@ export function HelperDock() {
         setListening(false);
         const code = ev?.error || "";
         if (code === "aborted") return;
+        if (code === "network") {
+          alertVoiceOffline();
+          return;
+        }
         toast(
           code === "no-speech"
             ? "No speech heard — try again"
             : code === "not-allowed" || code === "service-not-allowed"
               ? "Microphone permission blocked — allow mic for this browser"
-              : code === "network"
-                ? "Chrome/Edge speech needs an internet connection"
-                : "Microphone interrupted — try again",
+              : "Microphone interrupted — try again",
           "err"
         );
       };

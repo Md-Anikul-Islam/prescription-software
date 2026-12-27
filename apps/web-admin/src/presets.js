@@ -898,7 +898,7 @@ function mountGroupEditor(root, ctx, section, initial) {
         const t = (v) => String(v || "").trim();
         if (it.kind === "med") {
           const out = { kind: "med", label: t(it.brand || it.label), brand: t(it.brand || it.label) };
-          for (const k of ["medicineId", "form", "strength", "dose", "duration"]) if (t(it[k])) out[k] = t(it[k]);
+          for (const k of ["medicineId", "generic", "form", "strength", "dose", "duration"]) if (t(it[k])) out[k] = t(it[k]);
           return out;
         }
         const out = { label: t(it.label), ...(t(it.labelBn) ? { labelBn: t(it.labelBn) } : {}) };
