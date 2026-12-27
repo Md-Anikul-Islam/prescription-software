@@ -4170,3 +4170,258 @@ body:has(.rxe-panel) .helper-dock {
   border-radius: 0;
   color: var(--muted);
 }
+
+/* --- Section tabs: with a specialty's own tabs they go on a row of their own ---------------- */
+
+.rxe-panel-head.has-many {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+
+.rxe-panel-head.has-many .rxe-panel-close {
+  margin-left: auto;
+}
+
+.rxe-panel-head.has-many .rxe-panel-tabs {
+  order: 1;
+  flex: 0 0 100%;
+  flex-wrap: wrap;
+  margin: 0 0 0 -8px;
+}
+
+.rxe-panel-head.has-many .rxe-panel-tabs button {
+  min-height: 32px;
+  padding: 0 9px;
+  font-size: 0.82rem;
+}
+
+/* --- Eye glass ---------------------------------------------------------------------------- */
+
+.rxe-glass-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+
+.rxe-glass-table th,
+.rxe-glass-table td {
+  padding: 3px;
+  text-align: left;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.rxe-glass-table th small {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.rxe-glass-table th:first-child,
+.rxe-glass-table td:first-child {
+  width: 72px;
+  padding-left: 0;
+}
+
+.rxe-glass-table .rxe-pick {
+  display: block;
+}
+
+.rxe-glass-table .rxe-input,
+.rxe-glass-pd .rxe-input {
+  width: 100%;
+  min-height: 34px;
+  padding: 4px 6px;
+}
+
+.rxe-glass-near,
+.rxe-glass-sum {
+  margin: 0;
+}
+
+.rxe-glass-row {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+}
+
+.rxe-glass-row .rxe-notecell,
+.rxe-glass-row .rxe-notecell .rxe-input {
+  width: 100%;
+  max-width: none;
+}
+
+.rxe-glass-row > span:first-child {
+  font-weight: 600;
+}
+
+.rxe-glass-pd {
+  display: flex;
+  gap: 12px;
+}
+
+.rxe-glass-pd label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rxe-glass-pd .rxe-input {
+  width: 76px;
+}
+
+.rxe-line-table {
+  display: grid;
+  border-top: 1px solid var(--line);
+  border-left: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+
+.rxe-line-table > span {
+  padding: 2px 6px;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.rxe-line-table > .is-head {
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+/* --- Diet chart --------------------------------------------------------------------------- */
+
+.rxe-diet-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  font-weight: 600;
+}
+
+.rxe-diet-time .rxe-input {
+  width: auto;
+  min-height: 30px;
+  padding: 2px 6px;
+}
+
+/* --- Dental chart ------------------------------------------------------------------------- */
+
+.rxe-odonto {
+  display: grid;
+  gap: 10px;
+}
+
+.rxe-odonto-set {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  max-width: 620px;
+}
+
+.rxe-odonto-set.is-baby {
+  max-width: 390px;
+}
+
+.rxe-odonto-set > div {
+  display: flex;
+  gap: 1px;
+  padding: 4px;
+}
+
+.rxe-odonto-set > div:nth-child(odd) {
+  border-right: 1px solid var(--ink-2);
+}
+
+.rxe-odonto-set > .is-upper {
+  border-bottom: 1px solid var(--ink-2);
+}
+
+.rxe-odonto-set button {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  padding: 2px 0;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.74rem;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+/* The number is always on the biting side. */
+.rxe-odonto-set .is-lower button {
+  flex-direction: column-reverse;
+}
+
+.rxe-odonto-set button:hover {
+  background: var(--surface-2);
+}
+
+.rxe-odonto-set button.is-on {
+  border-color: var(--brand);
+  background: color-mix(in srgb, var(--brand) 14%, transparent);
+  font-weight: 700;
+}
+
+.rxe-odonto-set svg {
+  width: 100%;
+  max-width: 32px;
+}
+
+.rxe-tooth-line {
+  fill: #fff;
+  stroke: #8b95a1;
+  stroke-width: 1;
+  stroke-linejoin: round;
+}
+
+.rxe-odonto-pick {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  min-height: 20px;
+}
+
+.rxe-odonto-dot {
+  display: inline-block;
+  flex: none;
+  width: 9px;
+  height: 9px;
+  margin-right: 6px;
+  border-radius: 50%;
+}
+
+.rxe-chip:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.rxe-odonto-lines {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+  list-style: none;
+}
+
+.rxe-odonto-lines li {
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+}
+
+.rxe-odonto-lines li > button:first-child {
+  flex: 1;
+  padding: 6px 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
