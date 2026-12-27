@@ -13,8 +13,8 @@ import { confirmSameGenericAdds } from "../../sections/medicine/confirmSameGener
 import { Modal } from "../../visit/Modal";
 
 /** The sections a group of each kind is built from. */
-function builderSections(section: GroupSection, content?: GroupContent): SectionKey[] {
-  if (section === "all") return CORE_SECTIONS.map((m) => m.def.key);
+function builderSections(section: GroupSection, offered: SectionKey[], content?: GroupContent): SectionKey[] {
+  if (section === "all") return offered;
   // A section's group holds that section only. Medicine groups saved earlier
   // with advice or a follow-up keep them.
   if (section === "rx") return ["rx", ...(content?.adv?.length ? (["adv"] as const) : []), ...(content?.fu ? (["fu"] as const) : [])];
@@ -41,7 +41,9 @@ export const GroupBuilder = observer(function GroupBuilder({ init }: { init: Bui
   const asTemplate = init.section === "all";
   const editing = !!init.id;
   const [section, setSection] = useState<GroupSection>(init.section);
-  const sections = builderSections(section, asTemplate ? undefined : init.content);
+  // Physiotherapy and diet only where the doctor uses them, or the template already has them.
+  const offered = CORE_SECTIONS.filter(({ def }) => !def.noGroups && (!def.specialties || !main.ui.isHidden(def.key) || !!(init.content as Record<string, unknown[]> | undefined)?.[def.key]?.length)).map((m) => m.def.key);
+  const sections = builderSections(section, offered, asTemplate ? undefined : init.content);
   const [scratch] = useState(() => {
     const start = init.content ? applyGroup(emptyContent(), init.content).content : emptyContent();
     const root = new EditorRoot({ doctorId: main.doctorId, content: start, specialty: main.specialty, forGroup: true });
@@ -148,9 +150,9 @@ export const GroupBuilder = observer(function GroupBuilder({ init }: { init: Bui
               <span>Template for</span>
               <select className="rxe-input rxe-input-lg" value={section} onChange={(e) => choose(e.target.value as GroupSection)}>
                 <option value="all">All sections</option>
-                {CORE_SECTIONS.map((m) => (
-                  <option key={m.def.key} value={m.def.key}>
-                    {m.def.title} only
+                {offered.map((key) => (
+                  <option key={key} value={key}>
+                    {getModule(key).def.title} only
                   </option>
                 ))}
               </select>

@@ -1,12 +1,15 @@
 import type { RxContentV2 } from "../../../content.ts";
 import { breastExam, breastHistory } from "../breast/forms.ts";
+import { dietGoals } from "../../dietChart/goals.ts";
 import { cardiacExam, cardiacHistory } from "../cardiology/forms.ts";
+import { dentalChart } from "../dentistry/chart.ts";
 import { diabeticFootExam, diabetesHistory } from "../diabetology/forms.ts";
 import type { DiagramId } from "../diagrams.ts";
 import type { EditorSpecialty } from "../doctorSpecialty.ts";
 import { endocrineExam, endocrineHistory } from "../endocrinology/forms.ts";
 import { entExam } from "../ent/exam.ts";
 import { eyeExam, eyeHistory } from "../eye/forms.ts";
+import { eyeGlassForm } from "../eye/glass.ts";
 import { gyneExam } from "../gynecology/exam.ts";
 import { gyneHistory } from "../gynecology/history.ts";
 import { oncologyExam, oncologyHistory } from "../oncology/forms.ts";
@@ -50,6 +53,9 @@ export const SPECIALTY_FORMS: readonly SpecialtyForm[] = [
   rheumatologyExam,
   vascularExam,
   surgeryExam,
+  dentalChart,
+  eyeGlassForm,
+  dietGoals,
 ];
 
 /** Examination forms: findings of one visit, so they are not repeated with "last visit". */
@@ -79,9 +85,9 @@ export function formsFor(section: FormSection, specialty: EditorSpecialty | null
   return [...own, ...forms.filter((f) => !own.includes(f) && hasSheet(c, f))];
 }
 
-/** The forms shown as a section's own tab; History shows its forms as chips. */
+/** The forms shown as tabs of a section. */
 export function tabForms(section: string, specialty: EditorSpecialty | null, c: Pick<RxContentV2, "specialty">): SpecialtyForm[] {
-  return section === "oe" || section === "plan" || section === "dx" ? formsFor(section, specialty, c) : [];
+  return section === "hx" || section === "oe" || section === "plan" || section === "dx" || section === "diet" ? formsFor(section, specialty, c) : [];
 }
 
 /** The form a pad line belongs to, by its index. */

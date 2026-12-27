@@ -9,8 +9,8 @@ import { SectionCard } from "./SectionCard";
  * core sections of the column they print in.
  */
 export const Pad = observer(function Pad({ chamberId }: { chamberId?: string | null }) {
-  const { ui } = useEditor();
-  const columns = ui.columns;
+  const { doc, ui } = useEditor();
+  const columns = ui.columns((k) => doc.count(k) > 0);
   const lists = useProfileLists(chamberId);
   return (
     <div className={`rxe-pad cols-${columns.length}`}>

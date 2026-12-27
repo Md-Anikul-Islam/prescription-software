@@ -38,7 +38,7 @@ export const ActionBar = observer(function ActionBar() {
         </span>
       )}
       {stops.length > 0 && (
-        <button type="button" className="rxe-link rxe-actionbar-alert" onClick={() => (stops[0].treatment ? ui.open("plan", "exam", stops[0].treatment.line) : ui.open("rx", "list"))}>
+        <button type="button" className="rxe-link rxe-actionbar-alert" onClick={() => (stops[0].treatment ? ui.open("plan", "form:oncology-treatment", stops[0].treatment.line) : ui.open("rx", "list"))}>
           {stops.length} safety alert{stops.length > 1 ? "s" : ""} in {stops[0].treatment ? "Oncology treatment" : "Rx"}
         </button>
       )}

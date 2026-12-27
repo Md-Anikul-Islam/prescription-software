@@ -4,6 +4,7 @@
  *   sections/
  *     chiefComplaint/  history/  onExamination/  investigation/  diagnosis/
  *     medicine/  treatmentPlan/  advice/  followUp/        ← core, Alt+1…9
+ *     eyeGlass/  physiotherapy/  dietChart/                 ← own pad sections, on for the specialties that use them
  *     customSections/                                      ← the doctor's own sections
  *     specialties/  (cardiology/ diabetology/ gynecology/ …) ← specialty sheets
  *     shared/                                              ← field defs, pad text helpers, item rows

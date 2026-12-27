@@ -67,6 +67,8 @@ export function usesIn(c: RxContentV2, { patient, knownNotes }: LearnFrom = {}):
   c.inv.forEach((i) => term("inv", i.label));
   c.dx.forEach((i) => term("dx", i.label, i.code ? { hint: i.code } : {}));
   c.plan.forEach((i) => term(i.kind === "physio" ? "plan.physio" : "plan", i.label));
+  c.physio?.forEach((i) => term("plan.physio", i.label));
+  c.diet?.forEach((i) => term("diet", i.label, i.labelBn ? { labelBn: i.labelBn } : {}));
   c.adv.forEach((i) => term("adv", i.label, i.labelBn ? { labelBn: i.labelBn } : {}));
   c.fu?.texts.forEach((t) => term("fu", t));
   c.cc.forEach((i) => notes("cc", i.label, i.note));
@@ -75,6 +77,8 @@ export function usesIn(c: RxContentV2, { patient, knownNotes }: LearnFrom = {}):
   c.inv.forEach((i) => notes("inv", i.label, i.note));
   c.dx.forEach((i) => notes("dx", i.label, i.note));
   c.plan.forEach((i) => notes(i.kind === "physio" ? "plan.physio" : "plan", i.label, i.note));
+  c.physio?.forEach((i) => notes("plan.physio", i.label, i.note));
+  c.diet?.forEach((i) => notes("diet", i.label, i.note));
   return [...out.values()];
 }
 

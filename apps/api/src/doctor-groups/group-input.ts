@@ -9,7 +9,7 @@
 
 import { ContentError, parseContentV2, type RxContentV2 } from "../prescriptions/content";
 
-export const GROUP_SECTIONS = ["cc", "hx", "oe", "inv", "dx", "rx", "plan", "adv", "fu", "all"] as const;
+export const GROUP_SECTIONS = ["cc", "hx", "oe", "inv", "dx", "rx", "physio", "diet", "plan", "adv", "fu", "all"] as const;
 export type GroupSection = (typeof GROUP_SECTIONS)[number];
 
 /** Content keys a group of each section may fill. */
@@ -20,13 +20,15 @@ const FILLS: Record<Exclude<GroupSection, "all">, (keyof RxContentV2)[]> = {
   inv: ["inv"],
   dx: ["dx"],
   rx: ["rx", "adv", "fu"],
+  physio: ["physio"],
+  diet: ["diet"],
   plan: ["plan"],
   adv: ["adv"],
   fu: ["fu"],
 };
 
 /** Content keys a template keeps: none of this visit's vitals, dates or applied-group list. */
-const TEMPLATE_KEYS: (keyof RxContentV2)[] = ["cc", "hx", "oe", "inv", "dx", "rx", "plan", "adv", "fu", "custom", "specialty"];
+const TEMPLATE_KEYS: (keyof RxContentV2)[] = ["cc", "hx", "oe", "inv", "dx", "rx", "physio", "diet", "plan", "adv", "fu", "custom", "specialty"];
 
 export const MAX_NAME = 120;
 export const MAX_CONTENT_BYTES = 200_000;
@@ -63,6 +65,9 @@ export const PATIENT_FORMS = [
   "rheumatology-exam",
   "vascular-exam",
   "surgery-exam",
+  "dental-chart",
+  "eye-glass",
+  "diet-goals",
 ];
 
 function withoutPatientData(c: RxContentV2): RxContentV2 {

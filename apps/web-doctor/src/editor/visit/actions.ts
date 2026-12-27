@@ -273,7 +273,7 @@ export function useVisitActions() {
         if (stop.length) {
           const { treatment } = stop[0];
           toast(`${stop[0].message}. Remove the medicine or give a reason in ${treatment ? "Oncology treatment" : "Rx"}.`, "err");
-          if (treatment) ui.open("plan", "exam", treatment.line);
+          if (treatment) ui.open("plan", "form:oncology-treatment", treatment.line);
           else ui.open("rx", "list");
           return null;
         }

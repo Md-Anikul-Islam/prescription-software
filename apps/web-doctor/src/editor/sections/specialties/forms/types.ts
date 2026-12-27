@@ -1,7 +1,7 @@
 /**
  * Specialty forms: structured examination and history sheets that sit inside
- * On examination, Treatment plan and Diagnosis (their own tab) and History
- * (their own chip), as in DigitalRx. Values are strings in `RxContentV2.specialty[form.id][field.id]`.
+ * History, On examination, Treatment plan, Diagnosis and Diet chart, each in
+ * a tab of its own, as in DigitalRx. Values are strings in `RxContentV2.specialty[form.id][field.id]`.
  */
 import type { SpecialtySheet } from "../../../content.ts";
 import type { DiagramId } from "../diagrams.ts";
@@ -88,8 +88,8 @@ export type FormBlock = {
   calc?: FormCalc;
 };
 
-/** Sections with specialty forms. In History they are chips, elsewhere a tab. */
-export type FormSection = "oe" | "hx" | "plan" | "dx";
+/** Sections with specialty forms, each in its own tab. The glasses form is the whole of its section. */
+export type FormSection = "oe" | "hx" | "plan" | "dx" | "glass" | "diet";
 
 export type SpecialtyForm = {
   id: string;

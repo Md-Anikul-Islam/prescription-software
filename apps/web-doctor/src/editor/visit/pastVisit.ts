@@ -1,5 +1,5 @@
 import type { Patient, Prescription, QueueRow } from "../../api/types";
-import { emptyContent, type RxContentV2, type RxLine } from "../content";
+import { emptyContent, upgradeContent, type RxContentV2, type RxLine } from "../content";
 import type { VitalKey } from "../sections";
 import { normalizeForm } from "../sections/medicine/model";
 import { dropVisitFields } from "../sections/specialties/forms";
@@ -31,7 +31,7 @@ export function contentFromPast(rx: Prescription, today = todayIso()): RxContent
   if (c && c.schemaVersion === 2) {
     const base = emptyContent();
     // JSON copy: the stored content may be a MobX observable, which structuredClone rejects.
-    const out: RxContentV2 = { ...base, ...(JSON.parse(JSON.stringify(c)) as Partial<RxContentV2>) } as RxContentV2;
+    const out = upgradeContent({ ...base, ...(JSON.parse(JSON.stringify(c)) as Partial<RxContentV2>) } as RxContentV2);
     out.oe = { vitals: {}, findings: out.oe?.findings ?? [] };
     // A specialty examination is that day's finding, like the vitals. A specialty history carries over,
     // and so do treatment medicines, but not their cycle number and dates.
@@ -78,7 +78,7 @@ export function contentFromPast(rx: Prescription, today = todayIso()): RxContent
  */
 export function contentAsWritten(rx: Prescription): RxContentV2 {
   const c = rx.content as Partial<RxContentV2> | undefined;
-  if (c && c.schemaVersion === 2) return { ...emptyContent(), ...(JSON.parse(JSON.stringify(c)) as RxContentV2) };
+  if (c && c.schemaVersion === 2) return upgradeContent({ ...emptyContent(), ...(JSON.parse(JSON.stringify(c)) as RxContentV2) });
   const out = contentFromPast(rx);
   const date = /^\d{4}-\d{2}-\d{2}/.exec(rx.followUpDate)?.[0];
   if (date) out.fu = { date, texts: [] };

@@ -38,7 +38,7 @@ export const rheumatologyExam: SpecialtyForm = {
   id: "rheumatology-exam",
   title: "Joint exam",
   section: "oe",
-  specialties: ["rheum"],
+  specialties: ["rheum", "physical"],
   lineBase: -1100,
   collapsed: true,
   blocks: [

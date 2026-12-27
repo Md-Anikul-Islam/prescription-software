@@ -8,7 +8,7 @@ import { LayoutDrawer } from "./components/LayoutDrawer";
 import { Pad } from "./components/Pad";
 import { SectionPanel } from "./components/SectionPanel";
 import { getSection, sectionByShortcut } from "./sections";
-import { tabForms } from "./sections/specialties/forms";
+import { sectionTabs } from "./components/tabs";
 import { EditorProvider, useEditor } from "./store/context";
 import { ActionBar } from "./visit/ActionBar";
 import { DraftBanner } from "./visit/DraftBanner";
@@ -145,10 +145,11 @@ function useEditorKeys() {
             return;
           }
         }
-        // Alt+E: the specialty form (examination, oncology treatment, staging).
-        if (ui.active && e.code === "KeyE" && tabForms(ui.active.section, ui.specialty, doc.content).length) {
+        // Alt+E: the specialty's first tab (examination, eye history, dental chart…).
+        const own = ui.active && e.code === "KeyE" && sectionTabs(ui.active.section, ui.specialty, doc.content).find((t) => t.form ?? t.id === "teeth");
+        if (own) {
           e.preventDefault();
-          ui.setTab("exam");
+          ui.setTab(own.id);
           return;
         }
         // Alt+L / Alt+G: the open section's own tab and its groups.

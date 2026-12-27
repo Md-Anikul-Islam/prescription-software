@@ -67,7 +67,7 @@ export function AddBox({
   const { index } = useCatalog();
   const sections = catalog?.sections.join(",") ?? "";
   // The catalogue is used when it has terms here (for this sub-type, when one is given).
-  const useCat = !!(catalog && index?.hasTerms && index.top(catalog.sections, 1, catalog.subType).length > 0);
+  const useCat = !!(catalog && index?.hasTerms && index.hasIn(catalog.sections, catalog.subType));
   const recent = useMemo(() => loadRecent(recentKey), [recentKey, itemsVersion]); // eslint-disable-line react-hooks/exhaustive-deps
   const q = query.trim();
   const addedKeys = new Set(added.map((l) => l.trim().toLowerCase()));
