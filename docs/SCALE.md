@@ -11,7 +11,7 @@
 | Concurrent sessions (peak) | 2–5% of registered ≈ 4,000–10,000 |
 | Peak RPS (API) | Medicine search + queue polls dominate; design for **1,000–3,000 RPS** behind LB |
 | Medicine catalog | Up to ~50k DGDA rows in PostgreSQL with ranking indexes |
-| Data store | **PostgreSQL** primary (native local by default); Redis optional for cache/jobs later |
+| Data store | **PostgreSQL** primary (native local by default); Redis for signals, login codes, limits, cache and jobs (required in production) |
 
 Day-to-day development does **not** use Docker. Compose files below are an **optional** scale lab only.
 
@@ -29,7 +29,7 @@ Clients (admin / doctor / assistant / patient / pharmacy)
         ▼
    PostgreSQL (+ optional PgBouncer)
         │
-   Redis (sessions/jobs/cache — Phase 1+; optional)
+   Redis (signals between servers, login codes, limits, cache, jobs)
 ```
 
 ### Run single API (default — no Docker)
@@ -61,10 +61,13 @@ docker compose -f docker-compose.yml -f docker-compose.scale.yml up --build -d
 ## Horizontal API rules
 
 1. **Stateless** — JWT only; no in-memory session affinity required  
-2. Health: `GET /health` (liveness), `GET /ready` (DB ping) for LB  
+2. Health: `GET /health` (liveness), `GET /ready` (DB ping) for LB. `/ready` also reports `redis: up | down | off` but stays 200 when Redis is down  
 3. Rate limit at Nginx (`nginx.scale.conf`) — tune per region  
 4. Idempotent writes where possible; audit log for ranking/user changes  
-5. Do not store PHI in Redis without encryption + TTL policy  
+5. Do not store PHI in Redis without encryption + TTL policy. Signals and jobs carry only types and IDs  
+6. Live updates (`GET /events`) keep one connection open per tab. Turn on HTTP/2 where HTTPS ends: over HTTP/1.1 a browser allows about 6 connections per server  
+7. `TRUST_PROXY_HOPS` must equal the number of proxies in front of the API, or per-IP limits count wrongly  
+8. Both compose files need `JWT_SECRET` and `REDIS_PASSWORD` in `.env`  
 
 ## Load-test harness
 
