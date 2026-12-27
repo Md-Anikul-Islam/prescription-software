@@ -19,7 +19,7 @@ export type LocalDictateResult = {
   ok: boolean;
   transcript: string;
   error?: string;
-  engine: "faster-whisper";
+  engine: string;
   /** False when local STT is disabled / unavailable (caller should fall back). */
   attempted: boolean;
   /** True when caller should try Chrome/SAPI next. */
@@ -28,6 +28,7 @@ export type LocalDictateResult = {
 
 type HealthPayload = {
   ok?: boolean;
+  engine?: string;
   ready?: boolean;
   model_error?: string | null;
 };
@@ -60,8 +61,14 @@ export function getLocalSttStatus(): LocalSttStatus {
   return { ...sttStatus, enabled: !sttDisabled() };
 }
 
+const DEFAULT_STT_URL = "http://127.0.0.1:8765";
+/** The sidecar moves here when another program holds 8765. */
+const ALT_STT_URL = "http://127.0.0.1:18765";
+let activeSttUrl = DEFAULT_STT_URL;
+
 function sttBaseUrl(): string {
-  return String(process.env.CLINICAL_OS_STT_URL || "http://127.0.0.1:8765").replace(/\/$/, "");
+  const fromEnv = String(process.env.CLINICAL_OS_STT_URL || "").trim();
+  return (fromEnv || activeSttUrl).replace(/\/$/, "");
 }
 
 function sttPort(): string {
@@ -251,9 +258,9 @@ function httpJson<T>(
   method: string,
   urlPath: string,
   body?: unknown,
-  timeoutMs = 15_000
+  timeoutMs = 15_000,
+  base = sttBaseUrl()
 ): Promise<{ ok: boolean; status: number; data: T | null; error?: string }> {
-  const base = sttBaseUrl();
   const u = new URL(urlPath, `${base}/`);
   const payload = body == null ? null : Buffer.from(JSON.stringify(body), "utf8");
 
@@ -307,10 +314,20 @@ function httpJson<T>(
   });
 }
 
-async function fetchHealth(): Promise<HealthPayload | null> {
-  const res = await httpJson<HealthPayload>("GET", "/health", undefined, 2_000);
-  if (!res.ok || !res.data?.ok) return null;
+async function probeHealth(base: string): Promise<HealthPayload | null> {
+  const res = await httpJson<HealthPayload>("GET", "/health", undefined, 2_000, base);
+  if (!res.ok || !res.data?.ok || res.data.engine !== "faster-whisper") return null;
   return res.data;
+}
+
+async function fetchHealth(): Promise<HealthPayload | null> {
+  const current = sttBaseUrl();
+  const here = await probeHealth(current);
+  if (here || process.env.CLINICAL_OS_STT_URL) return here;
+  const otherUrl = current === DEFAULT_STT_URL ? ALT_STT_URL : DEFAULT_STT_URL;
+  const other = await probeHealth(otherUrl);
+  activeSttUrl = other ? otherUrl : DEFAULT_STT_URL;
+  return other;
 }
 
 export async function localSttHealthy(): Promise<boolean> {
@@ -562,13 +579,8 @@ export async function dictateOnceLocal(opts?: {
   const seconds = Math.max(3, Math.min(45, Math.floor(opts?.seconds ?? 12)));
   const lang = mapLangHint(opts?.lang);
   const modeRaw = String(opts?.mode || "auto").toLowerCase();
-  // drug → clinical Whisper path (formulary hotwords + repair); name stays name.
-  const mode =
-    modeRaw === "drug"
-      ? "clinical"
-      : ["name", "clinical", "auto"].includes(modeRaw)
-        ? modeRaw
-        : "auto";
+  // drug → medicine search: formulary hotwords, then Ollama picks the formulary name.
+  const mode = ["name", "clinical", "auto", "drug"].includes(modeRaw) ? modeRaw : "auto";
   const timeoutMs = (seconds + 120) * 1000;
 
   const res = await httpJson<{
@@ -576,6 +588,7 @@ export async function dictateOnceLocal(opts?: {
     transcript?: string;
     error?: string;
     fallback?: boolean;
+    engine?: string;
   }>("POST", "/dictate", { lang, seconds, mode }, timeoutMs);
 
   if (!res.ok || !res.data) {
@@ -594,7 +607,7 @@ export async function dictateOnceLocal(opts?: {
     return {
       ok: true,
       transcript,
-      engine: "faster-whisper",
+      engine: res.data.engine || "faster-whisper",
       attempted: true,
       fallback: false,
     };

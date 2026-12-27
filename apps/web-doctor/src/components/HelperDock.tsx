@@ -355,6 +355,7 @@ export function HelperDock() {
 
   function startListening() {
     if (listening || busyRef.current) return;
+    window.dispatchEvent(new Event("cos:stop-dictation"));
     void (async () => {
       const inElectron =
         !!window.clinicalOSDesktop || /Electron/i.test(navigator.userAgent || "");
@@ -364,7 +365,7 @@ export function HelperDock() {
       if (inElectron && typeof desktopDictate === "function") {
         setListening(true);
         try {
-          const result = await desktopDictate({ lang: "en-US", seconds: 7, mode: "chrome" });
+          const result = await desktopDictate({ lang: "en-US", seconds: 10, mode: "chrome" });
           if (result?.ok && String(result.transcript || "").trim()) {
             void send(String(result.transcript).trim());
           } else if (result?.error) {
@@ -400,11 +401,26 @@ export function HelperDock() {
         const said = ev.results[0]?.[0]?.transcript || "";
         if (said) void send(said);
       };
-      rec.onerror = () => {
+      rec.onerror = (ev) => {
         setListening(false);
-        toast("Microphone interrupted — try again", "err");
+        const code = ev?.error || "";
+        if (code === "aborted") return;
+        toast(
+          code === "no-speech"
+            ? "No speech heard — try again"
+            : code === "not-allowed" || code === "service-not-allowed"
+              ? "Microphone permission blocked — allow mic for this browser"
+              : code === "network"
+                ? "Chrome/Edge speech needs an internet connection"
+                : "Microphone interrupted — try again",
+          "err"
+        );
       };
-      rec.onend = () => setListening(false);
+      rec.onend = () => {
+        if (recognitionRef.current && recognitionRef.current !== rec) return;
+        recognitionRef.current = null;
+        setListening(false);
+      };
       recognitionRef.current = rec;
       try {
         rec.start();
@@ -416,6 +432,10 @@ export function HelperDock() {
   }
 
   function stopListening() {
+    if (listening && window.clinicalOSDesktop?.dictateStop) {
+      void window.clinicalOSDesktop.dictateStop();
+      return;
+    }
     try {
       recognitionRef.current?.stop();
     } catch {
@@ -692,7 +712,7 @@ interface SpeechRecognition extends EventTarget {
   start: () => void;
   stop: () => void;
   onresult: ((ev: SpeechRecognitionEvent) => void) | null;
-  onerror: (() => void) | null;
+  onerror: ((ev?: { error?: string }) => void) | null;
   onend: (() => void) | null;
 }
 

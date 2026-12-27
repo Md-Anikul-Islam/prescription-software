@@ -20,7 +20,7 @@ import {
 } from "./local-db";
 import { ensureDataDirs, resolveUiRoot } from "./paths";
 import { ensureLocalLlm, getLocalLlmStatus, localLlmAsk } from "./llm-local";
-import { dictateOnceDesktop, localDictateStatus, stopLocalDictate } from "./speech";
+import { dictateOnceDesktop, localDictateStatus, stopDesktopDictate } from "./speech";
 import { getLocalSttStatus } from "./speech-local";
 import { checkForUpdates, getUpdateState } from "./updater";
 
@@ -191,7 +191,7 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null, entry
   );
 
   ipcMain.handle(IpcChannels.DICTATE_STOP, async () => {
-    await stopLocalDictate();
+    await stopDesktopDictate();
     return { ok: true };
   });
 

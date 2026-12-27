@@ -134,6 +134,17 @@ function useEditorKeys() {
           ui.open(def.key);
           return;
         }
+        // Alt+M: the Mic next to the focused field, else the open section's Mic.
+        if (e.code === "KeyM") {
+          const focused = document.activeElement as HTMLElement | null;
+          const near = focused?.closest(".rxe-addbox-field, .rxe-addbox, .field")?.querySelector<HTMLButtonElement>(".voice-mic");
+          const mic = near ?? focused?.parentElement?.querySelector<HTMLButtonElement>(".voice-mic") ?? document.querySelector<HTMLButtonElement>(".voice-mic");
+          if (mic && !mic.disabled) {
+            e.preventDefault();
+            mic.click();
+            return;
+          }
+        }
         // Alt+E: the specialty form (examination, oncology treatment, staging).
         if (ui.active && e.code === "KeyE" && tabForms(ui.active.section, ui.specialty, doc.content).length) {
           e.preventDefault();

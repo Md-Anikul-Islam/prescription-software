@@ -198,6 +198,9 @@ export async function openPanelWindow(kind: PanelKind): Promise<BrowserWindow> {
     panelWindows.delete(kind);
   });
 
+  win.webContents.on("dom-ready", () => injectApiUrl(win));
+  win.webContents.on("did-finish-load", () => injectApiUrl(win));
+
   const target = resolvePanelLoadTarget(kind);
   try {
     if (target.type === "file") {
@@ -217,9 +220,6 @@ export async function openPanelWindow(kind: PanelKind): Promise<BrowserWindow> {
       )}`
     );
   }
-
-  win.webContents.on("dom-ready", () => injectApiUrl(win));
-  win.webContents.on("did-finish-load", () => injectApiUrl(win));
 
   panelWindows.set(kind, win);
   return win;

@@ -350,7 +350,11 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
         )}
         <DictationMic
           value={query}
-          onTranscript={setQuery}
+          onTranscript={(next) => {
+            setQuery(next);
+            setCursor(0);
+            input.current?.focus();
+          }}
           label="Dictate medicine search"
           sttMode="drug"
           preferLang="en-US"

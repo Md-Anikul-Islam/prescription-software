@@ -128,7 +128,13 @@ function speechPageHtml(lang: string, seconds: number): string {
           else finish({ ok: false, transcript: '', error: code === 'no-speech' ? 'No speech heard' : 'Dictation aborted' });
           return;
         }
-        finish({ ok: false, transcript: '', error: 'Speech error: ' + code });
+        const friendly = {
+          'network': 'Chrome/Edge speech needs an internet connection — check your network and try again',
+          'not-allowed': 'Microphone permission blocked — allow mic in Windows Privacy → Microphone',
+          'service-not-allowed': 'Microphone permission blocked — allow mic in Windows Privacy → Microphone',
+          'audio-capture': 'Microphone unavailable — check that a microphone is connected',
+        };
+        finish({ ok: false, transcript: '', error: friendly[code] || ('Speech error: ' + code) });
       };
       rec.onend = () => {
         if (!done) {
@@ -145,10 +151,30 @@ function speechPageHtml(lang: string, seconds: number): string {
       setTimeout(() => {
         try { rec.stop(); } catch (_) {}
       }, seconds * 1000);
+      // A second Mic click in Clinical OS ends this capture and keeps what was heard.
+      const poll = setInterval(() => {
+        if (done) { clearInterval(poll); return; }
+        fetch('/stop').then((r) => r.json()).then((s) => {
+          if (s && s.stop && !done) {
+            clearInterval(poll);
+            try { rec.stop(); } catch (_) {}
+            setTimeout(() => {
+              if (best) finish({ ok: true, transcript: best, confidence: bestConf });
+              else finish({ ok: false, transcript: '', error: 'Dictation stopped' });
+            }, 1500);
+          }
+        }).catch(() => {});
+      }, 200);
     }
   </script>
 </body>
 </html>`;
+}
+
+let requestStop: (() => void) | null = null;
+
+export function stopChromeDictate(): void {
+  requestStop?.();
 }
 
 export function dictateOnceChrome(opts?: {
@@ -199,10 +225,23 @@ export function dictateOnceChrome(opts?: {
     let settled = false;
     let child: ChildProcess | null = null;
     let server: http.Server | null = null;
+    let stopAsked = false;
+    let timeout: NodeJS.Timeout | null = null;
+    let pageLoaded = false;
+
+    const stopThis = () => {
+      stopAsked = true;
+      if (!pageLoaded) {
+        finish({ ok: false, transcript: "", engine: browser.engine, attempted: true, error: "Dictation stopped" });
+      }
+    };
+    requestStop = stopThis;
 
     const finish = (result: ChromeDictateResult) => {
       if (settled) return;
       settled = true;
+      if (timeout) clearTimeout(timeout);
+      if (requestStop === stopThis) requestStop = null;
       try {
         child?.kill();
       } catch {
@@ -218,17 +257,26 @@ export function dictateOnceChrome(opts?: {
 
     server = http.createServer((req, res) => {
       if (req.method === "GET" && (req.url === "/" || req.url?.startsWith("/?"))) {
+        pageLoaded = true;
         res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
         res.end(speechPageHtml(lang, seconds));
         return;
       }
+      if (req.method === "GET" && req.url === "/stop") {
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ stop: stopAsked }));
+        return;
+      }
       if (req.method === "POST" && req.url === "/result") {
-        let body = "";
-        req.on("data", (chunk) => {
-          body += String(chunk);
-          if (body.length > 50_000) req.destroy();
+        const chunks: Buffer[] = [];
+        let size = 0;
+        req.on("data", (chunk: Buffer) => {
+          chunks.push(chunk);
+          size += chunk.length;
+          if (size > 50_000) req.destroy();
         });
         req.on("end", () => {
+          const body = Buffer.concat(chunks).toString("utf8");
           res.writeHead(200, { "Content-Type": "application/json" });
           res.end('{"ok":true}');
           try {
@@ -326,7 +374,7 @@ export function dictateOnceChrome(opts?: {
         });
       });
 
-      setTimeout(() => {
+      timeout = setTimeout(() => {
         finish({
           ok: false,
           transcript: "",
@@ -334,7 +382,7 @@ export function dictateOnceChrome(opts?: {
           attempted: true,
           error: "Dictation timed out — click Mic and speak again",
         });
-      }, (seconds + 5) * 1000);
+      }, (seconds + 8) * 1000);
     });
 
     server.on("error", (err) => {

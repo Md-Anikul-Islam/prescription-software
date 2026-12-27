@@ -35,6 +35,7 @@ from clinical_lexicon import (
     catalog_stats,
     repair_clinical,
 )
+from medicine_interpret import FILLER as MEDICINE_FILLER, interpret as interpret_medicine, warm_ollama
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
@@ -52,7 +53,9 @@ CHUNK = int(SAMPLE_RATE * CHUNK_MS / 1000)
 MIN_SPEECH_MS = 350
 # End utterance sooner after the doctor pauses (was 1050ms — felt like lag).
 SILENCE_END_MS = max(400, min(2000, int(os.environ.get("CLINICAL_OS_STT_SILENCE_MS", "600"))))
-VERSION = "1.4.7"
+VERSION = "1.5.0"
+# Used when another program already holds the default port.
+ALT_PORT = 18765
 
 NAME_PROMPT = (
     "Bangladesh patient full name in English letters only. "
@@ -64,6 +67,10 @@ BN_PROMPT = "বাংলাদেশি ক্লিনিক উপদেশ�
 
 INITIAL_PROMPT = build_initial_prompt()
 HOTWORDS = build_hotwords()
+# Neutral on purpose: a list of brand names here gets echoed back on room noise.
+DRUG_PROMPT = "One medicine name."
+# Below this Whisper is guessing from background noise.
+DRUG_MIN_LOGPROB = float(os.environ.get("CLINICAL_OS_STT_DRUG_MIN_LOGPROB", "-1.05"))
 
 HALLUCINATIONS = {
     "thanks for watching",
@@ -110,6 +117,11 @@ class DictateBody(BaseModel):
 
 class RepairBody(BaseModel):
     text: str = Field(default="")
+
+
+class InterpretBody(BaseModel):
+    text: str = Field(default="")
+    llm: bool = Field(default=True)
 
 
 def _set_live(**kwargs: Any) -> None:
@@ -353,7 +365,7 @@ def _collapse_repetitions(text: str) -> str:
     if not t:
         return t
     # Same Unicode grapheme cluster-ish char run (নেনেনে → নেনে)
-    t = re.sub(r"(.)\1{2,}", lambda m: m.group(1) * 2, t)
+    t = re.sub(r"(\D)\1{2,}", lambda m: m.group(1) * 2, t)
     # 2–4 char blocks repeated without spaces (নেনেনেনেনেনে → নে)
     for n in (4, 3, 2):
         t = re.sub(rf"(.{{{n}}})\1{{2,}}", r"\1", t)
@@ -395,8 +407,11 @@ def _run_whisper(
     is_bn = (lang or "") == "bn"
     # BN / drug: slightly wider beam; loops caught by compression + sanitize.
     beam = max(BEAM_SIZE, 3) if is_bn else (max(BEAM_SIZE, 2) if (is_name or is_drug) else BEAM_SIZE)
+    is_search = (mode or "").strip().lower() == "drug"
     if is_name:
         prompt = NAME_PROMPT
+    elif is_search:
+        prompt = DRUG_PROMPT
     elif is_bn:
         prompt = BN_PROMPT
     else:
@@ -420,15 +435,17 @@ def _run_whisper(
     )
     if use_prompt and prompt:
         # Hard cap — long prompts + audio overflow Whisper's 448 position budget.
-        kwargs["initial_prompt"] = prompt[:120] if is_bn else prompt[:180]
+        kwargs["initial_prompt"] = prompt[:120] if is_bn else prompt[:200 if is_search else 180]
     if use_vad:
         # BN: longer min silence so trailing noise is less likely to spawn loops.
         kwargs["vad_parameters"] = dict(
             min_silence_duration_ms=420 if is_bn else 320,
             speech_pad_ms=180 if is_bn else 220,
         )
+    if is_search:
+        kwargs["max_new_tokens"] = 32
     # Never bias patient names OR Bangla advice with English drug hotwords.
-    if use_hotwords and not is_name and not is_bn:
+    if use_hotwords and not is_name and not is_bn and not is_search:
         try:
             import inspect
 
@@ -442,9 +459,18 @@ def _run_whisper(
     parts: list[str] = []
     for seg in segments:
         text = (seg.text or "").strip()
+        if is_search and float(getattr(seg, "avg_logprob", 0.0) or 0.0) < DRUG_MIN_LOGPROB:
+            continue
         if text:
             parts.append(text)
     return " ".join(parts).strip(), info
+
+
+def _looks_like_chatter(text: str) -> bool:
+    """A medicine search is a name or two; a whole sentence is room chatter."""
+    words = re.findall(r"[A-Za-z']+", text.lower())
+    content = [w for w in words if w not in MEDICINE_FILLER]
+    return len(content) > 4
 
 
 def _title_name(text: str) -> str:
@@ -461,12 +487,19 @@ def transcribe_pcm(pcm: np.ndarray, lang: Optional[str], mode: str = "auto") -> 
     energy = float(np.sqrt(np.mean(np.square(audio))))
     is_name = (mode or "").strip().lower() == "name"
     is_bn = (lang or "") == "bn"
+    is_search = (mode or "").strip().lower() == "drug"
 
     transcript = ""
     info: Any = None
     try:
         transcript, info = _run_whisper(audio, lang, use_vad=True, mode=mode)
-        if not transcript and energy > 0.008:
+        if is_search:
+            # No speech found by VAD means silence; a second pass would only invent words.
+            if not transcript and getattr(info, "duration_after_vad", 0) <= 0:
+                return {"ok": False, "transcript": "", "error": "No speech heard"}
+            if not transcript:
+                return {"ok": False, "transcript": "", "error": "Unclear speech — say the medicine name again"}
+        elif not transcript and energy > 0.008:
             transcript, info = _run_whisper(audio, lang, use_vad=False, mode=mode)
         # Mic·BN but Latin-only output → retry once with Bangla prompt, no drug bias.
         if is_bn and transcript and not _has_bengali(transcript) and energy > 0.008:
@@ -512,6 +545,26 @@ def transcribe_pcm(pcm: np.ndarray, lang: Optional[str], mode: str = "auto") -> 
             "ok": False,
             "transcript": "",
             "error": "Unclear speech — speak a short Bangla phrase, then pause",
+        }
+
+    if (mode or "").strip().lower() == "drug":
+        heard = transcript
+        low = heard.lower().rstrip(".! ")
+        if low in HALLUCINATIONS or len(low) <= 1 or low == "one medicine name":
+            return {"ok": False, "transcript": "", "error": "No speech heard"}
+        if _looks_like_chatter(heard):
+            return {"ok": False, "transcript": "", "error": "Say one medicine name, then pause"}
+        _set_live(phase="interpreting", speech=False)
+        found = interpret_medicine(heard)
+        return {
+            "ok": True,
+            "transcript": found["text"],
+            "heard": heard,
+            "interpreted": bool(found["llm"]),
+            "candidates": found["candidates"][:5],
+            "language": getattr(info, "language", lang or "en"),
+            "language_probability": float(getattr(info, "language_probability", 0) or 0),
+            "mode": "drug",
         }
 
     if is_name:
@@ -572,6 +625,13 @@ def repair(body: RepairBody) -> dict[str, Any]:
     }
 
 
+@app.post("/interpret")
+def interpret(body: InterpretBody) -> dict[str, Any]:
+    """Medicine name for a spoken phrase (formulary + Ollama). No mic."""
+    found = interpret_medicine((body.text or "").strip()[:200], use_llm=body.llm)
+    return {"ok": True, **found, "version": VERSION}
+
+
 @app.get("/dictate/status")
 def dictate_status() -> dict[str, Any]:
     live = _get_live()
@@ -617,8 +677,10 @@ def dictate(body: DictateBody) -> dict[str, Any]:
         seconds = float(body.seconds)
         lang = map_lang(body.lang)
         mode = (body.mode or "auto").strip().lower()
-        if mode not in ("name", "clinical", "auto"):
+        if mode not in ("name", "clinical", "auto", "drug"):
             mode = "auto"
+        if mode == "drug":
+            lang = "en"
         t0 = time.time()
         try:
             pcm = record_pcm(seconds)
@@ -646,7 +708,7 @@ def dictate(body: DictateBody) -> dict[str, Any]:
                 "fallback": False,
             }
         t_end = time.time()
-        result["engine"] = "faster-whisper"
+        result["engine"] = "faster-whisper+ollama" if result.get("interpreted") else "faster-whisper"
         result["elapsed_ms"] = int((t_end - t0) * 1000)
         result["record_ms"] = int((t_record - t0) * 1000)
         result["transcribe_ms"] = int((t_end - t_record) * 1000)
@@ -662,7 +724,7 @@ def dictate(body: DictateBody) -> dict[str, Any]:
     finally:
         _busy.release()
         _stop_event.clear()
-        if _get_live().get("phase") == "transcribing":
+        if _get_live().get("phase") in ("transcribing", "interpreting"):
             _set_live(phase="idle")
 
 
@@ -673,16 +735,47 @@ def _warmup_async() -> None:
         print(f"[clinical-os-stt] background warmup failed: {ex}", flush=True)
 
 
+def _port_free(port: int) -> bool:
+    import socket
+
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        probe.settimeout(0.5)
+        if probe.connect_ex((HOST, port)) == 0:
+            return False
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        try:
+            s.bind((HOST, port))
+            return True
+        except OSError:
+            return False
+
+
+def _sidecar_at(port: int) -> bool:
+    import json
+    import urllib.request
+
+    try:
+        with urllib.request.urlopen(f"http://{HOST}:{port}/health", timeout=1.5) as res:
+            return json.loads(res.read().decode("utf-8")).get("engine") == "faster-whisper"
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def main() -> None:
     import uvicorn
 
+    port = PORT
+    if port == 8765 and not _port_free(port) and not _sidecar_at(port) and _port_free(ALT_PORT):
+        print(f"[clinical-os-stt] port {port} is taken — using {ALT_PORT}", flush=True)
+        port = ALT_PORT
     threading.Thread(target=_warmup_async, name="stt-warmup", daemon=True).start()
+    threading.Thread(target=warm_ollama, name="llm-warmup", daemon=True).start()
     print(
-        f"[clinical-os-stt] v{VERSION} listening on http://{HOST}:{PORT} "
+        f"[clinical-os-stt] v{VERSION} listening on http://{HOST}:{port} "
         f"model={MODEL_NAME} device={DEVICE}",
         flush=True,
     )
-    uvicorn.run(app, host=HOST, port=PORT, log_level="info")
+    uvicorn.run(app, host=HOST, port=port, log_level="info")
 
 
 if __name__ == "__main__":

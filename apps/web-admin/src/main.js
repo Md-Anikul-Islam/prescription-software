@@ -486,6 +486,10 @@ async function bootSession() {
       }
       btn.hidden = state.user.role !== "SUPER_ADMIN";
     });
+    const pharmaNav = document.querySelector('aside .nav[data-view="pharma"]');
+    if (pharmaNav && !CLIENT_PACKAGE && !pharmaNav.classList.contains("nav-deferred")) {
+      pharmaNav.hidden = state.user.role !== "SUPER_ADMIN";
+    }
     if (CLIENT_PACKAGE) {
       document.querySelectorAll("aside .nav.nav-deferred").forEach((btn) => {
         btn.hidden = true;
@@ -1580,8 +1584,10 @@ function mountDoctorSearchPick(root, opts) {
 
   const labelOf = (d) => d.fullName || d.email || d.phone || d.id;
 
+  // The first paint only shows saved doctors; it must not trigger an autosave.
+  let mounted = false;
   const notify = () => {
-    opts.onChange?.([...selected.values()]);
+    if (mounted) opts.onChange?.([...selected.values()]);
   };
 
   const assignedSummary = (count) => {
@@ -1755,6 +1761,7 @@ function mountDoctorSearchPick(root, opts) {
   });
 
   paintAssigned();
+  mounted = true;
   if (emptyEl && !(opts.selected || []).length && opts.emptyMsg) {
     // Keep empty clinic hint only when search returned nothing useful later; hide by default.
     emptyEl.hidden = true;
@@ -2559,7 +2566,12 @@ async function renderPharmaBind() {
   spotForm.querySelector('input[name="sponsorCaption"]')?.addEventListener("input", () => applySpotlightFilter());
   const scheduleSpotlightSave = () => {
     window.clearTimeout(spotSaveTimer);
-    spotSaveTimer = window.setTimeout(() => void saveSpotlightFields(), 280);
+    spotSaveTimer = window.setTimeout(() => {
+      saveSpotlightFields().catch((err) => {
+        const out = msg();
+        if (out) out.textContent = err.message || "Save failed";
+      });
+    }, 280);
   };
   spotForm.querySelector("#spotlight-target-mode").addEventListener("change", (e) => {
     document.getElementById("spotlight-doctors").style.display =

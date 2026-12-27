@@ -86,13 +86,22 @@ function titleCaseName(s) {
 export function repairSpeechTranscript(transcript, opts = {}) {
   let t = String(transcript || "").trim();
   if (!t) return t;
-  t = t.replace(/\b(\w+)(?:\s+\1\b)+/gi, "$1");
+  t = t.replace(/\b([A-Za-z]+)(?:\s+\1\b)+/gi, "$1");
   t = t.replace(/\s{2,}/g, " ").trim();
+  // Taught spellings come from the engine's raw words and win over the built-in list.
+  const taught = [];
+  const protect = (text) => {
+    for (const [heard, wanted] of loadCustomNameFixes()) {
+      const esc = heard.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const re = new RegExp(`(?<![\\p{L}\\p{M}\\p{N}])${esc}(?![\\p{L}\\p{M}\\p{N}])`, "giu");
+      text = text.replace(re, () => `\uE000${taught.push(wanted) - 1}\uE001`);
+    }
+    return text;
+  };
+  t = protect(t);
   for (const [re, rep] of EN_FIXES) t = t.replace(re, rep);
-  for (const [heard, wanted] of loadCustomNameFixes()) {
-    const re = new RegExp(`\\b${heard.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "gi");
-    t = t.replace(re, wanted);
-  }
+  t = protect(t);
+  t = t.replace(/\uE000(\d+)\uE001/g, (_, i) => taught[Number(i)]);
   if (opts.asName) t = titleCaseName(t);
   return t.trim();
 }

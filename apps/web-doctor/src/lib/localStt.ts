@@ -22,11 +22,20 @@ export type LocalSttStatus = {
 
 const LS_KEY = "cos.stt.url";
 const DEFAULT_URL = "http://127.0.0.1:8765";
+/** The sidecar moves here when another program holds 8765. */
+const ALT_URL = "http://127.0.0.1:18765";
 
 let cachedReady: boolean | null = null;
 let cachedAt = 0;
+const ACTIVE_KEY = "cos.stt.active";
+let activeUrl = DEFAULT_URL;
+try {
+  if (localStorage.getItem(ACTIVE_KEY) === ALT_URL) activeUrl = ALT_URL;
+} catch {
+  /* private mode */
+}
 
-export function localSttBaseUrl(): string {
+function configuredUrl(): string {
   const w = window as unknown as { CLINICAL_OS_STT_URL?: string };
   const fromWindow = String(w.CLINICAL_OS_STT_URL || "").trim();
   if (fromWindow) return fromWindow.replace(/\/$/, "");
@@ -36,7 +45,11 @@ export function localSttBaseUrl(): string {
   } catch {
     /* private mode */
   }
-  return DEFAULT_URL;
+  return "";
+}
+
+export function localSttBaseUrl(): string {
+  return configuredUrl() || activeUrl;
 }
 
 function mapLang(lang?: string): "en" | "bn" | "auto" {
@@ -49,12 +62,13 @@ function mapLang(lang?: string): "en" | "bn" | "auto" {
 async function getJson<T>(
   path: string,
   init?: RequestInit,
-  timeoutMs = 4_000
+  timeoutMs = 4_000,
+  base = localSttBaseUrl()
 ): Promise<{ ok: boolean; data?: T; error?: string; status?: number }> {
   const ctrl = new AbortController();
   const t = window.setTimeout(() => ctrl.abort(), timeoutMs);
   try {
-    const res = await fetch(`${localSttBaseUrl()}${path}`, {
+    const res = await fetch(`${base}${path}`, {
       ...init,
       signal: ctrl.signal,
       headers: {
@@ -83,9 +97,25 @@ async function getJson<T>(
 export async function probeLocalStt(force = false): Promise<boolean> {
   const now = Date.now();
   if (!force && cachedReady != null && now - cachedAt < 8_000) return cachedReady;
-  const res = await getJson<{ ok?: boolean; ready?: boolean }>("/health", undefined, 2_000);
-  // Sidecar up even if model still loading (ready:false) — Mic can wait on dictate.
-  cachedReady = !!(res.ok && res.data && res.data.ok !== false);
+  const fixed = configuredUrl();
+  const urls = fixed ? [fixed] : [activeUrl, activeUrl === DEFAULT_URL ? ALT_URL : DEFAULT_URL];
+  cachedReady = false;
+  for (const url of urls) {
+    const res = await getJson<{ ok?: boolean; engine?: string }>("/health", undefined, 2_000, url);
+    // Sidecar up even if model still loading (ready:false) — Mic can wait on dictate.
+    if (res.ok && res.data?.ok !== false && res.data?.engine === "faster-whisper") {
+      activeUrl = url;
+      if (!fixed) {
+        try {
+          localStorage.setItem(ACTIVE_KEY, url);
+        } catch {
+          /* private mode */
+        }
+      }
+      cachedReady = true;
+      break;
+    }
+  }
   cachedAt = now;
   return cachedReady;
 }
@@ -110,75 +140,6 @@ export async function localDictateStop(): Promise<{ ok: boolean }> {
   return { ok: !!(res.ok && res.data?.ok !== false) };
 }
 
-/**
- * Medicine-search only. Polish a Whisper transcript with the local Ollama/Qwen
- * server on this PC. Returns the original text when Ollama is down or unreachable.
- */
-export async function polishMedicineSearchLocal(transcript: string): Promise<{
-  text: string;
-  polished: boolean;
-}> {
-  const raw = String(transcript || "").trim();
-  if (!raw) return { text: raw, polished: false };
-  const ctrl = new AbortController();
-  const timer = window.setTimeout(() => ctrl.abort(), 20_000);
-  try {
-    let model = "qwen3:4b-instruct";
-    try {
-      const tags = await fetch("http://127.0.0.1:11434/api/tags", {
-        signal: ctrl.signal,
-        headers: { Accept: "application/json" },
-      });
-      if (tags.ok) {
-        const data = (await tags.json()) as { models?: Array<{ name?: string }> };
-        const named = data.models?.map((m) => String(m.name || "")).filter(Boolean) ?? [];
-        model =
-          named.find((n) => n.includes("qwen3")) ||
-          named.find((n) => n.includes("qwen")) ||
-          named[0] ||
-          model;
-      }
-    } catch {
-      /* tags optional — still try the default model */
-    }
-    const res = await fetch("http://127.0.0.1:11434/api/chat", {
-      method: "POST",
-      signal: ctrl.signal,
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify({
-        model,
-        stream: false,
-        messages: [
-          {
-            role: "system",
-            content:
-              "You fix Bangladesh clinic spoken medicine search text (BD accents OK). " +
-              "Map misheard brands to common DGDA spellings (e.g. cyclo/sicklo→Seclo, faxo→Fexo, " +
-              "nappa→Napa, amodis, maxpro, losec, pantoprazole brands). " +
-              "Output ONLY the corrected brand/generic search phrase — no quotes, no extra words.",
-          },
-          { role: "user", content: raw.slice(0, 200) },
-        ],
-        options: { temperature: 0.05, num_predict: 48 },
-      }),
-    });
-    if (!res.ok) return { text: raw, polished: false };
-    const data = (await res.json()) as { message?: { content?: string } };
-    let out = String(data.message?.content || "")
-      .trim()
-      .replace(/^["'`]+|["'`]+$/g, "")
-      .replace(/^(cleaned|transcript|output|brand)\s*:\s*/i, "")
-      .trim();
-    if (!out) return { text: raw, polished: false };
-    if (out.length > Math.max(40, raw.length * 3)) return { text: raw, polished: false };
-    return { text: out, polished: true };
-  } catch {
-    return { text: raw, polished: false };
-  } finally {
-    window.clearTimeout(timer);
-  }
-}
-
 export async function dictateOnceLocal(opts?: {
   lang?: string;
   seconds?: number;
@@ -187,7 +148,8 @@ export async function dictateOnceLocal(opts?: {
   const seconds = Math.max(3, Math.min(45, Math.floor(opts?.seconds ?? 12)));
   const lang = mapLang(opts?.lang);
   const modeRaw = String(opts?.mode || "auto").toLowerCase();
-  const mode = ["name", "clinical", "auto"].includes(modeRaw) ? modeRaw : "auto";
+  // drug: the sidecar runs Whisper, then Ollama maps the words to a formulary name.
+  const mode = ["name", "clinical", "auto", "drug"].includes(modeRaw) ? modeRaw : "auto";
   const timeoutMs = (seconds + 120) * 1000;
   const res = await getJson<{
     ok?: boolean;
