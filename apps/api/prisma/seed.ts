@@ -1958,7 +1958,7 @@ Numbers are also in Helper → Contacts.`,
       badge: "Most popular",
     },
   });
-  await prisma.subscriptionPlan.upsert({
+  const planPlus = await prisma.subscriptionPlan.upsert({
     where: { id: "plan-plus-seed" },
     create: {
       id: "plan-plus-seed",
@@ -2027,7 +2027,7 @@ Numbers are also in Helper → Contacts.`,
     await prisma.subscription.create({
       data: {
         clinicId: demoClinic.id,
-        planId: planPro.id,
+        planId: planPlus.id,
         status: "ACTIVE",
         currentPeriodStart: periodStart,
         currentPeriodEnd: periodEnd,
@@ -2037,11 +2037,11 @@ Numbers are also in Helper → Contacts.`,
       },
     });
   } else {
-    // Keep demo clinic-day logins working on re-seed (extend period + pin Pro).
+    // Keep demo clinic-day logins working on re-seed. Clinic Plus leaves room to add a doctor from the store.
     await prisma.subscription.update({
       where: { id: existingSub.id },
       data: {
-        planId: planPro.id,
+        planId: planPlus.id,
         currentPeriodStart: periodStart,
         currentPeriodEnd: periodEnd,
         paymentNote: existingSub.paymentNote || "Seed demo — pre-activated",
@@ -2090,7 +2090,7 @@ Numbers are also in Helper → Contacts.`,
     assistants: assistants.map((a) => a.fullName),
     pharmacist: pharmacist.email,
     patientUser: patientUser.phone,
-    clinic: { name: demoClinic.name, inviteCode: demoClinic.inviteCode, plan: planPro.name },
+    clinic: { name: demoClinic.name, inviteCode: demoClinic.inviteCode, plan: planPlus.name },
     plans: [planStarter.name, planPro.name, "Clinic Plus"],
     chambers: chambers.map((c) => c.name),
     counts: {
