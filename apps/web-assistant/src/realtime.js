@@ -7,8 +7,8 @@ const SILENT_MS = 60_000;
 let live = false;
 export const isLive = () => live;
 
-/** `onChange(names)` runs once for signals that come together; "ready" means reload everything. */
-export function connectRealtime({ url, token, onChange, onLive }) {
+/** `fetch` sends the login along. `onChange(names)` runs once for signals that come together; "ready" means reload everything. */
+export function connectRealtime({ url, fetch, onChange, onLive }) {
   let on = true;
   let failures = 0;
   let timer = 0;
@@ -42,7 +42,7 @@ export function connectRealtime({ url, token, onChange, onLive }) {
     };
     try {
       alive();
-      const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store", signal: mine.signal });
+      const res = await fetch(url, { cache: "no-store", signal: mine.signal });
       if (!res.ok || !res.body) throw new Error(String(res.status));
       const text = new TextDecoder();
       const body = res.body.getReader();

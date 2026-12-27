@@ -3,6 +3,8 @@ import { defineConfig } from "vite";
 export default defineConfig({
   base: "./",
   server: {
+    // apps/shared
+    fs: { allow: [".."] },
     host: "127.0.0.1",
     port: 5174,
     proxy: {

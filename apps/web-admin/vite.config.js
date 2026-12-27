@@ -15,6 +15,8 @@ export default defineConfig({
     "import.meta.env.VITE_APP_BUILD": JSON.stringify(appBuild),
   },
   server: {
+    // apps/shared
+    fs: { allow: [".."] },
     host: "127.0.0.1",
     port: 5173,
     headers: {

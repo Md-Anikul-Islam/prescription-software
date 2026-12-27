@@ -3,7 +3,7 @@
  * (JWT push/pull, encrypted SQLite outbox via Electron preload when present).
  */
 
-import { clearAuth, getSession } from "../api/client";
+import { authFetch, clearAuth, getSession, getToken } from "../api/client";
 import { applyPullToEhr, hydrateEhr } from "../lib/ehr";
 import { recordError } from "../lib/errorJournal";
 import { getOrgPublicCached } from "../lib/orgControls";
@@ -63,23 +63,6 @@ function apiBase(): string {
 
 function hasDesktopDb() {
   return !!(window.clinicalOSDesktop && window.clinicalOSDesktop.localDbGetOutbox);
-}
-
-function authToken() {
-  // Doctor sync only — never fall back to admin token (wrong actor on push).
-  return (
-    localStorage.getItem("cos.sync.token") ||
-    localStorage.getItem("cos.doctor.token") ||
-    ""
-  );
-}
-
-function authHeaders(): Record<string, string> {
-  const token = authToken();
-  return {
-    "Content-Type": "application/json",
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-  };
 }
 
 function uuid() {
@@ -285,9 +268,9 @@ export function enqueueMany(list: { type: string; payload: Record<string, unknow
       ? `Queued ${waiting} pending — syncing…`
       : `Offline · ${waiting} pending`;
   emit();
-  if (outboxHydrated && status.apiReachable && authToken()) void flush();
+  if (outboxHydrated && status.apiReachable && getToken()) void flush();
   else if (!outboxHydrated) void hydrateOutbox().then(() => {
-    if (status.apiReachable && authToken()) void flush();
+    if (status.apiReachable && getToken()) void flush();
   });
   return ops.map((op) => op.id);
 }
@@ -340,7 +323,7 @@ async function pull(depth = 0): Promise<{
     emit();
     return { pulled: false, reason: "offline" };
   }
-  if (!authToken()) return { pulled: false, reason: "no-token" };
+  if (!getToken()) return { pulled: false, reason: "no-token" };
 
   status.state = "syncing";
   status.message = "Pulling server changes…";
@@ -351,7 +334,7 @@ async function pull(depth = 0): Promise<{
   const qs = since ? `?since=${encodeURIComponent(since)}&take=100` : "?take=100";
 
   try {
-    const res = await fetch(`${apiBase()}/sync/pull${qs}`, { headers: authHeaders() });
+    const res = await authFetch(`${apiBase()}/sync/pull${qs}`);
     if (res.status === 401) {
       clearAuth();
       if (typeof window !== "undefined") {
@@ -456,7 +439,7 @@ export async function flush(): Promise<{
       return { flushed: 0, remaining: items.length };
     }
 
-    if (!authToken()) {
+    if (!getToken()) {
       status.state = "online";
       status.message = `Online · ${items.length} pending (sign in to sync)`;
       status.lastError = "JWT required for sync push";
@@ -487,9 +470,9 @@ export async function flush(): Promise<{
       createdAt,
     }));
 
-    const res = await fetch(`${apiBase()}/sync/push`, {
+    const res = await authFetch(`${apiBase()}/sync/push`, {
       method: "POST",
-      headers: authHeaders(),
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ops: wireOps }),
     });
     if (res.status === 401) {

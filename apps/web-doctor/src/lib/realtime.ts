@@ -1,4 +1,4 @@
-import { apiBase, getToken, request } from "../api/client";
+import { apiBase, authFetch, getToken } from "../api/client";
 import { grouped, retryDelay, sseReader } from "./sse";
 
 /**
@@ -75,12 +75,10 @@ export function connectRealtime(chamberId: string | null): () => void {
     try {
       alive();
       // fetch, not EventSource, which cannot send the Authorization header.
-      const res = await fetch(`${apiBase()}/events${chamberId ? `?chamberId=${chamberId}` : ""}`, {
-        headers: { Authorization: `Bearer ${getToken()}` },
+      const res = await authFetch(`${apiBase()}/events${chamberId ? `?chamberId=${chamberId}` : ""}`, {
         cache: "no-store",
         signal: mine.signal,
       });
-      if (res.status === 401) await request("/auth/me"); // handles the sign-out when it is real
       if (!res.ok || !res.body) throw new Error(`Live updates: ${res.status}`);
       const read = sseReader((name) => {
         if (name === "ready") {

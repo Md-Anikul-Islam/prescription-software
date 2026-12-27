@@ -15,6 +15,8 @@ export const IpcChannels = {
   LOCAL_DB_GET_OUTBOX: "clinical-os:local-db-get-outbox",
   LOCAL_DB_SET_OUTBOX: "clinical-os:local-db-set-outbox",
   LOCAL_DB_INFO: "clinical-os:local-db-info",
+  SESSION_TOKEN_GET: "clinical-os:session-token-get",
+  SESSION_TOKEN_SET: "clinical-os:session-token-set",
   UPDATE_STATUS: "clinical-os:update-status",
   UPDATE_CHECK: "clinical-os:update-check",
   /** Desktop dictation: medicine search Whisper+Ollama; all other Mic Chrome/Edge. */
