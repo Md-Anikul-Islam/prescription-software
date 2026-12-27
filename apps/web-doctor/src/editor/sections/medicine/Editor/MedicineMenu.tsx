@@ -1,5 +1,6 @@
 import { observer } from "mobx-react-lite";
 import { useEffect, useRef, useState } from "react";
+import { DoseGuide } from "./DoseGuide";
 import { useFitPopover } from "./Pill";
 import { useCatalog } from "../../../../catalog/catalog";
 import type { CatalogIndex, CatalogMedicine } from "../../../../catalog/search";
@@ -11,45 +12,40 @@ import type { RxDocument } from "../../../store/RxDocument";
 import { RX_FORMS } from "../meta";
 import { formLabel, rxSigPartsBn } from "../format";
 import { clearDefaultDose, normalizeForm, recentDosesFor, setDefaultDose, unitForForm, usualDoseFor } from "../model";
-import { childDose, childDosePatch, isPediatricAge, mgPerMl, timesOf } from "../childDose";
+import { childDose, childDosePatch, mgPerMl, timesOf } from "../childDose";
 import { commonFor, sameRegimen, type DoseRegimen } from "../dose";
 
-type Tab = "suggest" | "similar" | "generic" | "formats" | "child";
-const TABS: { key: Tab; label: string }[] = [
-  { key: "suggest", label: "Suggestions" },
-  { key: "similar", label: "Similar Medicines" },
-  { key: "generic", label: "Generic Composition" },
-  { key: "formats", label: "Formats & Type" },
-];
-/** Shorter names, so the fifth tab is not cut off. */
-const CHILD_TABS: { key: Tab; label: string }[] = [
+export type MenuTab = "suggest" | "similar" | "generic" | "formats" | "guide";
+const TABS: { key: MenuTab; label: string }[] = [
   { key: "suggest", label: "Suggestions" },
   { key: "similar", label: "Similar" },
   { key: "generic", label: "Generic" },
   { key: "formats", label: "Formats & Type" },
-  { key: "child", label: "Child dose" },
+  { key: "guide", label: "Dose guide" },
 ];
 
 /**
  * The ☰ menu on a medicine card (DigitalRx): Suggestions (the doctor's own
  * doses with Make / Remove Default, and dose recommendations by type),
  * similar medicines, generic composition, formats & type; manufacturer below.
- * A patient under 12 also gets Child dose (mg/kg).
+ * Dose guide has the reviewer's child, kidney and pregnancy advice, and the
+ * mg/kg calculator for a patient under 12. The card holds which tab is open,
+ * so its hint line can open the guide.
  */
-export const MedicineMenu = observer(function MedicineMenu({ doc, index }: { doc: RxDocument; index: number }) {
-  const [open, setOpen] = useState(false);
+export const MedicineMenu = observer(function MedicineMenu({ doc, index, tab, setTab }: { doc: RxDocument; index: number; tab: MenuTab | null; setTab: (t: MenuTab | null) => void }) {
+  const open = tab != null;
   const box = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent) => {
-      if (!box.current?.contains(e.target as Node)) setOpen(false);
+      if (!box.current?.contains(e.target as Node)) setTab(null);
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.stopPropagation();
         e.stopImmediatePropagation();
-        setOpen(false);
+        setTab(null);
       }
     };
     document.addEventListener("mousedown", onDown);
@@ -58,25 +54,23 @@ export const MedicineMenu = observer(function MedicineMenu({ doc, index }: { doc
       document.removeEventListener("mousedown", onDown);
       window.removeEventListener("keydown", onKey, true);
     };
-  }, [open]);
+  }, [open, setTab]);
 
   return (
     <span ref={box} className="rxe-pill-wrap">
-      <button type="button" className={`rxe-menu-btn${open ? " is-open" : ""}`} aria-label="Medicine options" aria-expanded={open} title="Suggestions, similar medicines, generic, formats" onClick={() => setOpen((o) => !o)}>
+      <button type="button" className={`rxe-menu-btn${open ? " is-open" : ""}`} aria-label="Medicine options" aria-expanded={open} title="Suggestions, similar medicines, generic, formats" onClick={() => setTab(open ? null : "suggest")}>
         <span aria-hidden="true">☰</span>
       </button>
-      {open && <MenuBody doc={doc} index={index} close={() => setOpen(false)} />}
+      {tab && <MenuBody doc={doc} index={index} tab={tab} setTab={setTab} close={() => setTab(null)} />}
     </span>
   );
 });
 
-const MenuBody = observer(function MenuBody({ doc, index, close }: { doc: RxDocument; index: number; close: () => void }) {
+const MenuBody = observer(function MenuBody({ doc, index, tab, setTab, close }: { doc: RxDocument; index: number; tab: MenuTab; setTab: (t: MenuTab) => void; close: () => void }) {
   const { index: catalog } = useCatalog();
-  const [tab, setTab] = useState<Tab>("suggest");
   const pop = useRef<HTMLSpanElement>(null);
   useFitPopover(pop, true, [tab]);
   const { visit } = useEditor();
-  const child = isPediatricAge(visit.patient?.ageYears);
   const line = doc.content.rx[index];
   if (!line) return null;
   const med = catalog ? findMed(catalog, line) : undefined;
@@ -89,7 +83,7 @@ const MenuBody = observer(function MenuBody({ doc, index, close }: { doc: RxDocu
   return (
     <span ref={pop} className="rxe-pop is-right is-menu" role="dialog" aria-label={`${line.brand} options`}>
       <span className="rxe-menu-tabs" role="tablist">
-        {(child ? CHILD_TABS : TABS).map((t) => (
+        {TABS.map((t) => (
           <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} className={tab === t.key ? "is-on" : ""} onClick={() => setTab(t.key)}>
             {t.label}
           </button>
@@ -100,7 +94,14 @@ const MenuBody = observer(function MenuBody({ doc, index, close }: { doc: RxDocu
         {tab === "similar" && <Similar catalog={catalog} line={line} onPick={(m) => { swap(m); close(); }} />}
         {tab === "generic" && <Generic catalog={catalog} line={line} med={med} />}
         {tab === "formats" && <Formats catalog={catalog} line={line} onPick={(m) => { swap(m); close(); }} onForm={(form) => set({ form, unit: unitForForm(form) })} />}
-        {tab === "child" && <ChildDose line={line} weightKg={formPatient(visit.patient, doc.content).weightKg} apply={(p) => { set({ ...p, doseSource: "manual" }); close(); }} />}
+        {tab === "guide" && (
+          <DoseGuide
+            doc={doc}
+            index={index}
+            close={close}
+            calculator={<ChildDose line={line} weightKg={formPatient(visit.patient, doc.content).weightKg} apply={(p) => { set({ ...p, doseSource: "manual" }); close(); }} />}
+          />
+        )}
       </span>
       <span className="rxe-menu-foot">
         Manufacturer: <strong>{med?.company || "—"}</strong>

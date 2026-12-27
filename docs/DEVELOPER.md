@@ -346,7 +346,7 @@ For a signed-in doctor, results are then grouped: (1) pharma-bound products rela
 
 **My items (`/#/my-items`, doctor menu; `apps/web-doctor/src/my-items`):** lists everything remembered for the doctor by section (terms with their notes, medicines, usual doses) with search, remove and Undo. Works offline: `doctorItem.delete`, and `doctorItem.put` with the old use count for Undo. Removing a term removes its notes too. A removed item used again later starts from one use; a use from before the removal that arrives late is ignored. Ready-made presets are not affected.
 
-**Tier 2 preset admin (`apps/web-admin/src/presets.js`; API `apps/api/src/presets/presets.module.ts`):** the Clinical presets page gains Groups (create shared preset groups, `POST /admin/presets/groups`; list and edit already existed), Dose rules (`GET/POST/PATCH/DELETE /admin/presets/dose-rules` and bulk `POST /admin/presets/dose-rules/import`, keyed by generic + form + strength) and Clinical settings (`GET/PUT /admin/presets/settings`: follow-up day list, vitals field list and ranking weights, stored in `org_settings`). Like terms import/edit, every mutation calls `assertPlatform`, so a clinic ADMIN (with `clinicId`) gets 403 on the shared catalogue.
+**Tier 2 preset admin (`apps/web-admin/src/presets.js`; API `apps/api/src/presets/presets.module.ts`):** the Clinical presets page gains Groups (create shared preset groups, `POST /admin/presets/groups`; list and edit already existed), Dose rules (`GET/POST/PATCH/DELETE /admin/presets/dose-rules` and bulk `POST /admin/presets/dose-rules/import`, keyed by generic + form + strength; optional `childMgPerKg`, `childTimes`, `childMaxMg`, `childNote`, `renalEgfrBelow`, `renalNote`, `pregnancyNote`, rules in `presets/dose-rules.ts`; the doctor app keeps `GET /catalog/dose-rules` offline and shows it as a hint line and the ☰ **Dose guide** tab, where a used dose stays marked Check dose until confirmed) and Clinical settings (`GET/PUT /admin/presets/settings`: follow-up day list, vitals field list and ranking weights, stored in `org_settings`). Like terms import/edit, every mutation calls `assertPlatform`, so a clinic ADMIN (with `clinicId`) gets 403 on the shared catalogue.
 
 ### 7.2 Doctor prototype local store (still active)
 
@@ -538,7 +538,8 @@ Doctor React workbench mirrors the same L-shape (clinical left / Rx right) and f
 | Doctor signature on pad | Done — Upload sign in workbench header; prints via `signatureDataUrl` |
 | Doctor Page Setting (pad layout) | Done — `/page-setting`, `PadLayoutV1`, `GET/PUT /doctors/me/pad-layout`, render apply |
 | Personal Rx templates | Done — `+ Save mine` / ★ chips (this PC) |
-| Pediatric mg/kg helper | Done — classic workbench row, and Rx editor medicine ☰ **Child dose** when age &lt; 12 |
+| Pediatric mg/kg helper | Done — classic workbench row, and Rx editor medicine ☰ **Dose guide** when age &lt; 12 |
+| Dose guide (child, kidney, pregnancy) | Done in code — shows only what the reviewer entered in admin **Dose rules**; no rules are seeded |
 | Specialty clinical modules | Done — Clinical tools dock · 16 specialty sheets; Rx editor specialty forms (dental, ENT, ortho, gynae, breast, eye, oncology, cardiology, diabetes, endocrine, paediatrics, rheumatology, vascular, surgery) |
 | Clinical calculators | Done — BMI/BMR/BSA/TDEE/IBW/MAP/eGFR/CHA₂DS₂-VASc/GCS/APGAR/ASDAS/TNM/QTc; Rx editor O/E row also has GCS, and specialty exams add QTc, CHA2DS2-VASc, APGAR and ASDAS |
 | Dose schedule strip (fraction chips) | Done — DoctorKoi-style 0…6 + custom + nested more; EN/BN digits |

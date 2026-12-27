@@ -1,4 +1,5 @@
 import type { Patient, RxLineDraft } from "../api/types";
+import { conditionFlags } from "./conditionFlags";
 import { repeatedIngredients } from "./ingredients";
 import { summarizeLabHints, type LabLike } from "./labHints";
 
@@ -43,17 +44,6 @@ function lineHay(lines: RxLineDraft[]): LineHay[] {
   }));
 }
 
-function condFlags(patient: Patient) {
-  const c = (patient.conditions || []).map((x) => x.toLowerCase()).join(" | ");
-  return {
-    // "Pregnancy" must match — avoid requiring a word-boundary after "pregnan"
-    pregnant: /pregnan|gestation|antenatal/i.test(c),
-    lactation: /lactat|breast\s*feed|nursing/i.test(c),
-    renal: /\bckd\b|chronic kidney|renal|dialysis|egfr|creatinine/i.test(c),
-    hepatic: /hepat|cirrhosis|liver|hepatic/i.test(c),
-  };
-}
-
 function push(
   out: CdssAlert[],
   seen: Set<string>,
@@ -88,7 +78,7 @@ export function evaluateCdss(
   const hasPenAllergy = allergies.some((a) => /penicillin|beta-?lactam/.test(a));
   const hasNsaidAllergy = allergies.some((a) => /nsaid|ibuprofen|aspirin|asa/.test(a));
   const hasSulfaAllergy = allergies.some((a) => /sulfa|sulfonamide/.test(a));
-  const flags = condFlags(patient);
+  const flags = conditionFlags(patient.conditions);
   const labHints = summarizeLabHints(options.labs || []);
   // Labs can elevate renal/hepatic caution even before the doctor ticks Flags.
   const renalActive = flags.renal || labHints.renal;

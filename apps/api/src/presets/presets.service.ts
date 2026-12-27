@@ -3,6 +3,7 @@ import { Prisma, type User } from "@prisma/client";
 import { randomUUID } from "node:crypto";
 import { gzipSync } from "node:zlib";
 import { PrismaService } from "../prisma/prisma.service";
+import { assertDoseRule, doseRuleProblem, overwriteDoseRule, patchDoseRule, readDoseRule, type DoseRule, type DoseRuleInput } from "./dose-rules";
 import {
   clampScore,
   isPack,
@@ -49,21 +50,6 @@ export type ImportReport = {
 };
 
 export type GroupItem = { label: string; labelBn?: string };
-
-export type DoseRule = {
-  id: string;
-  generic: string;
-  genericKey: string;
-  form: string;
-  strength: string;
-  dose: string;
-  duration: string;
-  meal: string;
-  route: string;
-  note: string;
-  isActive: boolean;
-  updatedAt: string;
-};
 
 export type VitalDef = {
   key: string;
@@ -469,20 +455,7 @@ export class PresetsService {
     if (!Array.isArray(raw)) return [];
     return (raw as unknown[])
       .filter((x): x is Record<string, unknown> => !!x && typeof x === "object")
-      .map((x) => ({
-        id: String(x.id || randomUUID()),
-        generic: String(x.generic || "").trim(),
-        genericKey: labelKey(String(x.generic || "")),
-        form: String(x.form || "").trim(),
-        strength: String(x.strength || "").trim(),
-        dose: String(x.dose || "").trim(),
-        duration: String(x.duration || "").trim(),
-        meal: String(x.meal || "").trim(),
-        route: String(x.route || "").trim(),
-        note: String(x.note || "").trim(),
-        isActive: x.isActive !== false,
-        updatedAt: String(x.updatedAt || new Date().toISOString()),
-      }))
+      .map((x) => readDoseRule(x, randomUUID))
       .filter((x) => !!x.generic);
   }
 
@@ -507,7 +480,7 @@ export class PresetsService {
           r.form.toLowerCase().includes(needle) ||
           r.strength.toLowerCase().includes(needle) ||
           r.dose.toLowerCase().includes(needle) ||
-          r.note.toLowerCase().includes(needle)
+          [r.note, r.childNote, r.renalNote, r.pregnancyNote].some((n) => n.toLowerCase().includes(needle))
         );
       })
       .sort((a, b) => a.genericKey.localeCompare(b.genericKey) || a.form.localeCompare(b.form) || a.strength.localeCompare(b.strength));
@@ -524,64 +497,27 @@ export class PresetsService {
     return all.filter((r) => r.isActive);
   }
 
-  async createDoseRule(
-    user: User,
-    b: { generic: string; form?: string; strength?: string; dose: string; duration?: string; meal?: string; route?: string; note?: string },
-  ) {
-    const generic = b.generic.trim();
-    const dose = b.dose.trim();
-    if (!generic) throw new BadRequestException("Generic name is required");
-    if (!dose) throw new BadRequestException("Standard dose is required");
-    const form = String(b.form ?? "").trim();
-    const strength = String(b.strength ?? "").trim();
+  async createDoseRule(user: User, b: DoseRuleInput) {
+    const rule = readDoseRule({ ...b, isActive: true }, randomUUID);
+    assertDoseRule(rule);
+    const { generic, form, strength, dose } = rule;
     const rules = await this.loadDoseRules();
     const key = doseRuleKey(generic, form, strength);
     if (rules.some((r) => doseRuleKey(r.generic, r.form, r.strength) === key)) {
       throw new ConflictException(`Dose rule for "${generic}${form ? ` (${form})` : ""}${strength ? ` ${strength}` : ""}" already exists`);
     }
-    const rule: DoseRule = {
-      id: randomUUID(),
-      generic,
-      genericKey: labelKey(generic),
-      form,
-      strength,
-      dose,
-      duration: String(b.duration ?? "").trim(),
-      meal: String(b.meal ?? "").trim(),
-      route: String(b.route ?? "").trim(),
-      note: String(b.note ?? "").trim(),
-      isActive: true,
-      updatedAt: new Date().toISOString(),
-    };
     rules.push(rule);
     await this.saveDoseRules(rules);
-    await this.audit(user, "presets.dose_rule.create", rule.id, { generic, form, strength, dose });
+    await this.audit(user, "presets.dose_rule.create", rule.id, { ...b, generic, form, strength, dose });
     return rule;
   }
 
-  async updateDoseRule(
-    user: User,
-    id: string,
-    b: { generic?: string; form?: string; strength?: string; dose?: string; duration?: string; meal?: string; route?: string; note?: string; isActive?: boolean },
-  ) {
+  async updateDoseRule(user: User, id: string, b: DoseRuleInput) {
     const rules = await this.loadDoseRules();
     const idx = rules.findIndex((r) => r.id === id);
     if (idx < 0) throw new NotFoundException("Dose rule not found");
-    const cur = rules[idx];
-    const next: DoseRule = {
-      ...cur,
-      generic: b.generic !== undefined ? b.generic.trim() || cur.generic : cur.generic,
-      form: b.form !== undefined ? b.form.trim() : cur.form,
-      strength: b.strength !== undefined ? b.strength.trim() : cur.strength,
-      dose: b.dose !== undefined ? b.dose.trim() || cur.dose : cur.dose,
-      duration: b.duration !== undefined ? b.duration.trim() : cur.duration,
-      meal: b.meal !== undefined ? b.meal.trim() : cur.meal,
-      route: b.route !== undefined ? b.route.trim() : cur.route,
-      note: b.note !== undefined ? b.note.trim() : cur.note,
-      isActive: b.isActive !== undefined ? b.isActive : cur.isActive,
-      updatedAt: new Date().toISOString(),
-    };
-    next.genericKey = labelKey(next.generic);
+    const next = patchDoseRule(rules[idx], b, new Date().toISOString());
+    assertDoseRule(next);
     rules[idx] = next;
     await this.saveDoseRules(rules);
     await this.audit(user, "presets.dose_rule.update", id, b);
@@ -597,59 +533,39 @@ export class PresetsService {
     return { deleted: true };
   }
 
-  async importDoseRules(
-    user: User,
-    rows: Array<{ generic: string; form?: string; strength?: string; dose: string; duration?: string; meal?: string; route?: string; note?: string }>,
-    overwrite = false,
-  ) {
+  async importDoseRules(user: User, rows: DoseRuleInput[], overwrite = false) {
     if (!Array.isArray(rows) || !rows.length) throw new BadRequestException("Provide at least one dose rule");
     const rules = await this.loadDoseRules();
-    const byKey = new Map(rules.map((r) => [doseRuleKey(r.generic, r.form, r.strength), r]));
+    const at = new Map(rules.map((r, i) => [doseRuleKey(r.generic, r.form, r.strength), i]));
     let created = 0;
     let updated = 0;
     let unchanged = 0;
+    /** Rows not saved, and why, so a dose is never dropped silently. */
+    const skipped: { row: number; generic: string; reason: string }[] = [];
     const now = new Date().toISOString();
-    for (const r of rows) {
-      const generic = String(r?.generic ?? "").trim();
-      const dose = String(r?.dose ?? "").trim();
-      if (!generic || !dose) continue;
-      const form = String(r?.form ?? "").trim();
-      const strength = String(r?.strength ?? "").trim();
-      const key = doseRuleKey(generic, form, strength);
-      const existing = byKey.get(key);
-      if (!existing) {
-        const added: DoseRule = {
-          id: randomUUID(),
-          generic,
-          genericKey: labelKey(generic),
-          form,
-          strength,
-          dose,
-          duration: String(r?.duration ?? "").trim(),
-          meal: String(r?.meal ?? "").trim(),
-          route: String(r?.route ?? "").trim(),
-          note: String(r?.note ?? "").trim(),
-          isActive: true,
-          updatedAt: now,
-        };
-        rules.push(added);
-        byKey.set(key, added);
-        created++;
-      } else if (overwrite) {
-        existing.dose = dose;
-        existing.duration = String(r?.duration ?? "").trim();
-        existing.meal = String(r?.meal ?? "").trim();
-        existing.route = String(r?.route ?? "").trim();
-        existing.note = String(r?.note ?? "").trim();
-        existing.updatedAt = now;
-        updated++;
-      } else {
+    rows.forEach((row, i) => {
+      const fresh = readDoseRule({ ...row, isActive: true, updatedAt: now }, randomUUID);
+      const key = doseRuleKey(fresh.generic, fresh.form, fresh.strength);
+      const idx = at.get(key);
+      if (idx !== undefined && !overwrite) {
         unchanged++;
+        return;
       }
-    }
+      const next = idx === undefined ? fresh : overwriteDoseRule(rules[idx], row, now);
+      const problem = doseRuleProblem(next);
+      if (problem) {
+        skipped.push({ row: i + 1, generic: fresh.generic, reason: problem });
+      } else if (idx === undefined) {
+        at.set(key, rules.push(next) - 1);
+        created++;
+      } else {
+        rules[idx] = next;
+        updated++;
+      }
+    });
     await this.saveDoseRules(rules);
-    await this.audit(user, "presets.dose_rule.import", null, { created, updated, unchanged, overwrite });
-    return { created, updated, unchanged, total: rules.length };
+    await this.audit(user, "presets.dose_rule.import", null, { created, updated, unchanged, skipped: skipped.length, overwrite });
+    return { created, updated, unchanged, skipped, total: rules.length };
   }
 
   // ---------------------------------------------------------------------------

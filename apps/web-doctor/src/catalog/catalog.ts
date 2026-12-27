@@ -14,6 +14,7 @@ import { request } from "../api/client";
 import { deletePack, idbAvailable, readMeta, readPack, writePack } from "./db";
 import { applyMedicineChanges, readMedicines, readMedicineVersion, replaceMedicines, rowsFromPack, type MedicineRow } from "./medicineDb";
 import { applyTermsDelta, revOf, type MedicinesDelta, type TermsDelta, type TermsPackBody } from "./delta";
+import { refreshDoseRules } from "./doseRules";
 import { CatalogIndex } from "./search";
 
 export type CatalogState = "idle" | "loading" | "ready" | "error" | "unavailable";
@@ -143,6 +144,7 @@ export function startCatalog(doctorSpecialty: string | undefined | null): Promis
     if (terms || meds) rebuild();
   }
   if (running) return running;
+  void refreshDoseRules();
   if (!idbAvailable()) {
     emit({ state: "unavailable", message: "Offline presets are not available in this browser; using server search" });
     return Promise.resolve();
