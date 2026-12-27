@@ -6,7 +6,13 @@
  * - It runs only when the dataset differs from the one seeded last (a hash
  *   kept in `org_settings` under `presets.seed`).
  * - It only inserts. A term or group that exists (same section, specialty and
- *   name) keeps its score, name and hidden state.
+ *   name) keeps its score, name and hidden state. One exception: a term of
+ *   `top/` that a seed added earlier, and nobody changed since, takes its
+ *   higher score.
+ *
+ * `prisma/presets/top/` holds what each specialty writes most, best first, so
+ * the first suggestions fit the doctor. Written by hand (the format script
+ * leaves it alone); the rest of the folder comes from `format-presets.ts`.
  *
  * More presets later: add them from the platform admin (Clinical presets →
  * Import), or re-run `scripts/format-presets.ts` and commit the new files.
@@ -16,21 +22,22 @@ import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { Prisma, type PrismaClient } from "@prisma/client";
-import { isPack, mergeResults, parsePack, type ParseResult } from "./preset-parse";
+import { isPack, isTestRow, mergeResults, parsePack, type ParseResult } from "./preset-parse";
 
 export const SEED_SETTING_KEY = "presets.seed";
 const CHUNK = 1000;
+const TOP_DIR = "top";
+/** Untouched since the seed wrote it: Prisma sets both times on create, a moment apart. */
+export const untouched = (t: { createdAt: Date; updatedAt: Date }) => Math.abs(t.updatedAt.getTime() - t.createdAt.getTime()) < 5000;
 
 export type PresetSeedResult =
   | { skipped: true; reason: string }
-  | { skipped: false; files: number; terms: number; groups: number; hash: string };
+  | { skipped: false; files: number; terms: number; raised: number; groups: number; hash: string };
 
-/** Pack files in a folder, sorted, with a hash over their bytes. */
+/** Pack files in a folder and its `top/`, sorted, with a hash over their bytes. */
 export function readPackDir(dir: string): { files: { name: string; data: unknown }[]; hash: string } {
-  const names = fs
-    .readdirSync(dir)
-    .filter((f) => f.endsWith(".json") && f !== "index.json")
-    .sort();
+  const packs = (d: string) => (fs.existsSync(d) ? fs.readdirSync(d).filter((f) => f.endsWith(".json") && f !== "index.json").sort() : []);
+  const names = [...packs(dir), ...packs(path.join(dir, TOP_DIR)).map((f) => `${TOP_DIR}/${f}`)];
   const hash = createHash("sha256");
   const files = names.map((name) => {
     const raw = fs.readFileSync(path.join(dir, name));
@@ -78,6 +85,33 @@ export async function seedPresets(prisma: PrismaClient, dir: string, opts: { for
     });
     terms += res.count;
   }
+  let raised = 0;
+  const top = parsed.terms.filter((t) => t.source?.startsWith(`seed:${TOP_DIR}/`));
+  for (let i = 0; i < top.length; i += CHUNK) {
+    const chunk = top.slice(i, i + CHUNK);
+    const want = new Map(chunk.map((t) => [`${t.section}|${t.specialty}|${t.labelKey}`, t.score]));
+    const rows = await prisma.clinicalTerm.findMany({
+      where: { OR: chunk.map((t) => ({ section: t.section, specialty: t.specialty, labelKey: t.labelKey })), isActive: true, source: { startsWith: "seed" } },
+      select: { id: true, section: true, specialty: true, labelKey: true, score: true, createdAt: true, updatedAt: true },
+    });
+    for (const r of rows) {
+      const score = want.get(`${r.section}|${r.specialty}|${r.labelKey}`) ?? 0;
+      if (score <= r.score || !untouched(r)) continue;
+      await prisma.clinicalTerm.update({ where: { id: r.id }, data: { score } });
+      raised++;
+    }
+  }
+  // Test rows an earlier dataset carried: hidden, so doctors' packs drop them.
+  const suspects = await prisma.clinicalTerm.findMany({
+    where: {
+      isActive: true,
+      source: { startsWith: "seed" },
+      OR: [...["pnscns", "test investigation ", "টেস্ট "].map((s) => ({ labelKey: { startsWith: s } })), { labelKey: { contains: "demo " } }],
+    },
+    select: { id: true, label: true },
+  });
+  const testIds = suspects.filter((t) => isTestRow(t.label)).map((t) => t.id);
+  if (testIds.length) await prisma.clinicalTerm.updateMany({ where: { id: { in: testIds } }, data: { isActive: false } });
   const groups = await prisma.presetGroup.createMany({
     data: parsed.groups.map((g) => ({
       section: g.section,
@@ -91,11 +125,11 @@ export async function seedPresets(prisma: PrismaClient, dir: string, opts: { for
     skipDuplicates: true,
   });
 
-  const value = { hash, files: files.length, terms, groups: groups.count, at: new Date().toISOString() };
+  const value = { hash, files: files.length, terms, raised, groups: groups.count, at: new Date().toISOString() };
   await prisma.orgSetting.upsert({
     where: { key: SEED_SETTING_KEY },
     create: { key: SEED_SETTING_KEY, value },
     update: { value },
   });
-  return { skipped: false, files: files.length, terms, groups: groups.count, hash };
+  return { skipped: false, files: files.length, terms, raised, groups: groups.count, hash };
 }

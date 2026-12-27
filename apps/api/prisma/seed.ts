@@ -929,7 +929,7 @@ async function main() {
   console.log(
     "reason" in presets
       ? `Presets: skipped (${presets.reason})`
-      : `Presets: ${presets.terms} new terms, ${presets.groups} new groups from ${presets.files} files (dataset ${presets.hash})`,
+      : `Presets: ${presets.terms} new terms, ${presets.raised} raised, ${presets.groups} new groups from ${presets.files} files (dataset ${presets.hash})`,
   );
 
   async function ensureSignedRx(opts: {

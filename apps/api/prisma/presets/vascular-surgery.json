@@ -3,11 +3,8 @@
   "specialty": "vascular surgery",
   "terms": {
     "cc": [
-      {"label":"Frequency of Micturition","score":100},
-      {"label":"PNSCNS","score":100},
-      {"label":"Respiratory distress","score":100},
-      {"label":"Demo CP 2","score":9},
-      {"label":"Demo CP 1","score":8},
+      {"label":"Frequency of Micturition","score":1},
+      {"label":"Respiratory distress","score":1},
       {"label":"Breathlessness","score":1},
       {"label":"Chronic pain","score":1},
       {"label":"Common Cold","score":1},
@@ -144,8 +141,6 @@
       {"label":"Wrist pain","score":0}
     ],
     "hx": [
-      {"label":"Spine and Paraspine","score":100},
-      {"label":"Warm sweaty hands","score":50},
       {"label":"Br Asthma","score":1},
       {"label":"CKD","score":1},
       {"label":"DM","score":1},
@@ -155,9 +150,6 @@
       {"label":"PUD","score":1}
     ],
     "oe": [
-      {"label":"PNSCNS","score":100},
-      {"label":"Demo On 1","score":8},
-      {"label":"Demo On 2","score":8},
       {"label":"120/80 mmHg","score":0},
       {"label":"72 BPM","score":0},
       {"label":"Anaemia","score":0},
@@ -176,27 +168,21 @@
       {"label":"Thyroid Gland","score":0}
     ],
     "inv": [
-      {"label":"Blood Sugar - 2 hrs. After Breakfast","score":100},
-      {"label":"PNSCNS","score":100},
-      {"label":"Lipid Profile: Cholesterol/HDL/LDL/Triglyceride","score":50},
+      {"label":"Blood Sugar - 2 hrs. After Breakfast","score":1},
+      {"label":"Lipid Profile: Cholesterol/HDL/LDL/Triglyceride","score":1},
       {"label":"CBC","score":10},
       {"label":"RBC Count","score":9},
-      {"label":"Demo IN 1","score":8},
-      {"label":"Demo IN 2","score":8},
-      {"label":"Demo IN 3","score":8},
       {"label":"ESR","score":8},
       {"label":"FNAC","score":6},
       {"label":"Blood Grouping & Rh Factor","score":5},
       {"label":"USG - Whole Abdomen","score":4},
       {"label":"USG - Upper Abdomen","score":3},
-      {"label":"Test Investigation 03","score":2},
       {"label":"USG - Lower Abdomen","score":2},
       {"label":"Investigation 101","score":1},
       {"label":"Investigation 102","score":1},
       {"label":"Investigation 103","score":1},
       {"label":"Investigation 104","score":1},
       {"label":"Random Blood Sugar","score":1},
-      {"label":"Test Investigation 02","score":1},
       {"label":"Alpha - Feto Protein","score":0},
       {"label":"ALT (SGPT)","score":0},
       {"label":"ANA/ANF","score":0},
@@ -467,7 +453,6 @@
       {"label":"T3","score":0},
       {"label":"T4","score":0},
       {"label":"TE Echo Cardiogram","score":0},
-      {"label":"Test Investigation 01","score":0},
       {"label":"Testosterone","score":0},
       {"label":"TG","score":0},
       {"label":"Throat Swab: C/S, Gram Stain, KLB Stain","score":0},
@@ -565,11 +550,8 @@
       {"label":"X-Ray: Wrist Joint (Right) : A/P, Oblique, Lateral","score":0}
     ],
     "dx": [
-      {"label":"Drug Induced Edema","score":100},
-      {"label":"PNSCNS","score":100},
-      {"label":"Post COVID Syndrome","score":100},
-      {"label":"Demo Di 1","score":8},
-      {"label":"Demo Di 2","score":8},
+      {"label":"Drug Induced Edema","score":1},
+      {"label":"Post COVID Syndrome","score":1},
       {"label":"Common cold","score":1},
       {"label":"Constiptaion","score":1},
       {"label":"Diabetes","score":1},
@@ -646,14 +628,8 @@
       {"label":"Wrinkles","score":0}
     ],
     "plan": [
-      {"label":"PNSCNS","score":100},
-      {"label":"Demo Tp 1","score":8},
-      {"label":"Demo Tp 2","score":8}
     ],
     "physio": [
-      {"label":"PNSCNS","score":100},
-      {"label":"Demo Phy 1","score":8},
-      {"label":"Demo Phy 2","score":8},
       {"label":"Joint manipulation","score":1},
       {"label":"Joint mobilisation","score":1},
       {"label":"Manual Therapy","score":1},
@@ -666,12 +642,8 @@
       {"label":"Taping for joint support","score":1}
     ],
     "adv": [
-      {"label":"PNSCNS","score":100},
-      {"label":"REPEAT AFTER 7 DAYS.","score":100},
-      {"label":"চামড়ার নিচে .............দিন পর পর","score":100},
-      {"label":"Burning Micturation","score":50},
-      {"label":"টেস্ট AD 1","score":8},
-      {"label":"টেস্ট AD 2","score":8},
+      {"label":"REPEAT AFTER 7 DAYS.","score":1},
+      {"label":"চামড়ার নিচে .............দিন পর পর","score":1},
       {"label":"Test Advice 01","score":1},
       {"label":"Test Advice 02","score":1},
       {"label":"Test Advice 03","score":1},
@@ -720,18 +692,12 @@
       {"label":"হাতে ভারী ওজন উঠাবেন না","score":0}
     ],
     "fu": [
-      {"label":"PNSCNS","score":100},
       {"label":"তারপর পরামর্শ মত ঔষধ বন্ধ করবেন।","score":10},
-      {"label":"টেস্ট 1111111","score":8},
-      {"label":"টেস্ট 22222","score":8},
       {"label":"জ্বর বাড়লে আসবেন","score":0},
       {"label":"টেস্ট রিপোট নিয়ে আসবেন","score":0},
       {"label":"ব্যাথা বাড়লে আসবেন","score":0}
     ],
     "rxnote": [
-      {"label":"PNSCNS","score":100},
-      {"label":"টেস্ট খাবার আগে 1","score":8},
-      {"label":"টেস্ট খাবার আগে 2","score":8},
       {"label":"খাওয়ার আগে","score":2},
       {"label":"খাওয়ার পরে","score":2},
       {"label":"Before meal","score":1},

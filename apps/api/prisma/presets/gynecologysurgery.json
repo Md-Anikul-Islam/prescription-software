@@ -3,8 +3,7 @@
   "specialty": "gynecologysurgery",
   "terms": {
     "cc": [
-      {"label":"Photophobia","score":100},
-      {"label":"Photophobia demo 101","score":10},
+      {"label":"Photophobia","score":1},
       {"label":"Abnormal uterine bleeding","score":3},
       {"label":"Anorexia","score":3},
       {"label":"Breathlessness","score":3},
