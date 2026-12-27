@@ -22,9 +22,10 @@ export const SECTION_FOLDERS: Record<string, string> = {
   advices: "adv",
   followup_remarks: "fu",
   medicine_remarks: "rxnote",
+  diet_chart: "diet",
 };
 
-export const SECTIONS = ["cc", "hx", "oe", "inv", "dx", "plan", "physio", "adv", "fu", "rxnote", "sheet"] as const;
+export const SECTIONS = ["cc", "hx", "oe", "inv", "dx", "plan", "physio", "diet", "adv", "fu", "rxnote", "sheet"] as const;
 export type PresetSection = (typeof SECTIONS)[number];
 
 /** Term sections plus medicine groups and whole-prescription templates. */
@@ -39,6 +40,7 @@ export const SECTION_LABELS: Record<PresetSection, string> = {
   dx: "Diagnosis",
   plan: "Treatment plan",
   physio: "Physiotherapy",
+  diet: "Diet chart",
   adv: "Advice",
   fu: "Follow-up remarks",
   rxnote: "Medicine remarks",
@@ -318,12 +320,16 @@ export function parsePack(data: PresetPack, source?: string): ParseResult {
 }
 
 /** Joins results from many files; a label seen in two files of the same section + specialty keeps the higher score. */
+/** Rows typed while testing DigitalRx ("Demo Phy 1", "টেস্ট 22222"): never presets. */
+export const isTestRow = (label: string) => /^(pnscns|demo( .*)?|test investigation \d+|টেস্ট .*\d+|.* demo \d+)$/i.test(label.trim());
+
 export function mergeResults(results: ParseResult[]): ParseResult {
   const terms = new Map<string, ParsedTerm>();
   const groups = new Map<string, ParsedGroup>();
   const skipped: ParseResult["skipped"] = [];
   for (const r of results) {
     for (const t of r.terms) {
+      if (isTestRow(t.label)) continue;
       const k = `${t.section}|${t.specialty}|${t.labelKey}`;
       const prev = terms.get(k);
       if (!prev || t.score > prev.score) terms.set(k, t);

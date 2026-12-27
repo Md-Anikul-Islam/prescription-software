@@ -20,6 +20,7 @@ const SECTION_FOLDERS = {
   treatment_plan: "plan",
   physiotherapy: "physio",
   advices: "adv",
+  diet_chart: "diet",
   followup_remarks: "fu",
   medicine_remarks: "rxnote",
 };
@@ -771,7 +772,7 @@ function formatGroupLines(items) {
 }
 
 const isStructuredGroup = (section) => section === "rx" || section === "all";
-const TEMPLATE_LINE_SECTIONS = ["cc", "hx", "oe", "inv", "dx", "plan", "adv", "fu"];
+const TEMPLATE_LINE_SECTIONS = ["cc", "hx", "oe", "inv", "dx", "plan", "physio", "diet", "adv", "fu"];
 
 /**
  * Lines of a medicine group or a whole-prescription template. The lines live
