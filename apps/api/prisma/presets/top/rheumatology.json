@@ -1,0 +1,82 @@
+{
+  "format": "clinicalos.presets/1",
+  "specialty": "rheumatology",
+  "terms": {
+    "cc": [
+      {"label": "Joint pain", "score": 40},
+      {"label": "Joint swelling", "score": 39},
+      {"label": "Morning stiffness", "score": 38},
+      {"label": "Low back pain", "score": 37},
+      {"label": "Small joint pain of hands", "score": 36},
+      {"label": "Skin rash", "score": 35},
+      {"label": "Mouth ulcer", "score": 34},
+      {"label": "Hair fall", "score": 33},
+      {"label": "Muscle weakness", "score": 32},
+      {"label": "Dry eyes and mouth", "score": 31},
+      {"label": "Raynaud's phenomenon", "score": 30}
+    ],
+    "oe": [
+      {"label": "Swollen joints", "score": 40},
+      {"label": "Tender joints", "score": 39},
+      {"label": "Malar rash", "score": 38},
+      {"label": "Rheumatoid nodules", "score": 37},
+      {"label": "Skin thickening", "score": 36},
+      {"label": "Restricted spinal movement", "score": 35},
+      {"label": "Ulnar deviation", "score": 34},
+      {"label": "Tophi", "score": 33}
+    ],
+    "dx": [
+      {"label": "Rheumatoid arthritis", "score": 40},
+      {"label": "Ankylosing spondylitis", "score": 39},
+      {"label": "Systemic lupus erythematosus", "score": 38},
+      {"label": "Gout", "score": 37},
+      {"label": "Osteoarthritis", "score": 36},
+      {"label": "Psoriatic arthritis", "score": 35},
+      {"label": "Reactive arthritis", "score": 34},
+      {"label": "Systemic sclerosis", "score": 33},
+      {"label": "Sjogren Syndrome", "score": 32},
+      {"label": "Fibromyalgia", "score": 31},
+      {"label": "Vasculitis", "score": 30},
+      {"label": "Osteoporosis", "score": 29}
+    ],
+    "inv": [
+      {"label": "ESR", "score": 40},
+      {"label": "CRP", "score": 39},
+      {"label": "RA factor", "score": 38},
+      {"label": "Anti CCP Antibody", "score": 37},
+      {"label": "ANA", "score": 36},
+      {"label": "Anti ds DNA", "score": 35},
+      {"label": "HLA B27", "score": 34},
+      {"label": "S. uric acid", "score": 33},
+      {"label": "CBC", "score": 32},
+      {"label": "SGPT", "score": 31},
+      {"label": "S. creatinine", "score": 30},
+      {"label": "X-ray both hands", "score": 29},
+      {"label": "MRI of SI joints", "score": 28}
+    ],
+    "adv": [
+      {"label": "মেথোট্রেক্সেট সপ্তাহে একদিন খাবেন, প্রতিদিন নয়", "score": 40},
+      {"label": "নিয়মিত রক্ত পরীক্ষা করাবেন", "score": 39},
+      {"label": "নিয়মিত ব্যায়াম করুন", "score": 38},
+      {"label": "রোদ এড়িয়ে চলুন", "score": 37},
+      {"label": "জ্বর বা সংক্রমণ হলে দ্রুত যোগাযোগ করবেন", "score": 36}
+    ],
+    "physio": [
+      {"label": "Range of motion exercise", "score": 40},
+      {"label": "Hot compression", "score": 39},
+      {"label": "Wax bath", "score": 38},
+      {"label": "Stretching exercise", "score": 37},
+      {"label": "Muscle strengthening exercise", "score": 36},
+      {"label": "Breathing exercise", "score": 35},
+      {"label": "Postural correction", "score": 34}
+    ],
+    "plan": [
+      {"label": "Intra-articular injection", "score": 40},
+      {"label": "Physiotherapy", "score": 39},
+      {"label": "Joint aspiration", "score": 38},
+      {"label": "Refer to ophthalmologist", "score": 37},
+      {"label": "Refer to orthopaedic surgeon", "score": 36}
+    ]
+  },
+  "groups": []
+}

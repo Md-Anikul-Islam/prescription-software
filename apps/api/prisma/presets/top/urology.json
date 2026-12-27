@@ -1,0 +1,72 @@
+{
+  "format": "clinicalos.presets/1",
+  "specialty": "urology",
+  "terms": {
+    "cc": [
+      {"label": "Burning micturition", "score": 40},
+      {"label": "Frequent urination", "score": 39},
+      {"label": "Loin pain", "score": 38},
+      {"label": "Blood in urine", "score": 37},
+      {"label": "Poor urinary stream", "score": 36},
+      {"label": "Difficulty in micturition", "score": 35},
+      {"label": "Nocturia", "score": 34},
+      {"label": "Scrotal swelling", "score": 33},
+      {"label": "Retention of urine", "score": 32},
+      {"label": "Erectile dysfunction", "score": 31}
+    ],
+    "oe": [
+      {"label": "Renal angle tenderness", "score": 40},
+      {"label": "Palpable bladder", "score": 39},
+      {"label": "Enlarged prostate on DRE", "score": 38},
+      {"label": "Transilluminant scrotal swelling", "score": 37},
+      {"label": "Phimosis", "score": 36},
+      {"label": "Varicocele", "score": 35}
+    ],
+    "dx": [
+      {"label": "Benign prostatic hyperplasia", "score": 40},
+      {"label": "Renal stone disease", "score": 39},
+      {"label": "Ureteric stone", "score": 38},
+      {"label": "Urinary tract infection", "score": 37},
+      {"label": "Urethral stricture", "score": 36},
+      {"label": "Hydrocele", "score": 35},
+      {"label": "Varicocele", "score": 34},
+      {"label": "Overactive bladder", "score": 33},
+      {"label": "Carcinoma of prostate", "score": 32},
+      {"label": "Ca Urinary Bladder", "score": 31},
+      {"label": "Erectile dysfunction", "score": 30},
+      {"label": "Hydronephrosis", "score": 29}
+    ],
+    "inv": [
+      {"label": "Urine R/M/E", "score": 40},
+      {"label": "Urine for C/S", "score": 39},
+      {"label": "USG of KUB with MCC and PVR", "score": 38},
+      {"label": "S. creatinine", "score": 37},
+      {"label": "S. PSA", "score": 36},
+      {"label": "Uroflowmetry", "score": 35},
+      {"label": "X-ray KUB", "score": 34},
+      {"label": "CT urogram", "score": 33},
+      {"label": "Semen analysis", "score": 32},
+      {"label": "RGU & MCU", "score": 31},
+      {"label": "S. uric acid", "score": 30},
+      {"label": "CBC", "score": 29}
+    ],
+    "adv": [
+      {"label": "প্রতিদিন আড়াই থেকে তিন লিটার পানি পান করুন", "score": 40},
+      {"label": "প্রস্রাব চেপে রাখবেন না", "score": 39},
+      {"label": "লবণ কম খাবেন", "score": 38},
+      {"label": "রাতে শোবার আগে পানি কম পান করবেন", "score": 37},
+      {"label": "জ্বরসহ কোমর ব্যথা হলে দ্রুত হাসপাতালে যাবেন", "score": 36}
+    ],
+    "plan": [
+      {"label": "URS with laser lithotripsy", "score": 40},
+      {"label": "PCNL", "score": 39},
+      {"label": "ESWL", "score": 38},
+      {"label": "TURP", "score": 37},
+      {"label": "Catheterisation", "score": 36},
+      {"label": "DJ stent removal", "score": 35},
+      {"label": "Cystoscopy", "score": 34},
+      {"label": "Hydrocele operation", "score": 33}
+    ]
+  },
+  "groups": []
+}

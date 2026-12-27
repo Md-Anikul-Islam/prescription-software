@@ -1,0 +1,70 @@
+{
+  "format": "clinicalos.presets/1",
+  "specialty": "nephrology",
+  "terms": {
+    "cc": [
+      {"label": "Leg swelling", "score": 40},
+      {"label": "Facial puffiness", "score": 39},
+      {"label": "Decreased Urine Output", "score": 38},
+      {"label": "Frothy urine", "score": 37},
+      {"label": "Blood in urine", "score": 36},
+      {"label": "Loin pain", "score": 35},
+      {"label": "Nausea", "score": 34},
+      {"label": "Loss of appetite", "score": 33},
+      {"label": "Breathlessness", "score": 32},
+      {"label": "Itching", "score": 31}
+    ],
+    "oe": [
+      {"label": "Pallor", "score": 40},
+      {"label": "Ankle oedema", "score": 39},
+      {"label": "Facial puffiness", "score": 38},
+      {"label": "Raised JVP", "score": 37},
+      {"label": "Basal crepitations", "score": 36},
+      {"label": "Renal angle tenderness", "score": 35},
+      {"label": "Uraemic flap", "score": 34}
+    ],
+    "dx": [
+      {"label": "Chronic kidney disease", "score": 40},
+      {"label": "Acute kidney injury", "score": 39},
+      {"label": "Diabetic nephropathy", "score": 38},
+      {"label": "Nephrotic syndrome", "score": 37},
+      {"label": "Glomerulonephritis", "score": 36},
+      {"label": "Hypertensive nephropathy", "score": 35},
+      {"label": "Urinary tract infection", "score": 34},
+      {"label": "Renal stone disease", "score": 33},
+      {"label": "Renal anaemia", "score": 32},
+      {"label": "Hyperkalaemia", "score": 31},
+      {"label": "Polycystic kidney disease", "score": 30}
+    ],
+    "inv": [
+      {"label": "S. creatinine", "score": 40},
+      {"label": "S. Electrolyte", "score": 39},
+      {"label": "Urine R/M/E", "score": 38},
+      {"label": "Albumin creatinine ratio", "score": 37},
+      {"label": "24 hours urinary total protein", "score": 36},
+      {"label": "USG - KUB", "score": 35},
+      {"label": "S. calcium", "score": 34},
+      {"label": "S. inorganic phosphate", "score": 33},
+      {"label": "S. PTH", "score": 32},
+      {"label": "CBC", "score": 31},
+      {"label": "S. albumin", "score": 30},
+      {"label": "ANA", "score": 29}
+    ],
+    "adv": [
+      {"label": "লবণ কম খাবেন", "score": 40},
+      {"label": "ব্যথার ওষুধ নিজে থেকে খাবেন না", "score": 39},
+      {"label": "চিকিৎসকের পরামর্শ অনুযায়ী পানি পান করবেন", "score": 38},
+      {"label": "প্রতিদিন রক্তচাপ মেপে লিখে রাখবেন", "score": 37},
+      {"label": "ফলমূল ও ডাবের পানি চিকিৎসকের পরামর্শ ছাড়া খাবেন না", "score": 36}
+    ],
+    "plan": [
+      {"label": "Haemodialysis", "score": 40},
+      {"label": "AV fistula creation", "score": 39},
+      {"label": "Renal biopsy", "score": 38},
+      {"label": "Fluid restriction", "score": 37},
+      {"label": "Refer for kidney transplant", "score": 36},
+      {"label": "BP chart at home", "score": 35}
+    ]
+  },
+  "groups": []
+}

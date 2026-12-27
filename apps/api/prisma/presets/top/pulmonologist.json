@@ -1,0 +1,74 @@
+{
+  "format": "clinicalos.presets/1",
+  "specialty": "pulmonologist",
+  "terms": {
+    "cc": [
+      {"label": "Cough", "score": 40},
+      {"label": "Breathlessness", "score": 39},
+      {"label": "Cough with sputum", "score": 38},
+      {"label": "Wheeze", "score": 37},
+      {"label": "Blood in sputum", "score": 36},
+      {"label": "Chest pain", "score": 35},
+      {"label": "Fever", "score": 34},
+      {"label": "Night sweats", "score": 33},
+      {"label": "Weight loss", "score": 32},
+      {"label": "Chest tightness", "score": 31}
+    ],
+    "oe": [
+      {"label": "Wheeze", "score": 40},
+      {"label": "Rhonchi", "score": 39},
+      {"label": "Basal crepitations", "score": 38},
+      {"label": "Reduced breath sound", "score": 37},
+      {"label": "Clubbing", "score": 36},
+      {"label": "Stony dull percussion note", "score": 35},
+      {"label": "Barrel-shaped chest", "score": 34},
+      {"label": "Cyanosis", "score": 33}
+    ],
+    "dx": [
+      {"label": "Bronchial asthma", "score": 40},
+      {"label": "COPD", "score": 39},
+      {"label": "Acute exacerbation of COPD", "score": 38},
+      {"label": "Community acquired pneumonia", "score": 37},
+      {"label": "Pulmonary tuberculosis", "score": 36},
+      {"label": "Pleural effusion", "score": 35},
+      {"label": "Bronchiectasis", "score": 34},
+      {"label": "Interstitial lung disease", "score": 33},
+      {"label": "Allergic rhinitis", "score": 32},
+      {"label": "Lung cancer", "score": 31},
+      {"label": "Obstructive sleep apnoea", "score": 30},
+      {"label": "Pneumothorax", "score": 29}
+    ],
+    "inv": [
+      {"label": "CXR P/A view", "score": 40},
+      {"label": "Spirometry", "score": 39},
+      {"label": "Sputum for AFB", "score": 38},
+      {"label": "Sputum for Gene Xpert", "score": 37},
+      {"label": "Sputum C/S", "score": 36},
+      {"label": "HRCT of chest", "score": 35},
+      {"label": "CBC", "score": 34},
+      {"label": "S. IgE", "score": 33},
+      {"label": "Pleural fluid study", "score": 32},
+      {"label": "MT (Mantoux Test)", "score": 31},
+      {"label": "ABG", "score": 30},
+      {"label": "Peak flow measurement", "score": 29}
+    ],
+    "adv": [
+      {"label": "ধূমপান পরিহার করুন", "score": 40},
+      {"label": "ইনহেলার ব্যবহারের পর কুলি করবেন", "score": 39},
+      {"label": "ধুলাবালি ও ধোঁয়া এড়িয়ে চলুন", "score": 38},
+      {"label": "মাস্ক ব্যবহার করবেন", "score": 37},
+      {"label": "ঠান্ডা লাগাবেন না", "score": 36},
+      {"label": "শ্বাসকষ্ট বাড়লে দ্রুত হাসপাতালে যাবেন", "score": 35}
+    ],
+    "plan": [
+      {"label": "Nebulisation", "score": 40},
+      {"label": "Inhaler technique training", "score": 39},
+      {"label": "Pulmonary rehabilitation", "score": 38},
+      {"label": "Bronchoscopy", "score": 37},
+      {"label": "Pleural fluid aspiration", "score": 36},
+      {"label": "Smoking cessation", "score": 35},
+      {"label": "Refer to DOTS centre", "score": 34}
+    ]
+  },
+  "groups": []
+}

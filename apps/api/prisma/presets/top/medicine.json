@@ -1,0 +1,72 @@
+{
+  "format": "clinicalos.presets/1",
+  "specialty": "medicine",
+  "terms": {
+    "cc": [
+      {"label": "Fever", "score": 40},
+      {"label": "Cough", "score": 39},
+      {"label": "Headache", "score": 38},
+      {"label": "Weakness", "score": 37},
+      {"label": "Bodyache", "score": 36},
+      {"label": "Vomiting", "score": 35},
+      {"label": "Loose motion", "score": 34},
+      {"label": "Upper abdominal pain", "score": 33},
+      {"label": "Dizziness", "score": 32},
+      {"label": "Loss of appetite", "score": 31},
+      {"label": "Burning micturition", "score": 30},
+      {"label": "Breathlessness", "score": 29}
+    ],
+    "oe": [
+      {"label": "Pallor", "score": 40},
+      {"label": "Jaundice", "score": 39},
+      {"label": "Dehydration", "score": 38},
+      {"label": "Oedema", "score": 37},
+      {"label": "Lymphadenopathy", "score": 36},
+      {"label": "Chest clear", "score": 35},
+      {"label": "Congested throat", "score": 34}
+    ],
+    "dx": [
+      {"label": "Viral fever", "score": 40},
+      {"label": "Hypertension", "score": 39},
+      {"label": "Type 2 diabetes mellitus", "score": 38},
+      {"label": "Acute gastroenteritis", "score": 37},
+      {"label": "Enteric fever", "score": 36},
+      {"label": "Dengue fever", "score": 35},
+      {"label": "Urinary tract infection", "score": 34},
+      {"label": "Upper respiratory tract infection", "score": 33},
+      {"label": "Bronchial asthma", "score": 32},
+      {"label": "Peptic ulcer disease", "score": 31},
+      {"label": "Iron deficiency anaemia", "score": 30},
+      {"label": "Migraine", "score": 29}
+    ],
+    "inv": [
+      {"label": "CBC", "score": 40},
+      {"label": "RBS", "score": 39},
+      {"label": "S. creatinine", "score": 38},
+      {"label": "Urine R/M/E", "score": 37},
+      {"label": "SGPT", "score": 36},
+      {"label": "CXR P/A view", "score": 35},
+      {"label": "ECG", "score": 34},
+      {"label": "Dengue NS 1 Ag", "score": 33},
+      {"label": "Blood for C/S", "score": 32},
+      {"label": "Lipid profile", "score": 31},
+      {"label": "S. Electrolyte", "score": 30},
+      {"label": "USG - Whole Abdomen", "score": 29}
+    ],
+    "adv": [
+      {"label": "বেশি করে পানি পান করুন", "score": 40},
+      {"label": "পর্যাপ্ত বিশ্রাম নিন", "score": 39},
+      {"label": "ওষুধ নিয়মিত খাবেন", "score": 38},
+      {"label": "জ্বর বেশি হলে শরীর মুছে দেবেন", "score": 37},
+      {"label": "সমস্যা বাড়লে দ্রুত যোগাযোগ করবেন", "score": 36}
+    ],
+    "plan": [
+      {"label": "BP chart at home", "score": 40},
+      {"label": "Blood sugar chart", "score": 39},
+      {"label": "Admit to hospital", "score": 38},
+      {"label": "Nebulisation", "score": 37},
+      {"label": "Weight monitoring", "score": 36}
+    ]
+  },
+  "groups": []
+}

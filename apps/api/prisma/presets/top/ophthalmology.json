@@ -1,0 +1,82 @@
+{
+  "format": "clinicalos.presets/1",
+  "specialty": "ophthalmology",
+  "terms": {
+    "cc": [
+      {"label": "Dimness of vision", "score": 40},
+      {"label": "Blurred distant vision", "score": 39},
+      {"label": "Difficulty in reading", "score": 38},
+      {"label": "Red eye", "score": 37},
+      {"label": "Watering of eye", "score": 36},
+      {"label": "Itching of eye", "score": 35},
+      {"label": "Eye pain", "score": 34},
+      {"label": "Foreign body sensation", "score": 33},
+      {"label": "Discharge from eye", "score": 32},
+      {"label": "Headache with eye strain", "score": 31},
+      {"label": "Floaters", "score": 30},
+      {"label": "Double vision", "score": 29}
+    ],
+    "oe": [
+      {"label": "Conjunctival congestion", "score": 40},
+      {"label": "Lens opacity", "score": 39},
+      {"label": "Corneal opacity", "score": 38},
+      {"label": "Pterygium", "score": 37},
+      {"label": "Shallow anterior chamber", "score": 36},
+      {"label": "Raised IOP", "score": 35},
+      {"label": "Cup-disc ratio increased", "score": 34},
+      {"label": "RAPD", "score": 33},
+      {"label": "Fundus normal", "score": 32}
+    ],
+    "dx": [
+      {"label": "Myopia", "score": 40},
+      {"label": "Hypermetropia", "score": 39},
+      {"label": "Astigmatism", "score": 38},
+      {"label": "Presbyopia", "score": 37},
+      {"label": "Senile cataract", "score": 36},
+      {"label": "Primary open angle glaucoma", "score": 35},
+      {"label": "Primary angle closure glaucoma", "score": 34},
+      {"label": "Allergic conjunctivitis", "score": 33},
+      {"label": "Bacterial conjunctivitis", "score": 32},
+      {"label": "Dry eye disease", "score": 31},
+      {"label": "Pterygium", "score": 30},
+      {"label": "Corneal ulcer", "score": 29},
+      {"label": "Anterior uveitis", "score": 28},
+      {"label": "Diabetic retinopathy", "score": 27},
+      {"label": "Stye", "score": 26}
+    ],
+    "inv": [
+      {"label": "Refraction test", "score": 40},
+      {"label": "IOP measurement", "score": 39},
+      {"label": "Slit lamp examination", "score": 38},
+      {"label": "Fundus examination", "score": 37},
+      {"label": "OCT of macula", "score": 36},
+      {"label": "OCT of optic nerve head", "score": 35},
+      {"label": "Visual field analysis", "score": 34},
+      {"label": "Biometry (IOL power)", "score": 33},
+      {"label": "B-scan of eye", "score": 32},
+      {"label": "Fundus fluorescein angiography", "score": 31},
+      {"label": "Schirmer test", "score": 30},
+      {"label": "RBS", "score": 29}
+    ],
+    "adv": [
+      {"label": "চোখে হাত দেবেন না বা ঘষবেন না", "score": 40},
+      {"label": "চোখে ময়লা পানি লাগাবেন না", "score": 39},
+      {"label": "নিয়মিত চশমা ব্যবহার করবেন", "score": 38},
+      {"label": "রোদে কালো চশমা ব্যবহার করবেন", "score": 37},
+      {"label": "মোবাইল ও কম্পিউটার একটানা ব্যবহার করবেন না", "score": 36},
+      {"label": "এক চোখের ড্রপ দেওয়ার ৫ মিনিট পর অন্য ড্রপ দেবেন", "score": 35}
+    ],
+    "plan": [
+      {"label": "Phaco with IOL", "score": 40},
+      {"label": "SICS with IOL", "score": 39},
+      {"label": "Pterygium excision", "score": 38},
+      {"label": "YAG laser capsulotomy", "score": 37},
+      {"label": "Retinal laser", "score": 36},
+      {"label": "Intravitreal injection", "score": 35},
+      {"label": "Trabeculectomy", "score": 34},
+      {"label": "Foreign body removal", "score": 33},
+      {"label": "Sac patency test", "score": 32}
+    ]
+  },
+  "groups": []
+}
