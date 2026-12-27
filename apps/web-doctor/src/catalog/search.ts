@@ -144,9 +144,18 @@ export class CatalogIndex {
         const list = this.bySection.get(t.section) ?? this.bySection.set(t.section, []).get(t.section)!;
         list.push(t);
         n++;
-        if (t.meta) this.details.set(`${t.section}|${t.key.trim()}`, termDetails(t.meta));
       }
-      for (const list of this.bySection.values()) list.sort(byRank);
+      for (const list of this.bySection.values()) {
+        list.sort(byRank);
+        // The best-ranked copy of a label gives its details.
+        const seen = new Set<string>();
+        for (const t of list) {
+          const k = `${t.section}|${t.key.trim()}`;
+          if (seen.has(k)) continue;
+          seen.add(k);
+          if (t.meta) this.details.set(k, termDetails(t.meta));
+        }
+      }
       this.groups = (terms.groups ?? [])
         .map((g) => ({ ...g, tier: specialtyTier(doctorSpecialty, g.specialty) }))
         .sort((a, b) => b.tier - a.tier || b.score - a.score || a.name.localeCompare(b.name));
@@ -208,7 +217,7 @@ export class CatalogIndex {
     for (const list of this.pool(sections, subType)) {
       for (const t of list) {
         if (!words.every((w) => t.hay.includes(w))) continue;
-        const m = t.key === q ? 0 : t.key.startsWith(q) || (t.meta?.synonyms && this.detailsFor(t.section, t.key)?.synonyms.some((s) => s.toLowerCase() === q)) ? 1 : t.key.split(/[\s/(,-]+/).some((w) => w.startsWith(words[0])) ? 2 : 3;
+        const m = t.key === q ? 0 : t.key.startsWith(q) || (t.meta?.synonyms && termDetails(t.meta).synonyms.some((s) => s.toLowerCase() === q)) ? 1 : t.key.split(/[\s/(,-]+/).some((w) => w.startsWith(words[0])) ? 2 : 3;
         hits.push({ t, m });
       }
     }

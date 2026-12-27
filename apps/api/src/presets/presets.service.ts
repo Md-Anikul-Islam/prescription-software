@@ -586,12 +586,17 @@ export class PresetsService {
       data.name = b.name.trim();
       data.nameKey = labelKey(b.name);
     }
-    if (b.items !== undefined) {
-      const section = b.section ?? (await this.prisma.presetGroup.findUnique({ where: { id }, select: { section: true } }))?.section;
-      if (!section) throw new NotFoundException("Group not found");
-      const items = await this.groupItems(b.items, section);
-      if (!items.length) throw new BadRequestException("Group must have at least one item");
-      data.items = items as unknown as Prisma.InputJsonValue;
+    if (b.items !== undefined || b.section !== undefined) {
+      const prev = await this.prisma.presetGroup.findUnique({ where: { id }, select: { section: true, items: true } });
+      if (!prev) throw new NotFoundException("Group not found");
+      const section = b.section ?? prev.section;
+      // Lines moved to another section must fit it.
+      if (b.items !== undefined || section !== prev.section) {
+        const raw = b.items ?? (Array.isArray(prev.items) ? (prev.items as unknown as GroupItem[]) : []);
+        const items = await this.groupItems(raw, section);
+        if (!items.length) throw new BadRequestException("Group must have at least one item");
+        data.items = items as unknown as Prisma.InputJsonValue;
+      }
     }
     const row = await this.prisma.presetGroup.update({ where: { id }, data }).catch(() => {
       throw new NotFoundException("Group not found");
@@ -786,6 +791,9 @@ export class PresetsService {
             .filter((v) => !!v.key && !!v.label)
         : cur.vitals;
     if (!vitals.length) throw new BadRequestException("Provide at least one vital");
+    if (b.vitals !== undefined && !vitals.some((v) => v.enabled && DEFAULT_VITALS.some((d) => d.key === v.key))) {
+      throw new BadRequestException("Turn on at least one vital");
+    }
 
     const rankingWeights: RankingWeights = {
       doctorPersonal: clampScore(b.rankingWeights?.doctorPersonal ?? cur.rankingWeights.doctorPersonal),

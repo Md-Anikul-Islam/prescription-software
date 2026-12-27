@@ -672,14 +672,20 @@ async function renderTerms(ctx) {
     csvFile.value = "";
     if (!file) return;
     csvBox.innerHTML = "";
+    const tooLarge = "This file is too large. Split it into files under 3.5 MB.";
     if (file.size > 3.5 * 1024 * 1024) {
-      csvMsg.textContent = "This file is too large. Split it into files under 3.5 MB.";
+      csvMsg.textContent = tooLarge;
       return;
     }
     csvMsg.textContent = "Checking the file…";
     const send = (csv, dryRun) => ctx.api("/admin/presets/terms/import-csv", { method: "POST", body: JSON.stringify({ csv, dryRun }) });
     try {
       const csv = await file.text();
+      // The API takes 4 MB of JSON, and escaping makes the text longer.
+      if (new Blob([JSON.stringify({ csv, dryRun: false })]).size > 3.9 * 1024 * 1024) {
+        csvMsg.textContent = tooLarge;
+        return;
+      }
       const r = await send(csv, true);
       csvMsg.textContent = "";
       const changes = r.created + r.updated;

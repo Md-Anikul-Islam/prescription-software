@@ -163,6 +163,7 @@ export function parseTermsCsv(csv: string): { rows: TermCsvRow[]; errors: string
   // Without the specialty column every row would land in the list for all specialties.
   if (idx("section") < 0 || idx("specialty") < 0 || idx("label") < 0) return { rows: [], errors: ["CSV needs section, specialty and label columns"] };
   const has = (name: string) => idx(name) >= 0;
+  if (has("refLow") !== has("refHigh")) return { rows: [], errors: ["CSV needs both refLow and refHigh columns, or neither"] };
   const rows: TermCsvRow[] = [];
   const seen = new Set<string>();
   for (let n = 1; n < records.length; n++) {

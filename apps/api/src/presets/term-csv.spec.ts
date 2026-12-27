@@ -46,6 +46,7 @@ describe("term CSV", () => {
 
   it("rejects an unknown section, a bad score and a repeated row", () => {
     assert.match(parseTermsCsv("section,specialty,label\nnope,,Fever\n").errors[0], /unknown section/);
+    assert.match(parseTermsCsv("section,specialty,label,refLow\ninv,,Hb,12\n").errors[0], /refHigh/);
     assert.match(parseTermsCsv("section,specialty,label,score\ncc,,Fever,500\n").errors[0], /score/);
     assert.match(parseTermsCsv("section,specialty,label\ncc,,Fever\ncc,,fever\n").errors[0], /twice/);
   });
