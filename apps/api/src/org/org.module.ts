@@ -663,6 +663,7 @@ class OrgController {
   /** Public branding + feature flags for doctor/assistant panels.
    * Optional Bearer JWT: sponsor filtered to doctor; features ANDed with clinic plan. */
   @Get("public")
+  @Header("Cache-Control", "no-store")
   @UseGuards(OptionalJwtAuthGuard)
   async getPublic(@Req() req: { user?: User | null }) {
     const row = await this.prisma.orgSetting.findUnique({ where: { key: KEY } });

@@ -49,6 +49,19 @@ async function bootstrap() {
     },
   });
 
+  if ((process.env.NODE_ENV || "").toLowerCase() === "production") {
+    const bmdc = (process.env.BMDC_VERIFY_MODE || "format").toLowerCase();
+    if (bmdc === "demo") {
+      throw new Error("BMDC_VERIFY_MODE=demo is not allowed in production");
+    }
+    const sms = (process.env.NOTIFY_SMS_PROVIDER || "console").toLowerCase();
+    const wa = (process.env.NOTIFY_WHATSAPP_PROVIDER || "console").toLowerCase();
+    const email = (process.env.NOTIFY_EMAIL_PROVIDER || "console").toLowerCase();
+    if (sms === "console" && wa === "console" && email === "console") {
+      throw new Error("Production requires a live SMS, WhatsApp, or email notify provider");
+    }
+  }
+
   const port = Number(process.env.API_PORT || 3001);
   // Bind IPv4 explicitly — Windows Vite/Electron clients use 127.0.0.1; IPv6-only :: breaks them.
   const host = process.env.API_HOST || "0.0.0.0";
