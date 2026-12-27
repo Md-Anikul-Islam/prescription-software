@@ -78,3 +78,10 @@ export function splitTeeth(text: string): { before: string; teeth: string[]; aft
   if (!m) return null;
   return { before: text.slice(0, m.index), teeth: m[1].split(" "), after: text.slice(m.index + m[0].length) };
 }
+
+/** Text with every tooth selection in it cut out: "Caries: MO (UR6); D (LL7)" has two. */
+export function teethParts(text: string): (string | string[])[] {
+  const cut = splitTeeth(text);
+  if (!cut) return text ? [text] : [];
+  return [...(cut.before ? [cut.before] : []), cut.teeth, ...teethParts(cut.after)];
+}
