@@ -10,6 +10,7 @@ import { DIAGRAMS } from "../editor/sections/specialties/diagrams";
 import { ONCOLOGY_TREATMENT } from "../editor/sections/treatmentPlan/format";
 import type { buildPayload } from "../lib/padPrint";
 import { BANGLA_FONTS_URL, pageSizeMm } from "./defaults";
+import { qrSvg } from "./qr";
 import { resolveParts } from "./style";
 import type {
   BandConfig,
@@ -89,13 +90,17 @@ function tokenValues(d: SheetData): Record<string, string> {
     "chamber.logo": img(d.chamber.logoUrl, "pp-logo"),
     "rx.date": esc(dmy(d.rx.authoredOn)),
     "rx.verifyCode": esc(d.rx.verifyCode),
+    "rx.id": esc(d.rx.id),
   };
 }
 
 /** Sanitises rich text, then fills `{{field}}` tokens with escaped values. */
 export function fillRichText(html: string, d: SheetData): string {
   const values = tokenValues(d);
-  return sanitize(html).replace(/\{\{\s*([a-zA-Z.]+)\s*\}\}/g, (all, key: string) => values[key] ?? all);
+  return sanitize(html).replace(/\{\{\s*([a-zA-Z.]+)\s*\}\}/g, (all, key: string) =>
+    // Drawn only where it is used; before the prescription is saved there is no code yet.
+    key === "rx.qr" ? qrSvg(d.rx.qrPayload) : values[key] ?? all,
+  );
 }
 
 const COLOR = /^#[0-9a-f]{3,8}$/i;
@@ -231,7 +236,8 @@ function renderBand(kind: "header" | "footer", b: BandConfig, d: SheetData, cfg:
   const minH = lenMm(b.minHeight, h);
   const style = [
     `grid-template-columns:${gridColumns(b.widths, b.widthUnit, b.columns)}`,
-    minH ? `min-height:${minH.toFixed(2)}mm` : "",
+    // On a pre-printed pad the space set is exact: text that isn't printed must not push the prescription down.
+    minH ? `${prePrinted ? "height" : "min-height"}:${minH.toFixed(2)}mm` : "",
     b.divider ? `border-${kind === "header" ? "bottom" : "top"}:1.5px solid ${COLOR.test(b.dividerColor) ? b.dividerColor : "#333"}` : "",
   ]
     .filter(Boolean)
@@ -540,6 +546,7 @@ export const SHEET_CSS = `
 .pp-band { display: grid; gap: 4mm; align-items: start; padding-bottom: 2.5mm; }
 .pp-footer { margin-top: auto; padding-top: 2.5mm; padding-bottom: 0; }
 .pp-band.is-preprinted { opacity: 0.3; }
+.pp-band.is-preprinted, .pp-band.is-reserved { flex: none; overflow: hidden; }
 .pp-band.is-reserved { visibility: hidden; }
 .pp-cell { min-width: 0; overflow-wrap: anywhere; }
 .pp-rich p { margin: 0; min-height: 1em; }
@@ -549,6 +556,7 @@ export const SHEET_CSS = `
 .pp-rich mark { padding: 0 1px; }
 .pp-signature { max-height: 14mm; }
 .pp-logo { max-height: 18mm; }
+.pp-qr { width: 20mm; height: 20mm; vertical-align: top; }
 .pp-patient { display: flex; flex-wrap: wrap; gap: 1mm 5mm; padding: 2mm 0; }
 .pp-patient.is-grid { display: grid; }
 .pp-patient.has-divider { border-bottom: 0.75px solid #333; }

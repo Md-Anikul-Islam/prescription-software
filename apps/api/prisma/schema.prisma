@@ -317,7 +317,7 @@ model Chamber {
 }
 
 /// Print profile for a chamber (FEATURE_PLAN §9.3): page, header, patient strip,
-/// body and footer. `doctorId` null = chamber default (admin, later).
+/// body and footer. `doctorId` null = the chamber default, set by an admin.
 model PrintProfile {
   id        String   @id @default(uuid())
   chamberId String   @map("chamber_id")

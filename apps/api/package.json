@@ -17,6 +17,7 @@
     "db:setup": "prisma migrate deploy && npm run prisma:seed",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "TS_NODE_PROJECT=tsconfig.json node --test -r ts-node/register/transpile-only 'src/**/*.spec.ts'",
+    "print-profiles:migrate": "node dist/src/print-profiles/migrate-pad-layouts.js",
     "presets:format": "ts-node --transpile-only -P tsconfig.json scripts/format-presets.ts"
   },
   "engines": {

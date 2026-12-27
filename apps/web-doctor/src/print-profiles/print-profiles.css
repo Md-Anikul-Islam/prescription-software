@@ -783,7 +783,11 @@
   box-shadow: none;
 }
 
-.pp-card-thumb:hover {
+.pp-card-thumb.is-static {
+  cursor: default;
+}
+
+.pp-card-thumb:not(.is-static):hover {
   border-color: var(--brand);
 }
 

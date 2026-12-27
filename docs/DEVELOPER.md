@@ -4,7 +4,7 @@
 **Product:** Unified Clinical Practice Platform for Bangladesh  
 **Tagline:** One Doctor. One Patient Record. Every Chamber.  
 **Status:** Phase 1 skeleton in progress — doctor JWT shares Postgres with admin/assistant  
-**Last reviewed:** 2026-12-26  
+**Last reviewed:** 2026-12-27  
 
 > **Keep this document current.** After any meaningful change (new module, DB wiring, IPC, schema, dependency, or runtime path), update the narrative sections below **and** run `python scripts/sync-developer-doc.py`. Cursor agents are instructed to do this automatically via `.cursor/rules/update-developer-doc.mdc`.
 
@@ -168,13 +168,13 @@ Full workflow: [`docs/BRANCHING.md`](./BRANCHING.md).
 | Header EN/BN + print locale | Done — AppShell + `printData({ locale })` |
 | Handwritten signature | Done — Patient bar → `padPrint` / profiles |
 | Groups / templates / drafts / RxContentV2 | Done — Zaman editor |
-| Print profiles (chamber paper) | Done — primary print path |
+| Print profiles (chamber paper) | Done — primary print path. QR field is drawn in the app. Admin can set a chamber default profile. Old Page Setting moves over with `npm run print-profiles:migrate` in `apps/api`. |
 | Offline save / print / later sync | Done — same outbox as classic workbench |
 | CDSS / allergy override | Partial — editor `rxSafety` (align further with classic `cdss` later) |
 | WhatsApp / next-patient after sign | Later — still classic-oriented product flags |
 | Solo intake form | Later — Patient drawer “+ New” covers create+queue |
 | Visit presets digit strip / ped-dose / Clinical tools dock | Deferred (classic-only until requested) |
-| Page Setting / PadLayoutV1 | Legacy — redirected; files kept for reference |
+| Page Setting / PadLayoutV1 | Legacy — redirected. Saved `User.padLayout` can be copied into a default print profile with `npm run print-profiles:migrate`. |
 | Classic `WorkbenchPage` | Legacy — redirected; file kept for port reference |
 - **Rx editor offline save (web + desktop):** The rest of the web doctor panel still needs the network to open patients, queue, and Accounts. There is no service worker. **Save** and **Save & Print** in the Rx editor follow the classic workbench: `POST /prescriptions/sign` first; on a network error the editor keeps the signed Rx on this computer, prints with a local verify code and share token, and queues `prescription.sign` (RxContentV2 `content`, client id, and `previousId` when the doctor saved a change) plus `queue.upsert` done. Drafts are cleared after that local save. The sync engine flushes the outbox when the connection returns. Sync sign marks the earlier Rx superseded when `previousId` is set. SMS still needs the server, so it waits until that Rx has synced. Reloading the page while offline is out of scope.
 - **Solo doctor intake (no assistant / absent today)**: Desk status via Nest `GET /chambers/desk-status?chamberId=` + `PUT /chambers/assistant-presence` `{ chamberId, present }` (OrgSetting `clinic.assistantPresence.v1`, calendar-day). `hasAssistant` = any active ASSISTANT on `UserChamber`; desk-status also returns `assistants: [{ id, fullName }]`. The Rx Patient drawer (web and desktop) shows each assigned name (one name: “Zaman is assigned to this chamber.”; several names are listed). If the desk-status name list is empty, the line falls back to “Assigned to this chamber”. **Doctor** marks Present / Absent today (Patient section + Rx Patient drawer + PatientBar gates +Add). When assistant is present, PatientBar hides **+ Add patient** and labels the open action **Today’s serial**. Leaving Rx editor for Patients and coming back keeps the open patient for that browser tab; **Next patient** clears it. Switching the header chamber while an Rx is open keeps any unsaved writing as a draft, then reopens the visit flow for the new chamber so sign/print/queue stay on that chamber. Switching patients clears the previous pad, including vitals, so one patient’s BP cannot stay on the next patient. Today’s queue uses the Bangladesh clinic calendar day (`clinicDay`, UTC+6) via `todayVisitDate` / `todayVisitDateCandidates`, including when the API process is not in Asia/Dhaka. Empty queue shows one-click switch buttons when another assigned chamber holds today’s patients. Assistant **Create patient** also assigns today’s queue serial; doctor polls ~8s + focus. Intake Mic (`sttMode=intake`) still Chrome/Edge for EN/BN on classic solo forms.
@@ -670,6 +670,8 @@ Update the **narrative** sections (not only run the script) if you:
 <!-- AUTO:CHANGELOG:START -->
 | Date | Change |
 |---|---|
+| 2026-12-27 | Print profiles: QR field, chamber default, and page setting migration |
+| 2026-12-26 | Print profiles: page setting migration, QR field, chamber default |
 | 2026-12-26 | Plans and Subscriptions use compact cards with create, edit, and detail modals |
 | 2026-12-26 | Super controls page fills the remaining width like Pharma bind |
 | 2026-12-26 | Pharma bind assigned doctors open in a dropdown with a remove control |
@@ -975,7 +977,7 @@ Full list: [`DEFERRED_FEATURES.md`](./DEFERRED_FEATURES.md).
 <!-- AUTO:SNAPSHOT:START -->
 _Generated snapshot — regenerated by `scripts/sync-developer-doc.py`._
 
-- Snapshot time (UTC): `2026-12-26T12:53:16Z`
+- Snapshot time (UTC): `2026-12-27T05:17:48Z`
 - Desktop package name/version: `clinical-os-desktop@0.1.1`
 - Electron: `^33.2.1`
 - TypeScript: `^5.7.2`

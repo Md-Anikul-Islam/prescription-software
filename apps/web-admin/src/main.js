@@ -1,4 +1,5 @@
 import { controlsCopy, getAdminLang, setAdminLang } from "./controls-i18n.js";
+import { openChamberPrint } from "./chamber-print.js";
 import { renderPresets } from "./presets.js";
 
 /** Read at call time — Electron injects CLINICAL_OS_API_URL after first paint. */
@@ -3623,7 +3624,10 @@ async function renderChambers() {
                 ${escHtml(c.paperDefault || "a5")}${c.logoUrl ? " · logo" : ""}
               </td>
               <td>${c.isActive ? "yes" : "no"}</td>
-              <td><button type="button" class="edit-chamber secondary" data-id="${escHtml(c.id)}">Edit pad &amp; map</button></td>
+              <td><div class="row-actions">
+                <button type="button" class="edit-chamber secondary" data-id="${escHtml(c.id)}">Edit pad &amp; map</button>
+                <button type="button" class="print-chamber secondary" data-id="${escHtml(c.id)}">Print profile</button>
+              </div></td>
             </tr>`
                     )
                     .join("")
@@ -3634,7 +3638,8 @@ async function renderChambers() {
       </div>
       ${pagerHtml({ ...page, idPrefix: "chambers-bottom" })}
     </div>
-    <div id="chamber-edit" class="card" hidden style="margin-top:12px"></div>`;
+    <div id="chamber-edit" class="card" hidden style="margin-top:12px"></div>
+    <div id="chamber-print" class="card" hidden style="margin-top:12px"></div>`;
 
   document.getElementById("create-chamber").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -3682,6 +3687,13 @@ async function renderChambers() {
       if (!Number.isFinite(next) || next < 1) return;
       chambersUi.page = next;
       await renderChambers();
+    });
+  });
+
+  el.querySelectorAll(".print-chamber").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const c = chambers.find((x) => x.id === btn.dataset.id);
+      if (c) void openChamberPrint({ api, escHtml }, document.getElementById("chamber-print"), c);
     });
   });
 

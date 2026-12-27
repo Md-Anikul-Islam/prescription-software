@@ -227,6 +227,7 @@ export type PrintProfileConfig = {
 export type PrintProfile = {
   id: string;
   chamberId: string;
+  /** null: set by an admin for the whole chamber. */
   doctorId: string | null;
   name: string;
   isDefault: boolean;
