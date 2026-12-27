@@ -84,7 +84,8 @@ export class RealtimeService implements OnModuleDestroy {
     });
     const say = (event: string) => res.write(`event: ${event}\ndata: {}\n\n`);
     const mute = this.hub.listen(topics, (type) => {
-      if (!only || only.includes(type)) say(type);
+      if (type === "signout") end();
+      else if (!only || only.includes(type)) say(type);
     });
     if (userId) this.here.set(userId, (this.here.get(userId) ?? 0) + 1);
     this.seen(userId);

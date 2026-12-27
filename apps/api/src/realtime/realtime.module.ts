@@ -21,7 +21,7 @@ class RealtimeController {
   @Get()
   @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.DOCTOR, Role.ASSISTANT)
   async events(
-    @Req() req: { user: User },
+    @Req() req: { user: User; sid?: string },
     @Res() res: Response,
     @Query("chamberId", new ParseUUIDPipe({ optional: true, version: undefined })) chamberId?: string,
   ) {
@@ -30,6 +30,7 @@ class RealtimeController {
     const topics = [
       topic.all,
       topic.user(user.id),
+      ...(req.sid ? [topic.session(req.sid)] : []),
       ...(user.clinicId ? [topic.clinic(user.clinicId)] : []),
       ...(chamberId ? [topic.chamber(chamberId)] : []),
     ];

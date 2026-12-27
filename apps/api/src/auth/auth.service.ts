@@ -4,7 +4,6 @@ import {
   Injectable,
   UnauthorizedException,
 } from "@nestjs/common";
-import { JwtService } from "@nestjs/jwt";
 import { Prisma, Role, SubscriptionStatus } from "@prisma/client";
 import * as bcrypt from "bcryptjs";
 import {
@@ -20,12 +19,13 @@ import { LoginDto } from "./dto/login.dto";
 import { RegisterClinicDto, RegisterStaffDto } from "./dto/register.dto";
 import { UpdateMeDto } from "./dto/update-me.dto";
 import { OtpService } from "./otp.service";
+import { SessionsService } from "./sessions.service";
 
 @Injectable()
 export class AuthService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly jwt: JwtService,
+    private readonly sessions: SessionsService,
     private readonly otp: OtpService,
     private readonly bmdc: BmdcService,
     private readonly limits: RateLimiter
@@ -64,7 +64,7 @@ export class AuthService {
     return this.bmdc.verify(bmdc, expected);
   }
 
-  async login(dto: LoginDto) {
+  async login(dto: LoginDto, device: { userAgent?: string; replaces?: string } = {}) {
     const phoneNormalized = dto.phone ? this.otp.normalizePhone(dto.phone) : undefined;
 
     // OTP is bound to the account phone. Looking up by email OR phone let a
@@ -152,13 +152,8 @@ export class AuthService {
       throw new UnauthorizedException(msg);
     }
 
-    const accessToken = await this.jwt.signAsync({
-      sub: user.id,
-      role: user.role,
-    });
-
     return {
-      accessToken,
+      ...(await this.sessions.open(user, { app: dto.app, ...device })),
       user: {
         id: user.id,
         email: user.email,

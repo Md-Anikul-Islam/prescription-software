@@ -55,6 +55,10 @@ async function bootstrap() {
   });
 
   if ((process.env.NODE_ENV || "").toLowerCase() === "production") {
+    if (origins.includes("*")) {
+      // eslint-disable-next-line no-console
+      console.warn("CORS_ORIGINS is not set or is *: any website may call the API. List the addresses of your apps.");
+    }
     if (!process.env.REDIS_URL?.trim()) {
       throw new Error("REDIS_URL must be set in production (login codes, limits and live updates)");
     }

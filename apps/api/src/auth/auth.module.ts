@@ -9,6 +9,7 @@ import { BmdcService } from "./bmdc.service";
 import { resolveJwtSecret } from "./jwt-secret";
 import { JwtStrategy } from "./jwt.strategy";
 import { OtpService } from "./otp.service";
+import { SessionsService } from "./sessions.service";
 
 @Module({
   imports: [
@@ -28,7 +29,7 @@ import { OtpService } from "./otp.service";
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, OtpService, BmdcService, JwtStrategy],
-  exports: [AuthService, OtpService, BmdcService, JwtModule],
+  providers: [AuthService, SessionsService, OtpService, BmdcService, JwtStrategy],
+  exports: [AuthService, SessionsService, OtpService, BmdcService, JwtModule],
 })
 export class AuthModule {}

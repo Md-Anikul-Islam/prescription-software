@@ -2,7 +2,6 @@ import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { UnauthorizedException } from "@nestjs/common";
 import type { ConfigService } from "@nestjs/config";
-import type { JwtService } from "@nestjs/jwt";
 import { RateLimiter } from "../common/rate-limit";
 import type { MessageRetryService } from "../notify/message-retry.service";
 import type { NotifyService } from "../notify/notify.service";
@@ -12,6 +11,7 @@ import { AuthService } from "./auth.service";
 import type { BmdcService } from "./bmdc.service";
 import { MemoryOtpStore } from "./otp-store";
 import { OtpService } from "./otp.service";
+import type { SessionsService } from "./sessions.service";
 
 const limits = { ttlMs: 60_000, maxAttempts: 3, maxSends: 2, windowMs: 60_000 };
 
@@ -51,7 +51,7 @@ test("login refuses a wrong code and accepts the right one", async () => {
   const config = { get: (k: string) => (k === "AUTH_OTP_MODE" ? "live" : undefined) } as unknown as ConfigService;
   const notify = { send: async () => ({ ok: true, dryRun: true, provider: "test" }) } as unknown as NotifyService;
   const otp = new OtpService(config, notify, prisma, { client: null } as unknown as RedisService, { otp: () => undefined } as unknown as MessageRetryService);
-  const auth = new AuthService(prisma, { signAsync: async () => "token" } as unknown as JwtService, otp, { status: () => ({}) } as unknown as BmdcService, new RateLimiter());
+  const auth = new AuthService(prisma, { open: async () => ({ accessToken: "token", expiresInSec: 900 }) } as unknown as SessionsService, otp, { status: () => ({}) } as unknown as BmdcService, new RateLimiter());
 
   await otp.requestOtp(user.phone);
   const wrong = sent === "111111" ? "222222" : "111111";

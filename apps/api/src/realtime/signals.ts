@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-export const SIGNAL_TYPES = ["queue", "appointments", "patients", "org"] as const;
+export const SIGNAL_TYPES = ["queue", "appointments", "patients", "org", "signout"] as const;
 export type SignalType = (typeof SIGNAL_TYPES)[number];
 
 /** Who hears a signal. */
@@ -8,6 +8,7 @@ export const topic = {
   chamber: (id: string) => `chamber:${id}`,
   user: (id: string) => `user:${id}`,
   clinic: (id: string) => `clinic:${id}`,
+  session: (id: string) => `session:${id}`,
   all: "all",
 };
 
