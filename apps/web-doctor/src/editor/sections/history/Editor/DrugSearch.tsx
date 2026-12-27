@@ -1,9 +1,9 @@
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { searchMedicines } from "../../../../api/client";
 import { useCatalog } from "../../../../catalog/catalog";
 import { listUsage } from "../../../../catalog/medicineDb";
 import { withOwnMedicines } from "../../../../catalog/ownMedicines";
-import { getOrgPublicCached } from "../../../../lib/orgControls";
+import { getOrgPublicCached, getOrgPublicVersion, subscribeOrgPublic } from "../../../../lib/orgControls";
 import { PickMark } from "../../shared/PickMark";
 import { formLabel } from "../../medicine/format";
 import { normalizeForm } from "../../medicine/model";
@@ -41,6 +41,7 @@ export function DrugSearch({ onAdd, added, bare = false, label = "Search a medic
   placeholder?: string;
 }) {
   const { index } = useCatalog();
+  const orgTick = useSyncExternalStore(subscribeOrgPublic, getOrgPublicVersion, () => 0);
   const local = !!index?.hasMedicines;
   const [query, setQuery] = useState("");
   const [server, setServer] = useState<DrugPick[] | null>(null);
@@ -69,7 +70,7 @@ export function DrugSearch({ onAdd, added, bare = false, label = "Search a medic
       live = false;
       window.clearTimeout(t);
     };
-  }, [q]);
+  }, [q, orgTick]);
 
   const hits = useMemo<DrugPick[]>(() => {
     if (q.length < 2) return [];
@@ -81,7 +82,7 @@ export function DrugSearch({ onAdd, added, bare = false, label = "Search a medic
       seen.add(k);
       return true;
     });
-  }, [q, server, local, loading, index]);
+  }, [q, server, local, loading, index, orgTick]);
 
   // Most used, then the platform's suggested medicines.
   const top = useMemo<DrugPick[]>(() => {

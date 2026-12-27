@@ -82,27 +82,44 @@ class PrescriptionsController {
   ) {}
 
   /** Timeline / admin overview — filter by patientId when provided.
-   * Doctors only see their own signed Rx. Other doctors' Rx stay on the patient chart. */
+   * Doctors only see their own signed Rx. Other doctors' Rx stay on the patient chart.
+   * `days` (1 / 3 / 7 / 15 / 30) limits the list to prescriptions created in that many
+   * Bangladesh clinic days, including today. Admin dashboard uses this with a higher take. */
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(Role.DOCTOR, Role.SUPER_ADMIN, Role.ADMIN)
   @Get()
   async list(
     @Req() req: { user: User },
     @Query("patientId") patientId?: string,
-    @Query("take") take?: string
+    @Query("take") take?: string,
+    @Query("days") daysRaw?: string
   ) {
-    const limit = Math.min(Number(take) || 30, 100);
+    const allowedDays = new Set([1, 3, 7, 15, 30]);
+    const days = daysRaw == null || daysRaw === "" ? null : Number(daysRaw);
+    if (days != null && !allowedDays.has(days)) {
+      throw new BadRequestException("days must be 1, 3, 7, 15, or 30");
+    }
+    const cap = days != null ? 2000 : 100;
+    const fallback = days != null ? 2000 : 30;
+    const limit = Math.min(Number(take) || fallback, cap);
     const doctorScope = req.user.role === Role.DOCTOR ? { doctorId: req.user.id } : {};
     const clinicScope =
       req.user.role === Role.ADMIN && req.user.clinicId ? { doctor: { clinicId: req.user.clinicId } } : {};
+    const createdFrom =
+      days != null
+        ? new Date(
+            new Date(`${clinicDay(new Date())}T00:00:00+06:00`).getTime() - (days - 1) * 86_400_000
+          )
+        : null;
     return this.prisma.prescription.findMany({
       where: {
         ...(patientId ? { patientId } : {}),
         ...doctorScope,
         ...clinicScope,
         status: { in: [PrescriptionStatus.SIGNED, PrescriptionStatus.SUPERSEDED] },
+        ...(createdFrom ? { createdAt: { gte: createdFrom } } : {}),
       },
-      orderBy: { signedAt: "desc" },
+      orderBy: days != null ? { createdAt: "desc" } : { signedAt: "desc" },
       take: limit,
       include: {
         lines: { orderBy: { sortOrder: "asc" } },

@@ -57,10 +57,12 @@ class OpsController {
       }),
     ]);
 
+    const production = (process.env.NODE_ENV || "").toLowerCase() === "production";
     return {
       status: dbOk ? "ok" : "degraded",
       db: dbOk,
       ts: new Date().toISOString(),
+      production,
       counts: {
         activeUsers: users,
         chambers,
@@ -70,11 +72,11 @@ class OpsController {
         staffWithoutChamber,
       },
       auth: {
-        otpMode: process.env.AUTH_OTP_MODE || "console",
+        otpMode: production ? "live" : process.env.AUTH_OTP_MODE || "console",
         bmdcVerifyMode: process.env.BMDC_VERIFY_MODE || "format",
       },
       notify: {
-        mode: process.env.NOTIFY_MODE || "dry-run",
+        mode: production ? "live" : process.env.NOTIFY_MODE || "dry-run",
         smsProvider: process.env.NOTIFY_SMS_PROVIDER || "none",
         whatsappProvider: process.env.NOTIFY_WHATSAPP_PROVIDER || "none",
       },
