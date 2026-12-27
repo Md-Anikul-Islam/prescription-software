@@ -505,6 +505,24 @@ class ChambersController {
       await this.assertChamberAccess(req.user, id);
     }
 
+    const linkedStaff = await this.prisma.userChamber.findMany({
+      where: {
+        chamberId: id,
+        user: { role: { in: [Role.DOCTOR, Role.ASSISTANT] } },
+      },
+      select: { userId: true, user: { select: { fullName: true } } },
+    });
+    for (const row of linkedStaff) {
+      const other = await this.prisma.userChamber.count({
+        where: { userId: row.userId, chamberId: { not: id } },
+      });
+      if (!other) {
+        throw new BadRequestException(
+          `${row.user.fullName} must keep at least one chamber — assign another chamber before deleting this one`
+        );
+      }
+    }
+
     await this.prisma.$transaction(async (tx) => {
       await tx.chamber.update({
         where: { id },

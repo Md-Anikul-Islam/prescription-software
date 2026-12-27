@@ -76,6 +76,16 @@ export class UsersService {
     throw new ForbiddenException("Assistant is outside your chambers");
   }
 
+  private staffNeedsChamber(role: Role) {
+    return role === Role.DOCTOR || role === Role.ASSISTANT;
+  }
+
+  private assertStaffChamberRequired(role: Role, chamberIds: string[]) {
+    if (this.staffNeedsChamber(role) && !chamberIds.length) {
+      throw new BadRequestException("Doctors and assistants must be assigned to at least one chamber");
+    }
+  }
+
   private async assertChambersAllowed(actor: User, chamberIds: string[]) {
     if (!chamberIds.length) return;
     if (actor.role === Role.DOCTOR) {
@@ -339,6 +349,7 @@ export class UsersService {
 
     const passwordHash = dto.password ? await bcrypt.hash(dto.password, 10) : null;
     const chamberIds = [...new Set(dto.chamberIds || [])];
+    this.assertStaffChamberRequired(dto.role, chamberIds);
     await this.assertChambersAllowed(actor, chamberIds);
     await this.assertContactAvailable({ email: dto.email, phone: dto.phone });
 
@@ -433,9 +444,30 @@ export class UsersService {
     const passwordHash = dto.password ? await bcrypt.hash(dto.password, 10) : undefined;
     let chamberIds =
       dto.chamberIds === undefined ? undefined : [...new Set(dto.chamberIds)];
+    const nextRole = actor.role === Role.DOCTOR ? existing.role : dto.role ?? existing.role;
 
     if (chamberIds !== undefined) {
       await this.assertChambersAllowed(actor, chamberIds);
+    }
+    if (this.staffNeedsChamber(nextRole)) {
+      if (chamberIds !== undefined) {
+        if (actor.role === Role.DOCTOR) {
+          const myChambers = new Set(await this.actorChamberIds(actor.id));
+          const current = await this.prisma.userChamber.findMany({
+            where: { userId: id },
+            select: { chamberId: true },
+          });
+          const keep = current.map((c) => c.chamberId).filter((cid) => !myChambers.has(cid));
+          this.assertStaffChamberRequired(nextRole, [...new Set([...keep, ...chamberIds])]);
+        } else {
+          this.assertStaffChamberRequired(nextRole, chamberIds);
+        }
+      } else {
+        const currentCount = await this.prisma.userChamber.count({ where: { userId: id } });
+        if (!currentCount) {
+          throw new BadRequestException("Doctors and assistants must be assigned to at least one chamber");
+        }
+      }
     }
 
     if (dto.email !== undefined || dto.phone !== undefined) {

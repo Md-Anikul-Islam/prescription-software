@@ -204,6 +204,10 @@ export function AssistantsPage() {
       toast("Password must be at least 6 characters", "err");
       return;
     }
+    if (!createChambers.length) {
+      toast("Assign at least one chamber", "err");
+      return;
+    }
     setCreating(true);
     try {
       await createAssistant({
@@ -290,6 +294,11 @@ export function AssistantsPage() {
 
   const saveAssign = async () => {
     if (!assignFor) return;
+    const keptOutside = assignFor.chambers.filter((c) => !myChamberSet.has(c.id));
+    if (!assignIds.length && !keptOutside.length) {
+      toast("Assistants must keep at least one chamber", "err");
+      return;
+    }
     setBusyId(assignFor.id);
     try {
       const updated = await updateAssistant(assignFor.id, { chamberIds: assignIds });
@@ -322,6 +331,11 @@ export function AssistantsPage() {
       { title: "De-assign chamber", confirmText: "De-assign", danger: true }
     );
     if (!ok) return;
+    const remaining = u.chambers.filter((c) => c.id !== chamberId);
+    if (!remaining.length) {
+      toast("Assistants must keep at least one chamber", "err");
+      return;
+    }
     const nextMine = u.chambers
       .filter((c) => myChamberSet.has(c.id) && c.id !== chamberId)
       .map((c) => c.id);
