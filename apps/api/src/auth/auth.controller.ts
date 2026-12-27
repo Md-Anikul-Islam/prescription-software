@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Patch, Post, Query, Req, UseGuards } from "@nestjs/common";
 import { Role, User } from "@prisma/client";
-import { enforceLimit } from "../common/rate-limit";
+import { RateLimiter } from "../common/rate-limit";
 import { AuthService } from "./auth.service";
 import { LoginDto, RequestOtpDto, VerifyBmdcDto } from "./dto/login.dto";
 import { RegisterClinicDto, RegisterStaffDto } from "./dto/register.dto";
@@ -11,26 +11,29 @@ import { RolesGuard } from "./roles.guard";
 
 const MIN = 60_000;
 
-/** Per-IP limits stay loose: a whole clinic often shares one address. */
-function limitIp(action: string, ip: string | undefined, limit: number, windowMs: number) {
-  enforceLimit(`${action}:ip:${ip || "unknown"}`, limit, windowMs, "Too many attempts from this network");
-}
-
 @Controller("auth")
 export class AuthController {
-  constructor(private readonly auth: AuthService) {}
+  constructor(
+    private readonly auth: AuthService,
+    private readonly limits: RateLimiter,
+  ) {}
+
+  /** Per-IP limits stay loose: a whole clinic often shares one address. */
+  private limitIp(action: string, ip: string | undefined, limit: number, windowMs: number) {
+    return this.limits.enforce(`${action}:ip:${ip || "unknown"}`, limit, windowMs, "Too many attempts from this network");
+  }
 
   /** Public: register a clinic + owner + PENDING subscription. */
   @Post("register-clinic")
-  registerClinic(@Body() dto: RegisterClinicDto, @Req() req: { ip?: string }) {
-    limitIp("register", req.ip, 20, 60 * MIN);
+  async registerClinic(@Body() dto: RegisterClinicDto, @Req() req: { ip?: string }) {
+    await this.limitIp("register", req.ip, 20, 60 * MIN);
     return this.auth.registerClinic(dto);
   }
 
   /** Public: join an active clinic as doctor or assistant via invite code. */
   @Post("register-staff")
-  registerStaff(@Body() dto: RegisterStaffDto, @Req() req: { ip?: string }) {
-    limitIp("register", req.ip, 20, 60 * MIN);
+  async registerStaff(@Body() dto: RegisterStaffDto, @Req() req: { ip?: string }) {
+    await this.limitIp("register", req.ip, 20, 60 * MIN);
     return this.auth.registerStaff(dto);
   }
 
@@ -42,8 +45,8 @@ export class AuthController {
 
   /** Request SMS OTP (+ email when available). Console dry-run until notify credentials are set. */
   @Post("otp/request")
-  requestOtp(@Body() dto: RequestOtpDto, @Req() req: { ip?: string }) {
-    limitIp("otp", req.ip, 30, 15 * MIN);
+  async requestOtp(@Body() dto: RequestOtpDto, @Req() req: { ip?: string }) {
+    await this.limitIp("otp", req.ip, 30, 15 * MIN);
     return this.auth.requestOtp(dto.phone, dto.email);
   }
 
@@ -79,8 +82,8 @@ export class AuthController {
   }
 
   @Post("login")
-  login(@Body() dto: LoginDto, @Req() req: { ip?: string }) {
-    limitIp("login", req.ip, 100, 15 * MIN);
+  async login(@Body() dto: LoginDto, @Req() req: { ip?: string }) {
+    await this.limitIp("login", req.ip, 100, 15 * MIN);
     return this.auth.login(dto);
   }
 

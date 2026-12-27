@@ -1,5 +1,7 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
+import { RateLimiter } from "../common/rate-limit";
+import { clinicDay } from "../appointments/follow-up";
 import { ConsoleNotifyProvider } from "./providers/console.provider";
 import { Msg91SmsProvider } from "./providers/msg91.provider";
 import { ResendEmailProvider } from "./providers/resend-email.provider";
@@ -26,7 +28,13 @@ export class NotifyService {
   private readonly waName: WhatsAppProviderName;
   private readonly emailName: EmailProviderName;
 
-  constructor(private readonly config: ConfigService) {
+  private readonly smsDaily: number;
+
+  constructor(
+    private readonly config: ConfigService,
+    private readonly limits: RateLimiter,
+  ) {
+    this.smsDaily = Math.max(0, Number(this.config.get("SMS_DAILY_LIMIT") ?? 2000) || 0);
     this.smsName = (this.config.get<string>("NOTIFY_SMS_PROVIDER") ||
       this.config.get<string>("NOTIFY_PROVIDER") ||
       "console") as SmsProviderName;
@@ -108,11 +116,24 @@ export class NotifyService {
       );
     }
 
+    if (effective.channel === "sms" && effective.name !== "console" && !(await this.smsAllowed())) {
+      return { ok: false, provider: effective.name, channel: "sms", to: message.to, dryRun: false, error: "Daily SMS limit reached" };
+    }
+
     const result = await effective.send(message);
     if (!result.ok) {
       this.log.warn(`Notify failed (${result.provider}/${result.channel}): ${result.error}`);
     }
     return result;
+  }
+
+  /** Stops a runaway SMS bill. Logged at 80% and at the limit; password login keeps working. */
+  private async smsAllowed(): Promise<boolean> {
+    if (!this.smsDaily) return true;
+    const { count } = await this.limits.count(`sms:${clinicDay(new Date())}`, 26 * 3_600_000);
+    if (count === Math.ceil(this.smsDaily * 0.8)) this.log.error(`SMS today: ${count} of ${this.smsDaily}. Check for abuse, or raise SMS_DAILY_LIMIT`);
+    if (count === this.smsDaily + 1) this.log.error(`Daily SMS limit of ${this.smsDaily} reached: no more SMS today`);
+    return count <= this.smsDaily;
   }
 
   async sendChannels(

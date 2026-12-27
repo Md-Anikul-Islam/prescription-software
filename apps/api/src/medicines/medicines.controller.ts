@@ -17,7 +17,7 @@ import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { OptionalJwtAuthGuard } from "../auth/optional-jwt.guard";
 import { Roles } from "../auth/roles.decorator";
 import { RolesGuard } from "../auth/roles.guard";
-import { pruneRateLimitBuckets, takeToken } from "../common/rate-limit";
+import { RateLimiter } from "../common/rate-limit";
 import { DgdaSyncService } from "./dgda-sync.service";
 import {
   BulkRankingDto,
@@ -33,7 +33,8 @@ import { MedicinesService } from "./medicines.service";
 export class MedicinesController {
   constructor(
     private readonly medicines: MedicinesService,
-    private readonly dgdaSync: DgdaSyncService
+    private readonly dgdaSync: DgdaSyncService,
+    private readonly limits: RateLimiter
   ) {}
 
   /**
@@ -42,7 +43,7 @@ export class MedicinesController {
    */
   @Get("search")
   @UseGuards(OptionalJwtAuthGuard)
-  search(
+  async search(
     @Query() query: SearchQueryDto,
     @Req()
     req: {
@@ -51,18 +52,7 @@ export class MedicinesController {
     }
   ) {
     if (!req.user) {
-      pruneRateLimitBuckets();
-      const gate = takeToken(`med-search:${req.ip || "anon"}`, 90, 60_000);
-      if (!gate.ok) {
-        throw new HttpException(
-          {
-            statusCode: HttpStatus.TOO_MANY_REQUESTS,
-            message: `Medicine search rate limit — retry in ${gate.retryAfterSec}s`,
-            retryAfterSec: gate.retryAfterSec,
-          },
-          HttpStatus.TOO_MANY_REQUESTS
-        );
-      }
+      await this.limits.enforce(`med-search:${req.ip || "anon"}`, 90, 60_000, "Too many medicine searches");
     }
     const doctorId =
       req.user?.role === Role.DOCTOR || req.user?.role === Role.SUPER_ADMIN

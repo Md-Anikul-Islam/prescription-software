@@ -11,8 +11,6 @@ import {
   Req,
   ServiceUnavailableException,
   UseGuards,
-  HttpException,
-  HttpStatus,
 } from "@nestjs/common";
 import { IsArray, IsIn, IsObject, IsOptional, IsString, IsUUID, ValidateNested } from "class-validator";
 import { Type } from "class-transformer";
@@ -26,7 +24,7 @@ import { NotifyModule } from "../notify/notify.module";
 import { NotifyService } from "../notify/notify.service";
 import type { NotifyChannel } from "../notify/notify.types";
 import { clinicDay } from "../appointments/follow-up";
-import { takeToken } from "../common/rate-limit";
+import { RateLimiter } from "../common/rate-limit";
 import { loadEffectiveOrgControls } from "../org/org.module";
 import { PrismaService } from "../prisma/prisma.service";
 import { patientWhereFor } from "../patients/patient-access";
@@ -78,7 +76,8 @@ class PrescriptionsController {
   constructor(
     private readonly prisma: PrismaService,
     private readonly notify: NotifyService,
-    private readonly appointments: AppointmentsService
+    private readonly appointments: AppointmentsService,
+    private readonly limits: RateLimiter
   ) {}
 
   /** Timeline / admin overview — filter by patientId when provided.
@@ -518,10 +517,7 @@ class PrescriptionsController {
   /** Pharmacy verify */
   @Get("verify/:code")
   async verify(@Param("code") code: string, @Req() req: { ip?: string }) {
-    const gate = takeToken(`rx-verify:${req.ip || "unknown"}`, 30, 60_000);
-    if (!gate.ok) {
-      throw new HttpException("Too many verify attempts", HttpStatus.TOO_MANY_REQUESTS);
-    }
+    await this.limits.enforce(`rx-verify:${req.ip || "unknown"}`, 30, 60_000, "Too many verify attempts");
     const rx = await this.prisma.prescription.findUnique({
       where: { verifyCode: code.toUpperCase() },
       include: {

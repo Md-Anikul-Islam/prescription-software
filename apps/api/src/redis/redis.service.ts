@@ -64,6 +64,16 @@ export class RedisService implements OnModuleDestroy {
     void this.subscriber.subscribe(PREFIX + channel).catch((err: Error) => this.log.warn(`Could not subscribe: ${err.message}`));
   }
 
+  /** True for the one server that may do a scheduled job now. Always true without Redis. */
+  async claim(job: string, ms: number): Promise<boolean> {
+    if (!this.client) return true;
+    try {
+      return (await this.client.set(`${PREFIX}job:${job}`, "1", "PX", ms, "NX")) === "OK";
+    } catch {
+      return false; // down: the next turn does it
+    }
+  }
+
   onModuleDestroy() {
     this.client?.disconnect();
     this.subscriber?.disconnect();

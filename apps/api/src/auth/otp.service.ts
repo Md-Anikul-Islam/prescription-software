@@ -1,43 +1,53 @@
-import { BadRequestException, Injectable, Logger } from "@nestjs/common";
+import { BadRequestException, Injectable, Logger, ServiceUnavailableException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import { randomInt } from "node:crypto";
+import { createHmac, randomInt } from "node:crypto";
 import { NotifyService } from "../notify/notify.service";
 import { PrismaService } from "../prisma/prisma.service";
-
-type OtpEntry = {
-  code: string;
-  expiresAt: number;
-  attempts: number;
-  windowStartedAt: number;
-  sendCount: number;
-  lastSentAt: number;
-  logId?: string;
-};
+import { RedisService } from "../redis/redis.service";
+import { resolveJwtSecret } from "./jwt-secret";
+import { MemoryOtpStore, RedisOtpStore, type OtpStore } from "./otp-store";
 
 export type OtpMode = "demo" | "live";
 
 /**
- * In-memory OTP challenge store + durable delivery log for admin support.
+ * Login codes: kept in Redis (or memory without it), with a durable delivery log for admin support.
  * Sends SMS always; also email when the recipient has an email on file.
  */
 @Injectable()
 export class OtpService {
   private readonly log = new Logger(OtpService.name);
-  private readonly store = new Map<string, OtpEntry>();
+  private readonly store: OtpStore;
   private readonly ttlMs: number;
-  private readonly maxAttempts: number;
-  private readonly maxSends: number;
-  private readonly windowMs: number;
 
   constructor(
     private readonly config: ConfigService,
     private readonly notify: NotifyService,
-    private readonly prisma: PrismaService
+    private readonly prisma: PrismaService,
+    redis: RedisService
   ) {
     this.ttlMs = Number(this.config.get("AUTH_OTP_TTL_SEC") || 300) * 1000;
-    this.maxAttempts = Number(this.config.get("AUTH_OTP_MAX_ATTEMPTS") || 5);
-    this.maxSends = Number(this.config.get("AUTH_OTP_MAX_SENDS") || 5);
-    this.windowMs = Number(this.config.get("AUTH_OTP_WINDOW_SEC") || 900) * 1000;
+    const limits = {
+      ttlMs: this.ttlMs,
+      maxAttempts: Number(this.config.get("AUTH_OTP_MAX_ATTEMPTS") || 5),
+      maxSends: Number(this.config.get("AUTH_OTP_MAX_SENDS") || 5),
+      windowMs: Number(this.config.get("AUTH_OTP_WINDOW_SEC") || 900) * 1000,
+    };
+    this.store = redis.client ? new RedisOtpStore(redis, limits) : new MemoryOtpStore(limits);
+  }
+
+  /** Codes are short, so a plain hash could be guessed: it is keyed with the server's secret. */
+  private hash(phone: string, code: string) {
+    const secret = resolveJwtSecret(this.config.get<string>("JWT_SECRET"), this.config.get<string>("NODE_ENV"));
+    return createHmac("sha256", secret).update(`otp:${phone}:${code}`).digest("hex");
+  }
+
+  private async stored<T>(run: () => Promise<T>): Promise<T> {
+    try {
+      return await run();
+    } catch (err) {
+      this.log.error(`Login codes are unavailable: ${err instanceof Error ? err.message : err}`);
+      throw new ServiceUnavailableException("Login codes are not available right now. Try again in a minute, or use your password.");
+    }
   }
 
   mode(): OtpMode {
@@ -82,16 +92,9 @@ export class OtpService {
     }
 
     const now = Date.now();
-    let existing = this.store.get(phone);
-    if (existing && now - existing.lastSentAt < 30_000) {
-      throw new BadRequestException("Wait 30 seconds before requesting another OTP");
-    }
-    if (existing && now - existing.windowStartedAt > this.windowMs) {
-      existing = undefined;
-    }
-    if (existing && existing.sendCount >= this.maxSends) {
-      throw new BadRequestException("Too many OTP requests — try again later");
-    }
+    const may = await this.stored(() => this.store.begin(phone));
+    if (may === "wait") throw new BadRequestException("Wait 30 seconds before requesting another OTP");
+    if (may === "limit") throw new BadRequestException("Too many OTP requests — try again later");
 
     const user = await this.prisma.user.findFirst({
       where: {
@@ -156,15 +159,7 @@ export class OtpService {
       },
     });
 
-    this.store.set(phone, {
-      code,
-      expiresAt: now + this.ttlMs,
-      attempts: 0,
-      windowStartedAt: existing?.windowStartedAt || now,
-      sendCount: (existing?.sendCount || 0) + 1,
-      lastSentAt: now,
-      logId: logRow.id,
-    });
+    await this.stored(() => this.store.put(phone, this.hash(phone, code), logRow.id));
 
     const channels = ["sms", ...(email ? ["email"] : [])];
     this.log.log(
@@ -184,63 +179,18 @@ export class OtpService {
     };
   }
 
-  verify(rawPhone: string, otp: string): boolean {
+  /** True once for the right code. */
+  async verify(rawPhone: string, otp: string): Promise<boolean> {
     const phone = this.normalizePhone(rawPhone);
     const code = String(otp || "").trim();
     if (!phone || !code) return false;
 
-    const entry = this.store.get(phone);
-    if (!entry) return false;
-
-    if (Date.now() > entry.expiresAt) {
-      this.store.delete(phone);
-      return false;
-    }
-
-    entry.attempts += 1;
-    if (entry.attempts > this.maxAttempts) {
-      this.store.delete(phone);
-      return false;
-    }
-
     // Demo: accept the configured demo code only after a prior requestOtp for this phone.
-    const ok =
-      entry.code === code ||
-      (this.mode() === "demo" && code === this.demoCode());
-    if (!ok) {
-      this.store.set(phone, entry);
-      return false;
-    }
-
-    this.store.delete(phone);
-    if (entry.logId) {
-      void this.prisma.otpDeliveryLog
-        .update({
-          where: { id: entry.logId },
-          data: { consumedAt: new Date() },
-        })
-        .catch(() => undefined);
-    } else if (this.mode() === "demo") {
-      void this.markConsumedByCode(phone, entry.code);
-    }
+    const demo = this.mode() === "demo" && code === this.demoCode();
+    const logId = await this.stored(() => this.store.take(phone, this.hash(phone, code), demo));
+    if (logId == null) return false;
+    void this.prisma.otpDeliveryLog.update({ where: { id: logId }, data: { consumedAt: new Date() } }).catch(() => undefined);
     return true;
-  }
-
-  private async markConsumedByCode(phone: string, code: string) {
-    try {
-      const latest = await this.prisma.otpDeliveryLog.findFirst({
-        where: { phone, code, consumedAt: null },
-        orderBy: { createdAt: "desc" },
-      });
-      if (latest) {
-        await this.prisma.otpDeliveryLog.update({
-          where: { id: latest.id },
-          data: { consumedAt: new Date() },
-        });
-      }
-    } catch {
-      /* ignore */
-    }
   }
 
   async listLogs(
