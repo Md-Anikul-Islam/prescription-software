@@ -8,6 +8,7 @@ import { PassportStrategy } from "@nestjs/passport";
 import { ExtractJwt, Strategy } from "passport-jwt";
 import { assertClinicSubscriptionAllowsLogin } from "../billing/billing.module";
 import { PrismaService } from "../prisma/prisma.service";
+import { resolveJwtSecret } from "./jwt-secret";
 
 export type JwtPayload = {
   sub: string;
@@ -20,15 +21,10 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     config: ConfigService,
     private readonly prisma: PrismaService
   ) {
-    const secret = config.get<string>("JWT_SECRET") || "";
-    const nodeEnv = config.get<string>("NODE_ENV") || process.env.NODE_ENV || "development";
-    if ((!secret || secret === "dev-secret") && nodeEnv === "production") {
-      throw new Error("JWT_SECRET must be set to a strong value in production");
-    }
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
-      secretOrKey: secret || "dev-secret",
+      secretOrKey: resolveJwtSecret(config.get<string>("JWT_SECRET"), config.get<string>("NODE_ENV")),
     });
   }
 

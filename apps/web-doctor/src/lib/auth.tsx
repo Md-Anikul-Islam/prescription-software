@@ -36,7 +36,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSession(next);
       return next;
     } catch {
-      api.logout();
+      // A real 401 has already cleared the token. Anything else is a network or server problem: stay signed in.
+      if (api.isAuthed()) return api.getSession();
       setSession(null);
       return null;
     } finally {

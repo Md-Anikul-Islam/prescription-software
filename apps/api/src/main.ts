@@ -11,6 +11,9 @@ import {
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  // Proxies in front of the API (nginx = 1). Rate limits use req.ip, so a wrong number
+  // either blocks everyone together or lets callers invent their address.
+  app.set("trust proxy", Number(process.env.TRUST_PROXY_HOPS ?? 1));
   // Print profiles carry header/footer images as data URLs (capped at 3 MB in the service).
   app.useBodyParser("json", { limit: "4mb" });
   // SSLCommerz success / fail / cancel / IPN posts application/x-www-form-urlencoded.

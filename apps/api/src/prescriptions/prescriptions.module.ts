@@ -517,9 +517,8 @@ class PrescriptionsController {
 
   /** Pharmacy verify */
   @Get("verify/:code")
-  async verify(@Param("code") code: string, @Req() req: { ip?: string; headers?: Record<string, unknown> }) {
-    const ip = String(req.ip || req.headers?.["x-forwarded-for"] || "unknown");
-    const gate = takeToken(`rx-verify:${ip}`, 30, 60_000);
+  async verify(@Param("code") code: string, @Req() req: { ip?: string }) {
+    const gate = takeToken(`rx-verify:${req.ip || "unknown"}`, 30, 60_000);
     if (!gate.ok) {
       throw new HttpException("Too many verify attempts", HttpStatus.TOO_MANY_REQUESTS);
     }

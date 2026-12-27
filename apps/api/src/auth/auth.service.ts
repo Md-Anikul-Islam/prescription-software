@@ -13,6 +13,7 @@ import {
 } from "../billing/billing.module";
 import { inviteCode } from "../billing/plan-features";
 import { hashCheckoutToken, newCheckoutToken } from "../billing/sslcommerz";
+import { clearTokens, enforceLimit } from "../common/rate-limit";
 import { PrismaService } from "../prisma/prisma.service";
 import { BmdcService } from "./bmdc.service";
 import { LoginDto } from "./dto/login.dto";
@@ -121,9 +122,13 @@ export class AuthService {
         }
       }
     } else if (dto.password) {
+      // Keyed by account, so writing the phone another way does not give more tries.
+      const tries = `login:user:${user.id}`;
+      enforceLimit(tries, 10, 15 * 60_000, "Too many wrong passwords");
       if (!user.passwordHash || !(await bcrypt.compare(dto.password, user.passwordHash))) {
         throw new UnauthorizedException("Invalid credentials");
       }
+      clearTokens(tries);
       // Trusted-PC password unlock still binds BMDC when the client sends it.
       if (user.role === Role.DOCTOR) {
         const bmdcInput = dto.bmdc || user.bmdcNumber || "";

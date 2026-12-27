@@ -48,17 +48,11 @@ export class MedicinesController {
     req: {
       user?: User | null;
       ip?: string;
-      headers?: { "x-forwarded-for"?: string };
-      socket?: { remoteAddress?: string };
     }
   ) {
     if (!req.user) {
       pruneRateLimitBuckets();
-      const fwd = String(req.headers?.["x-forwarded-for"] || "")
-        .split(",")[0]
-        .trim();
-      const ip = fwd || req.ip || req.socket?.remoteAddress || "anon";
-      const gate = takeToken(`med-search:${ip}`, 90, 60_000);
+      const gate = takeToken(`med-search:${req.ip || "anon"}`, 90, 60_000);
       if (!gate.ok) {
         throw new HttpException(
           {

@@ -6,6 +6,7 @@ import { NotifyModule } from "../notify/notify.module";
 import { AuthController } from "./auth.controller";
 import { AuthService } from "./auth.service";
 import { BmdcService } from "./bmdc.service";
+import { resolveJwtSecret } from "./jwt-secret";
 import { JwtStrategy } from "./jwt.strategy";
 import { OtpService } from "./otp.service";
 
@@ -17,13 +18,8 @@ import { OtpService } from "./otp.service";
       imports: [ConfigModule],
       inject: [ConfigService],
       useFactory: (config: ConfigService) => {
-        const secret = config.get<string>("JWT_SECRET") || "";
-        const nodeEnv = config.get<string>("NODE_ENV") || process.env.NODE_ENV || "development";
-        if ((!secret || secret === "dev-secret") && nodeEnv === "production") {
-          throw new Error("JWT_SECRET must be set to a strong value in production");
-        }
         return {
-          secret: secret || "dev-secret",
+          secret: resolveJwtSecret(config.get<string>("JWT_SECRET"), config.get<string>("NODE_ENV")),
           signOptions: {
             expiresIn: config.get<string>("JWT_EXPIRES_IN") || "7d",
           },
