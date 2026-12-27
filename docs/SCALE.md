@@ -60,7 +60,7 @@ docker compose -f docker-compose.yml -f docker-compose.scale.yml up --build -d
 
 ## Horizontal API rules
 
-1. **Stateless** — JWT only; no in-memory session affinity required  
+1. **Stateless** — sessions are in PostgreSQL; no in-memory session affinity required  
 2. Health: `GET /health` (liveness), `GET /ready` (DB ping) for LB. `/ready` also reports `redis: up | down | off` but stays 200 when Redis is down  
 3. Rate limit at Nginx (`nginx.scale.conf`) — tune per region  
 4. Idempotent writes where possible; audit log for ranking/user changes  
