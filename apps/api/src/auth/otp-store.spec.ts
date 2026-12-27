@@ -4,6 +4,7 @@ import { UnauthorizedException } from "@nestjs/common";
 import type { ConfigService } from "@nestjs/config";
 import type { JwtService } from "@nestjs/jwt";
 import { RateLimiter } from "../common/rate-limit";
+import type { MessageRetryService } from "../notify/message-retry.service";
 import type { NotifyService } from "../notify/notify.service";
 import type { PrismaService } from "../prisma/prisma.service";
 import type { RedisService } from "../redis/redis.service";
@@ -49,7 +50,7 @@ test("login refuses a wrong code and accepts the right one", async () => {
   } as unknown as PrismaService;
   const config = { get: (k: string) => (k === "AUTH_OTP_MODE" ? "live" : undefined) } as unknown as ConfigService;
   const notify = { send: async () => ({ ok: true, dryRun: true, provider: "test" }) } as unknown as NotifyService;
-  const otp = new OtpService(config, notify, prisma, { client: null } as unknown as RedisService);
+  const otp = new OtpService(config, notify, prisma, { client: null } as unknown as RedisService, { otp: () => undefined } as unknown as MessageRetryService);
   const auth = new AuthService(prisma, { signAsync: async () => "token" } as unknown as JwtService, otp, { status: () => ({}) } as unknown as BmdcService, new RateLimiter());
 
   await otp.requestOtp(user.phone);

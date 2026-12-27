@@ -312,6 +312,7 @@ model Chamber {
   visitFeeDayCloses  ChamberDayClose[]
   homePatients       Patient[]
   queuePause         QueuePause?
+  assistantPresence  AssistantPresence?
 
   @@map("chambers")
 }
@@ -633,6 +634,19 @@ model QueueSetup {
 }
 
 /// An announcement on the waiting-room screen that pauses visits (one per chamber).
+/// Set by the doctor for one day: is the chamber's assistant at the desk?
+model AssistantPresence {
+  chamberId String   @id @map("chamber_id")
+  /// Clinic day, YYYY-MM-DD. On any other day the assistant counts as present.
+  date      String
+  present   Boolean
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  chamber Chamber @relation(fields: [chamberId], references: [id], onDelete: Cascade)
+
+  @@map("assistant_presence")
+}
+
 model QueuePause {
   chamberId String    @id @map("chamber_id")
   text      String

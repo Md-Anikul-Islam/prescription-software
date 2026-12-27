@@ -2,7 +2,7 @@ import { Injectable, Logger, OnModuleDestroy, ServiceUnavailableException } from
 import type { Response } from "express";
 import { todayVisitDateCandidates } from "../common/visit-date";
 import { PrismaService } from "../prisma/prisma.service";
-import { RedisService } from "../redis/redis.service";
+import { PREFIX, RedisService } from "../redis/redis.service";
 import { SignalHub, topic, type SignalType } from "./signals";
 
 const CHANNEL = "signals";
@@ -16,6 +16,8 @@ export class RealtimeService implements OnModuleDestroy {
   private readonly log = new Logger(RealtimeService.name);
   private readonly hub: SignalHub;
   private readonly open = new Set<() => void>();
+  /** Users connected to this server, with how many streams each has. */
+  private readonly here = new Map<string, number>();
   private closing = false;
 
   constructor(
@@ -71,7 +73,8 @@ export class RealtimeService implements OnModuleDestroy {
    * Keeps an event stream open to one device. Written by hand, not with Nest's
    * @Sse, which answers 200 before the access checks have finished.
    */
-  stream(res: Response, topics: string[], only?: SignalType[]) {
+  stream(res: Response, topics: string[], opts: { only?: SignalType[]; userId?: string } = {}) {
+    const { only, userId } = opts;
     if (this.closing || process.env.REALTIME_ENABLED === "0") throw new ServiceUnavailableException("Live updates are off");
     res.writeHead(200, {
       "Content-Type": "text/event-stream",
@@ -83,10 +86,18 @@ export class RealtimeService implements OnModuleDestroy {
     const mute = this.hub.listen(topics, (type) => {
       if (!only || only.includes(type)) say(type);
     });
-    const ping = setInterval(() => say("ping"), PING_MS);
+    if (userId) this.here.set(userId, (this.here.get(userId) ?? 0) + 1);
+    this.seen(userId);
+    const ping = setInterval(() => {
+      say("ping");
+      this.seen(userId);
+    }, PING_MS);
     const end = () => {
       if (!this.open.delete(end)) return;
       mute();
+      const left = userId ? (this.here.get(userId) ?? 1) - 1 : 0;
+      if (userId && left > 0) this.here.set(userId, left);
+      else if (userId) this.here.delete(userId);
       clearInterval(ping);
       clearTimeout(age);
       res.end();
@@ -96,6 +107,24 @@ export class RealtimeService implements OnModuleDestroy {
     this.open.add(end);
     res.on("close", end);
     say("ready");
+  }
+
+  /** Renewed by every ping, so it ends by itself about a minute after the last device is gone. */
+  private seen(userId?: string) {
+    if (userId) void this.redis.client?.set(`${PREFIX}online:${userId}`, "1", "EX", 60).catch(() => undefined);
+  }
+
+  /** Which of these users have an app open now. */
+  async online(userIds: string[]): Promise<Set<string>> {
+    const on = new Set(userIds.filter((id) => this.here.has(id)));
+    if (!userIds.length || !this.redis.client) return on;
+    try {
+      const marks = await this.redis.client.mget(userIds.map((id) => `${PREFIX}online:${id}`));
+      marks.forEach((m, i) => m && on.add(userIds[i]));
+    } catch {
+      /* Redis is down: only this server's own */
+    }
+    return on;
   }
 
   /** Ends the streams on shutdown, so a deploy does not wait for them. */

@@ -874,6 +874,8 @@ export type StaffUser = {
   phone: string | null;
   role: string;
   isActive: boolean;
+  /** Has an app open now. */
+  online?: boolean;
   chambers: Array<{ id: string; name: string }>;
 };
 

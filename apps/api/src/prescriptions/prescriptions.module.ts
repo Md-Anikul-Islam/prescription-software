@@ -24,6 +24,7 @@ import { NotifyModule } from "../notify/notify.module";
 import { NotifyService } from "../notify/notify.service";
 import type { NotifyChannel } from "../notify/notify.types";
 import { clinicDay } from "../appointments/follow-up";
+import { MessageRetryService } from "../notify/message-retry.service";
 import { RateLimiter } from "../common/rate-limit";
 import { loadEffectiveOrgControls } from "../org/org.module";
 import { PrismaService } from "../prisma/prisma.service";
@@ -77,7 +78,8 @@ class PrescriptionsController {
     private readonly prisma: PrismaService,
     private readonly notify: NotifyService,
     private readonly appointments: AppointmentsService,
-    private readonly limits: RateLimiter
+    private readonly limits: RateLimiter,
+    private readonly retry: MessageRetryService
   ) {}
 
   /** Timeline / admin overview — filter by patientId when provided.
@@ -446,7 +448,7 @@ class PrescriptionsController {
 
     const deliveries = await this.notify.sendChannels(channels, { to, body });
 
-    await this.prisma.auditLog.create({
+    const audit = await this.prisma.auditLog.create({
       data: {
         actorId: req.user.id,
         action: "prescription.share",
@@ -460,6 +462,7 @@ class PrescriptionsController {
         },
       },
     });
+    for (const d of deliveries) this.retry.share(audit.id, d);
 
     return {
       prescriptionId: rx.id,

@@ -168,7 +168,7 @@ class QueueScreenController {
   /** No login, like the screen itself, so it only ever says "the queue changed". */
   @Get(":key/events")
   async events(@Param("key") key: string, @Res() res: Response) {
-    this.realtime.stream(res, [topic.chamber(await this.queue.screenChamber(key))], ["queue"]);
+    this.realtime.stream(res, [topic.chamber(await this.queue.screenChamber(key))], { only: ["queue"] });
   }
 
   @Get(":key")

@@ -3125,6 +3125,11 @@ async function renderDashboard() {
           <div class="v">${c.openConflicts ?? "—"}</div>
           <p class="hint">Sync-এ local ও cloud কপি আলাদা হয়ে গেলে এখানে count ওঠে। Sync conflicts পেজে Keep local / Use cloud দিয়ে resolve করুন। Unresolved sync mismatches waiting for an admin decision.</p>
         </article>
+        ${ops?.failedMessages ? `<article class="dash-kpi">
+          <div class="k">Unsent messages · না-পাঠানো মেসেজ</div>
+          <div class="v">${ops.failedMessages.count}</div>
+          <p class="hint">${ops.failedMessages.latest[0] ? `Shared prescriptions that failed after several tries. Latest (${escHtml(ops.failedMessages.latest[0].channel)}): ${escHtml(ops.failedMessages.latest[0].reason)}` : "Shared prescriptions that could not be sent after several tries."}</p>
+        </article>` : ""}
       </div>
       <div class="dash-med-reveal" id="dash-med-reveal">
         ${

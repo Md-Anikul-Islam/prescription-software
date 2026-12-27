@@ -27,12 +27,13 @@ class RealtimeController {
   ) {
     const { user } = req;
     if (chamberId) await assertChamberAccess(this.prisma, user, chamberId);
-    this.realtime.stream(res, [
+    const topics = [
       topic.all,
       topic.user(user.id),
       ...(user.clinicId ? [topic.clinic(user.clinicId)] : []),
       ...(chamberId ? [topic.chamber(chamberId)] : []),
-    ]);
+    ];
+    this.realtime.stream(res, topics, { userId: user.id });
   }
 }
 

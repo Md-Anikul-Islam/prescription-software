@@ -459,6 +459,7 @@ export function AssistantsPage() {
                 <div className="assistants-row-main">
                   <strong>{u.fullName}</strong>
                   <span className={`badge ${u.isActive ? "ok" : "bad"}`}>{u.isActive ? "Active" : "Locked"}</span>
+                  {u.isActive && u.online && <span className="badge ok">Online now</span>}
                   <small className="muted">
                     {[u.email, u.phone].filter(Boolean).join(" · ") || "No email/phone"}
                   </small>

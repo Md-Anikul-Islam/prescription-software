@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, Logger, ServiceUnavailableException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { createHmac, randomInt } from "node:crypto";
+import { MessageRetryService, otpText } from "../notify/message-retry.service";
 import { NotifyService } from "../notify/notify.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { RedisService } from "../redis/redis.service";
@@ -23,7 +24,8 @@ export class OtpService {
     private readonly config: ConfigService,
     private readonly notify: NotifyService,
     private readonly prisma: PrismaService,
-    redis: RedisService
+    redis: RedisService,
+    private readonly retry: MessageRetryService
   ) {
     this.ttlMs = Number(this.config.get("AUTH_OTP_TTL_SEC") || 300) * 1000;
     const limits = {
@@ -110,7 +112,7 @@ export class OtpService {
     const expiresAt = new Date(now + this.ttlMs);
     const purpose = opts.purpose || "login";
     const ttlSec = Math.round(this.ttlMs / 1000);
-    const body = `Clinical OS ${purpose} code: ${code}. Valid for ${ttlSec} seconds. Do not share.`;
+    const body = otpText(purpose, code, ttlSec);
 
     const sms = await this.notify.send({ to: phone, channel: "sms", body });
     let emailResult: {
@@ -160,6 +162,9 @@ export class OtpService {
     });
 
     await this.stored(() => this.store.put(phone, this.hash(phone, code), logRow.id));
+
+    this.retry.otp(logRow.id, sms);
+    if (!emailResult.skipped) this.retry.otp(logRow.id, { ...emailResult, provider: emailResult.provider ?? "email", channel: "email", to: email! });
 
     const channels = ["sms", ...(email ? ["email"] : [])];
     this.log.log(

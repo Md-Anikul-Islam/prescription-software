@@ -18,6 +18,8 @@ import type {
   WhatsAppProviderName,
 } from "./notify.types";
 
+export const SMS_LIMIT_ERROR = "Daily SMS limit reached";
+
 @Injectable()
 export class NotifyService {
   private readonly log = new Logger(NotifyService.name);
@@ -117,7 +119,7 @@ export class NotifyService {
     }
 
     if (effective.channel === "sms" && effective.name !== "console" && !(await this.smsAllowed())) {
-      return { ok: false, provider: effective.name, channel: "sms", to: message.to, dryRun: false, error: "Daily SMS limit reached" };
+      return { ok: false, provider: effective.name, channel: "sms", to: message.to, dryRun: false, error: SMS_LIMIT_ERROR };
     }
 
     const result = await effective.send(message);
