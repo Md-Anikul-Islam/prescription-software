@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { RxContentV2, RxLine } from "../editor/content.ts";
-import { applyGroup, contentForGroup, contentFromLabels, groupItems, groupStatus, pickContent, removeGroup, summary } from "./apply.ts";
+import { applyGroup, contentForGroup, contentFromLabels, contentFromTemplate, groupItems, groupStatus, pickContent, removeGroup, summary } from "./apply.ts";
 
 const empty = (): RxContentV2 => ({
   schemaVersion: 2,
@@ -144,6 +144,35 @@ describe("platform groups", () => {
     });
     assert.deepEqual(contentFromLabels("inv", [{ label: "CBC" }]), { inv: [{ label: "CBC", mode: "advised" }] });
     assert.deepEqual(contentFromLabels("fu", [{ label: "Bring reports" }]), { fu: { texts: ["Bring reports"] } });
+  });
+
+  it("turns a medicine group into pad lines", () => {
+    const c = contentFromLabels("rx", [
+      { label: "Napa", kind: "med", medicineId: "m1", brand: "Napa", generic: "Paracetamol", form: "Suspension", strength: "120 mg/5 mL", dose: "1 + 0 + 1", duration: "5 days" },
+      { label: "No generic", kind: "med", brand: "No generic" },
+      { label: "Rest", kind: "adv" },
+      { label: "Bring reports", kind: "fu" },
+    ]);
+    assert.equal(c.rx?.length, 1);
+    assert.deepEqual(
+      { id: c.rx![0].medicineId, form: c.rx![0].form, unit: c.rx![0].unit, dose: c.rx![0].dose, duration: c.rx![0].duration },
+      { id: "m1", form: "susp", unit: "teaspoon", dose: "1+0+1", duration: "5d" },
+    );
+    assert.deepEqual(c.adv, [{ label: "Rest" }]);
+    assert.deepEqual(c.fu, { texts: ["Bring reports"] });
+  });
+
+  it("puts each template line in its own section", () => {
+    const c = contentFromTemplate([
+      { label: "Fever", section: "cc" },
+      { label: "Rest", section: "adv" },
+      { label: "Napa", kind: "med", section: "rx", brand: "Napa", generic: "Paracetamol", form: "Tablet" },
+      { label: "Nowhere" },
+    ]);
+    assert.deepEqual(c.cc, [{ label: "Fever" }]);
+    assert.deepEqual(c.adv, [{ label: "Rest" }]);
+    assert.equal(c.rx?.[0].form, "tab");
+    assert.equal(c.rx?.[0].confirmed, false);
   });
 
   it("summarises a group in one line", () => {

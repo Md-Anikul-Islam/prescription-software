@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { useCatalog } from "../../../catalog/catalog";
-import type { CatalogIndex, TermSection } from "../../../catalog/search";
-import { contentFromLabels, countItems, groupStatus, type GroupContent, type GroupSection } from "../../../groups/apply";
+import type { CatalogGroupSection, CatalogIndex } from "../../../catalog/search";
+import { contentFromLabels, contentFromTemplate, countItems, groupStatus, type GroupContent, type GroupSection } from "../../../groups/apply";
 import { markGroupUsed, useDoctorGroups, type DoctorGroup } from "../../../groups/store";
 import { useToast } from "../../../lib/toast";
 import { confirmSameGenericAdds } from "../../sections/medicine/confirmSameGeneric";
@@ -10,7 +10,7 @@ import { useEditor } from "../../store/context";
 import type { GroupView } from "./GroupCard";
 
 /** Editor sections that have platform preset groups in the catalogue. */
-const PRESET_SECTION: Partial<Record<SectionKey, TermSection>> = {
+const PRESET_SECTION: Partial<Record<SectionKey, CatalogGroupSection>> = {
   cc: "cc",
   hx: "hx",
   oe: "oe",
@@ -19,6 +19,7 @@ const PRESET_SECTION: Partial<Record<SectionKey, TermSection>> = {
   plan: "plan",
   adv: "adv",
   fu: "fu",
+  rx: "rx",
 };
 
 export const ownView = (g: DoctorGroup): GroupView => ({
@@ -51,7 +52,13 @@ export function useTemplates(): { list: GroupView[] } {
   const { list } = useDoctorGroups();
   const { index } = useCatalog();
   const own = useMemo(() => list.map(ownView), [list]);
-  const presets = useMemo(() => CORE_SECTIONS.flatMap((m) => presetViews(index, m.def.key)), [index]);
+  const presets = useMemo(() => {
+    const sections = CORE_SECTIONS.flatMap((m) => presetViews(index, m.def.key));
+    const wholes = (index?.groupsFor("all", 200) ?? [])
+      .map((g): GroupView => ({ id: g.id, section: "all", name: g.name, owner: "preset", content: contentFromTemplate(g.items), specialty: g.specialty || undefined }))
+      .filter((g) => countItems(g.content) > 0);
+    return [...sections, ...wholes];
+  }, [index]);
   const all = useMemo(() => [...own, ...presets], [own, presets]);
   return { list: all };
 }

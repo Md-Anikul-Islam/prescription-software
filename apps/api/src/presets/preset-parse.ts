@@ -27,6 +27,10 @@ export const SECTION_FOLDERS: Record<string, string> = {
 export const SECTIONS = ["cc", "hx", "oe", "inv", "dx", "plan", "physio", "adv", "fu", "rxnote", "sheet"] as const;
 export type PresetSection = (typeof SECTIONS)[number];
 
+/** Term sections plus medicine groups and whole-prescription templates. */
+export const GROUP_SECTIONS = [...SECTIONS, "rx", "all"] as const;
+export type GroupSection = (typeof GROUP_SECTIONS)[number];
+
 export const SECTION_LABELS: Record<PresetSection, string> = {
   cc: "Chief complaint",
   hx: "History",
@@ -68,6 +72,21 @@ export type ParsedGroup = {
   source?: string;
 };
 
+/** One line in a preset group. Extra fields are kept so medicine groups and templates survive a save. */
+export type GroupItem = {
+  label: string;
+  labelBn?: string;
+  kind?: string;
+  section?: string;
+  medicineId?: string;
+  brand?: string;
+  generic?: string;
+  form?: string;
+  strength?: string;
+  dose?: string;
+  duration?: string;
+};
+
 export type FileTarget =
   | { kind: "terms"; specialty: string; section: PresetSection; subType?: string }
   | { kind: "groups"; specialty: string; section: PresetSection }
@@ -97,6 +116,10 @@ export function clampScore(v: unknown): number {
 
 export function isSection(v: unknown): v is PresetSection {
   return typeof v === "string" && (SECTIONS as readonly string[]).includes(v);
+}
+
+export function isGroupSection(v: unknown): v is GroupSection {
+  return typeof v === "string" && (GROUP_SECTIONS as readonly string[]).includes(v);
 }
 
 /** Where a file belongs, from its path (anything after a `preset/` folder). */

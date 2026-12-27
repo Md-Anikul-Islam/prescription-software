@@ -1,5 +1,6 @@
 import { useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useCatalog } from "../../../catalog/catalog";
+import { termDetails } from "../../../catalog/clinicalRules";
 import type { CatalogTerm, TermSection } from "../../../catalog/search";
 import { DictationMic, type SttFieldMode } from "../../../components/DictationMic";
 import type { DictationLang } from "../../../lib/dictationLang";
@@ -18,7 +19,8 @@ const SECTION_HINT: Partial<Record<TermSection, string>> = { physio: "Physiother
 
 /** A catalogue term as an add-box suggestion. */
 export function termSuggestion(t: CatalogTerm): Suggestion {
-  return { label: t.label, ...(t.labelBn ? { labelBn: t.labelBn === t.label ? undefined : t.labelBn } : {}), hint: t.code ?? SECTION_HINT[t.section] };
+  const synonyms = t.meta?.synonyms ? termDetails(t.meta).synonyms : [];
+  return { label: t.label, ...(t.labelBn ? { labelBn: t.labelBn === t.label ? undefined : t.labelBn } : {}), hint: t.code ?? SECTION_HINT[t.section], ...(synonyms.length ? { synonyms } : {}) };
 }
 
 /**
@@ -99,7 +101,9 @@ export function AddBox({
   const add = (s: Suggestion) => {
     const label = s.label.trim();
     if (!label) return;
-    onAdd({ ...s, label });
+    const picked = { ...s, label };
+    delete picked.synonyms;
+    onAdd(picked);
     setQuery("");
     setCursor(0);
     setOpen(false);

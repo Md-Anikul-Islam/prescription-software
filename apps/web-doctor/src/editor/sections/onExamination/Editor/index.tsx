@@ -1,4 +1,5 @@
 import { observer } from "mobx-react-lite";
+import { useCatalog } from "../../../../catalog/catalog";
 import type { TermSection } from "../../../../catalog/search";
 import { useLocale } from "../../../../lib/i18n";
 import { AddBox } from "../../shared/AddBox";
@@ -22,6 +23,7 @@ const VALUES = fixedOptions(OE_VALUES.map((v) => ({ value: v, label: v })));
 export const OnExaminationEditor = observer(function OnExaminationEditor(props: SectionEditorProps) {
   const { doc, ui } = props;
   const { locale } = useLocale();
+  const { index } = useCatalog();
   return (
     <div className="rxe-panel-stack">
       <VitalsGrid {...props} />
@@ -48,10 +50,11 @@ export const OnExaminationEditor = observer(function OnExaminationEditor(props: 
         row={(i) => {
           const item = doc.content.oe.findings[i];
           const calc = !!parseCalcTermId(item.termId);
+          const own = index?.detailsFor("oe", item.label)?.valueOptions;
           return {
             label: item.label,
             sub: calc ? `${item.value}, worked out from the vitals` : undefined,
-            fields: !calc && <PickInput label="Value" value={item.value} options={VALUES} free onPick={(v) => doc.updateItem("oe", i, { value: v || undefined })} />,
+            fields: !calc && <PickInput label="Value" value={item.value} options={own?.length ? fixedOptions(own.map((v) => ({ value: v, label: v }))) : VALUES} free onPick={(v) => doc.updateItem("oe", i, { value: v || undefined })} />,
             note: { section: "oe", item: item.label, value: item.note, onSave: (note) => doc.updateItem("oe", i, { note: note || undefined }) },
             below: <TeethPicker ui={ui} value={item.teeth} onChange={(teeth) => doc.updateItem("oe", i, { teeth })} />,
           };

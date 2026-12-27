@@ -34,9 +34,12 @@ const ui = {
   q: "",
   active: "all",
   sort: "score",
+  subType: "",
   page: 1,
   take: 50,
   tab: "terms",
+  editId: "",
+  csvMsg: "",
   groupSection: "",
   groupSpecialty: "*",
   doseQ: "",
@@ -127,6 +130,73 @@ function sectionOptions(esc, selected, withAll) {
     (x) => `<option value="${esc(x.section)}" ${selected === x.section ? "selected" : ""}>${esc(x.label)}</option>`
   );
   return (withAll ? [`<option value="" ${!selected ? "selected" : ""}>All sections</option>`] : []).concat(opts).join("");
+}
+
+function groupSectionOptions(esc, selected, withAll) {
+  const extra = [
+    { section: "rx", label: "Medicine" },
+    { section: "all", label: "Whole prescription" },
+  ];
+  const base = sectionOptions(esc, selected, withAll);
+  return (
+    base +
+    extra
+      .map((x) => `<option value="${x.section}" ${selected === x.section ? "selected" : ""}>${x.label}</option>`)
+      .join("")
+  );
+}
+
+function metaOf(t) {
+  return t?.meta && typeof t.meta === "object" ? t.meta : {};
+}
+
+function listText(v) {
+  return Array.isArray(v) ? v.map(String).join(" | ") : "";
+}
+
+function splitList(text) {
+  return String(text || "")
+    .split("|")
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+/** Details from the form; fields the form does not show keep their stored value. */
+function termMetaFromForm(fd, prev) {
+  const meta = { ...prev };
+  const set = (k, v) => {
+    if (fd.has(k)) meta[k] = v;
+  };
+  set("synonyms", splitList(fd.get("synonyms")));
+  set("valueOptions", splitList(fd.get("valueOptions")));
+  for (const k of ["unit", "refLow", "refHigh"]) set(k, String(fd.get(k) || "").trim());
+  if (fd.has("sidedShown")) meta.sided = !!fd.get("sided");
+  return meta;
+}
+
+/** The details form of one term. Only what the doctor app uses in that section is offered. */
+function termEditHtml(esc, t) {
+  const m = metaOf(t);
+  const field = (name, label, value, extra = "") =>
+    `<label class="field"><span class="field-label">${label}</span><input name="${name}" value="${esc(value ?? "")}" ${extra} /></label>`;
+  return `<form class="preset-edit-form">
+    ${field("labelBn", "Bangla", t.labelBn)}
+    ${field("code", "Code", t.code)}
+    ${field("subType", "Sub-type", t.subType)}
+    ${field("specialty", "Specialty", t.specialty, 'list="preset-specialties" placeholder="All specialties"')}
+    ${field("synonyms", "Synonyms (separate with |)", listText(m.synonyms), 'placeholder="Other names doctors may type"')}
+    ${t.section === "oe" ? field("valueOptions", "Value options (separate with |)", listText(m.valueOptions), 'placeholder="mild | moderate | severe"') : ""}
+    ${
+      t.section === "inv"
+        ? field("unit", "Unit", m.unit, 'placeholder="g/dL"') + field("refLow", "Reference low", m.refLow, 'inputmode="decimal"') + field("refHigh", "Reference high", m.refHigh, 'inputmode="decimal"')
+        : ""
+    }
+    ${t.section === "inv" || t.section === "dx" ? `<input type="hidden" name="sidedShown" value="1" /><label class="small preset-sided"><input name="sided" type="checkbox" ${m.sided ? "checked" : ""} /> Ask for left / right side</label>` : ""}
+    <div class="panel-actions">
+      <button type="submit">Save details</button>
+      <button type="button" class="secondary edit-cancel">Cancel</button>
+    </div>
+  </form>`;
 }
 
 function specialtyOptions(esc, selected) {
@@ -336,6 +406,7 @@ async function renderTerms(ctx) {
   if (ui.section) params.set("section", ui.section);
   if (ui.specialty !== "*") params.set("specialty", ui.specialty);
   if (ui.q) params.set("q", ui.q);
+  if (ui.subType) params.set("subType", ui.subType);
   let page;
   try {
     page = ctx.asPage(await ctx.api(`/admin/presets/terms?${params}`), ui.take);
@@ -347,10 +418,11 @@ async function renderTerms(ctx) {
   const secName = (sec) => summaryCache?.sections.find((x) => x.section === sec)?.label || sec;
 
   box.innerHTML = `
-    <form id="preset-filter" class="list-toolbar preset-toolbar">
+    <form id="preset-filter" class="list-toolbar preset-toolbar has-subtype">
       <label class="grow"><span>Search</span><input name="q" type="search" value="${esc(ui.q)}" placeholder="Name, Bangla name or code…" /></label>
       <label><span>Section</span><select name="section">${sectionOptions(esc, ui.section, true)}</select></label>
       <label><span>Specialty</span><select name="specialty">${specialtyOptions(esc, ui.specialty)}</select></label>
+      <label><span>Sub-type</span><input name="subType" value="${esc(ui.subType)}" placeholder="e.g. medical" /></label>
       <label><span>Show</span><select name="active">
         <option value="all" ${ui.active === "all" ? "selected" : ""}>All</option>
         <option value="active" ${ui.active === "active" ? "selected" : ""}>Shown to doctors</option>
@@ -371,6 +443,7 @@ async function renderTerms(ctx) {
         <input name="label" placeholder="Name, e.g. Chest pain" required />
         <input name="labelBn" placeholder="Bangla (optional)" />
         <input name="code" placeholder="Code (optional)" class="compact" />
+        <input name="subType" placeholder="Sub-type" class="compact" />
         <input name="score" type="number" min="0" max="${MAX_SCORE}" value="50" class="compact-num" title="Score" />
         <button type="submit">Add</button>
         <span class="muted small" id="preset-add-msg"></span>
@@ -382,7 +455,12 @@ async function renderTerms(ctx) {
       <button type="button" class="secondary" id="preset-bulk-set">Set score</button>
       <button type="button" class="secondary" id="preset-bulk-hide">Hide</button>
       <button type="button" class="secondary" id="preset-bulk-show">Show</button>
+      <button type="button" class="secondary" id="preset-csv-export" title="Download every term matching these filters">Export CSV</button>
+      <button type="button" class="secondary" id="preset-csv-pick" title="Add or update terms from a CSV file">Import CSV</button>
+      <input id="preset-csv-import" type="file" accept=".csv,text/csv" hidden />
+      <span class="muted small" id="preset-csv-msg">${esc(ui.csvMsg)}</span>
     </div>
+    <div id="preset-csv-preview"></div>
     ${ctx.pagerHtml({ ...page, idPrefix: "pre-top" })}
     <div class="table-wrap">
       <table class="data-table dense">
@@ -405,9 +483,17 @@ async function renderTerms(ctx) {
                 <td>${t.isActive ? '<span class="badge ok">Shown</span>' : '<span class="badge bad">Hidden</span>'}</td>
                 <td class="row-actions dense-actions">
                   <button type="button" class="save secondary">Save</button>
+                  <button type="button" class="edit secondary" title="Bangla name, code, synonyms and other details">Details</button>
                   <button type="button" class="toggle secondary">${t.isActive ? "Hide" : "Show"}</button>
                 </td>
-              </tr>`
+              </tr>
+              ${
+                ui.editId === t.id
+                  ? `<tr class="preset-edit" data-edit="${esc(t.id)}"><td colspan="8">
+                ${termEditHtml(esc, t)}
+              </td></tr>`
+                  : ""
+              }`
                   )
                   .join("")
               : `<tr><td colspan="8" class="muted">No terms match. Upload preset lists above, or add one.</td></tr>`
@@ -426,11 +512,12 @@ async function renderTerms(ctx) {
     ui.specialty = String(fd.get("specialty") ?? "*");
     ui.active = String(fd.get("active") || "all");
     ui.sort = String(fd.get("sort") || "score");
+    ui.subType = String(fd.get("subType") || "").trim();
     ui.page = 1;
     void reload();
   });
   box.querySelector("#preset-reset").addEventListener("click", () => {
-    Object.assign(ui, { q: "", section: "", specialty: "*", active: "all", sort: "score", page: 1 });
+    Object.assign(ui, { q: "", section: "", specialty: "*", subType: "", active: "all", sort: "score", page: 1, editId: "" });
     void renderPresets(ctx);
   });
   box.querySelectorAll("[data-page-go]").forEach((b) =>
@@ -456,7 +543,9 @@ async function renderTerms(ctx) {
     const code = String(fd.get("code") || "").trim();
     if (bn) body.labelBn = bn;
     if (code) body.code = code;
-    if (body.section === "sheet") {
+    const subType = String(fd.get("subType") || "").trim();
+    if (subType) body.subType = subType;
+    else if (body.section === "sheet") {
       const sub = window.prompt("List name for this sheet term (e.g. gynecology.uterus):", "");
       if (!sub) return;
       body.subType = sub.trim();
@@ -515,6 +604,10 @@ async function renderTerms(ctx) {
         }
       })
     );
+    tr.querySelector(".edit").addEventListener("click", () => {
+      ui.editId = ui.editId === id ? "" : id;
+      void reload();
+    });
     tr.querySelector(".toggle").addEventListener("click", async () => {
       const hiding = !tr.classList.contains("is-locked-row");
       try {
@@ -524,6 +617,103 @@ async function renderTerms(ctx) {
         alert(err.message);
       }
     });
+  });
+
+  box.querySelectorAll(".preset-edit-form").forEach((form) => {
+    const id = form.closest("tr").dataset.edit;
+    form.querySelector(".edit-cancel").addEventListener("click", () => {
+      ui.editId = "";
+      void reload();
+    });
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const fd = new FormData(form);
+      try {
+        await patch(id, {
+          labelBn: String(fd.get("labelBn") || "").trim() || null,
+          code: String(fd.get("code") || "").trim() || null,
+          subType: String(fd.get("subType") || "").trim() || null,
+          specialty: String(fd.get("specialty") || "").trim(),
+          meta: termMetaFromForm(fd, metaOf(page.items.find((t) => t.id === id))),
+        });
+        ui.editId = "";
+        await reload();
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+  });
+
+  const csvMsg = box.querySelector("#preset-csv-msg");
+  const csvBox = box.querySelector("#preset-csv-preview");
+  const csvFile = box.querySelector("#preset-csv-import");
+  ui.csvMsg = "";
+  box.querySelector("#preset-csv-export").addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    csvMsg.textContent = "Exporting…";
+    try {
+      const { csv, count } = await ctx.api(`/admin/presets/terms/export?${params}`);
+      // The BOM lets Excel read Bangla.
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" }));
+      a.download = "clinical-terms.csv";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      csvMsg.textContent = `${count} terms exported.`;
+    } catch (err) {
+      csvMsg.textContent = err.message;
+    }
+    btn.disabled = false;
+  });
+  box.querySelector("#preset-csv-pick").addEventListener("click", () => csvFile.click());
+  csvFile.addEventListener("change", async () => {
+    const file = csvFile.files?.[0];
+    csvFile.value = "";
+    if (!file) return;
+    csvBox.innerHTML = "";
+    const tooLarge = "This file is too large. Split it into files under 3.5 MB.";
+    if (file.size > 3.5 * 1024 * 1024) {
+      csvMsg.textContent = tooLarge;
+      return;
+    }
+    csvMsg.textContent = "Checking the file…";
+    const send = (csv, dryRun) => ctx.api("/admin/presets/terms/import-csv", { method: "POST", body: JSON.stringify({ csv, dryRun }) });
+    try {
+      const csv = await file.text();
+      // The API takes 4 MB of JSON, and escaping makes the text longer.
+      if (new Blob([JSON.stringify({ csv, dryRun: false })]).size > 3.9 * 1024 * 1024) {
+        csvMsg.textContent = tooLarge;
+        return;
+      }
+      const r = await send(csv, true);
+      csvMsg.textContent = "";
+      const changes = r.created + r.updated;
+      csvBox.innerHTML = `<div class="card preset-csv-preview">
+        <strong>${esc(file.name)}</strong>
+        <p class="small">${r.created} new, ${r.updated} changed, ${r.unchanged} unchanged${r.errorCount ? `, ${r.errorCount} skipped` : ""}. Nothing is deleted. Columns missing from the file stay as they are.</p>
+        ${r.errors.length ? `<ul class="small">${r.errors.slice(0, 10).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+        <div class="panel-actions">
+          ${changes ? `<button type="button" class="csv-go">Import ${changes} term(s)</button>` : ""}
+          <button type="button" class="secondary csv-cancel">${changes ? "Cancel" : "Close"}</button>
+        </div>
+      </div>`;
+      csvBox.querySelector(".csv-cancel").addEventListener("click", () => (csvBox.innerHTML = ""));
+      csvBox.querySelector(".csv-go")?.addEventListener("click", async (e) => {
+        e.currentTarget.disabled = true;
+        e.currentTarget.textContent = "Importing…";
+        try {
+          const done = await send(csv, false);
+          ui.csvMsg = `CSV imported: ${done.created} added, ${done.updated} updated${done.errorCount ? `, ${done.errorCount} skipped` : ""}.`;
+          await reload();
+        } catch (err) {
+          csvBox.innerHTML = "";
+          csvMsg.textContent = err.message;
+        }
+      });
+    } catch (err) {
+      csvMsg.textContent = err.message;
+    }
   });
 
   const picks = () => [...box.querySelectorAll("tr[data-id] .pick")].filter((c) => c.checked).map((c) => c.closest("tr").dataset.id);
@@ -580,6 +770,145 @@ function formatGroupLines(items) {
     .join("\n");
 }
 
+const isStructuredGroup = (section) => section === "rx" || section === "all";
+const TEMPLATE_LINE_SECTIONS = ["cc", "hx", "oe", "inv", "dx", "plan", "adv", "fu"];
+
+/**
+ * Lines of a medicine group or a whole-prescription template. The lines live
+ * in `items`; the form only shows them.
+ */
+function mountGroupEditor(root, ctx, section, initial) {
+  const esc = ctx.escHtml;
+  const secName = (sec) => summaryCache?.sections.find((x) => x.section === sec)?.label || sec;
+  const targets = section === "rx" ? ["adv", "fu"] : TEMPLATE_LINE_SECTIONS;
+  const targetOf = (it) => (it.kind === "adv" || it.kind === "fu" ? it.kind : it.section || "");
+  const items = (Array.isArray(initial) ? initial : []).map((it) =>
+    it.kind === "med" || it.brand ? { ...it, kind: "med" } : { label: it.label || "", labelBn: it.labelBn || "", section: targetOf(it) },
+  );
+  let hits = [];
+  const targetOptions = (sel) =>
+    (targets.includes(sel) ? "" : `<option value="">Choose section</option>`) +
+    targets.map((t) => `<option value="${t}" ${t === sel ? "selected" : ""}>${esc(secName(t))}</option>`).join("");
+
+  root.innerHTML = `
+    <div class="group-items"></div>
+    <div class="group-add-row">
+      <input class="gi-med-q" type="search" placeholder="Find a medicine" aria-label="Find a medicine" />
+      <button type="button" class="secondary gi-med-find">Search medicine</button>
+    </div>
+    <div class="gi-med-hits small"></div>
+    <div class="group-add-row">
+      <select class="gi-add-section" aria-label="Section of the new line">${targetOptions(targets[0])}</select>
+      <input class="gi-add-label" placeholder="Add a line" aria-label="New line" />
+      <button type="button" class="secondary gi-add-line">Add line</button>
+    </div>`;
+  const list = root.querySelector(".group-items");
+  const hitBox = root.querySelector(".gi-med-hits");
+  const medQ = root.querySelector(".gi-med-q");
+  const addLabel = root.querySelector(".gi-add-label");
+
+  const draw = () => {
+    list.innerHTML = items.length
+      ? items
+          .map((it, i) => {
+            const moves = `<button type="button" class="secondary gi-up" title="Move up" ${i === 0 ? "disabled" : ""}>↑</button>
+              <button type="button" class="secondary gi-down" title="Move down" ${i === items.length - 1 ? "disabled" : ""}>↓</button>
+              <button type="button" class="secondary gi-del">Remove</button>`;
+            if (it.kind === "med") {
+              return `<div class="group-item" data-i="${i}">
+                <span class="gi-label"><strong>${esc([it.form, it.brand || it.label, it.strength].filter(Boolean).join(" "))}</strong>${it.generic ? `<span class="muted small"> ${esc(it.generic)}</span>` : ""}</span>
+                <input class="compact" data-k="dose" placeholder="Dose 1+0+1" aria-label="Dose" value="${esc(it.dose || "")}" />
+                <input class="compact" data-k="duration" placeholder="Duration 5d" aria-label="Duration" value="${esc(it.duration || "")}" />
+                ${moves}
+              </div>`;
+            }
+            return `<div class="group-item" data-i="${i}">
+              <select data-k="section" aria-label="Section">${targetOptions(it.section)}</select>
+              <input class="gi-label" data-k="label" aria-label="Line" value="${esc(it.label)}" />
+              <input class="compact" data-k="labelBn" placeholder="Bangla" aria-label="Bangla" value="${esc(it.labelBn || "")}" />
+              ${moves}
+            </div>`;
+          })
+          .join("")
+      : `<p class="muted small">No lines yet.</p>`;
+  };
+
+  const addLine = () => {
+    const label = addLabel.value.trim();
+    if (!label) return addLabel.focus();
+    items.push({ label, labelBn: "", section: root.querySelector(".gi-add-section").value });
+    addLabel.value = "";
+    draw();
+    addLabel.focus();
+  };
+  const find = async () => {
+    const q = medQ.value.trim();
+    if (!q) return medQ.focus();
+    hitBox.textContent = "Searching…";
+    try {
+      hits = ctx.asPage(await ctx.api(`/medicines?q=${encodeURIComponent(q)}&take=8&active=true`)).items || [];
+      hitBox.innerHTML = hits.length
+        ? hits.map((m, i) => `<button type="button" class="secondary gi-pick-med" data-hit="${i}">${esc([m.brand, m.strength, m.form].filter(Boolean).join(" "))}${m.company ? ` <span class="muted">· ${esc(m.company)}</span>` : ""}</button>`).join(" ")
+        : "No medicine found.";
+    } catch (err) {
+      hitBox.textContent = err.message;
+    }
+  };
+
+  root.addEventListener("input", (e) => {
+    const k = e.target.dataset.k;
+    if (k) items[Number(e.target.closest(".group-item").dataset.i)][k] = e.target.value;
+  });
+  root.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" || e.target.tagName !== "INPUT") return;
+    // Enter here must not submit the whole group.
+    e.preventDefault();
+    if (e.target === addLabel) addLine();
+    if (e.target === medQ) void find();
+  });
+  root.addEventListener("click", (e) => {
+    const btn = e.target.closest("button");
+    if (!btn) return;
+    const has = (c) => btn.classList.contains(c);
+    if (has("gi-add-line")) return addLine();
+    if (has("gi-med-find")) return void find();
+    if (has("gi-pick-med")) {
+      const m = hits[Number(btn.dataset.hit)];
+      items.push({ kind: "med", medicineId: m.id, label: m.brand, brand: m.brand, generic: m.generic || "", form: m.form || "", strength: m.strength || "", dose: "", duration: "" });
+      hitBox.innerHTML = "";
+      medQ.value = "";
+      return draw();
+    }
+    const row = btn.closest(".group-item");
+    if (!row) return;
+    const i = Number(row.dataset.i);
+    if (has("gi-del")) items.splice(i, 1);
+    else {
+      const to = has("gi-up") ? i - 1 : i + 1;
+      if (to < 0 || to >= items.length) return;
+      [items[i], items[to]] = [items[to], items[i]];
+    }
+    draw();
+  });
+  draw();
+
+  return () =>
+    items
+      .map((it) => {
+        const t = (v) => String(v || "").trim();
+        if (it.kind === "med") {
+          const out = { kind: "med", label: t(it.brand || it.label), brand: t(it.brand || it.label) };
+          for (const k of ["medicineId", "form", "strength", "dose", "duration"]) if (t(it[k])) out[k] = t(it[k]);
+          return out;
+        }
+        const out = { label: t(it.label), ...(t(it.labelBn) ? { labelBn: t(it.labelBn) } : {}) };
+        if (section === "rx") out.kind = it.section || "term";
+        else if (it.section) out.section = it.section;
+        return out;
+      })
+      .filter((it) => it.label);
+}
+
 async function renderGroups(ctx) {
   const box = document.getElementById("preset-list");
   const esc = ctx.escHtml;
@@ -593,12 +922,12 @@ async function renderGroups(ctx) {
     box.innerHTML = `<p class="error">${esc(err.message)}</p>`;
     return;
   }
-  const secName = (sec) => summaryCache?.sections.find((x) => x.section === sec)?.label || sec;
+  const secName = (sec) => (sec === "rx" ? "Medicine" : sec === "all" ? "Whole prescription" : summaryCache?.sections.find((x) => x.section === sec)?.label || sec);
 
   box.innerHTML = `
-    <p class="muted small">Preset groups let doctors insert several lines at once in any prescription section (advice sets, common diagnosis/investigation bundles, etc.).</p>
+    <p class="muted small">Preset groups let doctors insert several lines at once in any prescription section (advice sets, common diagnosis/investigation bundles, etc.). Medicine groups can add advice and follow-up; a whole-prescription template fills several sections.</p>
     <form id="group-filter" class="list-toolbar preset-toolbar">
-      <label><span>Section</span><select name="section">${sectionOptions(esc, ui.groupSection, true)}</select></label>
+      <label><span>Section</span><select name="section">${groupSectionOptions(esc, ui.groupSection, true)}</select></label>
       <label><span>Specialty</span><select name="specialty">${specialtyOptions(esc, ui.groupSpecialty)}</select></label>
       <div class="panel-actions toolbar-actions"><button type="submit">Apply</button><button type="button" class="secondary" id="group-reset">Reset</button></div>
     </form>
@@ -606,12 +935,13 @@ async function renderGroups(ctx) {
       <summary class="small"><strong>+ Create preset group</strong></summary>
       <form id="group-add" class="stack" style="margin-top:8px;">
         <div class="form-inline">
-          <select name="section" required>${sectionOptions(esc, ui.groupSection || "adv", false)}</select>
+          <select name="section" required>${groupSectionOptions(esc, ui.groupSection || "adv", false)}</select>
           <input name="specialty" list="preset-specialties" placeholder="Specialty (empty = all)" value="${ui.groupSpecialty === "*" ? "" : esc(ui.groupSpecialty)}" />
           <input name="name" placeholder="Group name, e.g. Diabetes lifestyle advice" required />
           <input name="score" type="number" min="0" max="${MAX_SCORE}" value="50" class="compact-num" title="Score" />
         </div>
-        <label class="field">
+        <div class="group-editor" hidden></div>
+        <label class="field group-plain">
           <span class="field-label">Items (one per line; optional <code>| Bangla</code>)</span>
           <textarea name="items" rows="4" placeholder="Avoid sugar and sweets | চিনি ও মিষ্টি খাবার পরিহার করুন&#10;Walk 30 minutes daily | প্রতিদিন ৩০ মিনিট হাঁটুন" required></textarea>
         </label>
@@ -634,10 +964,14 @@ async function renderGroups(ctx) {
                 <td class="small nowrap">${esc(secName(g.section))}</td>
                 <td class="small">${esc(g.specialty || "all")}</td>
                 <td class="small">
-                  <details>
+                  ${
+                    isStructuredGroup(g.section)
+                      ? `<button type="button" class="secondary items-open">${(Array.isArray(g.items) ? g.items : []).length} item(s) — edit</button>`
+                      : `<details>
                     <summary>${(Array.isArray(g.items) ? g.items : []).length} item(s) — edit</summary>
                     <textarea class="items-edit" rows="4" style="width:100%;min-width:240px;margin-top:4px;">${esc(formatGroupLines(g.items))}</textarea>
-                  </details>
+                  </details>`
+                  }
                 </td>
                 <td class="num"><input class="score compact-num" type="number" min="0" max="${MAX_SCORE}" value="${Number(g.score) || 0}" /></td>
                 <td>${g.isActive ? '<span class="badge ok">Shown</span>' : '<span class="badge bad">Hidden</span>'}</td>
@@ -667,11 +1001,28 @@ async function renderGroups(ctx) {
     void renderGroups(ctx);
   });
 
-  box.querySelector("#group-add").addEventListener("submit", async (e) => {
+  const addForm = box.querySelector("#group-add");
+  let readNew = null;
+  const showAddEditor = () => {
+    const section = addForm.section.value;
+    const structured = isStructuredGroup(section);
+    const old = addForm.querySelector(".group-editor");
+    const fresh = document.createElement("div");
+    fresh.className = "group-editor";
+    fresh.hidden = !structured;
+    old.replaceWith(fresh);
+    readNew = structured ? mountGroupEditor(fresh, ctx, section, []) : null;
+    addForm.querySelector(".group-plain").hidden = structured;
+    addForm.items.required = !structured;
+  };
+  addForm.section.addEventListener("change", showAddEditor);
+  showAddEditor();
+
+  addForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
     const msg = box.querySelector("#group-add-msg");
-    const items = parseGroupLines(fd.get("items"));
+    const items = readNew ? readNew() : parseGroupLines(fd.get("items"));
     if (!items.length) {
       msg.textContent = "Add at least one item line.";
       return;
@@ -698,15 +1049,27 @@ async function renderGroups(ctx) {
   box.querySelectorAll("tr[data-id]").forEach((tr) => {
     const id = tr.dataset.id;
     const patch = (body) => ctx.api(`/admin/presets/groups/${id}`, { method: "PATCH", body: JSON.stringify(body) });
+    const group = rows.find((g) => g.id === id);
+    const opener = tr.querySelector(".items-open");
+    let readItems = null;
+    // Built on first open, in a full-width row under the group.
+    opener?.addEventListener("click", () => {
+      if (readItems) {
+        tr.nextElementSibling.hidden = !tr.nextElementSibling.hidden;
+        return;
+      }
+      tr.insertAdjacentHTML("afterend", `<tr><td colspan="7"><div class="group-editor"></div></td></tr>`);
+      readItems = mountGroupEditor(tr.nextElementSibling.querySelector(".group-editor"), ctx, group.section, group.items);
+    });
     tr.querySelector(".save").addEventListener("click", async (e) => {
       const btn = e.currentTarget;
       const score = Number(tr.querySelector(".score").value);
       if (!Number.isInteger(score) || score < 0 || score > MAX_SCORE) return alert(`Score must be 0 to ${MAX_SCORE}.`);
-      const items = parseGroupLines(tr.querySelector(".items-edit").value);
-      if (!items.length) return alert("Group must have at least one item.");
+      const items = opener ? readItems?.() : parseGroupLines(tr.querySelector(".items-edit").value);
+      if (items && !items.length) return alert("Group must have at least one item.");
       btn.disabled = true;
       try {
-        await patch({ score, name: tr.querySelector(".name").value.trim(), items });
+        await patch({ score, name: tr.querySelector(".name").value.trim(), ...(items ? { items } : {}) });
         btn.textContent = "Saved";
         setTimeout(() => {
           btn.textContent = "Save";
@@ -1011,37 +1374,45 @@ async function renderSettings(ctx) {
     return;
   }
 
+  // The vitals the doctor app records. Units are fixed: its flags and calculators read them.
+  const KNOWN_VITALS = { height: ["Height", "cm"], weight: ["Weight", "kg"], bp: ["BP", "mmHg"], pulse: ["Pulse", "/min"], temp: ["Temp", "°F"], spo2: ["SpO₂", "%"], rr: ["Resp. rate", "/min"], rbs: ["RBS", "mmol/L"] };
+  const saved = (s.vitals || []).filter((v, i, all) => KNOWN_VITALS[v.key] && all.findIndex((x) => x.key === v.key) === i);
+  const vitalList = [
+    ...saved,
+    ...Object.keys(KNOWN_VITALS)
+      .filter((k) => !saved.some((v) => v.key === k))
+      .map((key) => ({ key, label: KNOWN_VITALS[key][0], placeholder: "", enabled: false })),
+  ];
   const vitalRowHtml = (v) => `
     <tr class="vital-row">
-      <td><input class="v-enabled" type="checkbox" ${v.enabled ? "checked" : ""} /></td>
-      <td><input class="v-key compact" value="${esc(v.key)}" placeholder="bp" required /></td>
-      <td><input class="v-label compact" value="${esc(v.label)}" placeholder="BP" required /></td>
-      <td><input class="v-unit compact" value="${esc(v.unit || "")}" placeholder="mmHg" /></td>
-      <td><input class="v-ph compact" value="${esc(v.placeholder || "")}" placeholder="120/80" /></td>
-      <td><button type="button" class="v-del secondary">Remove</button></td>
+      <td><input class="v-enabled" type="checkbox" aria-label="Show ${esc(v.label)}" ${v.enabled ? "checked" : ""} /></td>
+      <td><input type="hidden" class="v-key" value="${esc(v.key)}" /><input type="hidden" class="v-unit" value="${esc(KNOWN_VITALS[v.key][1])}" /><input class="v-label compact" value="${esc(v.label)}" aria-label="Label" required /></td>
+      <td class="small">${esc(KNOWN_VITALS[v.key][1])}</td>
+      <td><input class="v-ph compact" value="${esc(v.placeholder || "")}" placeholder="None" aria-label="Placeholder" /></td>
+      <td class="nowrap"><button type="button" class="v-up secondary" title="Move up">↑</button> <button type="button" class="v-down secondary" title="Move down">↓</button></td>
     </tr>`;
 
   box.innerHTML = `
     <form id="clinical-settings-form" class="stack">
+      <p class="muted small">Doctors get new follow-up chips and vitals the next time their catalogue refreshes (sign-in, coming back online, or within 6 hours).</p>
       <div class="card">
         <strong>Follow-up day presets</strong>
         <p class="muted small">Quick-pick follow-up day chips shown in the prescription editor (comma-separated, 1–365).</p>
-        <input name="followUpDays" value="${esc((s.followUpDays || []).join(", "))}" placeholder="3, 5, 7, 10, 14, 21, 30, 60, 90" required />
+        <input name="followUpDays" value="${esc((s.followUpDays || []).join(", "))}" placeholder="7, 14, 30, 90" required />
       </div>
 
       <div class="card">
         <div class="panel-actions" style="justify-content:space-between;">
           <div>
             <strong>Vitals list</strong>
-            <p class="muted small">Fields shown in the On Examination / Vitals bar.</p>
+            <p class="muted small">Fields shown in On examination, in this order. BMI is worked out after height and weight. A hidden vital still shows when it already has a value.</p>
           </div>
-          <button type="button" id="vital-add" class="secondary">+ Add vital</button>
         </div>
         <div class="table-wrap">
           <table class="data-table dense">
-            <thead><tr><th>On</th><th>Key</th><th>Label</th><th>Unit</th><th>Placeholder</th><th></th></tr></thead>
+            <thead><tr><th>On</th><th>Label</th><th>Unit</th><th>Placeholder</th><th>Order</th></tr></thead>
             <tbody id="vitals-tbody">
-              ${(s.vitals || []).map(vitalRowHtml).join("")}
+              ${vitalList.map(vitalRowHtml).join("")}
             </tbody>
           </table>
         </div>
@@ -1065,13 +1436,11 @@ async function renderSettings(ctx) {
     </form>`;
 
   const tbody = box.querySelector("#vitals-tbody");
-  const bindVitalDel = (tr) => {
-    tr.querySelector(".v-del").addEventListener("click", () => tr.remove());
-  };
-  tbody.querySelectorAll("tr.vital-row").forEach(bindVitalDel);
-  box.querySelector("#vital-add").addEventListener("click", () => {
-    tbody.insertAdjacentHTML("beforeend", vitalRowHtml({ key: "", label: "", unit: "", placeholder: "", enabled: true }));
-    bindVitalDel(tbody.lastElementChild);
+  tbody.addEventListener("click", (e) => {
+    const tr = e.target.closest("tr.vital-row");
+    if (!tr) return;
+    if (e.target.closest(".v-up") && tr.previousElementSibling) tbody.insertBefore(tr, tr.previousElementSibling);
+    if (e.target.closest(".v-down") && tr.nextElementSibling) tbody.insertBefore(tr.nextElementSibling, tr);
   });
 
   box.querySelector("#clinical-settings-form").addEventListener("submit", async (e) => {
@@ -1091,6 +1460,10 @@ async function renderSettings(ctx) {
         placeholder: tr.querySelector(".v-ph").value.trim(),
       }))
       .filter((v) => v.key && v.label);
+    if (!vitals.some((v) => v.enabled)) {
+      msg.textContent = "Turn on at least one vital.";
+      return;
+    }
     const rankingWeights = {
       doctorPersonal: Number(fd.get("rw_doctorPersonal")) || 0,
       platformScore: Number(fd.get("rw_platformScore")) || 0,
