@@ -48,6 +48,8 @@ import {
 } from "../billing/plan-features";
 import { getActiveClinicSubscription } from "../billing/billing.module";
 import { PrismaService } from "../prisma/prisma.service";
+import { RealtimeService } from "../realtime/realtime.service";
+import { topic } from "../realtime/signals";
 import {
   clearSponsorImage,
   isAllowedSponsorMime,
@@ -658,7 +660,10 @@ function asControls(raw: unknown): OrgControls {
 
 @Controller("org")
 class OrgController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly realtime: RealtimeService,
+  ) {}
 
   /** Public branding + feature flags for doctor/assistant panels.
    * Optional Bearer JWT: sponsor filtered to doctor; features ANDed with clinic plan. */
@@ -747,6 +752,7 @@ class OrgController {
         create: { key: KEY, value: healed },
         update: { value: healed },
       });
+      this.realtime.publish([topic.all], "org");
       return healed;
     }
     return {
@@ -914,6 +920,7 @@ class OrgController {
       create: { key: KEY, value: next },
       update: { value: next },
     });
+    this.realtime.publish([topic.all], "org");
 
     await this.prisma.auditLog.create({
       data: {
@@ -945,6 +952,7 @@ class OrgController {
       create: { key: KEY, value: next },
       update: { value: next },
     });
+    this.realtime.publish([topic.all], "org");
     await this.prisma.auditLog.create({
       data: {
         actorId: req.user.id,
@@ -1003,6 +1011,7 @@ class OrgController {
       create: { key: KEY, value: next },
       update: { value: next },
     });
+    this.realtime.publish([topic.all], "org");
     await this.prisma.auditLog.create({
       data: {
         actorId: req.user.id,

@@ -4,6 +4,7 @@ import { listMyPatients, type MyPatient } from "../api/client";
 import { patientFacts, shortDate } from "../editor/visit/pastVisit";
 import { useAuth } from "../lib/auth";
 import { useT } from "../lib/i18n";
+import { onSignal } from "../lib/realtime";
 import "./patients.css";
 
 const TAKE = 25;
@@ -23,11 +24,16 @@ export function PatientsPage() {
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const query = q.trim();
+  const [changed, setChanged] = useState(false);
+
+  // Page 1 reloads quietly. Further down, a reload would lose the doctor's place, so it is offered.
+  useEffect(() => onSignal(["patients"], () => (page === 1 ? setAttempt((n) => n + 1) : setChanged(true))), [page]);
 
   // Page 1 starts the list again; later pages are added to it.
   useEffect(() => {
     let live = true;
     setLoading(true);
+    if (page === 1) setChanged(false);
     const t = window.setTimeout(() => {
       if (page === 1) setParams(query ? { q: query } : {}, { replace: true });
       listMyPatients(query, { page, take: TAKE })
@@ -76,6 +82,15 @@ export function PatientsPage() {
           {error}{" "}
           <button type="button" className="btn btn-secondary btn-sm" onClick={() => setAttempt((n) => n + 1)}>
             Try again
+          </button>
+        </p>
+      )}
+
+      {changed && (
+        <p className="pt-muted" role="status">
+          The list has changed.{" "}
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setPage(1)}>
+            Refresh
           </button>
         </p>
       )}

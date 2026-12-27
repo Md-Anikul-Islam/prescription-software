@@ -29,6 +29,7 @@ import { patientWhereFor } from "../patients/patient-access";
 import { callNextIfAutomatic, lockQueue } from "../queue/queue-flow";
 import { loadEffectiveOrgControls } from "../org/org.module";
 import { PrismaService } from "../prisma/prisma.service";
+import { RealtimeService } from "../realtime/realtime.service";
 import { parseContentV2, toLegacy } from "../prescriptions/content";
 import { DoctorGroupsModule, DoctorGroupsService } from "../doctor-groups/doctor-groups.module";
 import { DoctorItemsModule, DoctorItemsService } from "../doctor-items/doctor-items.module";
@@ -90,6 +91,7 @@ class SyncController {
     private readonly doctorGroups: DoctorGroupsService,
     private readonly doctorItems: DoctorItemsService,
     private readonly appointments: AppointmentsService,
+    private readonly realtime: RealtimeService,
   ) {}
 
   @Get("status")
@@ -233,11 +235,15 @@ class SyncController {
     const ackedIds: string[] = [];
     const errors: { id: string; message: string }[] = [];
     const conflicts: ConflictRow[] = [];
+    const chambers = new Set<string>();
+    const patients = new Set<string>();
 
     for (const op of body.ops || []) {
       try {
         const result = await this.applyOp(op, actorId, req.user);
         ackedIds.push(op.id);
+        if (result.chamberId) chambers.add(result.chamberId);
+        if (result.patientId) patients.add(result.patientId);
         if (result.conflict) conflicts.push(result.conflict);
         const audit = await this.prisma.auditLog.create({
           data: {
@@ -271,6 +277,10 @@ class SyncController {
         });
       }
     }
+
+    // Once per chamber and patient, however many changes came in. (Prescriptions signal by themselves.)
+    for (const id of chambers) this.realtime.queueChanged(id, "appointments");
+    for (const id of patients) void this.realtime.patientChanged(id);
 
     return {
       ackedIds,
@@ -516,7 +526,7 @@ class SyncController {
     op: SyncOpDto,
     actorId: string,
     user: User
-  ): Promise<{ conflict?: ConflictRow }> {
+  ): Promise<{ conflict?: ConflictRow; chamberId?: string; patientId?: string }> {
     const p = op.payload || {};
     switch (op.type) {
       case "patient.upsert": {
@@ -579,10 +589,10 @@ class SyncController {
             create: { id, ...createData },
             update: updateData,
           });
-        } else {
-          await this.prisma.patient.create({ data: createData });
+          return { patientId: id };
         }
-        return {};
+        const created = await this.prisma.patient.create({ data: createData });
+        return { patientId: created.id };
       }
       case "queue.upsert": {
         const chamberId = String(p.chamberId || "");
@@ -608,6 +618,7 @@ class SyncController {
             : p.vitals && typeof p.vitals === "object"
               ? (p.vitals as Prisma.InputJsonValue)
               : undefined;
+        let touched = chamberId;
         if (existingId) {
           const existing = await this.prisma.queueItem.findUnique({ where: { id: existingId } });
           if (existing) await assertChamberAccess(this.prisma, user, existing.chamberId);
@@ -627,6 +638,7 @@ class SyncController {
             }
           }
           if (existing) {
+            touched = existing.chamberId;
             await this.prisma.$transaction(async (tx) => {
               await lockQueue(tx, existing.chamberId);
               if (status === "current") {
@@ -738,7 +750,7 @@ class SyncController {
             });
           });
         }
-        return {};
+        return { chamberId: touched };
       }
       case "prescription.sign": {
         const patientId = String(p.patientId || "");

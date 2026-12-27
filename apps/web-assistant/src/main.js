@@ -2,6 +2,7 @@ import { applyUiLocale, loadLocale, saveLocale, t } from "./i18n.js";
 import { mountSectionTips } from "./section-tip.js";
 import { enableVoiceFields, teachNameFix } from "./voice-field.js";
 import { mountAssistantAccounts } from "./accounts-pos.js";
+import { connectRealtime, isLive } from "./realtime.js";
 
 let uiLocale = loadLocale();
 
@@ -155,6 +156,7 @@ const accountsPos = mountAssistantAccounts({
 });
 
 function showLoggedOut() {
+  goLive();
   me = null;
   token = "";
   localStorage.removeItem("cos.assistant.token");
@@ -190,6 +192,7 @@ async function boot() {
     await refreshChambers();
     await loadOrgPublic();
     await refreshQueue();
+    goLive();
     await accountsPos.refresh();
     enableVoiceFields(document);
     applyOrgLocks();
@@ -238,10 +241,35 @@ document.getElementById("login-form").addEventListener("submit", async (e) => {
   }
 });
 
+let stopLive = null;
+let liveFor = "";
+
+/** Follows the chosen chamber. Only the queue table and the locks reload, never a form being filled in. */
+function goLive() {
+  const chamberId = document.getElementById("chamber")?.value || "";
+  const want = me && token ? `${token}:${chamberId}` : "";
+  if (want === liveFor) return;
+  liveFor = want;
+  stopLive?.();
+  stopLive = want
+    ? connectRealtime({
+        url: `${apiBase()}/events${chamberId ? `?chamberId=${chamberId}` : ""}`,
+        token,
+        onChange: (names) => {
+          if (names.has("queue") || names.has("ready")) void refreshQueue().catch(() => {});
+          if (names.has("org") || names.has("ready")) void loadOrgPublic();
+        },
+      })
+    : null;
+}
+
+let queueAsk = 0;
 async function refreshQueue() {
   const chamberId = document.getElementById("chamber").value;
   if (!chamberId) return;
+  const ask = ++queueAsk;
   const rows = await api(`/queue?chamberId=${chamberId}`);
+  if (ask !== queueAsk) return; // a newer load is on its way
   const currentLabel = t(uiLocale, "btnCurrent");
   const doneLabel = t(uiLocale, "btnDone");
   document.getElementById("queue-body").innerHTML = rows
@@ -282,6 +310,7 @@ document.getElementById("refresh").addEventListener("click", () => {
   })();
 });
 document.getElementById("chamber").addEventListener("change", () => {
+  goLive();
   void refreshQueue().then(() => accountsPos.refresh());
 });
 
@@ -302,7 +331,11 @@ document.getElementById("chamber").addEventListener("change", () => {
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") pull();
   });
-  window.setInterval(pull, 10000);
+  // Every 10 seconds, or every 30 while live updates are connected.
+  let ticks = 0;
+  window.setInterval(() => {
+    if (!isLive() || ++ticks % 3 === 0) pull();
+  }, 10000);
 })();
 
 function refreshUiChrome() {

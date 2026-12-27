@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import type { QueueRow } from "../api/types";
+import { onSignal, poll } from "../lib/realtime";
 import { announce, announceText } from "./announce";
 import * as api from "./api";
 import { isFreshCall, movedOrder, publicName } from "./rules";
@@ -7,11 +8,12 @@ import type { PublicPatient, QueueBoard, QueueSetup, VisitType } from "./types";
 
 /**
  * Today's queue for the active chamber, shared by the header and the queue
- * page. Checks the server every few seconds, so calls and moves made by the
- * assistant show here too, and reads calls aloud on the doctor's computer.
+ * page. Reloads when the server says it changed (and now and then as a backup),
+ * so calls and moves made by the assistant show here too, and reads calls
+ * aloud on the doctor's computer.
  */
 
-const EVERY_MS = 4000;
+const EVERY = { live: 30_000, offline: 4000 };
 
 type State = { chamberId: string | null; board: QueueBoard | null; error: string };
 
@@ -23,7 +25,10 @@ let heard: number | null = null;
 let heardPause: string | null = null;
 /** Bumped by every change: an answer asked for before it is out of date. */
 let edits = 0;
-let timer = 0;
+/** Loads can overlap: an answer older than the one shown is dropped. */
+let asks = 0;
+let shown = 0;
+let pauseEnd = 0;
 const listeners = new Set<() => void>();
 
 function set(next: Partial<State>) {
@@ -92,9 +97,15 @@ export async function refreshQueue() {
   const { chamberId } = state;
   if (!chamberId) return;
   const asked = edits;
+  const turn = ++asks;
   try {
     const board = await api.getBoard(chamberId);
-    if (asked !== edits || chamberId !== state.chamberId) return;
+    if (asked !== edits || chamberId !== state.chamberId || turn < shown) return;
+    shown = turn;
+    // Nothing is saved when a timed pause runs out, so no signal comes.
+    window.clearTimeout(pauseEnd);
+    const left = board.pause?.until ? Date.parse(board.pause.until) - Date.parse(board.serverTime ?? new Date().toISOString()) : 0;
+    if (left > 0 && left < 86_400_000) pauseEnd = window.setTimeout(() => void refreshQueue(), left + 500);
     set({ board, error: "" });
     void hearCalls(chamberId, board);
     void hearPause(chamberId, board);
@@ -112,15 +123,11 @@ export function watchQueue(chamberId: string | null): () => void {
     edits += 1;
     set({ chamberId, board: null, error: "" });
   }
-  let live = true;
-  const loop = async () => {
-    await refreshQueue();
-    if (live) timer = window.setTimeout(loop, EVERY_MS);
-  };
-  void loop();
+  void refreshQueue();
+  const stops = [poll(refreshQueue, EVERY), onSignal(["queue"], () => void refreshQueue())];
   return () => {
-    live = false;
-    window.clearTimeout(timer);
+    stops.forEach((stop) => stop());
+    window.clearTimeout(pauseEnd);
   };
 }
 

@@ -24,6 +24,7 @@ import { RolesGuard } from "../auth/roles.guard";
 import { assertChamberAccess as assertClinicChamberAccess } from "../common/clinic-scope";
 import { patientWhereFor } from "../patients/patient-access";
 import { PrismaService } from "../prisma/prisma.service";
+import { RealtimeService } from "../realtime/realtime.service";
 import { todayVisitDateCandidates } from "../common/visit-date";
 import { QueueModule } from "../queue/queue.module";
 import { QueueService } from "../queue/queue.service";
@@ -88,6 +89,7 @@ export class AppointmentsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly queue: QueueService,
+    private readonly realtime: RealtimeService,
   ) {}
 
   /**
@@ -118,6 +120,14 @@ export class AppointmentsService {
    * once its day is here, so a visit before it does not remove it.
    */
   async fromPrescription(rx: RxFollowUp): Promise<AppointmentResult> {
+    try {
+      return await this.saveFollowUp(rx);
+    } finally {
+      this.realtime.appointmentChanged(rx.doctorId, rx.chamberId);
+    }
+  }
+
+  private async saveFollowUp(rx: RxFollowUp): Promise<AppointmentResult> {
     const visitDay = clinicDay(rx.signedAt);
     const day = followUpDay(visitDay, ...rx.dates);
     const key = { doctorId: rx.doctorId, patientId: rx.patientId, fromDay: asDate(visitDay) };
@@ -233,6 +243,7 @@ export class AppointmentsService {
       }
       throw err;
     }
+    this.realtime.appointmentChanged(doctorId, dto.chamberId);
     return (await this.withArrived([row]))[0];
   }
 
@@ -279,6 +290,7 @@ export class AppointmentsService {
       }
       throw err;
     }
+    this.realtime.appointmentChanged(was.doctorId, was.chamberId);
     return (await this.withArrived([row]))[0];
   }
 

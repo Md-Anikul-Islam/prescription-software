@@ -1,3 +1,4 @@
+import { onSignal, poll } from "../lib/realtime";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import * as api from "../api/client";
 import type { MedicineHit, Patient, QueueRow, RxLineDraft } from "../api/types";
@@ -286,12 +287,12 @@ export function WorkbenchPage() {
       void refreshQueue({ quiet: true });
       void refreshChamberDeskStatus(chamberId);
     };
-    const t = window.setInterval(tick, 8_000);
+    const stops = [poll(tick, { live: 30_000, offline: 8_000 }), onSignal(["queue"], tick)];
     const onFocus = () => tick();
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onFocus);
     return () => {
-      window.clearInterval(t);
+      stops.forEach((stop) => stop());
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onFocus);
     };
