@@ -11,7 +11,7 @@
 import { labelKey } from "../../../doctorData/itemRules.ts";
 import type { Suggestion } from "./recentTerms";
 
-const hay = (s: Suggestion) => `${s.label} ${s.labelBn ?? ""} ${s.hint ?? ""}`.toLowerCase();
+const hay = (s: Suggestion) => `${s.label} ${s.labelBn ?? ""} ${s.hint ?? ""}${s.synonyms?.length ? ` ${s.synonyms.join(" ")}` : ""}`.toLowerCase();
 
 export function rankTerms(own: Suggestion[], presets: Suggestion[], query: string, limit = 50): Suggestion[] {
   const q = labelKey(query);

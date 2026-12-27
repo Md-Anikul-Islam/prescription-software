@@ -15,6 +15,8 @@
  * by score, then the rest by match and platform boost (medicineOrder.ts).
  */
 
+import type { PresetGroupItem } from "../groups/apply";
+import { termDetails, type TermDetails } from "./clinicalRules";
 import { ownScore, type MedicineRow } from "./medicineDb";
 import { activeBinds, isBoundProduct, orderMedicines, type Bind } from "./medicineOrder";
 
@@ -39,12 +41,15 @@ export type CatalogTerm = {
   hay: string;
 };
 
+/** Term sections, plus medicine groups and whole-prescription templates. */
+export type CatalogGroupSection = TermSection | "rx" | "all";
+
 export type CatalogGroup = {
   id: string;
-  section: TermSection;
+  section: CatalogGroupSection;
   specialty: string;
   name: string;
-  items: { label: string; labelBn?: string }[];
+  items: PresetGroupItem[];
   score: number;
   tier: number;
 };
@@ -94,6 +99,8 @@ export class CatalogIndex {
   readonly termsVersion: string;
   /** Per section, best copy of each label, sorted by rank (no query). */
   private bySection = new Map<TermSection, CatalogTerm[]>();
+  /** Terms with admin details, by section and label. */
+  private details = new Map<string, TermDetails>();
   private groups: CatalogGroup[] = [];
   private meds: CatalogMedicine[] = [];
   readonly termCount: number;
@@ -127,6 +134,7 @@ export class CatalogIndex {
           key,
           hay: `${key} ${String(r[cBn] ?? "").toLowerCase()} ${String(r[cCode] ?? "").toLowerCase()}`,
         };
+        if (t.meta?.synonyms) t.hay += ` ${termDetails(t.meta).synonyms.join(" ").toLowerCase()}`;
         // Sheet lists stay separate per list.
         const k = `${section}|${t.subType ?? ""}|${key}`;
         const prev = best.get(k);
@@ -136,6 +144,7 @@ export class CatalogIndex {
         const list = this.bySection.get(t.section) ?? this.bySection.set(t.section, []).get(t.section)!;
         list.push(t);
         n++;
+        if (t.meta) this.details.set(`${t.section}|${t.key.trim()}`, termDetails(t.meta));
       }
       for (const list of this.bySection.values()) list.sort(byRank);
       this.groups = (terms.groups ?? [])
@@ -199,7 +208,7 @@ export class CatalogIndex {
     for (const list of this.pool(sections, subType)) {
       for (const t of list) {
         if (!words.every((w) => t.hay.includes(w))) continue;
-        const m = t.key === q ? 0 : t.key.startsWith(q) ? 1 : t.key.split(/[\s/(,-]+/).some((w) => w.startsWith(words[0])) ? 2 : 3;
+        const m = t.key === q ? 0 : t.key.startsWith(q) || (t.meta?.synonyms && this.detailsFor(t.section, t.key)?.synonyms.some((s) => s.toLowerCase() === q)) ? 1 : t.key.split(/[\s/(,-]+/).some((w) => w.startsWith(words[0])) ? 2 : 3;
         hits.push({ t, m });
       }
     }
@@ -207,7 +216,12 @@ export class CatalogIndex {
     return hits.slice(0, limit).map((h) => h.t);
   }
 
-  groupsFor(section: TermSection, limit = 20): CatalogGroup[] {
+  /** The admin's details for a preset term with this label. */
+  detailsFor(section: TermSection, label: string): TermDetails | undefined {
+    return this.details.get(`${section}|${label.trim().toLowerCase()}`);
+  }
+
+  groupsFor(section: CatalogGroupSection, limit = 20): CatalogGroup[] {
     return this.groups.filter((g) => g.section === section).slice(0, limit);
   }
 

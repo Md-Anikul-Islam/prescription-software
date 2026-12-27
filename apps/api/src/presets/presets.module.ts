@@ -31,14 +31,23 @@ class CreateTermDto {
   @IsOptional() @IsString() @MaxLength(40) code?: string;
   @IsOptional() @IsString() @MaxLength(120) subType?: string;
   @IsOptional() @IsInt() @Min(0) @Max(100) score?: number;
+  @Allow() meta?: Record<string, unknown>;
 }
 
 class UpdateTermDto {
   @IsOptional() @IsString() @MaxLength(500) label?: string;
   @IsOptional() @IsString() @MaxLength(500) labelBn?: string | null;
   @IsOptional() @IsString() @MaxLength(40) code?: string | null;
+  @IsOptional() @IsString() @MaxLength(120) subType?: string | null;
+  @IsOptional() @IsString() @MaxLength(80) specialty?: string;
   @IsOptional() @IsInt() @Min(0) @Max(100) score?: number;
   @IsOptional() @IsBoolean() isActive?: boolean;
+  @Allow() meta?: Record<string, unknown> | null;
+}
+
+class ImportTermsCsvDto {
+  @IsString() @IsNotEmpty() csv!: string;
+  @IsOptional() @IsBoolean() dryRun?: boolean;
 }
 
 class BulkUpdateDto {
@@ -50,6 +59,15 @@ class BulkUpdateDto {
 class GroupItemDto {
   @IsString() @IsNotEmpty() @MaxLength(500) label!: string;
   @IsOptional() @IsString() @MaxLength(500) labelBn?: string;
+  @IsOptional() @IsString() @MaxLength(20) kind?: string;
+  @IsOptional() @IsString() @MaxLength(20) section?: string;
+  @IsOptional() @IsString() @MaxLength(80) medicineId?: string;
+  @IsOptional() @IsString() @MaxLength(500) brand?: string;
+  @IsOptional() @IsString() @MaxLength(2000) generic?: string;
+  @IsOptional() @IsString() @MaxLength(200) form?: string;
+  @IsOptional() @IsString() @MaxLength(500) strength?: string;
+  @IsOptional() @IsString() @MaxLength(120) dose?: string;
+  @IsOptional() @IsString() @MaxLength(40) duration?: string;
 }
 
 class CreateGroupDto {
@@ -166,6 +184,25 @@ class AdminPresetsController {
     @Query("sort") sort?: string,
   ) {
     return this.presets.listTerms({ section, specialty, q, active, subType, page: Number(page), take: Number(take), sort });
+  }
+
+  @Get("terms/export")
+  exportTerms(
+    @Req() req: { user: User },
+    @Query("section") section?: string,
+    @Query("specialty") specialty?: string,
+    @Query("q") q?: string,
+    @Query("active") active?: string,
+    @Query("subType") subType?: string,
+  ) {
+    this.assertPlatform(req.user);
+    return this.presets.exportTermsCsv({ section, specialty, q, active, subType });
+  }
+
+  @Post("terms/import-csv")
+  importCsv(@Req() req: { user: User }, @Body() dto: ImportTermsCsvDto) {
+    this.assertPlatform(req.user);
+    return this.presets.importTermsCsv(req.user, dto.csv, !!dto.dryRun);
   }
 
   @Post("terms")

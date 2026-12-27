@@ -14,12 +14,27 @@
  */
 
 import type { AdvItem, CcItem, DxItem, FuContent, HxItem, InvItem, OeFinding, PlanItem, RxContentV2, RxLine } from "../editor/content";
-
+import { isTopical, joinSlots, parseDuration, parseSlots, timesDailyBn } from "../editor/sections/medicine/dose.ts";
+import { normalizeForm, unitForForm } from "../editor/sections/medicine/forms.ts";
 import { SPECIALTY_FORMS } from "../editor/sections/specialties/forms/index.ts";
 
 export type SectionKey = "cc" | "hx" | "oe" | "inv" | "dx" | "rx" | "plan" | "adv" | "fu";
 export type GroupSection = SectionKey | "all";
 export type GroupContent = Partial<Omit<RxContentV2, "schemaVersion" | "groupsApplied">>;
+/** A platform group line: a label, or a medicine / advice / follow-up extra. */
+export type PresetGroupItem = {
+  label: string;
+  labelBn?: string;
+  kind?: "term" | "med" | "adv" | "fu";
+  section?: string;
+  medicineId?: string;
+  brand?: string;
+  generic?: string;
+  form?: string;
+  strength?: string;
+  dose?: string;
+  duration?: string;
+};
 
 /** The list sections, in pad order (O/E lists its findings). */
 export const LIST_KEYS = ["cc", "hx", "oe", "inv", "dx", "rx", "plan", "adv"] as const;
@@ -183,12 +198,52 @@ export function contentForGroup(rx: RxContentV2, section: GroupSection, opts: { 
 }
 
 // ---------------------------------------------------------------------------
-// From a platform preset group (labels only) to content
+// From a platform preset group to content
 // ---------------------------------------------------------------------------
 
-/** Platform groups list labels; each section turns a label into its own item. */
-export function contentFromLabels(section: SectionKey, items: { label: string; labelBn?: string }[]): GroupContent {
-  const labels = items.map((i) => ({ label: i.label.trim(), labelBn: i.labelBn })).filter((i) => i.label);
+const isMed = (i: PresetGroupItem) => i.kind === "med" || !!i.brand;
+
+/** "5 days" → 5d; free text stays as written. */
+function groupDuration(text: string): string {
+  const t = text.trim();
+  if (parseDuration(t)) return t.toLowerCase().replace(/\s+/g, "");
+  if (/^cont(inue|inued)?$/i.test(t)) return "cont";
+  const m = /^(\d+)\s*(day|week|month)s?$/i.exec(t);
+  return m ? `${m[1]}${m[2][0].toLowerCase()}` : t;
+}
+
+/** A medicine line the admin wrote into a group, in the pad's own form, unit and duration. */
+function medLine(i: PresetGroupItem): RxLine {
+  const form = normalizeForm(i.form ?? "");
+  const raw = (i.dose ?? "").trim();
+  const slots = parseSlots(raw);
+  let dose = slots ? joinSlots(slots) : raw;
+  let unit = raw && !slots ? "" : unitForForm(form);
+  if (isTopical(form)) {
+    unit = "";
+    if (slots && dose) dose = timesDailyBn(slots.length === 1 ? Number(slots[0]) || 1 : slots.filter((x) => x !== "0").length);
+  }
+  return {
+    ...(i.medicineId ? { medicineId: i.medicineId } : {}),
+    brand: (i.brand || i.label).trim(),
+    generic: (i.generic ?? "").trim(),
+    form,
+    strength: (i.strength ?? "").trim(),
+    dose,
+    unit,
+    timing: "after_food",
+    duration: groupDuration(i.duration ?? ""),
+    doseSource: "group",
+    confirmed: !!dose,
+  };
+}
+
+const advOf = (i: PresetGroupItem): AdvItem => (i.labelBn && i.labelBn !== i.label ? { label: i.label, labelBn: i.labelBn } : { label: i.label });
+
+/** Platform groups: labels, or for a medicine group medicine lines with advice and follow-up. */
+export function contentFromLabels(section: SectionKey, items: PresetGroupItem[]): GroupContent {
+  const all = items.map((i) => ({ ...i, label: (i.label ?? "").trim() || (i.brand ?? "").trim() })).filter((i) => i.label);
+  const labels = all.filter((i) => !isMed(i));
   switch (section) {
     case "cc":
       return { cc: labels.map((i): CcItem => ({ label: i.label })) };
@@ -203,12 +258,32 @@ export function contentFromLabels(section: SectionKey, items: { label: string; l
     case "plan":
       return { plan: labels.map((i): PlanItem => ({ label: i.label })) };
     case "adv":
-      return { adv: labels.map((i): AdvItem => (i.labelBn && i.labelBn !== i.label ? { label: i.label, labelBn: i.labelBn } : { label: i.label })) };
+      return { adv: labels.map(advOf) };
     case "fu":
       return { fu: { texts: labels.map((i) => i.label) } };
-    case "rx":
-      return {};
+    case "rx": {
+      // Without a generic the allergy and same-generic checks cannot see it.
+      const rx = all.filter((i) => isMed(i) && (i.generic ?? "").trim()).map(medLine);
+      const adv = labels.filter((i) => i.kind === "adv").map(advOf);
+      const texts = labels.filter((i) => i.kind === "fu").map((i) => i.label);
+      return { ...(rx.length ? { rx } : {}), ...(adv.length ? { adv } : {}), ...(texts.length ? { fu: { texts } } : {}) };
+    }
   }
+}
+
+/** A whole-prescription template: each line names the section it belongs to. */
+export function contentFromTemplate(items: PresetGroupItem[]): GroupContent {
+  const out: GroupContent = {};
+  const by = new Map<SectionKey, PresetGroupItem[]>();
+  for (const it of items) {
+    const section = (isMed(it) ? "rx" : it.kind === "adv" || it.kind === "fu" ? it.kind : it.section ?? "") as SectionKey;
+    if (!Object.keys(FILLS).includes(section) || (section === "rx" && !isMed(it))) continue;
+    const list = by.get(section) ?? [];
+    list.push(it);
+    by.set(section, list);
+  }
+  for (const [section, list] of by) Object.assign(out, contentFromLabels(section, list));
+  return out;
 }
 
 // ---------------------------------------------------------------------------
