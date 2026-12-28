@@ -24,11 +24,15 @@ import { assertChamberAccess } from "../common/clinic-scope";
 import { loadEffectiveOrgControls } from "../org/org.module";
 import { PrismaService } from "../prisma/prisma.service";
 import { patientWhereFor } from "./patient-access";
+import { patientNoFrom } from "./patient-number";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 /** The most prescriptions, visits, labs or follow-ups one chart answer carries. */
 const CHART_MAX = 300;
+
+/** Not shown to assistants. */
+const CLINICAL_FIELDS = { weightKg: true, heightCm: true, bloodGroup: true, chronicMeds: true, allergies: true, conditions: true } as const;
 
 const SIGNED = ["SIGNED", "SUPERSEDED"] as const;
 
@@ -94,11 +98,13 @@ class PatientsController {
     @Query("take") take?: string,
     @Query("page") page?: string
   ) {
+    const no = patientNoFrom(q);
     const text: Prisma.PatientWhereInput = q
       ? {
           OR: [
             { name: { contains: q, mode: "insensitive" as const } },
             { phone: { contains: q, mode: "insensitive" as const } },
+            ...(no ? [{ patientNo: no }] : []),
           ],
         }
       : {};
@@ -111,6 +117,7 @@ class PatientsController {
     const select = clinical
       ? {
           id: true,
+          patientNo: true,
           name: true,
           nameBn: true,
           phone: true,
@@ -129,6 +136,7 @@ class PatientsController {
         }
       : {
           id: true,
+          patientNo: true,
           name: true,
           nameBn: true,
           phone: true,
@@ -158,6 +166,22 @@ class PatientsController {
       take: takeN,
       pageCount: Math.max(1, Math.ceil(total / takeN)),
     };
+  }
+
+  /** The patient whose barcode was scanned ("P000123"), as the list shows them. */
+  @Get("by-code/:code")
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.DOCTOR, Role.ASSISTANT)
+  async byCode(@Req() req: { user: User }, @Param("code") code: string) {
+    const no = patientNoFrom(code);
+    const patient = no
+      ? await this.prisma.patient.findFirst({
+          where: { AND: [{ patientNo: no }, patientWhereFor(req.user)] },
+          omit: req.user.role === Role.ASSISTANT ? CLINICAL_FIELDS : {},
+        })
+      : null;
+    // The same answer whether the patient is another clinic's or does not exist.
+    if (!patient) throw new NotFoundException("No patient of yours has this barcode");
+    return patient;
   }
 
   /** Referrers already written on patients this caller can see, most used first, for suggestions. */
@@ -198,9 +222,10 @@ class PatientsController {
     const pageN = Math.max(1, Math.trunc(Number(page)) || 1);
     const term = (q || "").trim();
     // % and _ are typed as themselves, not as wildcards.
+    const no = patientNoFrom(term);
     const like = `%${term.replace(/[\\%_]/g, "\\$&")}%`;
     const where = term
-      ? Prisma.sql`${minePatient(doctorId)} AND (p.name ILIKE ${like} OR p.name_bn ILIKE ${like} OR p.phone ILIKE ${like})`
+      ? Prisma.sql`${minePatient(doctorId)} AND (p.name ILIKE ${like} OR p.name_bn ILIKE ${like} OR p.phone ILIKE ${like} OR p.patient_no = ${no}::int)`
       : minePatient(doctorId);
 
     const [counted, seen] = await this.prisma.$transaction([
@@ -217,7 +242,7 @@ class PatientsController {
           ) AS last_seen
         ) s
         WHERE ${where}
-        ORDER BY COALESCE(s.last_seen, p.created_at) DESC, p.id
+        ORDER BY (p.patient_no = ${no}::int) IS TRUE DESC, COALESCE(s.last_seen, p.created_at) DESC, p.id
         LIMIT ${takeN} OFFSET ${(pageN - 1) * takeN}`,
     ]);
 

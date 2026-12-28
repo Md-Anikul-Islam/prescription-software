@@ -78,7 +78,7 @@ class ChangeDto {
 }
 
 const WITH_PEOPLE = {
-  patient: { select: { id: true, name: true, nameBn: true, phone: true, ageYears: true, sex: true } },
+  patient: { select: { id: true, patientNo: true, name: true, nameBn: true, phone: true, ageYears: true, sex: true } },
   doctor: { select: { id: true, fullName: true } },
 } as const;
 type Row = Prisma.AppointmentGetPayload<{ include: typeof WITH_PEOPLE }>;

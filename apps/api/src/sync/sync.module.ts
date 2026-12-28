@@ -404,6 +404,7 @@ class SyncController {
               patient: {
                 select: {
                   id: true,
+                  patientNo: true,
                   name: true,
                   nameBn: true,
                   phone: true,

@@ -106,6 +106,9 @@ model User {
   visitFeeDayCloses      ChamberDayClose[]   @relation("DayCloseDoctor")
   visitFeeDayClosesMade  ChamberDayClose[]   @relation("DayCloseActor")
   visitFeeInvoiceSeq     VisitFeeInvoiceSeq?
+  attachmentsUploaded    PatientAttachment[]
+  certificates           PatientCertificate[]
+  certificateTemplates   CertificateTemplate[]
 
   @@index([role])
   @@index([clinicId])
@@ -312,6 +315,7 @@ model Chamber {
   visitFeeDayCloses  ChamberDayClose[]
   homePatients       Patient[]
   queuePause         QueuePause?
+  certificates       PatientCertificate[]
 
   @@map("chambers")
 }
@@ -350,6 +354,8 @@ model UserChamber {
 
 model Patient {
   id              String   @id @default(uuid())
+  /// Permanent number, printed as a barcode ("P000123") and searched by; the daily serial is QueueItem.serial
+  patientNo       Int      @unique @default(autoincrement()) @map("patient_no")
   name            String
   nameBn          String?  @map("name_bn")
   phone           String?
@@ -378,11 +384,73 @@ model Patient {
   labResults         LabObservation[]
   appointments       Appointment[]
   visitFeeReceipts   VisitFeeReceipt[]
+  attachments        PatientAttachment[]
+  certificates       PatientCertificate[]
 
   @@index([phone])
   @@index([name])
   @@index([chamberId])
   @@map("patients")
+}
+
+/// A file kept with a patient (report, X-ray, old prescription). The bytes live on disk
+/// (ATTACHMENT_UPLOAD_DIR) and are only served to users who may open the patient.
+model PatientAttachment {
+  id           String   @id @default(uuid())
+  patientId    String   @map("patient_id")
+  title        String
+  /// report | imaging | prescription | other
+  kind         String   @default("other")
+  fileName     String   @map("file_name")
+  /// Worked out from the bytes, never taken from the browser
+  mime         String
+  size         Int
+  /// File name on disk
+  storageKey   String   @unique @map("storage_key")
+  uploadedById String?  @map("uploaded_by_id")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  patient    Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  uploadedBy User?   @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+
+  @@index([patientId, createdAt])
+  @@map("patient_attachments")
+}
+
+/// A certificate a doctor wrote for a patient, saved as edited.
+model PatientCertificate {
+  id        String   @id @default(uuid())
+  patientId String   @map("patient_id")
+  doctorId  String   @map("doctor_id")
+  chamberId String?  @map("chamber_id")
+  /// fitness | discharge | sick_leave | medical | referral
+  type      String
+  title     String
+  html      String
+  issuedOn  DateTime @map("issued_on") @db.Date
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  patient Patient  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  doctor  User     @relation(fields: [doctorId], references: [id])
+  chamber Chamber? @relation(fields: [chamberId], references: [id], onDelete: SetNull)
+
+  @@index([patientId, doctorId, issuedOn])
+  @@map("patient_certificates")
+}
+
+/// A doctor's own wording for a certificate type; without one the app's standard text is used.
+model CertificateTemplate {
+  doctorId  String   @map("doctor_id")
+  type      String
+  title     String
+  html      String
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  doctor User @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+
+  @@id([doctorId, type])
+  @@map("certificate_templates")
 }
 
 /// Phase 2 foundation — lab / LIS attach (manual doctor entry or partner push).
