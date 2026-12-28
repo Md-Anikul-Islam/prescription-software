@@ -125,7 +125,7 @@ h1 .pt-muted {
 }
 
 .pt-table .pt-who {
-  width: 34%;
+  width: 28%;
   white-space: normal;
 }
 
@@ -148,8 +148,73 @@ h1 .pt-muted {
   color: var(--muted);
 }
 
-/* A phone shows each patient as a short card. */
-@media (max-width: 720px) {
+.pt-table .pt-place {
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pt-place small,
+.pt .pt-address {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* One line, so rows stay short; the full address shows on hover and on the patient's page. */
+.pt .pt-address {
+  max-width: 300px;
+  white-space: nowrap;
+}
+
+@media (max-width: 1200px) {
+  .pt-table th,
+  .pt-table td {
+    padding-inline: 10px;
+  }
+
+  .pt .pt-address {
+    max-width: 200px;
+  }
+
+  .pt-table .pt-place,
+  .pt-last small {
+    max-width: 150px;
+  }
+}
+
+.pt-table .pt-del {
+  width: 1%;
+  padding-left: 0;
+}
+
+/* Above the link that covers the row. */
+.pt-del button {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.pt-del button:hover,
+.pt-del button:focus-visible {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.pt-del button:disabled {
+  opacity: 0.5;
+}
+
+/* A phone or small tablet shows each patient as a short card. */
+@media (max-width: 920px) {
   .pt-list-page .pt-find {
     flex: 1 1 100%;
   }
@@ -192,8 +257,36 @@ h1 .pt-muted {
     display: none;
   }
 
+  .pt-table .pt-phone {
+    grid-row: 2;
+    grid-column: 1;
+  }
+
+  .pt-table .pt-last {
+    grid-row: 2;
+    grid-column: 2;
+  }
+
+  .pt-table .pt-place {
+    grid-row: 3;
+    grid-column: 1;
+    max-width: none;
+  }
+
+  .pt .pt-address {
+    max-width: none;
+  }
+
+  .pt-table .pt-del {
+    grid-row: 3 / span 2;
+    grid-column: 2;
+    justify-self: end;
+    align-self: end;
+    width: auto;
+  }
+
   .pt-next:not(.is-none) {
-    grid-column: 1 / -1;
+    grid-column: 1;
     color: var(--brand);
     font-size: 0.8rem;
   }

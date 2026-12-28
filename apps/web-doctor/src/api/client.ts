@@ -558,6 +558,9 @@ export async function listMyPatients(
   };
 }
 
+/** Hides the patient everywhere; prescriptions and payments are kept. */
+export const deletePatient = (id: string) => request(`/patients/${id}`, { method: "DELETE" });
+
 type Named = { id: string; name: string } | null;
 
 export type ChartPrescription = Prescription & {
