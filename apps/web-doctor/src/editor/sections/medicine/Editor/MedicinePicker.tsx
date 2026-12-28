@@ -109,9 +109,9 @@ function PickerBody({
       ? catalog.searchMedicines(query, 30, getOrgPublicCached().searchBlocklist, getOrgPublicCached().pharmaBinds)
       : generic
         ? catalog
-            .medicinesForGeneric(generic, 300)
-            // Same strength first, then the rest of the generic.
-            .sort((a, b) => Number(!!strength && norm(b.strength) === norm(strength)) - Number(!!strength && norm(a.strength) === norm(strength)))
+            .medicinesForGeneric(generic, 300, getOrgPublicCached().pharmaBinds)
+            // Sponsored first, then the same strength, then the rest of the generic.
+            .sort((a, b) => Number(!!b.sponsored) - Number(!!a.sponsored) || Number(!!strength && norm(b.strength) === norm(strength)) - Number(!!strength && norm(a.strength) === norm(strength)))
         : [];
   const hits = pool.map(toMed).filter((m) => !used(m)).slice(0, 12);
   const typed: RxMed | null = query && !hits.some((h) => norm(h.brand) === norm(query)) ? { brand: query, generic: "", form: "", strength: "" } : null;

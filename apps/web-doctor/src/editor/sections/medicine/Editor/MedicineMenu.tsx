@@ -5,6 +5,7 @@ import { useFitPopover } from "./Pill";
 import { useCatalog } from "../../../../catalog/catalog";
 import type { CatalogIndex, CatalogMedicine } from "../../../../catalog/search";
 import { useItemsVersion } from "../../../../doctorData/items";
+import { getOrgPublicCached } from "../../../../lib/orgControls";
 import type { RxLine } from "../../../content";
 import { useEditor } from "../../../store/context";
 import { formPatient } from "../../specialties/forms/patient";
@@ -238,6 +239,7 @@ function MedRow({ m, current, onPick }: { m: CatalogMedicine; current?: boolean;
     <button type="button" className={`rxe-menu-row${current ? " is-on" : ""}`} onClick={onPick} disabled={current}>
       <span>
         <strong>{[formLabel(normalizeForm(m.form)), m.brand].filter(Boolean).join(" ")}</strong> {m.strength}
+        {m.sponsored && <small className="rxe-sponsored">Sponsored</small>}
       </span>
       <small className="rxe-muted">
         {m.company}
@@ -252,9 +254,9 @@ function Similar({ catalog, line, onPick }: { catalog: CatalogIndex | null; line
   const [shown, setShown] = useState(15);
   if (!catalog || !line.generic) return <span className="rxe-muted rxe-menu-empty">No generic known for this medicine.</span>;
   const list = catalog
-    .medicinesForGeneric(line.generic, 400)
+    .medicinesForGeneric(line.generic, 400, getOrgPublicCached().pharmaBinds)
     .filter((m) => m.b !== line.brand.toLowerCase() && (!line.strength || norm(m.strength) === norm(line.strength)))
-    .sort((a, b) => Number(normalizeForm(b.form) === line.form) - Number(normalizeForm(a.form) === line.form));
+    .sort((a, b) => Number(!!b.sponsored) - Number(!!a.sponsored) || Number(normalizeForm(b.form) === line.form) - Number(normalizeForm(a.form) === line.form));
   if (!list.length) return <span className="rxe-muted rxe-menu-empty">No other brand of {line.generic} {line.strength} on this computer.</span>;
   return (
     <span className="rxe-menu-list">
