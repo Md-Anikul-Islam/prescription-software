@@ -1,8 +1,9 @@
 import { ENT_DIAGRAMS } from "./ent/diagrams.ts";
+import { DRAWINGS } from "./pictures/drawings.ts";
 
 /**
  * Line diagrams for the breast, surgery and vascular forms, drawn for this
- * app like the ENT ones. Schematic only. The strings are constants, so the pad
+ * app like the ENT ones and those of the Pictures tab (pictures/drawings.ts). Schematic only. The strings are constants, so the pad
  * and print can place them as markup safely.
  */
 const svg = (w: number, body: string) =>
@@ -29,10 +30,9 @@ const leg = (x: number, out: 1 | -1) =>
 
 const FORM_DIAGRAMS = {
   // The patient's right is on the viewer's left.
-  breasts: { title: "Breasts", wide: true, svg: svg(210, breast(55, -1) + breast(155, 1) + label(8, 96, "R", 9) + label(202, 96, "L", 9)) },
+  breasts: { title: "Breasts", svg: svg(210, breast(55, -1) + breast(155, 1) + label(8, 96, "R", 9) + label(202, 96, "L", 9)) },
   abdomen: {
     title: "Abdomen",
-    wide: false,
     svg: svg(
       100,
       '<path d="M22 6Q28 30 20 50Q14 72 22 94M78 6Q72 30 80 50Q86 72 78 94"/><path d="M26 16Q50 2 74 16M24 92Q50 104 76 92"/>' +
@@ -42,7 +42,6 @@ const FORM_DIAGRAMS = {
   },
   anus: {
     title: "Anal clock",
-    wide: false,
     svg: svg(
       100,
       '<circle cx="50" cy="50" r="33"/><path d="M50 38Q56 44 62 50Q56 56 50 62Q44 56 38 50Q44 44 50 38Z"/>' +
@@ -52,7 +51,6 @@ const FORM_DIAGRAMS = {
   },
   legArteries: {
     title: "Leg arteries",
-    wide: false,
     svg: svg(
       100,
       '<path d="M50 4V16" stroke-width="3.4"/><path d="M50 16Q40 22 32 32M50 16Q60 22 68 32" stroke-width="2.6"/>' + leg(32, -1) + leg(68, 1) + label(8, 98, "R", 9) + label(92, 98, "L", 9),
@@ -60,9 +58,14 @@ const FORM_DIAGRAMS = {
   },
 } as const;
 
+type Diagram = { title: string; svg: string; wide: boolean; /** Size of the drawing's own coordinates. */ w: number; h: number };
+const sized = <K extends string>(all: Record<K, { title: string; svg: string }>, wide: (id: string) => boolean) =>
+  Object.fromEntries(Object.entries<{ title: string; svg: string }>(all).map(([id, d]) => [id, { title: d.title, svg: d.svg, wide: wide(id), w: wide(id) ? 210 : 100, h: 100 }])) as Record<K, Diagram>;
+
 /** Every drawing a form can print. */
 export const DIAGRAMS = {
-  ...FORM_DIAGRAMS,
-  ...(Object.fromEntries(Object.entries(ENT_DIAGRAMS).map(([id, d]) => [id, { ...d, wide: id === "drumBoth" }])) as Record<keyof typeof ENT_DIAGRAMS, { title: string; svg: string; wide: boolean }>),
+  ...sized(FORM_DIAGRAMS, (id) => id === "breasts"),
+  ...sized(ENT_DIAGRAMS, (id) => id === "drumBoth"),
+  ...(Object.fromEntries(Object.entries(DRAWINGS).map(([id, d]) => [id, { ...d, wide: true }])) as Record<keyof typeof DRAWINGS, Diagram>),
 };
 export type DiagramId = keyof typeof DIAGRAMS;

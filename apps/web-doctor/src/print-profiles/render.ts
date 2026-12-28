@@ -7,6 +7,7 @@
 import DOMPurify from "dompurify";
 import { teethCross, teethParts } from "../editor/sections/specialties/dentistry/teeth";
 import { DIAGRAMS } from "../editor/sections/specialties/diagrams";
+import { markedSvg, type Figure } from "../editor/sections/specialties/pictures/pictures";
 import { ONCOLOGY_TREATMENT } from "../editor/sections/treatmentPlan/format";
 import { paint, type Seg } from "../editor/sections/shared/highlight";
 import type { buildPayload } from "../lib/padPrint";
@@ -332,11 +333,21 @@ function escTeeth(s: string): string {
     .join("");
 }
 
+/** A picture of the Pictures tab: its title and note, and the numbered marks in words. */
+function pictureFigure({ id, mm, note, marks }: Figure): string {
+  const words = (marks ?? []).flatMap((m, i) => (m.text ? [`<li value="${i + 1}">${esc(m.text)}</li>`] : []));
+  return (
+    `<figure class="is-picture" style="--pp-mm:${mm}mm">${markedSvg(id, marks, mm)}` +
+    `<figcaption>${esc(DIAGRAMS[id].title)}${note ? `: ${esc(note)}` : ""}${words.length ? `<ol>${words.join("")}</ol>` : ""}</figcaption></figure>`
+  );
+}
+
 /** Diagrams the doctor chose, in rows under the findings. */
 function renderDiagrams(d: SheetData): string {
-  const figs = d.rx.diagrams.filter((id) => id in DIAGRAMS).map((id) => `<figure class="${DIAGRAMS[id].wide ? "is-wide" : ""}">${DIAGRAMS[id].svg}<figcaption>${esc(DIAGRAMS[id].title)}</figcaption></figure>`);
+  const figs = d.rx.diagrams.filter((f) => f.id in DIAGRAMS).map((f) => (f.mm ? pictureFigure(f) : diagram(f.id)));
   return figs.length ? `<div class="pp-diagrams">${figs.join("")}</div>` : "";
 }
+const diagram = (id: Figure["id"]) => `<figure class="${DIAGRAMS[id].wide ? "is-wide" : ""}">${DIAGRAMS[id].svg}<figcaption>${esc(DIAGRAMS[id].title)}</figcaption></figure>`;
 
 /** Text with its highlighted stretches coloured; `write` escapes the words. */
 function painted(text: string, segs: Seg[] | undefined, offset = 0, write: (s: string) => string = escTeeth): string {
@@ -439,7 +450,7 @@ function builtinBody(b: BuiltinSection, d: SheetData, st: SectionStyle, c: Ctx):
     case "history":
       return list(lines(rx.clinicalHistory));
     case "onExamination":
-      return list([...(d.visit.vitalsSummary ? [d.visit.vitalsSummary] : []), ...lines(rx.onExamination)]) + renderDiagrams(d);
+      return list([...(d.visit.vitalsSummary ? [d.visit.vitalsSummary] : []), ...lines(rx.onExamination).filter((l) => !rx.diagrams.some((f) => f.line === l))]) + renderDiagrams(d);
     case "investigations":
       return list(rx.investigations);
     case "diagnosis":
@@ -670,6 +681,11 @@ export const SHEET_CSS = `
 .pp-diagrams { display: flex; flex-wrap: wrap; gap: 1.5mm 3mm; margin-top: 1mm; }
 .pp-diagrams figure { width: 20mm; margin: 0; text-align: center; font-size: 0.7em; line-height: 1.15; break-inside: avoid; }
 .pp-diagrams figure.is-wide { width: 40mm; }
+/* --pp-picture: set by fit.ts when the page would be too long. The words keep their width. */
+.pp-diagrams figure.is-picture { width: var(--pp-mm); max-width: 100%; font-size: 0.85em; text-align: left; }
+.pp-diagrams .is-picture svg { width: calc(100% * var(--pp-picture, 1)); }
+.pp-diagrams figcaption { overflow-wrap: anywhere; }
+.pp-diagrams ol { margin: 0.5mm 0 0; padding-left: 1.5em; }
 .pp-diagrams svg { display: block; width: 100%; height: auto; }
 .pp-p-generic { font-size: 0.85em; color: #444; }
 .pp-hl { padding: 0 0.12em; border-radius: 0.12em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }

@@ -1,4 +1,5 @@
 import { pageSizeMm } from "./defaults";
+import { fitPictures } from "./fit";
 import { renderSheet, type RenderOptions, type SheetData } from "./render";
 import type { PrintProfileConfig } from "./types";
 import { sidesMm } from "./units";
@@ -50,7 +51,7 @@ function pageCss(cfg: PrintProfileConfig, flows: boolean): string {
 /** Prints one sheet with a print profile. Same renderer as the live preview. */
 export async function printWithProfile(cfg: PrintProfileConfig, data: SheetData, opts: Pick<RenderOptions, "certificate"> = {}): Promise<void> {
   window.dispatchEvent(new Event("cos:stop-dictation"));
-  const { html, css } = renderSheet(cfg, data, { certificate: opts.certificate });
+  const { html, css, heightMm } = renderSheet(cfg, data, { certificate: opts.certificate });
   const host = ensureHost();
   host.innerHTML = html;
   const style = document.getElementById(`${HOST_ID}-style`) as HTMLStyleElement;
@@ -68,6 +69,7 @@ export async function printWithProfile(cfg: PrintProfileConfig, data: SheetData,
   await waitForImages(host);
   // Fonts picked in the profile (e.g. a Bangla font) load with the sheet; don't print the fallback.
   await Promise.race([document.fonts?.ready, new Promise((r) => setTimeout(r, 1500))]);
+  if (!opts.certificate) fitPictures(host, heightMm);
   try {
     if (window.clinicalOSDesktop?.print) await window.clinicalOSDesktop.print({ printBackground: true });
     else window.print();

@@ -16,6 +16,7 @@ import { oncologyExam, oncologyHistory } from "../oncology/forms.ts";
 import { oncologyStaging } from "../oncology/staging.ts";
 import { oncologyTreatment } from "../oncology/treatment.ts";
 import { childExam, childHistory } from "../paediatrics/forms.ts";
+import { examPictures } from "../pictures/pictures.ts";
 import { rheumatologyExam } from "../rheumatology/forms.ts";
 import { surgeryExam } from "../surgery/forms.ts";
 import { vascularExam } from "../vascular/forms.ts";
@@ -54,6 +55,7 @@ export const SPECIALTY_FORMS: readonly SpecialtyForm[] = [
   vascularExam,
   surgeryExam,
   dentalChart,
+  examPictures,
   eyeGlassForm,
   dietGoals,
 ];
@@ -77,12 +79,13 @@ export function dropVisitFields(c: Pick<RxContentV2, "specialty">): void {
 
 /**
  * The forms a section shows: the doctor's own, then any that already have data
- * (a prescription started by a colleague), so their lines can still be opened.
+ * (a prescription started by a colleague), so their lines can still be opened,
+ * then those for every doctor.
  */
 export function formsFor(section: FormSection, specialty: EditorSpecialty | null, c: Pick<RxContentV2, "specialty">): SpecialtyForm[] {
   const forms = SPECIALTY_FORMS.filter((f) => f.section === section);
   const own = forms.filter((f) => specialty && f.specialties.includes(specialty));
-  return [...own, ...forms.filter((f) => !own.includes(f) && hasSheet(c, f))];
+  return [...own, ...forms.filter((f) => !own.includes(f) && !f.everyone && hasSheet(c, f)), ...forms.filter((f) => f.everyone)];
 }
 
 /** The forms shown as tabs of a section. */
@@ -105,9 +108,9 @@ export function countForms(section: FormSection, c: Pick<RxContentV2, "specialty
   return SPECIALTY_FORMS.filter((f) => f.section === section && hasSheet(c, f)).length;
 }
 
-/** Drawings ticked on the forms' `diagram` fields, in form order. ENT chooses its own in `entDiagrams`. */
+/** Drawings ticked on the forms' `diagram` fields, in form order. ENT chooses its own in `entDiagrams`, the Pictures tab in `pictureFigures`. */
 export function formDiagrams(c: Pick<RxContentV2, "specialty">): DiagramId[] {
-  return SPECIALTY_FORMS.flatMap((form) => {
+  return SPECIALTY_FORMS.filter((f) => f !== examPictures).flatMap((form) => {
     const sheet = formSheet(c, form);
     return form.blocks.flatMap((b) => b.fields).flatMap((f) => (f.diagram && sheet[f.id] ? [f.diagram] : []));
   });

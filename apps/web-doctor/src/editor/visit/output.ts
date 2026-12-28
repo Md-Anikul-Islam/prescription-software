@@ -14,6 +14,7 @@ import { clockBn, dietMeals, dietText, clock } from "../sections/dietChart/forma
 import { physioText } from "../sections/physiotherapy/format";
 import { eyeGlassForm, glassTable } from "../sections/specialties/eye/glass";
 import { entDiagrams, entExam } from "../sections/specialties/ent/exam";
+import { pictureFigures, type Figure } from "../sections/specialties/pictures/pictures";
 import { formDiagrams, formSheet, sectionFormLines } from "../sections/specialties/forms";
 import { addDays } from "../sections/followUp/model";
 import { formLabel, medName, rxSigPartsBn, rxStepRowsBn } from "../sections/medicine/format";
@@ -205,6 +206,13 @@ export function signPayload(c: RxContentV2, patientId: string, chamberId: string
   };
 }
 
+/** Pictures to print: the Pictures tab, then those of the specialty forms, each picture once. */
+function figures(c: RxContentV2): Figure[] {
+  const own = pictureFigures(c);
+  const more = [...entDiagrams(c.specialty?.[entExam.id]), ...formDiagrams(c)].filter((id) => !own.some((f) => f.id === id));
+  return [...own, ...[...new Set(more)].map((id) => ({ id }))];
+}
+
 /** The print payload: the same data the print profile renderer and classic pad read. */
 export function printData(opts: {
   content: RxContentV2;
@@ -251,7 +259,7 @@ export function printData(opts: {
     complaint: t.chiefComplaint,
     clinicalHistory: t.history,
     onExamination: t.onExamination,
-    diagrams: [...entDiagrams(c.specialty?.[entExam.id]), ...formDiagrams(c)],
+    diagrams: figures(c),
     investigations: t.investigations,
     followUp: t.followUpDate,
     // The doctor's own list sections: "Item, note", split again by the print profile.

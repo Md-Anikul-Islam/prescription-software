@@ -1436,3 +1436,15 @@
 .pp-hint.is-warn {
   color: var(--warn);
 }
+
+/* Preview: the end of the prescription would not print. */
+.pp-too-long {
+  margin: 0 0 8px;
+  padding: 8px 12px;
+  border: 1px solid #c00;
+  border-radius: 8px;
+  background: #fff;
+  color: #a00;
+  font-size: 0.85rem;
+  font-weight: 600;
+}

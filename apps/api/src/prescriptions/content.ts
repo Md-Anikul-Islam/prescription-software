@@ -113,8 +113,8 @@ const MAX_TEXT = 500;
 const MAX_NOTE = 1000;
 const MAX_ITEMS = 100;
 const MAX_KEYS = 40;
-/** Fields of one specialty form (oncology treatment: four therapies of up to five medicines, chemotherapy with its worked-out doses). */
-const MAX_SHEET_KEYS = 180;
+/** Fields of one specialty form (oncology treatment: four therapies of up to five medicines, chemotherapy with its worked-out doses; examination pictures: 35 with a note and six marks each). */
+const MAX_SHEET_KEYS = 300;
 
 const HX_SUBTYPES: HxSubType[] = ["medical", "surgical", "drug", "allergy", "family", "personal", "investigation", "other"];
 const VITALS: VitalKey[] = ["height", "weight", "bmi", "bp", "pulse", "temp", "spo2", "rr", "rbs"];

@@ -26,6 +26,8 @@ import { oncologyTreatment, treatmentDrugs } from "./oncology/treatment.ts";
 import { asdas, rheumatologyExam } from "./rheumatology/forms.ts";
 import { eddText, FROM_LMP, FROM_USG, gyneHistory } from "./gynecology/history.ts";
 import { gyneExam } from "./gynecology/exam.ts";
+import { DIAGRAMS } from "./diagrams.ts";
+import { cleared, examPictures, findPictures, markedSvg, markFields, marksOf, MAX_MARK_TEXT, MAX_MARKS, offered, pictureFigures, PICTURES } from "./pictures/pictures.ts";
 
 const TODAY = "2026-12-21";
 const texts = (form: typeof entExam, sheet: Record<string, string>) => formLines({ specialty: { [form.id]: sheet } }, form, TODAY).map((l) => l.text);
@@ -116,11 +118,84 @@ describe("forms", () => {
   });
 
   it("are offered to their own doctor, or when one is already written", () => {
-    assert.deepEqual(formsFor("oe", "ent", {}), [entExam]);
-    assert.deepEqual(formsFor("oe", null, {}), []);
-    assert.deepEqual(formsFor("oe", null, { specialty: { "gyne-exam": { sfh: "28" } } }), [gyneExam]);
-    assert.deepEqual(formsFor("oe", "surgery", {}).map((f) => f.id), ["breast-exam", "surgery-exam"]);
+    assert.deepEqual(formsFor("oe", "ent", {}), [entExam, examPictures]);
+    assert.deepEqual(formsFor("oe", null, {}), [examPictures]);
+    assert.deepEqual(formsFor("hx", null, {}), []);
+    assert.deepEqual(formsFor("oe", null, { specialty: { "gyne-exam": { sfh: "28" } } }), [gyneExam, examPictures]);
+    assert.deepEqual(formsFor("oe", "surgery", {}).map((f) => f.id), ["breast-exam", "surgery-exam", "exam-pictures"]);
     assert.equal(countForms("hx", { specialty: { "gyne-history": { mc: "Regular" } } }), 1);
+  });
+});
+
+describe("pictures", () => {
+  const marks = [{ x: 62.04, y: 31, text: "40% stenosis, mid LAD" }, { x: 12, y: 55, text: "" }, { x: 20, y: 70, text: "70%, distal RCA" }];
+  const sheet = { coronary: "Show", coronaryNote: "Right dominant", ...markFields("coronary", marks) };
+
+  it("keeps marks in order, commas included, and skips what is not a mark", () => {
+    assert.deepEqual(marksOf(sheet, "coronary"), [{ x: 62, y: 31, text: "40% stenosis, mid LAD" }, { x: 12, y: 55, text: "" }, { x: 20, y: 70, text: "70%, distal RCA" }]);
+    assert.deepEqual(marksOf({ coronaryMark1: "x", coronaryMark2: "400,-5,a", coronaryMark3: "400,5,a" }, "coronary"), [{ x: 100, y: 5, text: "a" }]);
+  });
+
+  it("moves later marks up and leaves nothing behind", () => {
+    const after = markFields("coronary", marks.slice(1));
+    assert.equal(after.coronaryMark1, "12,55,");
+    assert.equal(after.coronaryMark3, "");
+    assert.ok(examPictures.blocks[0].fields.every((f) => cleared("coronary")[f.id] === ""));
+  });
+
+  it("writes the note and marks in words, with the numbers on the picture", () => {
+    assert.deepEqual(texts(examPictures, sheet), ["Coronary arteries: Right dominant; (1) 40% stenosis, mid LAD; (3) 70%, distal RCA"]);
+    assert.deepEqual(texts(examPictures, { chest: "Show" }), ["Chest and lungs: see picture"]);
+    assert.deepEqual(texts(examPictures, { chestNote: "left behind" }), []);
+  });
+
+  it("prints each chosen picture once, with its line for readers without pictures", () => {
+    const c = { specialty: { "exam-pictures": { ...sheet, abdomen: "Show" }, "surgery-exam": { abdomenDiagram: "Show" } } };
+    assert.deepEqual(pictureFigures(c).map((f) => [f.id, f.line]), [["coronary", texts(examPictures, sheet)[0]], ["abdomen", "Abdomen: see picture"]]);
+    assert.deepEqual(formDiagrams(c), ["abdomen"]);
+  });
+
+  it("never puts typed text into the picture", () => {
+    const svg = markedSvg("coronary", [{ x: 10, y: 10, text: "<script>" }]);
+    assert.ok(svg.includes("<circle") && svg.endsWith("</svg>") && !svg.includes("script"));
+    assert.equal(markedSvg("coronary"), DIAGRAMS.coronary.svg);
+  });
+
+  it("fits a full mark in one server field", async () => {
+    const api = await readFile(new URL("../../../../../api/src/prescriptions/content.ts", import.meta.url), "utf8");
+    const limit = Number(/MAX_TEXT = (\d+)/.exec(api)?.[1]);
+    const long = markFields("coronary", Array.from({ length: MAX_MARKS + 2 }, () => ({ x: 99.9, y: 99.9, text: "a".repeat(900) })));
+    assert.equal(Object.keys(long).length, MAX_MARKS);
+    assert.ok(MAX_MARK_TEXT < limit && Object.values(long).every((v) => v.length <= limit));
+  });
+
+  it("shows a doctor's own pictures first, and every picture somewhere", () => {
+    assert.deepEqual(offered("cardio", {}).own.map((p) => p.id), ["coronary", "aorta", "chest"]);
+    assert.deepEqual(offered(null, { fundus: "Show" }).own.map((p) => p.id), ["chest", "trunk", "fundus", "body"]);
+    const first = (s: string) => offered(editorSpecialty(s), {}, s).own.map((p) => p.id);
+    assert.deepEqual(first("Neurology"), ["spine", "brain", "dermatomes"]);
+    assert.deepEqual(first("Urology"), ["abdomen", "kub"]);
+    assert.deepEqual(first("Gynae & Obs"), ["headDown", "breech", "transverse", "uterus", "cervix", "abdomen", "breasts"]);
+    assert.deepEqual(first("Orthopaedic surgeon"), ["spine", "shoulder", "knee", "hands", "feet", "dermatomes", "body"]);
+    assert.deepEqual(first("Skin & VD"), ["hands", "body", "face"]);
+    assert.deepEqual(first("Medicine"), ["chest", "trunk", "body"]);
+    const { own, more } = offered("eye", {});
+    assert.equal(own.length + more.length, PICTURES.length);
+  });
+
+  it("finds pictures by title first, then by other words", () => {
+    const ids = (q: string) => findPictures(q).map((p) => p.id);
+    assert.deepEqual(ids("Knee"), ["knee"]);
+    assert.deepEqual(ids("heart"), ["coronary", "aorta", "chest"]);
+    assert.deepEqual(ids("eye"), ["eyeFront", "fundus"]);
+    assert.deepEqual(ids("preg br"), ["breech"]);
+    assert.equal(ids("leg")[0], "legArteries");
+    assert.deepEqual([ids("  "), ids("zzz")], [[], []]);
+    for (const { id } of PICTURES) assert.ok(ids(DIAGRAMS[id].title).includes(id), id);
+  });
+
+  it("draws every picture inside its own size", () => {
+    for (const { id } of PICTURES) assert.ok(DIAGRAMS[id].svg.includes(`viewBox="0 0 ${DIAGRAMS[id].w} ${DIAGRAMS[id].h}"`), id);
   });
 });
 

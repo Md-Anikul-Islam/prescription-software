@@ -1,6 +1,8 @@
 import { useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { fitPictures } from "../fit";
 import { renderSheet, type CertificateBody, type SheetData } from "../render";
 import type { PrintProfileConfig } from "../types";
+import "../print-profiles.css";
 
 const PX_PER_MM = 96 / 25.4;
 
@@ -46,6 +48,20 @@ export function SheetPreview({
     return () => ro.disconnect();
   }, []);
 
+  // The same fitting as print, again once the fonts are in. A certificate may take more pages.
+  const [tooLong, setTooLong] = useState(false);
+  useLayoutEffect(() => {
+    let live = true;
+    const fit = () => {
+      if (live && wrap.current) setTooLong(!certificate && !fitPictures(wrap.current, sheet.heightMm));
+    };
+    fit();
+    void document.fonts?.ready.then(fit);
+    return () => {
+      live = false;
+    };
+  }, [sheet, certificate]);
+
   const sheetPx = sheet.widthMm * PX_PER_MM;
   const pad = maxScale < 1 ? 0 : 24;
   const scale = width ? Math.min(maxScale, (width - pad) / sheetPx) : maxScale;
@@ -60,6 +76,11 @@ export function SheetPreview({
     <div className={`pp-preview${onSectionClick ? " is-clickable" : ""}`} ref={wrap}>
       <style>{sheet.css}</style>
       {highlightPart && <style>{partHighlightCss(highlightPart, highlightId)}</style>}
+      {asPrinted && tooLong && (
+        <p className="pp-too-long" role="alert">
+          This is longer than one page. What is past the end will not print: shorten it, or use a larger paper.
+        </p>
+      )}
       <div className="pp-preview-stage" style={{ height: sheet.heightMm * PX_PER_MM * scale + pad, marginLeft: Math.max(0, (width - pad - sheetPx * scale) / 2) }}>
         <div
           className="pp-preview-paper"
