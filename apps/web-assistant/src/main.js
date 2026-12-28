@@ -2,6 +2,7 @@ import { applyUiLocale, loadLocale, saveLocale, t } from "./i18n.js";
 import { mountSectionTips } from "./section-tip.js";
 import { enableVoiceFields, teachNameFix } from "./voice-field.js";
 import { mountAssistantAccounts } from "./accounts-pos.js";
+import { createFilesDialog } from "./attachments.js";
 
 let uiLocale = loadLocale();
 
@@ -154,7 +155,10 @@ const accountsPos = mountAssistantAccounts({
   t,
 });
 
+const files = createFilesDialog({ apiBase, getToken: () => token, getUserId: () => me?.id, getLocale: () => uiLocale });
+
 function showLoggedOut() {
+  document.querySelector("dialog.pf")?.close();
   me = null;
   token = "";
   localStorage.removeItem("cos.assistant.token");
@@ -255,6 +259,7 @@ async function refreshQueue() {
       <td>
         <div class="actions">
           <button type="button" class="secondary" data-id="${esc(r.id)}" data-status="current">${esc(currentLabel)}</button>
+          <button type="button" class="secondary" data-files="${esc(r.patient.id)}" data-name="${esc(r.patient.name)}">${esc(files.label())}</button>
           ${r.status === "current" ? `<button type="button" data-id="${esc(r.id)}" data-status="done">${esc(doneLabel)}</button>` : ""}
         </div>
       </td>
@@ -262,7 +267,10 @@ async function refreshQueue() {
     )
     .join("");
 
-  document.querySelectorAll("#queue-body button").forEach((btn) => {
+  document.querySelectorAll("#queue-body button[data-files]").forEach((btn) => {
+    btn.addEventListener("click", () => void files.open({ id: btn.dataset.files, name: btn.dataset.name }));
+  });
+  document.querySelectorAll("#queue-body button[data-status]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       await api(`/queue/${btn.dataset.id}`, {
         method: "PATCH",
@@ -305,7 +313,16 @@ document.getElementById("chamber").addEventListener("change", () => {
   window.setInterval(pull, 10000);
 })();
 
+const filesBtn = document.getElementById("patient-files");
+filesBtn?.addEventListener("click", () => {
+  const sel = document.getElementById("patient");
+  const option = sel?.selectedOptions?.[0];
+  if (!option?.value) return alert(files.chooseText());
+  void files.open({ id: option.value, name: option.textContent.split(" · ")[0] });
+});
+
 function refreshUiChrome() {
+  if (filesBtn) filesBtn.textContent = files.label();
   applyUiLocale(uiLocale);
   mountSectionTips(document, () => uiLocale);
 }
