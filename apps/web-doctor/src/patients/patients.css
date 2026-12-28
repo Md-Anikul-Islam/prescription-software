@@ -76,17 +76,20 @@ h1 .pt-muted {
   gap: 12px;
 }
 
+.pt-find {
+  display: flex;
+  flex: 0 1 440px;
+  gap: 8px;
+}
+
 .pt-search {
-  width: min(360px, 100%);
+  flex: 1;
+  min-width: 0;
   height: 36px;
   padding: 0 12px;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius);
   background: var(--surface);
-}
-
-.pt-table-wrap {
-  overflow-x: auto;
 }
 
 .pt-table {
@@ -96,10 +99,10 @@ h1 .pt-muted {
 
 .pt-table th,
 .pt-table td {
-  padding: 10px 14px;
+  padding: 9px 16px;
   border-bottom: 1px solid var(--line);
   text-align: left;
-  vertical-align: top;
+  vertical-align: middle;
   white-space: nowrap;
 }
 
@@ -121,14 +124,83 @@ h1 .pt-muted {
   background: var(--surface-2);
 }
 
-.pt-table .is-num {
-  text-align: right;
+.pt-table .pt-who {
+  width: 34%;
+  white-space: normal;
+}
+
+.pt-id,
+.pt-phone {
   font-variant-numeric: tabular-nums;
 }
 
-.pt-table .pt-dx {
-  min-width: 180px;
-  white-space: normal;
+.pt-table .pt-id {
+  color: var(--ink-2);
+}
+
+.pt-last small {
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pt-next.is-none {
+  color: var(--muted);
+}
+
+/* A phone shows each patient as a short card. */
+@media (max-width: 720px) {
+  .pt-list-page .pt-find {
+    flex: 1 1 100%;
+  }
+
+  .pt-table,
+  .pt-table tbody {
+    display: block;
+  }
+
+  .pt-table thead {
+    display: none;
+  }
+
+  .pt-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 12px;
+    padding: 11px 14px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .pt-table tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  .pt-table td,
+  .pt-table .pt-who {
+    width: auto;
+    padding: 0;
+    border: 0;
+  }
+
+  .pt-table .pt-id,
+  .pt-table .pt-last {
+    text-align: right;
+  }
+
+  .pt-last small,
+  .pt-next.is-none {
+    display: none;
+  }
+
+  .pt-next:not(.is-none) {
+    grid-column: 1 / -1;
+    color: var(--brand);
+    font-size: 0.8rem;
+  }
+
+  .pt-next:not(.is-none)::before {
+    content: "Follow-up ";
+  }
 }
 
 .pt-name {
@@ -447,4 +519,406 @@ h1 .pt-muted {
 .pt-banner-main .pt-ref {
   color: var(--muted);
   font-size: 0.85rem;
+}
+
+/* --- Tabs: prescriptions, summary, attachments, certificates ------------- */
+
+.pt-pane {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 14px 18px 18px;
+}
+
+.pt-history {
+  min-width: 0;
+}
+
+.pt-select,
+.pt-input {
+  height: var(--control-h);
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.pt-profile {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  color: var(--muted);
+}
+
+.pt-profile .pt-select {
+  max-width: 220px;
+}
+
+.pt-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--brand);
+  font-weight: 600;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.pt-link:hover {
+  text-decoration: underline;
+}
+
+.pt .pt-del {
+  color: var(--danger);
+}
+
+.pt-rxs,
+.pt-files {
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  list-style: none;
+}
+
+.pt-rxs > li + li,
+.pt-files > li + li {
+  border-top: 1px solid var(--line);
+}
+
+.pt-rx-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-right: 12px;
+}
+
+.pt-rxs > li.is-open > .pt-rx-row {
+  background: var(--surface-2);
+}
+
+.pt-rx-open {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 9px 0 9px 12px;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pt-rx-open > svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.is-open .pt-rx-open > svg {
+  transform: rotate(90deg);
+}
+
+.pt-rx-date {
+  flex: 0 0 88px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.pt-rx-dx {
+  min-width: 0;
+}
+
+.pt-rx-dx strong {
+  display: block;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pt-rx-do {
+  display: flex;
+  flex: none;
+  gap: 6px;
+}
+
+.pt-sheet {
+  border-top: 1px solid var(--line);
+}
+
+.pt-rxs .pt-plain {
+  padding: 14px 18px;
+  border-top: 1px solid var(--line);
+}
+
+/* Summary */
+.pt-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.pt-sum {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.pt-sum th,
+.pt-sum td {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.pt-sum tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+.pt-sum thead th {
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 0.76rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pt-sum tbody th {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pt-sum ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pt-sum .is-strong {
+  font-weight: 600;
+}
+
+.pt-sub {
+  margin: 6px 0 0;
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.pt-grid th,
+.pt-grid td {
+  vertical-align: middle;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.pt-grid tbody th,
+.pt-grid thead th:first-child {
+  position: sticky;
+  left: 0;
+  background: var(--surface);
+}
+
+.pt-grid thead th:first-child {
+  background: var(--surface-2);
+}
+
+.pt-grid .is-flag {
+  color: var(--warn);
+  font-weight: 600;
+}
+
+.pt-grid .is-critical {
+  color: var(--danger);
+}
+
+.pt-grid abbr {
+  margin-left: 5px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--warn-bg);
+  font-size: 0.72rem;
+  text-decoration: none;
+}
+
+.pt-grid .is-critical abbr {
+  background: var(--danger-bg);
+}
+
+.pt-trend {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pt-trend polyline {
+  fill: none;
+  stroke: var(--brand-2);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.pt-trend circle {
+  fill: var(--brand-2);
+}
+
+/* Attachments and certificates */
+.pt-drop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  padding: 12px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius);
+}
+
+.pt-drop.is-over {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+}
+
+.pt-files > li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+}
+
+.pt-file-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.pt-file-type {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  margin-right: 4px;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.pt-file-type.is-pdf {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.pt-file-type.is-image {
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+
+.pt-view-pdf {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 60vh;
+  border: 0;
+}
+
+.pt-view-img {
+  display: block;
+  max-width: 100%;
+  margin: 0 auto;
+}
+
+.pt-cert-new {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.pt-cert-new .pt-profile {
+  margin-left: auto;
+}
+
+.pt-wordings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+
+.pt-foot-left {
+  margin-right: auto;
+}
+
+.pt-cert {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 18px;
+}
+
+.pt-cert-edit,
+.pt-cert-view {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+.pt-cert-top {
+  display: flex;
+  gap: 10px;
+}
+
+.pt-cert-top label {
+  display: grid;
+  gap: 4px;
+  color: var(--muted);
+}
+
+.pt-cert-top label:first-child {
+  flex: 1;
+}
+
+@media (max-width: 960px) {
+  .pt-cert {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 720px) {
+  .pt-pane {
+    padding: 12px;
+  }
+
+  /* On a phone the papers come first, the details after them. */
+  .pt-cols .pt-history {
+    order: -1;
+  }
+
+  .pt-rx-row,
+  .pt-files > li {
+    flex-wrap: wrap;
+  }
+
+  .pt-rx-row {
+    padding-bottom: 8px;
+  }
+
+  .pt-rx-open {
+    flex: 1 1 100%;
+    padding-bottom: 0;
+  }
+
+  .pt-rx-do {
+    padding-left: 38px;
+  }
+
+  .pt-file-main {
+    flex: 1 1 calc(100% - 60px);
+  }
 }
