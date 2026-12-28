@@ -998,3 +998,11 @@ model AnatomyStructure {
   @@index([tree])
   @@map("anatomy_structures")
 }
+
+/// Maintained by PostgreSQL triggers. Redis cache entries are valid only for the matching revision.
+model CacheRevision {
+  domain   String @id
+  revision String
+
+  @@map("cache_revisions")
+}

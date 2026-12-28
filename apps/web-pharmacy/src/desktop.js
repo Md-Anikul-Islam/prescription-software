@@ -172,7 +172,7 @@ export function mountPharmacyDesktop(apiBase) {
     err.hidden = true;
     out.hidden = true;
     try {
-      const data = await fetch(`${apiBase()}/prescriptions/verify/${encodeURIComponent(code)}`).then(async (r) => {
+      const data = await fetch(`${apiBase()}/prescriptions/verify/${encodeURIComponent(code)}`, { cache: "no-store" }).then(async (r) => {
         if (!r.ok) throw new Error((await r.json()).message || "Invalid code");
         return r.json();
       });

@@ -1,4 +1,7 @@
+import { startUpdates } from "../../shared/updates.mjs";
 import { applyUiLocale, loadLocale, saveLocale, t } from "./i18n.js";
+
+startUpdates("assistant");
 import { mountSectionTips } from "./section-tip.js";
 import { enableVoiceFields, teachNameFix } from "./voice-field.js";
 import { mountAssistantAccounts } from "./accounts-pos.js";
@@ -82,11 +85,21 @@ function applyOrgLocks() {
   });
 }
 
+let orgRequest = 0;
+let orgApplied = 0;
+
 async function loadOrgPublic() {
+  const sequence = ++orgRequest;
   try {
-    const res = await fetch(`${apiBase()}/org/public`, { signal: AbortSignal.timeout(4000) });
+    const signedIn = !!session.token();
+    const url = `${apiBase()}/org/public`;
+    const options = { signal: AbortSignal.timeout(4000), cache: "no-store" };
+    // Signed in: include the clinic's plan, as the doctor panel does.
+    const res = await (signedIn ? session.fetch(url, options) : fetch(url, options));
     if (!res.ok) throw new Error("org public failed");
     const body = await res.json();
+    if (sequence < orgApplied || signedIn !== !!session.token()) return;
+    orgApplied = sequence;
     orgPublic = {
       features: {
         patientRegister: body.features?.patientRegister !== false,
@@ -160,6 +173,7 @@ function showLoggedOut() {
   me = null;
   session.clear();
   goLive();
+  void loadOrgPublic();
   document.getElementById("login").hidden = false;
   document.getElementById("desk").hidden = true;
   const headerUser = document.getElementById("header-user");
@@ -485,6 +499,14 @@ document.getElementById("save-name-spelling")?.addEventListener("click", () => {
   }
   if (msg) msg.textContent = `Spelling saved: “${heard}” → “${wanted}”. Next Mic on this PC will prefer that.`;
 });
+
+// Backup when a live signal is missed or the assistant is not connected.
+window.addEventListener("cos:content-changed", () => void loadOrgPublic());
+window.addEventListener("focus", () => void loadOrgPublic());
+window.addEventListener("online", () => void loadOrgPublic());
+window.setInterval(() => {
+  if (document.visibilityState !== "hidden" && !isLive()) void loadOrgPublic();
+}, 15_000);
 
 refreshUiChrome();
 void loadOrgPublic().then(() => boot());

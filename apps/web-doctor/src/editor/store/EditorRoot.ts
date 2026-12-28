@@ -3,7 +3,8 @@ import { deleteDraft, putDraft } from "../../doctorData/drafts";
 import type { RxContentV2 } from "../content";
 import { staleResults } from "../sections/specialties/forms";
 import { formPatient } from "../sections/specialties/forms/patient";
-import { loadPrefs, savePrefs } from "./editorPrefs";
+import { getItem, subscribeItems } from "../../doctorData/items";
+import { loadPrefs, normalizePrefs, savePrefs } from "./editorPrefs";
 import { EditorUi } from "./EditorUi";
 import { RxDocument } from "./RxDocument";
 import { VisitStore } from "./VisitStore";
@@ -40,11 +41,30 @@ export class EditorRoot {
 
   /** Starts side effects: prefs persistence and draft autosave (O-05). */
   start(): () => void {
+    let saved = JSON.stringify(this.ui.prefs);
     const stopPrefs = reaction(
       () => this.ui.prefs,
-      (prefs) => savePrefs(this.doctorId, prefs),
+      (prefs) => {
+        const json = JSON.stringify(prefs);
+        if (json === saved) return;
+        saved = json;
+        savePrefs(this.doctorId, prefs);
+      },
       { delay: 300 },
     );
+    // Another device changed this doctor's layout. Apply it without writing it back.
+    const stopRemote = subscribeItems(() => {
+      if (this.ui.layoutOpen) return;
+      const item = getItem("prefs", "editor");
+      if (!item?.data) return;
+      const next = normalizePrefs(item.data);
+      const json = JSON.stringify(next);
+      if (json === saved) return;
+      // Keep a local edit that has not been saved yet.
+      if (JSON.stringify(this.ui.prefs) !== saved) return;
+      saved = json;
+      this.ui.applyPrefs(next);
+    });
     // Keep what is written for this patient until it is saved. While a found
     // draft waits for Restore or Discard, it is not overwritten.
     const stopDraft = reaction(
@@ -73,6 +93,7 @@ export class EditorRoot {
     return () => {
       stopResults();
       stopPrefs();
+      stopRemote();
       stopDraft();
     };
   }

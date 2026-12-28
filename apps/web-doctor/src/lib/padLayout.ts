@@ -261,6 +261,7 @@ export function savePadLayoutLocal(layout: PadLayoutV1) {
 
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await authFetch(`${apiBase()}${path}`, {
+    cache: "no-store",
     ...init,
     headers: {
       "Content-Type": "application/json",
@@ -280,24 +281,42 @@ export async function pushPadLayoutToServer(layout: PadLayoutV1) {
   });
 }
 
+const PENDING_KEY = KEY + ".pending";
+let localRevision = 0;
+
 export async function hydratePadLayoutFromServer(): Promise<PadLayoutV1> {
   const local = loadPadLayoutLocal();
   if (!getToken()) return local;
+  const revision = localRevision;
   try {
+    // A layout saved while offline is sent before reading the server copy.
+    if (localStorage.getItem(PENDING_KEY) === "1") {
+      await pushPadLayoutToServer(local);
+      if (revision === localRevision) localStorage.removeItem(PENDING_KEY);
+      return loadPadLayoutLocal();
+    }
     const res = await requestJson<{ padLayout: unknown }>("/doctors/me/pad-layout");
+    if (revision !== localRevision) return loadPadLayoutLocal();
     if (res.padLayout == null) return local;
     const next = normalizePadLayout(res.padLayout);
     localStorage.setItem(KEY, JSON.stringify(next));
     return next;
   } catch {
-    return local;
+    return loadPadLayoutLocal();
   }
 }
 
 export async function savePadLayout(layout: PadLayoutV1): Promise<PadLayoutV1> {
   const next = savePadLayoutLocal(layout);
+  const revision = ++localRevision;
+  try {
+    localStorage.setItem(PENDING_KEY, "1");
+  } catch {
+    /* storage full */
+  }
   try {
     await pushPadLayoutToServer(next);
+    if (revision === localRevision && getToken()) localStorage.removeItem(PENDING_KEY);
   } catch {
     /* offline — local cache kept */
   }

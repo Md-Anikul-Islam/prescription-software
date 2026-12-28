@@ -2,6 +2,8 @@
 
 Written 2026-12-27 against `main` at `24b7a9c`, updated 2026-12-28 as the work landed. Delivery: 2026-12-31. Market launch: January 2027.
 
+> **Current cache behavior (after merge):** caching now uses PostgreSQL revision triggers instead of manual deletion. See [`DEVELOPER.md`](./DEVELOPER.md) 6.4. The cache details below describe the original implementation.
+
 **Start with the status below.** The phases after it are the original plan, ticked off; where they differ from the code, "Different from the plan" and [`DEVELOPER.md`](./DEVELOPER.md) 6.4 and 6.5 are right.
 
 ## Status (2026-12-28)

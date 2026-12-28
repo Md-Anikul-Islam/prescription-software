@@ -21,10 +21,19 @@ server {
     proxy_set_header X-Forwarded-Proto $scheme;
     # Live updates ping every 25 seconds.
     proxy_read_timeout 75s;
+    proxy_buffering off;
   }
 
+  # Vite gives built assets a content hash in their file name.
+  location /assets/ {
+    try_files $uri =404;
+    add_header Cache-Control "public, max-age=31536000, immutable";
+  }
+
+  # HTML and other unversioned files are checked on every visit, so a new
+  # deployment is picked up immediately.
   location / {
     try_files $uri /index.html;
-    add_header Cache-Control "no-cache";
+    add_header Cache-Control "no-store, must-revalidate" always;
   }
 }

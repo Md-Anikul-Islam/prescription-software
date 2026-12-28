@@ -17,6 +17,7 @@ export class RedisService implements OnModuleDestroy {
   /** A subscribed connection cannot run other commands, so it is separate. */
   private readonly subscriber: Redis | null = null;
   private readonly handlers = new Map<string, (message: string) => void>();
+  private readonly reconnected = new Set<() => void>();
 
   constructor() {
     const url = (process.env.REDIS_URL || "").trim();
@@ -28,6 +29,19 @@ export class RedisService implements OnModuleDestroy {
     // null = keep a subscribe waiting until Redis is back, however long that takes.
     this.subscriber = this.open(url, "signals", { maxRetriesPerRequest: null });
     this.subscriber.on("message", (channel: string, message: string) => this.handlers.get(channel)?.(message));
+    let connectedBefore = false;
+    this.subscriber.on("ready", () => {
+      if (connectedBefore) {
+        // Messages sent while disconnected are lost. Tell local devices to reload.
+        setTimeout(() => this.reconnected.forEach((fn) => fn()), 250).unref();
+      }
+      connectedBefore = true;
+    });
+  }
+
+  onSubscriberReconnect(handler: () => void): () => void {
+    this.reconnected.add(handler);
+    return () => void this.reconnected.delete(handler);
   }
 
   private open(url: string, name: string, options: RedisOptions): Redis {

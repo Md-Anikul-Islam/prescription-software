@@ -92,7 +92,7 @@ What to watch:
 ## Path to 200k (checklist)
 
 - [ ] PgBouncer in front of Postgres  
-- [ ] Redis cache for top medicine queries + short TTL  
+- [x] Redis cache for shared medicine searches, validated against PostgreSQL revisions (see `DEVELOPER.md` 6.4)
 - [ ] CDN / static hosting for panels  
 - [ ] Observability: metrics, traces, slow-query log  
 - [ ] Nightly full DGDA import job + ranking preserve  

@@ -7,8 +7,29 @@ import { grouped, retryDelay, sseReader } from "./sse";
  * backup: slow while connected, as before when not.
  */
 
-export type Signal = "queue" | "appointments" | "patients" | "org";
-const ALL: Signal[] = ["queue", "appointments", "patients", "org"];
+export type Signal = "queue" | "appointments" | "patients" | "org" | "catalog" | "layout";
+const ALL: Signal[] = ["queue", "appointments", "patients", "org", "catalog", "layout"];
+
+/** Backup for missed live signals, and for changes made by seeds or scripts. */
+if (typeof window !== "undefined") {
+  window.addEventListener("cos:content-changed", (event) => {
+    const changed = (event as CustomEvent<{ changed?: string[] }>).detail?.changed ?? [];
+    const signals = new Set<Signal>();
+    for (const domain of changed) {
+      if (domain === "api") {
+        signals.add("org");
+        signals.add("catalog");
+        signals.add("layout");
+      } else if (domain === "org") signals.add("org");
+      else if (domain === "billing") {
+        signals.add("org");
+        signals.add("catalog");
+      } else if (domain === "layouts") signals.add("layout");
+      else if (["settings", "medicines", "presets"].includes(domain)) signals.add("catalog");
+    }
+    if (signals.size) reload([...signals]);
+  });
+}
 /** The server pings every 25 seconds. Silence for this long means the connection is dead. */
 const SILENT_MS = 60_000;
 
@@ -81,6 +102,7 @@ export function connectRealtime(chamberId: string | null): () => void {
       });
       if (!res.ok || !res.body) throw new Error(`Live updates: ${res.status}`);
       const read = sseReader((name) => {
+        if (!on || stream !== mine) return;
         if (name === "ready") {
           failures = 0;
           setLive(true);
@@ -99,7 +121,7 @@ export function connectRealtime(chamberId: string | null): () => void {
       /* offline, or live updates are off: polling goes on */
     } finally {
       window.clearTimeout(silence);
-      if (on) {
+      if (on && stream === mine) {
         setLive(false);
         if (getToken()) timer = window.setTimeout(open, retryDelay(failures++));
       }
@@ -108,15 +130,24 @@ export function connectRealtime(chamberId: string | null): () => void {
   const now = () => {
     if (live) return;
     window.clearTimeout(timer);
-    stream?.abort();
+    const previous = stream;
+    stream = null;
+    previous?.abort();
     failures = 0;
     timer = window.setTimeout(open, 0);
   };
 
   void open();
   window.addEventListener("online", now);
+  const resumed = () => {
+    if (document.visibilityState !== "visible") return;
+    if (live) reload(["org", "catalog", "layout"]);
+    else now();
+  };
+  document.addEventListener("visibilitychange", resumed);
   return () => {
     on = false;
+    document.removeEventListener("visibilitychange", resumed);
     window.removeEventListener("online", now);
     window.clearTimeout(timer);
     stream?.abort();

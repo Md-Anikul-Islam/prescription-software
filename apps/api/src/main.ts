@@ -13,6 +13,12 @@ async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
   // Ends live streams and closes connections on a deploy.
   app.enableShutdownHooks();
+  // Browsers and proxies must not reuse API data. Routes that intentionally
+  // cache public files replace this header themselves.
+  app.use((_req: unknown, res: { setHeader(name: string, value: string): void }, next: () => void) => {
+    res.setHeader("Cache-Control", "no-store");
+    next();
+  });
   // Proxies in front of the API (nginx = 1). Rate limits use req.ip, so a wrong number
   // either blocks everyone together or lets callers invent their address.
   app.set("trust proxy", Number(process.env.TRUST_PROXY_HOPS ?? 1));

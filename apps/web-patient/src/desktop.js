@@ -338,7 +338,7 @@ export function mountPatientDesktop(apiBase) {
     box.hidden = true;
     currentRx = null;
     try {
-      const rx = await fetch(`${apiBase()}/prescriptions/share/${encodeURIComponent(token)}`).then(async (r) => {
+      const rx = await fetch(`${apiBase()}/prescriptions/share/${encodeURIComponent(token)}`, { cache: "no-store" }).then(async (r) => {
         if (!r.ok) throw new Error((await r.json()).message || "Not found");
         return r.json();
       });

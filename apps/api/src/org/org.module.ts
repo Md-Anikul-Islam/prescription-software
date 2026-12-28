@@ -50,7 +50,7 @@ import { getActiveClinicSubscription } from "../billing/billing.module";
 import { PrismaService } from "../prisma/prisma.service";
 import { RealtimeService } from "../realtime/realtime.service";
 import { topic } from "../realtime/signals";
-import { forget, remember } from "../common/shared-cache";
+import { remember } from "../common/shared-cache";
 import {
   clearSponsorImage,
   isAllowedSponsorMime,
@@ -752,8 +752,7 @@ class OrgController {
         create: { key: KEY, value: healed },
         update: { value: healed },
       });
-      await forget(CONTROLS_CACHE);
-    this.realtime.publish([topic.all], "org");
+      this.realtime.publish([topic.all], "org");
       return healed;
     }
     return {
@@ -921,7 +920,6 @@ class OrgController {
       create: { key: KEY, value: next },
       update: { value: next },
     });
-    await forget(CONTROLS_CACHE);
     this.realtime.publish([topic.all], "org");
 
     await this.prisma.auditLog.create({
@@ -954,7 +952,6 @@ class OrgController {
       create: { key: KEY, value: next },
       update: { value: next },
     });
-    await forget(CONTROLS_CACHE);
     this.realtime.publish([topic.all], "org");
     await this.prisma.auditLog.create({
       data: {
@@ -1014,7 +1011,6 @@ class OrgController {
       create: { key: KEY, value: next },
       update: { value: next },
     });
-    await forget(CONTROLS_CACHE);
     this.realtime.publish([topic.all], "org");
     await this.prisma.auditLog.create({
       data: {
@@ -1062,7 +1058,7 @@ export class OrgModule {}
 
 export async function loadOrgControls(prisma: PrismaService): Promise<OrgControls> {
   // Read by every write request, and changed rarely.
-  const row = await remember(CONTROLS_CACHE, () => 30, () => prisma.orgSetting.findUnique({ where: { key: KEY }, select: { value: true } }));
+  const row = await remember(CONTROLS_CACHE, () => 300, () => prisma.orgSetting.findUnique({ where: { key: KEY }, select: { value: true } }), { db: prisma, domains: ["org"] });
   return asControls(row?.value);
 }
 

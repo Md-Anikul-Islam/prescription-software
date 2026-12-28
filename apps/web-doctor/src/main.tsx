@@ -1,4 +1,7 @@
+import { startUpdates } from "../../shared/updates.mjs";
 import { StrictMode } from "react";
+
+startUpdates("doctor");
 import { createRoot } from "react-dom/client";
 import { HashRouter } from "react-router-dom";
 import App from "./App";

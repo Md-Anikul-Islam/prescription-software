@@ -133,11 +133,18 @@ class BillingController {
   /** Public catalog of active plans. */
   @Get("plans")
   async listPublicPlans() {
-    const rows = await this.prisma.subscriptionPlan.findMany({
-      where: { isActive: true },
-      orderBy: [{ sortOrder: "asc" }, { priceBdt: "asc" }],
-    });
-    return rows.map(publicPlan);
+    return remember(
+      "billing:public-plans",
+      () => 300,
+      async () => {
+        const rows = await this.prisma.subscriptionPlan.findMany({
+          where: { isActive: true },
+          orderBy: [{ sortOrder: "asc" }, { priceBdt: "asc" }],
+        });
+        return rows.map(publicPlan);
+      },
+      { db: this.prisma, domains: ["billing"] },
+    );
   }
 
   @Get("plans/all")
@@ -347,7 +354,11 @@ export async function getActiveClinicSubscription(
   clinicId: string | null | undefined
 ) {
   if (!clinicId) return null;
-  return remember(planKeys.active(clinicId), planSeconds, () => loadActivePlan(prisma, clinicId));
+  return remember(planKeys.active(clinicId), planSeconds, () => loadActivePlan(prisma, clinicId), {
+    db: prisma,
+    domains: ["billing"],
+    valid: (sub) => sub.currentPeriodEnd == null || sub.currentPeriodEnd.getTime() > Date.now(),
+  });
 }
 
 async function loadActivePlan(prisma: PrismaService, clinicId: string) {
@@ -372,7 +383,23 @@ export async function getClinicSubscriptionForLogin(
   clinicId: string | null | undefined
 ) {
   if (!clinicId) return null;
-  return remember(planKeys.login(clinicId), planSeconds, () => loadLoginPlan(prisma, clinicId));
+  return remember(
+    planKeys.login(clinicId),
+    (sub) =>
+      sub.status === SubscriptionStatus.PENDING || sub.status === SubscriptionStatus.PAST_DUE
+        ? 300
+        : planSeconds(sub),
+    () => loadLoginPlan(prisma, clinicId),
+    {
+      db: prisma,
+      domains: ["billing"],
+      valid: (sub) =>
+        sub.status === SubscriptionStatus.PENDING ||
+        sub.status === SubscriptionStatus.PAST_DUE ||
+        sub.currentPeriodEnd == null ||
+        sub.currentPeriodEnd.getTime() > Date.now(),
+    },
+  );
 }
 
 async function loadLoginPlan(prisma: PrismaService, clinicId: string) {

@@ -43,6 +43,7 @@ let medsVersion: string | null = null;
 let specialty = "";
 let status: CatalogStatus = { state: "idle", message: "", terms: 0, medicines: 0, updatedAt: null, busy: false };
 let running: Promise<void> | null = null;
+let followUp: Promise<void> | null = null;
 let timer: number | null = null;
 const listeners = new Set<() => void>();
 
@@ -138,6 +139,22 @@ async function refresh() {
 }
 
 /** Starts (or refreshes) the catalogue for the signed-in doctor. Safe to call often. */
+/** Refreshes after a change, even if another catalogue refresh is already running. */
+export function refreshCatalogAfterChange(): Promise<void> {
+  if (running) {
+    if (!followUp) {
+      followUp = running
+        .catch(() => undefined)
+        .then(() => {
+          followUp = null;
+          return startCatalog(specialty);
+        });
+    }
+    return followUp;
+  }
+  return startCatalog(specialty);
+}
+
 export function startCatalog(doctorSpecialty: string | undefined | null): Promise<void> {
   const spec = String(doctorSpecialty ?? "");
   if (spec !== specialty) {
