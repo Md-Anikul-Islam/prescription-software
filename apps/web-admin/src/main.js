@@ -1,6 +1,10 @@
+import { startUpdates } from "../../shared/updates.mjs";
 import { controlsCopy, getAdminLang, setAdminLang } from "./controls-i18n.js";
+
+startUpdates("admin");
 import { openChamberPrint } from "./chamber-print.js";
 import { renderPresets } from "./presets.js";
+import { createSession } from "../../shared/session.mjs";
 
 /** Read at call time — Electron injects CLINICAL_OS_API_URL after first paint. */
 function apiBase() {
@@ -46,8 +50,9 @@ const BUILD_KEY = "cos.admin.build";
   }
 })();
 
+const session = createSession({ app: "admin", tokenKey: "cos.admin.token", apiBase, onSignedOut: () => signedOut() });
+
 const state = {
-  token: localStorage.getItem("cos.admin.token") || "",
   user: null,
   lang: getAdminLang(),
 };
@@ -158,19 +163,22 @@ async function refreshSyncBadge() {
 refreshSyncBadge();
 setInterval(refreshSyncBadge, 8000);
 
+function signedOut() {
+  session.clear();
+  state.user = null;
+  resetAdminViews();
+  showApp(false);
+}
+
 async function api(path, options = {}) {
   const headers = {
     "Content-Type": "application/json",
     ...(options.headers || {}),
   };
-  if (state.token) headers.Authorization = `Bearer ${state.token}`;
-  const res = await fetch(`${apiBase()}${path}`, { ...options, headers, cache: "no-store" });
-  if (res.status === 401 && !String(path).startsWith("/auth/login")) {
-    state.token = "";
-    state.user = null;
-    localStorage.removeItem("cos.admin.token");
-    if (typeof resetAdminViews === "function") resetAdminViews();
-    if (typeof showApp === "function") showApp(false);
+  const login = String(path).startsWith("/auth/login");
+  const res = await (login ? fetch : session.fetch)(`${apiBase()}${path}`, { ...options, headers, cache: "no-store" });
+  if (res.status === 401 && !login) {
+    signedOut();
     throw new Error("Session expired — sign in again");
   }
   if (!res.ok) {
@@ -193,15 +201,9 @@ async function api(path, options = {}) {
 
 /** Multipart upload — do not set Content-Type (browser sets boundary). */
 async function apiUpload(path, formData) {
-  const headers = {};
-  if (state.token) headers.Authorization = `Bearer ${state.token}`;
-  const res = await fetch(`${apiBase()}${path}`, { method: "POST", headers, body: formData });
+  const res = await session.fetch(`${apiBase()}${path}`, { method: "POST", body: formData });
   if (res.status === 401) {
-    state.token = "";
-    state.user = null;
-    localStorage.removeItem("cos.admin.token");
-    if (typeof resetAdminViews === "function") resetAdminViews();
-    if (typeof showApp === "function") showApp(false);
+    signedOut();
     throw new Error("Session expired — sign in again");
   }
   if (!res.ok) {
@@ -470,10 +472,11 @@ function resetAdminViews() {
 }
 
 async function bootSession() {
-  if (!state.token) return showApp(false);
+  if (!session.token()) return showApp(false);
   try {
     state.user = await api("/auth/me");
     if (!["SUPER_ADMIN", "ADMIN"].includes(state.user.role)) {
+      session.logout();
       throw new Error("Admin role required");
     }
     document.getElementById("whoami").textContent = `${state.user.fullName} · ${state.user.role}`;
@@ -508,10 +511,9 @@ async function bootSession() {
       }
     }
   } catch (err) {
-    state.token = "";
-    localStorage.removeItem("cos.admin.token");
-    resetAdminViews();
-    showApp(false);
+    // The server could not be reached: still signed in, so try again.
+    if (session.token()) setTimeout(() => void bootSession(), 5000);
+    else signedOut();
     const errEl = document.getElementById("login-error");
     if (errEl && err.message) {
       errEl.textContent = err.message;
@@ -531,10 +533,11 @@ document.getElementById("login-form").addEventListener("submit", async (e) => {
       body: JSON.stringify({
         email: fd.get("email"),
         password: fd.get("password"),
+        ...session.loginFields(),
       }),
+      credentials: "include",
     });
-    state.token = data.accessToken;
-    localStorage.setItem("cos.admin.token", state.token);
+    await session.save(data);
     await bootSession();
   } catch (err) {
     errEl.textContent = err.message;
@@ -543,11 +546,8 @@ document.getElementById("login-form").addEventListener("submit", async (e) => {
 });
 
 document.getElementById("logout").addEventListener("click", () => {
-  state.token = "";
-  state.user = null;
-  localStorage.removeItem("cos.admin.token");
-  resetAdminViews();
-  showApp(false);
+  session.logout();
+  signedOut();
 });
 
 document.querySelectorAll("aside .nav").forEach((btn) => {
@@ -578,6 +578,64 @@ document.querySelectorAll("aside .nav").forEach((btn) => {
     if (view === "audit") await renderAudit();
   });
 });
+
+// Keep the open admin view current without overwriting unsaved edits.
+(function watchAdminChanges() {
+  const relevant = new Set(["dashboard", "pharma", "controls", "plans", "subscriptions", "medicines", "presets", "chambers"]);
+  const dirty = new Set();
+  const currentView = () => document.querySelector("aside .nav.active")?.dataset.view || "";
+  const removeNotice = () => document.getElementById("cos-admin-data-notice")?.remove();
+
+  document.querySelector("main")?.addEventListener("input", () => dirty.add(currentView()));
+  document.querySelector("main")?.addEventListener("change", () => dirty.add(currentView()));
+  document.querySelectorAll("aside .nav").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      dirty.delete(btn.dataset.view);
+      removeNotice();
+    }, true);
+  });
+
+  window.addEventListener("cos:content-changed", () => {
+    if (!state.user || document.getElementById("app-view")?.hidden) return;
+    const view = currentView();
+    if (!relevant.has(view)) return;
+    const root = document.getElementById(`view-${view}`);
+    const active = document.activeElement;
+    const editing =
+      root &&
+      active &&
+      root.contains(active) &&
+      (active.matches("input, textarea, select") || active.isContentEditable);
+    const nav = document.querySelector(`aside .nav[data-view="${view}"]`);
+    if (!nav) return;
+    if (!dirty.has(view) && !editing) {
+      nav.click();
+      return;
+    }
+    if (document.getElementById("cos-admin-data-notice")) return;
+    const notice = document.createElement("div");
+    notice.id = "cos-admin-data-notice";
+    notice.setAttribute("role", "status");
+    notice.style.cssText =
+      "position:fixed;left:16px;bottom:16px;z-index:10000;display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:8px;background:#fff;color:#123c32;border:1px solid #b7d5cb;box-shadow:0 6px 20px rgba(0,0,0,.15);font:14px system-ui,sans-serif";
+    const text = document.createElement("span");
+    text.textContent = "Data changed on the server.";
+    const refresh = document.createElement("button");
+    refresh.type = "button";
+    refresh.textContent = "Refresh view";
+    refresh.addEventListener("click", () => {
+      const current = document.querySelector("aside .nav.active");
+      removeNotice();
+      current?.click();
+    });
+    const dismiss = document.createElement("button");
+    dismiss.type = "button";
+    dismiss.textContent = "Dismiss";
+    dismiss.addEventListener("click", removeNotice);
+    notice.append(text, refresh, dismiss);
+    document.body.appendChild(notice);
+  });
+})();
 
 const PLAN_FEATURE_KEYS = [
   "helper",
@@ -3125,6 +3183,11 @@ async function renderDashboard() {
           <div class="v">${c.openConflicts ?? "—"}</div>
           <p class="hint">Sync-এ local ও cloud কপি আলাদা হয়ে গেলে এখানে count ওঠে। Sync conflicts পেজে Keep local / Use cloud দিয়ে resolve করুন। Unresolved sync mismatches waiting for an admin decision.</p>
         </article>
+        ${ops?.failedMessages ? `<article class="dash-kpi">
+          <div class="k">Unsent messages · না-পাঠানো মেসেজ</div>
+          <div class="v">${ops.failedMessages.count}</div>
+          <p class="hint">${ops.failedMessages.latest[0] ? `Shared prescriptions that failed after several tries. Latest (${escHtml(ops.failedMessages.latest[0].channel)}): ${escHtml(ops.failedMessages.latest[0].reason)}` : "Shared prescriptions that could not be sent after several tries."}</p>
+        </article>` : ""}
       </div>
       <div class="dash-med-reveal" id="dash-med-reveal">
         ${

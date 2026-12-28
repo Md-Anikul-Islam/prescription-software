@@ -34,28 +34,12 @@ import { RolesGuard } from "../auth/roles.guard";
 import { assertChamberAccess as assertClinicChamberAccess, clinicChamberWhere } from "../common/clinic-scope";
 import { clinicDay } from "../appointments/follow-up";
 import { PrismaService } from "../prisma/prisma.service";
-
-/** Per-chamber calendar-day: is the assigned assistant at the desk? */
-const ASSISTANT_PRESENCE_KEY = "clinic.assistantPresence.v1";
-
-type PresenceStore = Record<string, { date: string; present: boolean }>;
+import { RealtimeService } from "../realtime/realtime.service";
 
 type AssignedAssistant = { id: string; fullName: string };
 
 function todayKey(now = new Date()): string {
   return clinicDay(now);
-}
-
-function asPresenceStore(raw: unknown): PresenceStore {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
-  const out: PresenceStore = {};
-  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
-    if (!v || typeof v !== "object" || Array.isArray(v)) continue;
-    const row = v as { date?: unknown; present?: unknown };
-    if (typeof row.date !== "string" || typeof row.present !== "boolean") continue;
-    out[k] = { date: row.date, present: row.present };
-  }
-  return out;
 }
 
 class ListChambersDto {
@@ -184,31 +168,22 @@ function asGeoPatch(dto: {
 @Controller("chambers")
 @UseGuards(JwtAuthGuard, RolesGuard)
 class ChambersController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly realtime: RealtimeService,
+  ) {}
 
   private async assertChamberAccess(user: User, chamberId: string) {
     await assertClinicChamberAccess(this.prisma, user, chamberId);
   }
 
-  private async loadPresenceStore(): Promise<PresenceStore> {
-    const row = await this.prisma.orgSetting.findUnique({
-      where: { key: ASSISTANT_PRESENCE_KEY },
+  /** Chambers whose assistant is marked absent today. Present is the default. */
+  private async absentToday(chamberIds: string[]): Promise<Set<string>> {
+    const rows = await this.prisma.assistantPresence.findMany({
+      where: { chamberId: { in: chamberIds }, date: todayKey(), present: false },
+      select: { chamberId: true },
     });
-    return asPresenceStore(row?.value);
-  }
-
-  private async savePresenceStore(store: PresenceStore): Promise<void> {
-    await this.prisma.orgSetting.upsert({
-      where: { key: ASSISTANT_PRESENCE_KEY },
-      create: { key: ASSISTANT_PRESENCE_KEY, value: store },
-      update: { value: store },
-    });
-  }
-
-  private presentTodayFromStore(store: PresenceStore, chamberId: string): boolean {
-    const row = store[chamberId];
-    if (!row || row.date !== todayKey()) return true; // default present when unset today
-    return row.present;
+    return new Set(rows.map((r) => r.chamberId));
   }
 
   private async assistantsByChamber(
@@ -253,9 +228,9 @@ class ChambersController {
     >
   > {
     const ids = chambers.map((c) => c.id);
-    const [hasSet, store] = await Promise.all([
+    const [hasSet, absent] = await Promise.all([
       this.chambersWithAssistants(ids),
-      this.loadPresenceStore(),
+      this.absentToday(ids),
     ]);
     const date = todayKey();
     return chambers.map((c) => {
@@ -263,7 +238,7 @@ class ChambersController {
       return {
         ...c,
         hasAssistant,
-        assistantPresentToday: hasAssistant ? this.presentTodayFromStore(store, c.id) : false,
+        assistantPresentToday: hasAssistant && !absent.has(c.id),
         assistantPresenceDate: date,
       };
     });
@@ -395,9 +370,9 @@ class ChambersController {
       throw new NotFoundException("Chamber not found");
     }
     const date = todayKey();
-    const store = await this.loadPresenceStore();
-    store[id] = { date, present: body.present };
-    await this.savePresenceStore(store);
+    const { present } = body;
+    await this.prisma.assistantPresence.upsert({ where: { chamberId: id }, create: { chamberId: id, date, present }, update: { date, present } });
+    this.realtime.queueChanged(id);
     await this.prisma.auditLog.create({
       data: {
         actorId: req.user.id,

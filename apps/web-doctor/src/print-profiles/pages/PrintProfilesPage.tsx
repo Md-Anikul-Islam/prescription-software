@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../lib/auth";
+import { onSignal } from "../../lib/realtime";
 import { useToast } from "../../lib/toast";
 import { createProfile, deleteProfile, listProfiles, setDefaultProfile } from "../api";
 import { SheetPreview } from "../components/SheetPreview";
@@ -39,6 +40,7 @@ export function PrintProfilesPage() {
   useEffect(() => {
     setProfiles(null);
     void load();
+    return onSignal(["layout"], () => void load());
   }, [load]);
 
   async function run(action: () => Promise<unknown>, done?: string) {

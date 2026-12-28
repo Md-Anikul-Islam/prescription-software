@@ -24,6 +24,8 @@ import { PrescriptionsModule } from "./prescriptions/prescriptions.module";
 import { PresetsModule } from "./presets/presets.module";
 import { PrintProfilesModule } from "./print-profiles/print-profiles.module";
 import { PrismaModule } from "./prisma/prisma.module";
+import { RealtimeModule } from "./realtime/realtime.module";
+import { RedisModule } from "./redis/redis.module";
 import { QueueModule } from "./queue/queue.module";
 import { LabsModule } from "./labs/labs.module";
 import { ReleasesModule } from "./releases/releases.module";
@@ -35,6 +37,8 @@ import { VisitFeesModule } from "./visit-fees/visit-fees.module";
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
     PrismaModule,
+    RedisModule,
+    RealtimeModule,
     AuthModule,
     UsersModule,
     DoctorsModule,

@@ -3,6 +3,7 @@ import { Prisma, type User } from "@prisma/client";
 import { randomUUID } from "node:crypto";
 import { gzipSync } from "node:zlib";
 import { PrismaService } from "../prisma/prisma.service";
+import { cacheKey, remember } from "../common/shared-cache";
 import { assertDoseRule, doseRuleProblem, overwriteDoseRule, patchDoseRule, readDoseRule, type DoseRule, type DoseRuleInput } from "./dose-rules";
 import { cleanGroupItems } from "./group-items";
 import { csvChanges, mergeTermMeta, parseTermsCsv, termCsvKey, termsToCsv, type TermCsvRow } from "./term-csv";
@@ -265,7 +266,11 @@ export class PresetsService {
   // Admin list / edit
   // ---------------------------------------------------------------------------
 
-  async summary() {
+  summary() {
+    return remember("presets:summary", () => 300, () => this.loadSummary(), { db: this.prisma, domains: ["presets"] });
+  }
+
+  private async loadSummary() {
     const rows = await this.prisma.clinicalTerm.groupBy({
       by: ["section", "specialty", "isActive"],
       _count: { _all: true },
@@ -531,15 +536,23 @@ export class PresetsService {
   }
 
   async listGroups(q: { section?: string; specialty?: string }) {
-    const rows = await this.prisma.presetGroup.findMany({
-      where: {
-        ...(q.section ? { section: q.section } : {}),
-        ...(q.specialty !== undefined && q.specialty !== "*" ? { specialty: normSpecialty(q.specialty) } : {}),
+    const specialty = q.specialty !== undefined && q.specialty !== "*" ? normSpecialty(q.specialty) : undefined;
+    return remember(
+      cacheKey("presets:groups", { section: q.section || null, specialty: specialty ?? null }),
+      () => 300,
+      async () => {
+        const rows = await this.prisma.presetGroup.findMany({
+          where: {
+            ...(q.section ? { section: q.section } : {}),
+            ...(specialty !== undefined ? { specialty } : {}),
+          },
+          orderBy: [{ score: "desc" }, { nameKey: "asc" }],
+          take: 500,
+        });
+        return rows.map(jsonRev);
       },
-      orderBy: [{ score: "desc" }, { nameKey: "asc" }],
-      take: 500,
-    });
-    return rows.map(jsonRev);
+      { db: this.prisma, domains: ["presets"] },
+    );
   }
 
   async createGroup(
@@ -659,8 +672,13 @@ export class PresetsService {
   }
 
   async activeDoseRules(): Promise<DoseRule[]> {
-    const all = await this.loadDoseRules();
-    return all.filter((r) => r.isActive);
+    // Writes use loadDoseRules() directly from PostgreSQL.
+    return remember(
+      "settings:active-dose-rules",
+      () => 300,
+      async () => (await this.loadDoseRules()).filter((r) => r.isActive),
+      { db: this.prisma, domains: ["settings"] },
+    );
   }
 
   async createDoseRule(user: User, b: DoseRuleInput) {
@@ -738,8 +756,11 @@ export class PresetsService {
   // Clinical settings (follow-up days, vitals list, ranking weights)
   // ---------------------------------------------------------------------------
 
-  async getClinicalSettings(): Promise<ClinicalSettings> {
-    const row = await this.prisma.orgSetting.findUnique({ where: { key: CLINICAL_SETTINGS_KEY } });
+  async getClinicalSettings(fresh = false): Promise<ClinicalSettings> {
+    const load = () => this.prisma.orgSetting.findUnique({ where: { key: CLINICAL_SETTINGS_KEY } });
+    const row = fresh
+      ? await load()
+      : await remember("settings:clinical", () => 300, load, { db: this.prisma, domains: ["settings"] });
     const raw = (row?.value && typeof row.value === "object" ? row.value : {}) as Partial<ClinicalSettings>;
     const followUpDays =
       Array.isArray(raw.followUpDays) && raw.followUpDays.length
@@ -776,7 +797,7 @@ export class PresetsService {
     user: User,
     b: { followUpDays?: number[]; vitals?: VitalDef[]; rankingWeights?: Partial<RankingWeights> },
   ): Promise<ClinicalSettings> {
-    const cur = await this.getClinicalSettings();
+    const cur = await this.getClinicalSettings(true);
     const followUpDays =
       b.followUpDays !== undefined
         ? [...new Set(b.followUpDays.map((n) => Math.floor(Number(n))).filter((n) => Number.isFinite(n) && n >= 1 && n <= 365))].sort((a, b) => a - b)

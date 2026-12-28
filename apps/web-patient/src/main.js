@@ -1,4 +1,7 @@
+import { startUpdates } from "../../shared/updates.mjs";
 import { downloadPrescriptionPdf } from "./pdf.js";
+
+startUpdates("patient");
 import {
   accentColor,
   escapeHtml,
@@ -171,7 +174,7 @@ if (!desktopPanel) {
     currentRx = null;
     setActionsEnabled(false);
     try {
-      const rx = await fetch(`${apiBase()}/prescriptions/share/${encodeURIComponent(token)}`).then(
+      const rx = await fetch(`${apiBase()}/prescriptions/share/${encodeURIComponent(token)}`, { cache: "no-store" }).then(
         async (r) => {
           if (!r.ok) throw new Error((await r.json()).message || "Not found");
           return r.json();

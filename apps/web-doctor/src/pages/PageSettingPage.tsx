@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SectionTip } from "../components/SectionTip";
 import { useAuth } from "../lib/auth";
+import { onSignal } from "../lib/realtime";
 import { useLocale, useT } from "../lib/i18n";
 import { buildPayload, renderToHost } from "../lib/padPrint";
 import {
@@ -195,13 +196,28 @@ export function PageSettingPage() {
   const [dragId, setDragId] = useState<PadBlockId | null>(null);
   const previewRef = useRef<HTMLDivElement | null>(null);
 
+  const loadedLayout = useRef<string | null>(null);
   useEffect(() => {
     let cancelled = false;
-    void hydratePadLayoutFromServer().then((next) => {
-      if (!cancelled) setLayout(next);
-    });
+    let sequence = 0;
+    const load = () => {
+      const mine = ++sequence;
+      void hydratePadLayoutFromServer().then((next) => {
+        if (cancelled || mine !== sequence) return;
+        const previous = loadedLayout.current;
+        loadedLayout.current = JSON.stringify(next);
+        setLayout((current) => {
+          // Preserve edits the doctor has not saved on this page.
+          if (previous !== null && JSON.stringify(current) !== previous) return current;
+          return next;
+        });
+      });
+    };
+    load();
+    const stop = onSignal(["layout"], load);
     return () => {
       cancelled = true;
+      stop();
     };
   }, []);
 
@@ -298,6 +314,7 @@ export function PageSettingPage() {
     setSaving(true);
     try {
       const next = await savePadLayout(layout);
+      loadedLayout.current = JSON.stringify(next);
       setLayout(next);
       toast("Page setting saved", "ok");
     } catch (ex) {
@@ -310,7 +327,8 @@ export function PageSettingPage() {
   const onReset = async () => {
     const next = defaultPadLayout();
     setLayout(next);
-    await savePadLayout(next);
+    const saved = await savePadLayout(next);
+    loadedLayout.current = JSON.stringify(saved);
     toast("Reset to default BD pad layout", "ok");
   };
 

@@ -1,3 +1,7 @@
+import { startUpdates } from "../../shared/updates.mjs";
+
+startUpdates("store");
+
 /** Read at call time — Electron injects CLINICAL_OS_API_URL after first paint. */
 function apiBase() {
   if (typeof window !== "undefined" && window.CLINICAL_OS_API_URL) {
@@ -300,6 +304,19 @@ document.getElementById("pay-now")?.addEventListener("click", async () => {
   } catch (err) {
     setMsg(msg, err.message, "err");
   }
+});
+
+window.addEventListener("cos:content-changed", (event) => {
+  const changed = event.detail?.changed || [];
+  if (!changed.some((d) => ["api", "org", "billing"].includes(d))) return;
+  const select = document.getElementById("plan-select");
+  const selected = select?.value || "";
+  void loadRelease();
+  void loadPlans().then(() => {
+    if (select && selected && [...select.options].some((o) => o.value === selected)) {
+      select.value = selected;
+    }
+  });
 });
 
 showPayReturn();

@@ -48,6 +48,9 @@ import {
 } from "../billing/plan-features";
 import { getActiveClinicSubscription } from "../billing/billing.module";
 import { PrismaService } from "../prisma/prisma.service";
+import { RealtimeService } from "../realtime/realtime.service";
+import { topic } from "../realtime/signals";
+import { remember } from "../common/shared-cache";
 import {
   clearSponsorImage,
   isAllowedSponsorMime,
@@ -658,7 +661,10 @@ function asControls(raw: unknown): OrgControls {
 
 @Controller("org")
 class OrgController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly realtime: RealtimeService,
+  ) {}
 
   /** Public branding + feature flags for doctor/assistant panels.
    * Optional Bearer JWT: sponsor filtered to doctor; features ANDed with clinic plan. */
@@ -666,8 +672,7 @@ class OrgController {
   @Header("Cache-Control", "no-store")
   @UseGuards(OptionalJwtAuthGuard)
   async getPublic(@Req() req: { user?: User | null }) {
-    const row = await this.prisma.orgSetting.findUnique({ where: { key: KEY } });
-    const controls = asControls(row?.value);
+    const controls = await loadOrgControls(this.prisma);
     const orgFeatures: PlanFeatures = {
       helper: controls.helperEnabled,
       helperDiagnose: controls.helperDiagnoseEnabled,
@@ -747,6 +752,7 @@ class OrgController {
         create: { key: KEY, value: healed },
         update: { value: healed },
       });
+      this.realtime.publish([topic.all], "org");
       return healed;
     }
     return {
@@ -914,6 +920,7 @@ class OrgController {
       create: { key: KEY, value: next },
       update: { value: next },
     });
+    this.realtime.publish([topic.all], "org");
 
     await this.prisma.auditLog.create({
       data: {
@@ -945,6 +952,7 @@ class OrgController {
       create: { key: KEY, value: next },
       update: { value: next },
     });
+    this.realtime.publish([topic.all], "org");
     await this.prisma.auditLog.create({
       data: {
         actorId: req.user.id,
@@ -1003,6 +1011,7 @@ class OrgController {
       create: { key: KEY, value: next },
       update: { value: next },
     });
+    this.realtime.publish([topic.all], "org");
     await this.prisma.auditLog.create({
       data: {
         actorId: req.user.id,
@@ -1048,9 +1057,12 @@ class OrgController {
 export class OrgModule {}
 
 export async function loadOrgControls(prisma: PrismaService): Promise<OrgControls> {
-  const row = await prisma.orgSetting.findUnique({ where: { key: KEY } });
+  // Read by every write request, and changed rarely.
+  const row = await remember(CONTROLS_CACHE, () => 300, () => prisma.orgSetting.findUnique({ where: { key: KEY }, select: { value: true } }), { db: prisma, domains: ["org"] });
   return asControls(row?.value);
 }
+
+const CONTROLS_CACHE = "org:controls";
 
 /** Org kill-switches ANDed with the caller's active clinic plan (when applicable). */
 export async function loadEffectiveOrgControls(

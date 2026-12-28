@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { updateMyProfile } from "../api/client";
+import { DevicesCard } from "../components/DevicesCard";
 import { useAuth } from "../lib/auth";
 import { useT } from "../lib/i18n";
 import { useToast } from "../lib/toast";
@@ -178,6 +179,8 @@ export function ProfilePage() {
           </button>
         </div>
       </form>
+
+      <DevicesCard />
     </div>
   );
 }

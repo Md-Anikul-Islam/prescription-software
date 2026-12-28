@@ -1,4 +1,4 @@
-import { apiBase, getSession, getToken } from "../api/client";
+import { apiBase, authFetch, getSession } from "../api/client";
 import type { Bind } from "../catalog/medicineOrder";
 
 export type OrgSponsor = {
@@ -95,6 +95,9 @@ function storedBinds(): Bind[] {
 
 let cached: OrgPublic | null = null;
 let orgPublicVersion = 0;
+let requestSequence = 0;
+let appliedSequence = 0;
+let cacheGeneration = 0;
 const listeners = new Set<() => void>();
 
 export function getOrgPublicCached(): OrgPublic {
@@ -132,6 +135,8 @@ export function applyOrgBrand(brand: OrgPublic["brand"]) {
 /** Drop in-memory org cache (call on logout / doctor switch). */
 export function clearOrgPublicCache() {
   cached = null;
+  cacheGeneration += 1;
+  appliedSequence = requestSequence;
   notifyOrgPublic();
 }
 
@@ -180,16 +185,13 @@ function orgSignature(o: OrgPublic): string {
 export async function loadOrgPublic(): Promise<OrgPublic> {
   const bases = resolveOrgApiBases();
   let lastErr: unknown;
-  const prevSig = cached ? orgSignature(cached) : "";
+  const sequence = ++requestSequence;
+  const generation = cacheGeneration;
   for (const base of bases) {
     try {
-      const token = getToken();
-      const headers: Record<string, string> = {};
-      if (token) headers.Authorization = `Bearer ${token}`;
-      const res = await fetch(`${base}/org/public?_=${Date.now()}`, {
+      const res = await authFetch(`${base}/org/public?_=${Date.now()}`, {
         signal: AbortSignal.timeout(4000),
         cache: "no-store",
-        headers,
       });
       if (!res.ok) throw new Error(`org public failed (${res.status})`);
       const body = (await res.json()) as Partial<OrgPublic> & {
@@ -197,6 +199,12 @@ export async function loadOrgPublic(): Promise<OrgPublic> {
         brand?: Partial<OrgPublic["brand"]>;
         sponsor?: unknown;
       };
+      // An older request must not replace a newer answer or restore data after sign-out.
+      if (generation !== cacheGeneration || sequence < appliedSequence) {
+        return cached || { ...DEFAULTS, pharmaBinds: storedBinds() };
+      }
+      appliedSequence = sequence;
+      const prevSig = cached ? orgSignature(cached) : "";
       cached = {
         brand: {
           color: body.brand?.color || DEFAULTS.brand.color,
@@ -236,6 +244,9 @@ export async function loadOrgPublic(): Promise<OrgPublic> {
   }
   // Keep last good cache if we already loaded once; don't wipe locks on a blip.
   if (cached) return cached;
+  if (generation !== cacheGeneration || sequence < appliedSequence) {
+    return { ...DEFAULTS, pharmaBinds: storedBinds() };
+  }
   void lastErr;
   cached = { ...DEFAULTS, pharmaBinds: storedBinds() };
   applyOrgBrand(DEFAULTS.brand);

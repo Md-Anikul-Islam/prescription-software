@@ -94,6 +94,11 @@ export class EditorUi {
 
   // --- layout drawer ----------------------------------------------------------
 
+  applyPrefs(prefs: EditorPrefs) {
+    this.layout = prefs.layout;
+    this.lastTab = prefs.lastTab;
+  }
+
   setLayoutOpen(open: boolean) {
     this.layoutOpen = open;
     if (open) {

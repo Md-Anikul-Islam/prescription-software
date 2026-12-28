@@ -10,13 +10,17 @@ import {
   Put,
   Query,
   Req,
+  Res,
   UseGuards,
 } from "@nestjs/common";
 import { Prisma, Role, User } from "@prisma/client";
+import type { Response } from "express";
 import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsObject, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, ValidateIf } from "class-validator";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { Roles } from "../auth/roles.decorator";
 import { RolesGuard } from "../auth/roles.guard";
+import { RealtimeService } from "../realtime/realtime.service";
+import { topic } from "../realtime/signals";
 import { VISIT_TYPES } from "./queue-rules";
 import { QUEUE_STATUSES, QueueService } from "./queue.service";
 
@@ -156,7 +160,16 @@ class QueueController {
 /** The waiting-room screen. No login: the key in the link is the permission, and it only reads. */
 @Controller("queue-screen")
 class QueueScreenController {
-  constructor(private readonly queue: QueueService) {}
+  constructor(
+    private readonly queue: QueueService,
+    private readonly realtime: RealtimeService,
+  ) {}
+
+  /** No login, like the screen itself, so it only ever says "the queue changed". */
+  @Get(":key/events")
+  async events(@Param("key") key: string, @Res() res: Response) {
+    this.realtime.stream(res, [topic.chamber(await this.queue.screenChamber(key))], { only: ["queue"] });
+  }
 
   @Get(":key")
   screen(@Param("key") key: string) {

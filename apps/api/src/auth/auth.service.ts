@@ -4,7 +4,6 @@ import {
   Injectable,
   UnauthorizedException,
 } from "@nestjs/common";
-import { JwtService } from "@nestjs/jwt";
 import { Prisma, Role, SubscriptionStatus } from "@prisma/client";
 import * as bcrypt from "bcryptjs";
 import {
@@ -13,20 +12,23 @@ import {
 } from "../billing/billing.module";
 import { inviteCode } from "../billing/plan-features";
 import { hashCheckoutToken, newCheckoutToken } from "../billing/sslcommerz";
+import { RateLimiter } from "../common/rate-limit";
 import { PrismaService } from "../prisma/prisma.service";
 import { BmdcService } from "./bmdc.service";
 import { LoginDto } from "./dto/login.dto";
 import { RegisterClinicDto, RegisterStaffDto } from "./dto/register.dto";
 import { UpdateMeDto } from "./dto/update-me.dto";
 import { OtpService } from "./otp.service";
+import { SessionsService } from "./sessions.service";
 
 @Injectable()
 export class AuthService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly jwt: JwtService,
+    private readonly sessions: SessionsService,
     private readonly otp: OtpService,
-    private readonly bmdc: BmdcService
+    private readonly bmdc: BmdcService,
+    private readonly limits: RateLimiter
   ) {}
 
   requestOtp(phone: string, emailHint?: string) {
@@ -62,7 +64,7 @@ export class AuthService {
     return this.bmdc.verify(bmdc, expected);
   }
 
-  async login(dto: LoginDto) {
+  async login(dto: LoginDto, device: { userAgent?: string; replaces?: string } = {}) {
     const phoneNormalized = dto.phone ? this.otp.normalizePhone(dto.phone) : undefined;
 
     // OTP is bound to the account phone. Looking up by email OR phone let a
@@ -94,7 +96,7 @@ export class AuthService {
 
     if (dto.otp) {
       const phoneForOtp = user.phone || phoneNormalized || dto.phone || "";
-      if (!this.otp.verify(phoneForOtp, dto.otp)) {
+      if (!(await this.otp.verify(phoneForOtp, dto.otp))) {
         throw new UnauthorizedException("Invalid or expired OTP");
       }
 
@@ -121,9 +123,13 @@ export class AuthService {
         }
       }
     } else if (dto.password) {
+      // Keyed by account, so writing the phone another way does not give more tries.
+      const tries = `login:user:${user.id}`;
+      await this.limits.enforce(tries, 10, 15 * 60_000, "Too many wrong passwords");
       if (!user.passwordHash || !(await bcrypt.compare(dto.password, user.passwordHash))) {
         throw new UnauthorizedException("Invalid credentials");
       }
+      await this.limits.clear(tries);
       // Trusted-PC password unlock still binds BMDC when the client sends it.
       if (user.role === Role.DOCTOR) {
         const bmdcInput = dto.bmdc || user.bmdcNumber || "";
@@ -146,13 +152,8 @@ export class AuthService {
       throw new UnauthorizedException(msg);
     }
 
-    const accessToken = await this.jwt.signAsync({
-      sub: user.id,
-      role: user.role,
-    });
-
     return {
-      accessToken,
+      ...(await this.sessions.open(user, { app: dto.app, ...device })),
       user: {
         id: user.id,
         email: user.email,
