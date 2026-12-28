@@ -5,9 +5,11 @@ import type { CatalogTerm, TermSection } from "../../../catalog/search";
 import { DictationMic, type SttFieldMode } from "../../../components/DictationMic";
 import type { DictationLang } from "../../../lib/dictationLang";
 import { useItemsVersion } from "../../../doctorData/items";
+import { FloatList } from "./FloatList";
 import { PickMark } from "./PickMark";
 import { rankTerms } from "./rankTerms";
 import { loadRecent, mergeSuggestions, type Suggestion } from "./recentTerms";
+import { capitalFirst, focusSelected, readTyped, useSelectOnClick } from "./searchBox";
 
 /** How many quick-pick chips show with an empty box, and how many matches while typing. */
 export const QUICK_LIMIT = 25;
@@ -29,7 +31,8 @@ export function termSuggestion(t: CatalogTerm): Suggestion {
  * With an empty box it shows the doctor's recent terms, then the top
  * catalogue presets (own specialty first, then score) as chips. While typing
  * it searches the catalogue; the built-in `common` list is the fallback until
- * the catalogue has loaded.
+ * the catalogue has loaded. After a pick the list stays open and the text stays,
+ * selected (searchBox.ts); leaving the box closes the list.
  */
 export function AddBox({
   recentKey,
@@ -58,10 +61,14 @@ export function AddBox({
 }) {
   const [query, setQuery] = useState("");
   const [cursor, setCursor] = useState(0);
-  /** The empty box was clicked: its top items show as a list, like an autocomplete. */
+  /** The list shows: matches while typing, the top items when the empty box is clicked. */
   const [open, setOpen] = useState(false);
+  /** The text is left over from the last pick: the next typing or dictation replaces it. */
+  const [done, setDone] = useState(false);
   const itemsVersion = useItemsVersion();
   const input = useRef<HTMLInputElement>(null);
+  const field = useRef<HTMLDivElement>(null);
+  const selectOnClick = useSelectOnClick(input);
   const listId = useId();
 
   const { index } = useCatalog();
@@ -88,11 +95,9 @@ export function AddBox({
   }, [q, useCat, index, sections, catalog?.subType, common, recent]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const exact = matches.some((m) => m.label.toLowerCase() === q.toLowerCase());
-  // The last option adds the text as typed. An empty, clicked box lists the top items.
+  // The last option adds the text as typed. An empty box lists the top items.
   const options: Array<Suggestion & { typed?: boolean }> = !q
-    ? open
-      ? quick.slice(0, OPEN_LIMIT)
-      : []
+    ? quick.slice(0, OPEN_LIMIT)
     : !exact
       ? [...matches, { label: q, typed: true }]
       : matches;
@@ -104,14 +109,12 @@ export function AddBox({
     const picked = { ...s, label };
     delete picked.synonyms;
     onAdd(picked);
-    setQuery("");
-    setCursor(0);
-    setOpen(false);
-    input.current?.focus();
+    setDone(true);
+    focusSelected(input);
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "ArrowDown" && !q && !open) {
+    if (e.key === "ArrowDown" && !open) {
       e.preventDefault();
       setOpen(true);
       setCursor(0);
@@ -124,8 +127,14 @@ export function AddBox({
     } else if (e.key === "Enter") {
       e.preventDefault();
       const pick = options[at];
-      if (pick) add(pick);
-    } else if (e.key === "Escape" && (query || open)) {
+      if (!open) setOpen(!!q);
+      else if (pick) {
+        add(pick);
+        // The picked name, so a second Enter finds the same item and adds nothing.
+        setQuery(pick.label);
+        setCursor(0);
+      }
+    } else if (e.key === "Escape" && (open || (query && !done))) {
       // Clear (or close the list) first; a second Esc closes the panel.
       e.stopPropagation();
       e.nativeEvent.stopImmediatePropagation();
@@ -136,7 +145,7 @@ export function AddBox({
 
   return (
     <div className="rxe-addbox">
-      <div className="rxe-addbox-field">
+      <div ref={field} className="rxe-addbox-field">
         <span className="rxe-addbox-plus" aria-hidden="true">
           +
         </span>
@@ -146,24 +155,29 @@ export function AddBox({
           value={query}
           placeholder={placeholder}
           aria-label={placeholder}
-          aria-expanded={options.length > 0}
+          aria-expanded={open && options.length > 0}
           aria-controls={listId}
           aria-autocomplete="list"
           role="combobox"
           autoFocus={autoFocus}
+          {...selectOnClick}
           onClick={() => setOpen(true)}
           onBlur={() => setOpen(false)}
           onChange={(e) => {
-            setQuery(e.target.value);
+            setQuery(readTyped(e));
+            setDone(false);
+            setOpen(true);
             setCursor(0);
           }}
           onKeyDown={onKeyDown}
         />
         {dictate ? (
           <DictationMic
-            value={query}
+            value={done ? "" : query}
             onTranscript={(next) => {
-              setQuery(next);
+              setQuery(capitalFirst(next));
+              setDone(false);
+              setOpen(true);
               setCursor(0);
               input.current?.focus();
             }}
@@ -172,22 +186,21 @@ export function AddBox({
             preferLang={dictate.preferLang}
           />
         ) : null}
-        {q && (
-          <button type="button" className="rxe-btn is-primary rxe-addbox-go" onClick={() => options[at] && add(options[at])}>
+        {q && !done && (
+          <button type="button" className="rxe-btn is-primary rxe-addbox-go" onMouseDown={(e) => e.preventDefault()} onClick={() => options[at] && add(options[at])}>
             Add
           </button>
         )}
       </div>
 
-      {options.length > 0 && (
-        <ul id={listId} className="rxe-suggest" role="listbox">
+      {open && options.length > 0 && (
+        <FloatList anchor={field} id={listId} className="is-search">
           {options.map((o, i) => (
             <li
               key={`${o.typed ? "typed:" : ""}${o.label}`}
               role="option"
               aria-selected={i === at}
               className={`${i === at ? "is-on" : ""}${!o.typed && isAdded(o) ? " is-added" : ""}`}
-              onMouseDown={(e) => e.preventDefault()}
               onMouseEnter={() => setCursor(i)}
               onClick={() => add(o)}
             >
@@ -209,10 +222,10 @@ export function AddBox({
               )}
             </li>
           ))}
-        </ul>
+        </FloatList>
       )}
 
-      {!q && !open && quick.length > 0 && (
+      {quick.length > 0 && (
         <div className="rxe-quick">
           <span className="rxe-quick-label">
             {useCat ? (recent.length ? "Your recent, then top presets" : "Top presets") : chipsLabel}

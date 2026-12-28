@@ -11,7 +11,9 @@ import { getOrgPublicCached, getOrgPublicVersion, subscribeOrgPublic } from "../
 import { useToast } from "../../../../lib/toast";
 import type { RxLine } from "../../../content";
 import type { SectionEditorProps } from "../../types";
+import { FloatList } from "../../shared/FloatList";
 import { PickMark } from "../../shared/PickMark";
+import { capitalFirst, focusSelected, readTyped, useSelectOnClick } from "../../shared/searchBox";
 import { formLabel, rxSigBn } from "../format";
 import { normalizeForm, rxLineFromPick } from "../model";
 
@@ -37,7 +39,8 @@ const OPEN_LIMIT = 20;
  *    Empty box: most used, then platform-boosted medicines.
  *  - Generic (local catalogue): the box finds generics; pick one and the same box then
  *    filters that generic's medicines. Backspace on an empty box goes back to generics.
- * Every list loads more on demand.
+ * Every list loads more on demand. After a pick the list and the text stay, the
+ * text selected; a picked generic goes back to all generics.
  */
 
 let usageVersion = 0;
@@ -61,11 +64,15 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
   const [quickShown, setQuickShown] = useState(QUICK_PAGE);
   const [genericModeState, setGenericModeState] = useState(lastGenericMode);
   const [picked, setPicked] = useState<Generic | null>(null);
-  /** The empty box was clicked: most used, then suggested medicines show as a list. */
+  /** The list shows: matches while typing; most used, then suggested when the empty box is clicked. */
   const [open, setOpen] = useState(false);
+  /** The text is left over from the last pick: the next typing or dictation replaces it. */
+  const [done, setDone] = useState(false);
   const usageTick = useSyncExternalStore(subscribeUsage, getUsageVersion);
   const orgTick = useSyncExternalStore(subscribeOrgPublic, getOrgPublicVersion, () => 0);
   const input = useRef<HTMLInputElement>(null);
+  const field = useRef<HTMLDivElement>(null);
+  const selectOnClick = useSelectOnClick(input);
   /** True while the same-generic question is open, so a second Enter adds nothing. */
   const asking = useRef(false);
   const { toast } = useToast();
@@ -75,7 +82,7 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
   const brandSearch = !genericMode && q.length >= 2;
   const matchMax = preferServer || !local ? MATCH_MAX_SERVER : MATCH_MAX_LOCAL;
 
-  const focusBox = () => window.setTimeout(() => input.current?.focus(), 0);
+  const focusBox = () => focusSelected(input);
   const reset = () => {
     setQuery("");
     setCursor(0);
@@ -90,6 +97,7 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
   const pickGeneric = (g: Generic) => {
     setPicked(g);
     reset();
+    setOpen(true);
     focusBox();
   };
 
@@ -195,7 +203,7 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
   } else if (genericMode && q) {
     options = generics.slice(0, limit).map((generic) => ({ generic }));
     more = generics.length > limit;
-  } else if (!q && !genericMode && open) {
+  } else if (!q && !genericMode) {
     options = quickAll.slice(0, OPEN_LIMIT).map((recent) => ({ recent }));
   }
   const at = Math.min(cursor, Math.max(0, options.length - 1));
@@ -242,23 +250,27 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
       return;
     }
     asking.current = true;
+    const listed = open;
     const go = await confirmGeneric(line).finally(() => (asking.current = false));
     if (!go) {
-      // The search stays, to choose another.
+      // The search stays, to choose another. The question had closed the list.
+      setOpen(listed);
       focusBox();
       return;
     }
     ui.open("rx", "list", doc.addItem("rx", line));
-    setOpen(false);
-    setPicked(null);
-    reset();
+    setOpen(listed);
+    if (picked) {
+      setPicked(null);
+      reset();
+    } else setDone(true);
     focusBox();
   };
 
   const choose = (o: Option) => (o.generic ? pickGeneric(o.generic) : o.recent ? void add({ hit: o.recent }) : void add(o));
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "ArrowDown" && !q && !genericMode && !open) {
+    if (e.key === "ArrowDown" && !open) {
       e.preventDefault();
       setOpen(true);
       setCursor(0);
@@ -270,11 +282,12 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
       setCursor((at - 1 + options.length) % options.length);
     } else if (e.key === "Enter") {
       e.preventDefault();
-      if (options[at]) choose(options[at]);
+      if (!open) setOpen(!!q);
+      else if (options[at]) choose(options[at]);
     } else if (e.key === "Backspace" && !query && picked) {
       e.preventDefault();
       setPicked(null);
-    } else if (e.key === "Escape" && (query || picked || (open && options.length))) {
+    } else if (e.key === "Escape" && ((query && !done) || picked || (open && options.length))) {
       e.stopPropagation();
       e.nativeEvent.stopImmediatePropagation();
       setOpen(false);
@@ -297,7 +310,7 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
 
   return (
     <div className={`rxe-addbox${genericMode ? " is-generic-mode" : ""}`}>
-      <div className="rxe-addbox-field">
+      <div ref={field} className="rxe-addbox-field">
         <span className="rxe-addbox-plus" aria-hidden="true">
           +
         </span>
@@ -322,15 +335,18 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
           value={query}
           autoFocus
           role="combobox"
-          aria-expanded={options.length > 0}
+          aria-expanded={open && options.length > 0}
           aria-controls={listId}
           aria-autocomplete="list"
           aria-label={genericMode ? (picked ? `Search ${picked.generic} medicines` : "Search generic") : "Search medicine by brand or generic"}
           placeholder={placeholder}
+          {...selectOnClick}
           onClick={() => setOpen(true)}
           onBlur={() => setOpen(false)}
           onChange={(e) => {
-            setQuery(e.target.value);
+            setQuery(readTyped(e));
+            setDone(false);
+            setOpen(true);
             setCursor(0);
           }}
           onKeyDown={onKeyDown}
@@ -349,9 +365,11 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
           </button>
         )}
         <DictationMic
-          value={query}
+          value={done ? "" : query}
           onTranscript={(next) => {
-            setQuery(next);
+            setQuery(capitalFirst(next));
+            setDone(false);
+            setOpen(true);
             setCursor(0);
             input.current?.focus();
           }}
@@ -361,21 +379,19 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
         />
       </div>
       {error && <p className="rxe-error">Medicine search is not available: {error}. You can still add a name as typed.</p>}
-      {options.length > 0 && (
-        <div className="rxe-suggest-wrap">
-          {genericMode && picked && (
-            <span className="rxe-quick-label">
-              {picked.generic} · {genericMeds.length} {genericMeds.length === 1 ? "medicine" : "medicines"}
-            </span>
-          )}
-          <ul id={listId} className="rxe-suggest is-meds" role="listbox">
+      {open && options.length > 0 && (
+          <FloatList anchor={field} id={listId} className="is-search is-meds">
+            {genericMode && picked && (
+              <li role="presentation" className="rxe-quick-label">
+                {picked.generic} · {genericMeds.length} {genericMeds.length === 1 ? "medicine" : "medicines"}
+              </li>
+            )}
             {options.map((o, i) => (
               <li
                 key={o.hit ? o.hit.id || `own:${o.hit.brand}|${o.hit.form}|${o.hit.strength}` : o.recent ? `r:${o.recent.brand}|${o.recent.form}|${o.recent.strength}` : o.generic ? `g:${o.generic.generic}` : `typed:${o.typed}`}
                 role="option"
                 aria-selected={i === at}
                 className={`${i === at ? "is-on" : ""}${optionAdded(o) ? " is-added" : ""}`}
-                onMouseDown={(e) => e.preventDefault()}
                 onMouseEnter={() => setCursor(i)}
                 onClick={() => choose(o)}
               >
@@ -397,20 +413,21 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
                 )}
               </li>
             ))}
-          </ul>
-          {more && (
-            <LoadMore busy={loading} onClick={loadMore}>
-              {genericMode && !picked ? "Load more generics" : "Load more medicines"}
-            </LoadMore>
-          )}
-        </div>
+            {more && (
+              <li role="presentation">
+                <LoadMore busy={loading} onClick={loadMore}>
+                  {genericMode && !picked ? "Load more generics" : "Load more medicines"}
+                </LoadMore>
+              </li>
+            )}
+          </FloatList>
       )}
       {genericMode && picked && options.length === 0 && <p className="rxe-muted">No {picked.generic} medicine matches “{q}”.</p>}
       {genericMode && !picked && q && options.length === 0 && <p className="rxe-muted">No generic matches “{q}”.</p>}
       {!genericMode && q.length > 0 && q.length < 2 && <p className="rxe-muted">Type at least 2 letters.</p>}
 
       {/* Empty box: suggested medicines (brand mode) or common generics (generic mode). */}
-      {!q && !genericMode && !open && quickAll.length > 0 && (
+      {!genericMode && quickAll.length > 0 && (
         <div className="rxe-quick">
           <span className="rxe-quick-label">{quickAll.some((m) => m.used) ? "Your most used, then suggested" : "Suggested"}</span>
           <div className="rxe-chips">

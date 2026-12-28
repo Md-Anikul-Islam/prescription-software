@@ -2310,11 +2310,6 @@ body:has(.rxe-actionbar) .toast-host {
   cursor: progress;
 }
 
-.rxe-suggest-wrap {
-  display: grid;
-  gap: 6px;
-}
-
 .rxe-chip.is-generic {
   max-width: 280px;
 }
@@ -4154,6 +4149,22 @@ body:has(.rxe-panel) .helper-dock {
 
 .rxe-float.is-notes li {
   white-space: normal;
+}
+
+/* A section's search list: as wide as its box, long names wrap. */
+.rxe-float.is-search {
+  max-width: calc(100vw - 8px);
+  width: min-content;
+}
+
+.rxe-float.is-search li {
+  flex-wrap: wrap;
+  white-space: normal;
+}
+
+.rxe-float.is-search li[role="presentation"] {
+  background: none;
+  cursor: default;
 }
 
 .rxe-float li:hover {
