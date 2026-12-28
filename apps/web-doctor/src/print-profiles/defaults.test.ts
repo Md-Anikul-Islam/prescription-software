@@ -188,6 +188,17 @@ describe("list sections (the doctor's own)", () => {
   });
 });
 
+describe("patient barcode", () => {
+  it("is off in profiles saved before it, and keeps its settings when saved", () => {
+    const c = defaultConfig();
+    const old = JSON.parse(JSON.stringify(c));
+    delete old.patient.barcode;
+    assert.equal(normalizeConfig(old).patient.barcode.show, false);
+    Object.assign(c.patient.barcode, { show: true, place: "left", width: { v: 1.5, u: "in" }, margin: { top: 1, right: 0, bottom: 2, left: 0, u: "mm" } });
+    assert.deepEqual(normalizeConfig(JSON.parse(JSON.stringify(c))).patient.barcode, c.patient.barcode);
+  });
+});
+
 describe("units", () => {
   it("converts inches without changing the size on paper", () => {
     assert.equal(convertLen(25.4, "mm", "in", 100), 1);

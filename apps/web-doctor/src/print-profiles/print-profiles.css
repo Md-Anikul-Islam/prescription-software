@@ -1420,3 +1420,19 @@
   object-fit: contain;
   background: #fff;
 }
+
+.pp-barcode-edit {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.pp-barcode-edit .pp-subhead {
+  margin: 0;
+}
+
+.pp-hint.is-warn {
+  color: var(--warn);
+}

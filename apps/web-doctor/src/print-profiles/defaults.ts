@@ -1,5 +1,6 @@
 import { baseElement, baseText, diffStyle, ELEMENT_BASE, ELEMENT_KEYS, emptyBodyStyle, partFamily, STYLE_KEYS, TITLE_RULE } from "./style.ts";
 import type {
+  BarcodeConfig,
   BandConfig,
   BodyConfig,
   BodySection,
@@ -285,6 +286,19 @@ export function defaultConfig(): PrintProfileConfig {
       divider: true,
       label: baseText({ color: "#333333" }),
       value: baseText({ bold: true }),
+      barcode: {
+        show: false,
+        place: "right",
+        width: len(34),
+        height: len(9),
+        showText: true,
+        text: baseText({ size: 7, align: "center" }),
+        margin: null,
+        padding: null,
+        border: null,
+        background: "",
+        radius: null,
+      },
     },
     body: {
       columns: 2,
@@ -514,6 +528,24 @@ function normStyle(v: unknown, d: SectionStyle, kind: Pick<BodySection, "kind"> 
 
 const BUILTINS = Object.keys(BUILTIN_LABELS) as BuiltinSection[];
 
+function normBarcode(v: unknown, d: BarcodeConfig): BarcodeConfig {
+  const b = obj(v);
+  const box = normOverride(b);
+  return {
+    show: bool(b.show, d.show),
+    place: oneOf(b.place, ["right", "left", "above", "below"] as const, d.place),
+    width: normLen(b.width, d.width, 200),
+    height: normLen(b.height, d.height, 60),
+    showText: bool(b.showText, d.showText),
+    text: normText(b.text, d.text),
+    margin: box.margin ?? null,
+    padding: box.padding ?? null,
+    border: box.border ?? null,
+    background: box.background ?? "",
+    radius: box.radius ?? null,
+  };
+}
+
 function normSection(v: unknown): BodySection | null {
   const s = obj(v);
   if (typeof s.id !== "string" || !s.id) return null;
@@ -635,6 +667,7 @@ export function normalizeConfig(raw: unknown): PrintProfileConfig {
       divider: bool(pt.divider, true),
       label: normText(pt.label, d.patient.label),
       value: normText(pt.value, d.patient.value),
+      barcode: normBarcode(pt.barcode, d.patient.barcode),
     },
     body: {
       columns: bd.columns === 1 ? 1 : 2,

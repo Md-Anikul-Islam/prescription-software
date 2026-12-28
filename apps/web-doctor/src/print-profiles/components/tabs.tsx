@@ -1,8 +1,8 @@
 import { FONT_FAMILIES, PAPER_MM, pageSizeMm } from "../defaults";
 import type { BandConfig, FontUnit, PaperSize, PrintProfileConfig } from "../types";
-import { convertFont, FONT_UNITS, fontLimits, UNIT_LABEL, unitStep } from "../units";
+import { convertFont, FONT_UNITS, fontLimits, lenMm, UNIT_LABEL, unitStep } from "../units";
 import { contentWidthMm } from "../layout";
-import { ColumnsControl, Field, LenInput, NumberInput, Segmented, SidesInput, TextStyleControls, Toggle, UnitSelect, type Update } from "./fields";
+import { BoxControls, ColumnsControl, Field, LenInput, NumberInput, Segmented, SidesInput, TextStyleControls, Toggle, UnitSelect, type Update } from "./fields";
 import { RichTextEditor } from "./RichTextEditor";
 
 export type TabProps = { cfg: PrintProfileConfig; update: Update };
@@ -230,6 +230,7 @@ export function PatientTab({ cfg, update }: TabProps) {
               <TextStyleControls name="patient values" value={pt.value} onChange={(t) => update((c) => void (c.patient.value = t))} />
             </div>
           </div>
+          <BarcodeControls cfg={cfg} update={update} />
           <p className="pp-hint">Tick what to print, rename labels (Bangla is fine), and set the order. An empty value prints as a line to write on.</p>
           <ul className="pp-list-edit">
             {pt.fields.map((f, i) => (
@@ -251,6 +252,43 @@ export function PatientTab({ cfg, update }: TabProps) {
               </li>
             ))}
           </ul>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** The barcode that opens this patient again when it is scanned: place, size, number, spacing and border. */
+function BarcodeControls({ cfg, update }: TabProps) {
+  const b = cfg.patient.barcode;
+  const [w, h] = pageSizeMm(cfg.page);
+  const set = (patch: Partial<typeof b>) => update((c) => void Object.assign(c.patient.barcode, patch));
+  return (
+    <div className="pp-barcode-edit">
+      <h3 className="pp-subhead">Barcode</h3>
+      <Toggle label="Print the patient's barcode" checked={b.show} onChange={(show) => set({ show })} />
+      {b.show && (
+        <>
+          <p className="pp-hint">Scan it on the Patients page or when booking to open this patient.</p>
+          <div className="pp-row">
+            <Segmented
+              legend="Place"
+              value={b.place}
+              options={[
+                { value: "right", label: "Right" },
+                { value: "left", label: "Left" },
+                { value: "above", label: "Above" },
+                { value: "below", label: "Below" },
+              ]}
+              onChange={(place) => set({ place })}
+            />
+            <Field label="Width">{(id) => <LenInput id={id} label="Barcode width" value={b.width} refMm={w} maxMm={150} onChange={(l) => l && set({ width: l })} />}</Field>
+            <Field label="Height">{(id) => <LenInput id={id} label="Barcode height" value={b.height} refMm={h} maxMm={50} onChange={(l) => l && set({ height: l })} />}</Field>
+          </div>
+          {lenMm(b.width, w) < 25 && <p className="pp-hint is-warn">Under 25 mm a phone camera may not read it.</p>}
+          <BoxControls name="barcode" value={b} refMm={w} onChange={set} />
+          <Toggle label="Number under the bars" checked={b.showText} onChange={(showText) => set({ showText })} />
+          {b.showText && <TextStyleControls name="barcode number" align value={b.text} onChange={(text) => set({ text })} />}
         </>
       )}
     </div>

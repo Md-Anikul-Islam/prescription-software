@@ -7,6 +7,7 @@ export function samplePayload(doctor: DoctorProfile | undefined, chamber: Chambe
   const data = buildPayload({
     patient: {
       id: "4f2a9c1e-0000-4000-8000-000000004812",
+      patientNo: 4812,
       name: "Karim Hossain",
       ageYears: 52,
       sex: "male",
