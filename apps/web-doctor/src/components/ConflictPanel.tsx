@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { apiBase, getToken } from "../api/client";
+import { apiBase, authFetch, getToken } from "../api/client";
 import {
   acknowledgeConflict,
   clearConflicts,
@@ -28,11 +28,8 @@ export function ConflictPanel({ open, onClose }: { open: boolean; onClose: () =>
     setLocalRows(listConflicts());
     const unsub = subscribe(() => setLocalRows(listConflicts()));
 
-    const token = getToken();
-    if (token) {
-      void fetch(`${apiBase()}/sync/conflicts?status=open&take=40`, {
-        headers: { Authorization: `Bearer ${token}` },
-      })
+    if (getToken()) {
+      void authFetch(`${apiBase()}/sync/conflicts?status=open&take=40`)
         .then(async (res) => {
           if (!res.ok) throw new Error(await res.text());
           return res.json();

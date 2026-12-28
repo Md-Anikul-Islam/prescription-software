@@ -8,6 +8,7 @@ import {
 import { Prisma, Role, User } from "@prisma/client";
 import * as bcrypt from "bcryptjs";
 import { clinicChamberWhere } from "../common/clinic-scope";
+import { SessionsService } from "../auth/sessions.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { CreateUserDto, UpdateUserDto } from "./dto/create-user.dto";
 import { ListUsersDto } from "./dto/list-users.dto";
@@ -33,7 +34,10 @@ const userSelect = {
 
 @Injectable()
 export class UsersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly sessions: SessionsService,
+  ) {}
 
   private async actorChamberIds(actorId: string): Promise<string[]> {
     const rows = await this.prisma.userChamber.findMany({
@@ -543,6 +547,8 @@ export class UsersService {
     } catch (err) {
       this.mapUniqueConflict(err);
     }
+    // A new password or a lock signs the person out on every device.
+    if (passwordHash || dto.isActive === false) await this.sessions.closeAll(id);
 
     const { passwordHash: _, ...safe } = user;
     const chambers = await this.prisma.userChamber.findMany({

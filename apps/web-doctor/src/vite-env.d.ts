@@ -50,6 +50,8 @@ interface ClinicalOSDesktopApi {
   localDbSetOutbox: (
     items: Array<{ id: string; payload: string; createdAt: string }>
   ) => Promise<void>;
+  sessionTokenGet?: (app: string) => Promise<string | null>;
+  sessionTokenSet?: (app: string, token: string | null) => Promise<void>;
   localDbInfo: () => Promise<{
     path: string;
     encrypted: true;

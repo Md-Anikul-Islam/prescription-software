@@ -116,7 +116,7 @@ Full workflow: [`docs/BRANCHING.md`](../BRANCHING.md)।
 | Shared clinical DB | PostgreSQL (native local; optional Compose) | `.env` `DATABASE_URL` · [`LOCAL_SETUP.md`](../LOCAL_SETUP.md) |
 | Drug KB (API) | `medicines` table + ranking | Prisma `Medicine` |
 | Drug KB (offline pack) | In-memory columnar JS (~50k rows) | `data/dgda-drugs.js` |
-| Cache/jobs stub | Redis (optional) | `.env` `REDIS_URL` commented by default |
+| Live updates, login codes, limits, cache, jobs | Redis (development-এ optional, production-এ required) | `REDIS_URL` |
 | LB | Nginx least_conn (optional scale profile) | `infra/nginx/` |
 | Load tests | k6 | `loadtest/` |
 | Print kit | JSON Schema + vanilla `PadRender` | `templates/` |

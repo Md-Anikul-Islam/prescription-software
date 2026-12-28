@@ -15,6 +15,7 @@ import { todayVisitDate, todayVisitDateCandidates } from "../common/visit-date";
 import { patientWhereFor } from "../patients/patient-access";
 import { loadEffectiveOrgControls } from "../org/org.module";
 import { PrismaService } from "../prisma/prisma.service";
+import { RealtimeService } from "../realtime/realtime.service";
 import { called, callNextIfAutomatic, frontPosition, lockQueue, markLeftRoom, markRoomIn } from "./queue-flow";
 import {
   DEFAULT_SETUP,
@@ -65,7 +66,10 @@ const newKey = () => randomBytes(18).toString("base64url");
 
 @Injectable()
 export class QueueService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly realtime: RealtimeService,
+  ) {}
 
   async assertChamberAccess(user: User, chamberId: string) {
     await assertClinicChamberAccess(this.prisma, user, chamberId);
@@ -167,6 +171,7 @@ export class QueueService {
       speak: dto.speak ?? true,
     };
     await this.prisma.queuePause.upsert({ where: { chamberId: dto.chamberId }, create: { chamberId: dto.chamberId, ...data }, update: data });
+    this.realtime.queueChanged(dto.chamberId);
     return this.pauseOf(dto.chamberId);
   }
 
@@ -174,6 +179,7 @@ export class QueueService {
   async resume(user: User, chamberId: string) {
     await this.assertCanChange(user, chamberId);
     await this.prisma.queuePause.deleteMany({ where: { chamberId } });
+    this.realtime.queueChanged(chamberId);
     return null;
   }
 
@@ -262,6 +268,7 @@ export class QueueService {
         if (was.get(rowId) !== i + 1) await tx.queueItem.update({ where: { id: rowId }, data: { position: i + 1 } });
       }
     });
+    this.realtime.queueChanged(chamberId);
     return this.board(user, chamberId);
   }
 
@@ -345,6 +352,7 @@ export class QueueService {
         });
       })
     );
+    this.realtime.queueChanged(dto.chamberId, "appointments");
     return this.one(row.id);
   }
 
@@ -399,6 +407,7 @@ export class QueueService {
         await callNextIfAutomatic(tx, day);
       }
     });
+    this.realtime.queueChanged(chamberId, "appointments");
     return this.one(id);
   }
 
@@ -448,6 +457,7 @@ export class QueueService {
       await markRoomIn(tx, dto.chamberId, target.patientId);
       return target.id;
     });
+    this.realtime.queueChanged(dto.chamberId, "appointments");
     return this.one(id);
   }
 
@@ -480,6 +490,7 @@ export class QueueService {
         }
       }
     });
+    this.realtime.queueChanged(chamberId);
     return this.list(user, chamberId);
   }
 
@@ -510,6 +521,7 @@ export class QueueService {
       create: { chamberId, screenKey: newKey(), config },
       update: { config },
     });
+    this.realtime.queueChanged(chamberId);
     return this.setupOut(row);
   }
 
@@ -517,7 +529,9 @@ export class QueueService {
   async renewScreenKey(user: User, chamberId: string) {
     await this.assertChamberAccess(user, chamberId);
     await this.getSetup(user, chamberId);
-    return this.setupOut(await this.prisma.queueSetup.update({ where: { chamberId }, data: { screenKey: newKey() } }));
+    const row = await this.prisma.queueSetup.update({ where: { chamberId }, data: { screenKey: newKey() } });
+    this.realtime.queueChanged(chamberId);
+    return this.setupOut(row);
   }
 
   private async byKey(key: string) {
@@ -527,6 +541,11 @@ export class QueueService {
     });
     if (!row || !row.chamber.isActive) throw new NotFoundException("This screen link is no longer valid");
     return row;
+  }
+
+  /** The chamber a screen link belongs to. */
+  async screenChamber(key: string) {
+    return (await this.byKey(key)).chamberId;
   }
 
   async screenSetup(key: string) {

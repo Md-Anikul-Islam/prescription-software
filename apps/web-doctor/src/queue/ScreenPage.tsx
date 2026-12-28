@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import { announce, announceText } from "./announce";
+import { apiBase } from "../api/client";
 import { getScreen, getScreenSetup } from "./api";
 import { ScreenView } from "./ScreenView";
 import { isFreshCall } from "./rules";
 import type { QueueSetup, ScreenData } from "./types";
 
-const EVERY_MS = 3000;
+/** Backup polling, with and without the live connection. */
+const EVERY = { live: 30_000, offline: 3000 };
+const SILENT_MS = 60_000;
 
 /** The waiting-room TV, opened by its link. Keeps showing the last queue when the connection drops. */
 export function ScreenPage() {
@@ -23,9 +26,23 @@ export function ScreenPage() {
     let live = true;
     let timer = 0;
     let mine: typeof setup = null;
+    let linked = false;
+    let busy = false;
+    let again = false;
+    let pauseLeft = Infinity;
     const pull = async () => {
+      window.clearTimeout(timer);
+      // One load at a time, so a call is never announced twice.
+      if (busy) {
+        again = true;
+        return;
+      }
+      busy = true;
+      pauseLeft = Infinity;
       try {
         const d = await getScreen(key);
+        // Nothing is saved when a timed pause runs out, so no signal comes.
+        pauseLeft = d.pause?.until ? Math.max(500, Date.parse(d.pause.until) - Date.parse(d.serverTime ?? new Date().toISOString()) + 500) : Infinity;
         if (mine?.version !== d.version) {
           mine = await getScreenSetup(key);
           if (live) setSetup(mine);
@@ -52,12 +69,50 @@ export function ScreenPage() {
       } catch (e) {
         if (live) setError(e instanceof Error ? e.message : "No connection");
       } finally {
-        if (live) timer = window.setTimeout(pull, EVERY_MS);
+        busy = false;
+        if (live) timer = window.setTimeout(pull, again ? 0 : Math.min(pauseLeft, linked ? EVERY.live : EVERY.offline));
+        again = false;
       }
     };
     void pull();
+
+    // No login is needed here, so the browser's own EventSource works, and it reconnects by itself.
+    let source: EventSource | null = null;
+    let silence = 0;
+    const connect = () => {
+      source?.close();
+      const s = new EventSource(`${apiBase()}/queue-screen/${encodeURIComponent(key)}/events`);
+      source = s;
+      const heard = () => {
+        window.clearTimeout(silence);
+        silence = window.setTimeout(() => {
+          linked = false;
+          connect();
+          void pull();
+        }, SILENT_MS);
+      };
+      heard();
+      s.addEventListener("ping", heard);
+      s.addEventListener("ready", () => {
+        heard();
+        linked = true;
+        void pull();
+      });
+      s.addEventListener("queue", () => {
+        heard();
+        void pull();
+      });
+      s.onerror = () => {
+        if (!linked) return;
+        linked = false;
+        void pull();
+      };
+    };
+    connect();
     return () => {
       live = false;
+      source?.close();
+      window.clearTimeout(silence);
       window.clearTimeout(timer);
     };
   }, [key]);

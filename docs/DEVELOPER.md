@@ -19,6 +19,7 @@ Related docs:
 | [`BRANCHING.md`](./BRANCHING.md) | Git branches, panel slices, `demo/*` tags |
 | [`bn/README.md`](./bn/README.md) | বাংলা handbook set (মিশ্র বাংলা–ইংরেজি) |
 | [`SCALE.md`](./SCALE.md) | Load-balance readiness (optional Compose) |
+| [`REDIS_PLAN.md`](./REDIS_PLAN.md) | Redis, live updates and sessions: status, handoff and go-live list |
 | [`bn/DEPLOYMENT_SCALING_PLAN.pdf`](./bn/DEPLOYMENT_SCALING_PLAN.pdf) | Bengali starter deployment plan for 100 doctors / 2,000 patients (rebuild: `python scripts/build_deployment_plan_pdf.py`) |
 | [`WORKFLOW.md`](./WORKFLOW.md) | Clinical / operational workflows |
 | [`ENTRY_POINTS.md`](./ENTRY_POINTS.md) | Mermaid diagrams — roles, apps, visit flow |
@@ -122,7 +123,7 @@ Full workflow: [`docs/BRANCHING.md`](./BRANCHING.md).
 | Drug KB (API) | `medicines` table + ranking | Prisma `Medicine` |
 | 3D anatomy catalog | `anatomy_meshes` + `anatomy_structures` (BodyParts3D CC BY 4.0) | Prisma + `public/anatomy/bp3d/` |
 | Drug KB (offline pack) | In-memory columnar JS (~50k rows) | `data/dgda-drugs.js` |
-| Cache/jobs stub | Redis (optional; not required to boot API) | `.env` `REDIS_URL` commented by default |
+| Live updates, login codes, limits, cache, jobs | Redis with `ioredis` and `bullmq` (optional in development, required in production) | `REDIS_URL`; `apps/api/src/redis`, `apps/api/src/realtime` |
 | LB | Nginx least_conn (optional scale profile) | `infra/nginx/` |
 | Load tests | k6 | `loadtest/` |
 | Print kit | JSON Schema + vanilla `PadRender` | `templates/` |
@@ -199,7 +200,7 @@ Live SMS credit + `AUTH_OTP_MODE=live`, external BMDC partner URL, and productio
 
 **Demo seed:** `npx prisma db seed` (default `MEDICINE_SEED_LIMIT=0` = full DGDA ~50k drugs). Also seeds 8 specialty doctors, 5 assistants, 3 pharmacists, 2 admins + SUPER_ADMIN, 5 chambers with staff links, multi-allergy patients with weight/height/blood group/address/`chronicMeds`, today’s queue (statuses `waiting`/`current`/`done`), signed Rx samples, doctor favorites, library, and org banner. `GET /patients/:id` merges stored `chronicMeds` with brands from recent signed Rx.
 
-**Authz / sync / ops hardening:** Queue requires `chamberId` + membership; serial allocation retries on unique collision; `PATCH /patients/:id` covers demographics + clinical chart (`weightKg`/`heightCm`/`bloodGroup`/`address`/`chronicMeds`/allergies/conditions — assistants cannot change clinical chart arrays); one `current` per chamber/day; `PATCH /queue/:id` to `done` calls the next waiting patient only when the chamber's queue setup has `autoCall` on (default off: staff press Call next); clinicians’ chambers membership-scoped; clinic ADMIN chamber/patient/Rx/sync scope; Rx sign doctor-only and chamber-assigned; sync allergy-safe upserts (incl. clinical fields) + assistant pull scope; `called`→`current`; maintenanceMode blocks mutating API (Super Admin + auth/health/share exempt); OTP demo cannot bypass without prior `requestOtp`, forced `live` in production; admin Login code help desk shows **full** OTP codes for SUPER_ADMIN and platform ADMIN; clinic ADMIN sees last-two masking and only that clinic’s phones. Login OTP email goes only to the account email, never a caller-supplied hint; anonymous `GET /medicines/search` rate-limited; JWT refuses `dev-secret` in production. Doctor client: 401 clears session, outbox hydrate gated/merged, `syncPush` lock honored. OTP login looks up the account by the submitted phone only and always verifies the code against that account phone; doctors must send BMDC. Public `POST /auth/otp/request` no longer returns the account email. Assistants do not receive clinic invite codes from `/auth/me` or `/billing/me`. Assistant `GET /sync/pull` prescriptions are limited to assigned chambers. Pharmacist FHIR export requires the Rx verify code. New pharmacy verify codes are 16 hex characters; public verify masks the patient phone to the last four digits. Clinic ADMIN may create/re-role only doctors and assistants. Chamber default fees cannot be negative. Sync pull cursors do not skip a collection that hit `take`. Sync `queue.upsert` rejects a second waiting/current row for the same patient and day, and skipping the current patient auto-calls the next one when that chamber setup asks for it. Sync `patient.upsert` binds a new chart to a doctor the caller may use and does not reassign ownership on a later update. Clinic ADMIN patient create without a chamber is owned by a doctor of that clinic. HTTP and sync sign retry a colliding verify code or share token. Rx pad dates use the Bangladesh clinic day (UTC+6).
+**Authz / sync / ops hardening:** Queue requires `chamberId` + membership; serial allocation retries on unique collision; `PATCH /patients/:id` covers demographics + clinical chart (`weightKg`/`heightCm`/`bloodGroup`/`address`/`chronicMeds`/allergies/conditions — assistants cannot change clinical chart arrays); one `current` per chamber/day; `PATCH /queue/:id` to `done` calls the next waiting patient only when the chamber's queue setup has `autoCall` on (default off: staff press Call next); clinicians’ chambers membership-scoped; clinic ADMIN chamber/patient/Rx/sync scope; Rx sign doctor-only and chamber-assigned; sync allergy-safe upserts (incl. clinical fields) + assistant pull scope; `called`→`current`; maintenanceMode blocks mutating API (Super Admin + auth/health/share exempt); OTP demo cannot bypass without prior `requestOtp`, forced `live` in production; admin Login code help desk shows **full** OTP codes for SUPER_ADMIN and platform ADMIN; clinic ADMIN sees last-two masking and only that clinic’s phones. Login OTP email goes only to the account email, never a caller-supplied hint; anonymous `GET /medicines/search` rate-limited; JWT refuses a missing, `dev-secret`, `change-me…` or under-32-character secret in production, and both compose files need `JWT_SECRET` in `.env`. Login, OTP request and registration are limited per IP, and wrong passwords per account (10 per 15 minutes), counted in Redis, or per process without it; limits use `req.ip`, so `TRUST_PROXY_HOPS` (default 1) must match the proxies in front of the API. Doctor client: 401 clears session, a network or server error keeps the doctor signed in, outbox hydrate gated/merged, `syncPush` lock honored. OTP login looks up the account by the submitted phone only and always verifies the code against that account phone; doctors must send BMDC. Public `POST /auth/otp/request` no longer returns the account email. Assistants do not receive clinic invite codes from `/auth/me` or `/billing/me`. Assistant `GET /sync/pull` prescriptions are limited to assigned chambers. Pharmacist FHIR export requires the Rx verify code. New pharmacy verify codes are 16 hex characters; public verify masks the patient phone to the last four digits. Clinic ADMIN may create/re-role only doctors and assistants. Chamber default fees cannot be negative. Sync pull cursors do not skip a collection that hit `take`. Sync `queue.upsert` rejects a second waiting/current row for the same patient and day, and skipping the current patient auto-calls the next one when that chamber setup asks for it. Sync `patient.upsert` binds a new chart to a doctor the caller may use and does not reassign ownership on a later update. Clinic ADMIN patient create without a chamber is owned by a doctor of that clinic. HTTP and sync sign retry a colliding verify code or share token. Rx pad dates use the Bangladesh clinic day (UTC+6).
 
 ---
 
@@ -298,6 +299,30 @@ flowchart TB
 
 **There are no npm workspace links** between apps.
 
+### 6.4 Live updates and Redis
+
+**Path:** a write is saved in PostgreSQL, then the API publishes a signal through Redis, each API server passes it to its connected devices over an event stream, and each device reloads through the normal API. A signal says only `queue`, `appointments`, `patients` or `org`: never patient data.
+
+- **Server:** `RealtimeService` (`apps/api/src/realtime`). Publish after the transaction, never inside it. Use `queueChanged`, `appointmentChanged`, `patientChanged`, or `clinicPlanChanged` for subscriptions. Sync writes to the queue without `QueueService`, so it publishes for itself.
+- **Streams:** `GET /events?chamberId=` (signed in) and `GET /queue-screen/:key/events` (public, `queue` only). They are plain routes, not Nest `@Sse`, which answers 200 before the access checks finish. Each ends after about 15 minutes, so access is checked again.
+- **Doctor app:** `src/lib/realtime.ts` has `onSignal` and `poll`. **Assistant app:** `src/realtime.js`. Polling stays as the backup: slow while connected, as before when not. `REALTIME_ENABLED=0` turns streams off.
+- **Login codes and limits:** `otp-store.ts` and `RateLimiter`. Only a keyed hash of a code is in Redis. While Redis is down, code login answers 503 and password login works.
+- **Cache:** `remember` / `forget` in `common/shared-cache.ts`, for the org controls (30 seconds) and a clinic's subscription (up to 45). Call `forget` after every write. Do not cache patients, the queue or prescriptions.
+- **Background:** `MessageRetryService` sends failed login codes and shared prescriptions again; jobs hold only IDs. `PaymentRetryService` checks unfinished SSLCommerz payments every 5 minutes, and holds one for review when it cannot be confirmed for a day. `SMS_DAILY_LIMIT` (default 2000) stops a runaway SMS bill.
+- **Redis never holds the only copy of clinic data.** Every key starts with `cos:`, and needs an expiry because the server runs with `noeviction`.
+
+### 6.5 Staying signed in
+
+The access token lasts 15 minutes; the app renews it with a refresh token that lasts 30 days and is replaced on every use. Each signed-in device is a row in `sessions` (PostgreSQL, so losing Redis signs nobody out), with only hashes of the refresh token.
+
+- **Calling the API from an app:** never `fetch` with a token yourself. Doctor: `request()` or `authFetch()` in `api/client.ts`. Assistant and admin: `api()`. They all use `apps/shared/session.mjs`, which renews once for all tabs, repeats the request, and signs out only when the server refuses, never on a network error.
+- **Where tokens are:** the access token in `localStorage`, so a reload works offline. The refresh token in a cookie scripts cannot read (`cos_rt_<app>`), or on the desktop in a file encrypted with Electron `safeStorage`.
+- **Endpoints:** `POST /auth/refresh`, `/auth/logout`, `/auth/logout-all`, `GET /auth/sessions`, `DELETE /auth/sessions/:id`. Doctors see their devices on the Profile page.
+- **Lost answers and theft:** when the answer to a renewal is lost, asking again with the old token gives the same new one. Once the new token has been used, the old one ends the whole session.
+- **Sessions also end** when a password is changed or a user is disabled. Open event streams close at the same moment.
+- **Serving the web apps:** put the API under `/api` on each app's own address (`infra/nginx/web-app.conf.example`) and build with `VITE_API_URL=/api`. On a domain unrelated to the API's, browsers drop the cookie, so the app gets one 7-day login instead.
+- **Older apps** that send no `app` field at login also get a 7-day login (`JWT_EXPIRES_IN`), and tokens from before sessions work until they run out.
+
 ### 6.3 IPC contract
 
 Defined in `apps/desktop/src/shared/channels.ts`:
@@ -308,6 +333,7 @@ Defined in `apps/desktop/src/shared/channels.ts`:
 | `clinical-os:data-path` | Offline store root under `userData` |
 | `clinical-os:print` | Native print dialog for the calling window (doctor shell or a panel) |
 | `clinical-os:save-pdf` | Save the calling window as PDF (desktop patient Download) |
+| `clinical-os:session-token-get` / `-set` | Refresh token of an app, encrypted by the operating system |
 | `clinical-os:sync-status` | Live status from renderer sync engine |
 | `clinical-os:open-external` | Open http(s) URLs only |
 
@@ -997,14 +1023,14 @@ Full list: [`DEFERRED_FEATURES.md`](./DEFERRED_FEATURES.md).
 <!-- AUTO:SNAPSHOT:START -->
 _Generated snapshot — regenerated by `scripts/sync-developer-doc.py`._
 
-- Snapshot time (UTC): `2026-12-27T12:27:46Z`
+- Snapshot time (UTC): `2026-12-27T20:11:56Z`
 - Desktop package name/version: `clinical-os-desktop@0.1.1`
 - Electron: `^33.2.1`
 - TypeScript: `^5.7.2`
 - electron-builder: `^25.1.8`
 - Node engines: `>=20`
 - DGDA drug rows (from meta.count): `49826`
-- IPC channels: "clinical-os:app-info", "clinical-os:data-path", "clinical-os:print", "clinical-os:save-pdf", "clinical-os:print-root", "clinical-os:read-print-asset", "clinical-os:sync-status", "clinical-os:report-sync-status", "clinical-os:open-external", "clinical-os:local-db-get", "clinical-os:local-db-set", "clinical-os:local-db-delete", "clinical-os:local-db-get-outbox", "clinical-os:local-db-set-outbox", "clinical-os:local-db-info", "clinical-os:update-status", "clinical-os:update-check", "clinical-os:dictate-once", "clinical-os:dictate-stop", "clinical-os:dictate-status", "clinical-os:local-ai-status", "clinical-os:local-llm-ask"
+- IPC channels: "clinical-os:app-info", "clinical-os:data-path", "clinical-os:print", "clinical-os:save-pdf", "clinical-os:print-root", "clinical-os:read-print-asset", "clinical-os:sync-status", "clinical-os:report-sync-status", "clinical-os:open-external", "clinical-os:local-db-get", "clinical-os:local-db-set", "clinical-os:local-db-delete", "clinical-os:local-db-get-outbox", "clinical-os:local-db-set-outbox", "clinical-os:local-db-info", "clinical-os:session-token-get", "clinical-os:session-token-set", "clinical-os:update-status", "clinical-os:update-check", "clinical-os:dictate-once", "clinical-os:dictate-stop", "clinical-os:dictate-status", "clinical-os:local-ai-status", "clinical-os:local-llm-ask"
 - Offline dirs (created at runtime): `%APPDATA%/clinical-os-desktop/clinical-os/{db,cache,outbox}`
 - Active clinical store today: `localStorage` key `clinicalos.demo.v1`
 - Desktop package.json present: `True`

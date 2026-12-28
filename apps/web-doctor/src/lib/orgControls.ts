@@ -1,4 +1,4 @@
-import { apiBase, getSession, getToken } from "../api/client";
+import { apiBase, authFetch, getSession } from "../api/client";
 import type { Bind } from "../catalog/medicineOrder";
 
 export type OrgSponsor = {
@@ -183,13 +183,9 @@ export async function loadOrgPublic(): Promise<OrgPublic> {
   const prevSig = cached ? orgSignature(cached) : "";
   for (const base of bases) {
     try {
-      const token = getToken();
-      const headers: Record<string, string> = {};
-      if (token) headers.Authorization = `Bearer ${token}`;
-      const res = await fetch(`${base}/org/public?_=${Date.now()}`, {
+      const res = await authFetch(`${base}/org/public?_=${Date.now()}`, {
         signal: AbortSignal.timeout(4000),
         cache: "no-store",
-        headers,
       });
       if (!res.ok) throw new Error(`org public failed (${res.status})`);
       const body = (await res.json()) as Partial<OrgPublic> & {

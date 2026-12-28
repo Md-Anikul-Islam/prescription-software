@@ -11,8 +11,6 @@ import {
   Req,
   ServiceUnavailableException,
   UseGuards,
-  HttpException,
-  HttpStatus,
 } from "@nestjs/common";
 import { IsArray, IsIn, IsObject, IsOptional, IsString, IsUUID, ValidateNested } from "class-validator";
 import { Type } from "class-transformer";
@@ -26,7 +24,8 @@ import { NotifyModule } from "../notify/notify.module";
 import { NotifyService } from "../notify/notify.service";
 import type { NotifyChannel } from "../notify/notify.types";
 import { clinicDay } from "../appointments/follow-up";
-import { takeToken } from "../common/rate-limit";
+import { MessageRetryService } from "../notify/message-retry.service";
+import { RateLimiter } from "../common/rate-limit";
 import { loadEffectiveOrgControls } from "../org/org.module";
 import { PrismaService } from "../prisma/prisma.service";
 import { patientWhereFor } from "../patients/patient-access";
@@ -78,7 +77,9 @@ class PrescriptionsController {
   constructor(
     private readonly prisma: PrismaService,
     private readonly notify: NotifyService,
-    private readonly appointments: AppointmentsService
+    private readonly appointments: AppointmentsService,
+    private readonly limits: RateLimiter,
+    private readonly retry: MessageRetryService
   ) {}
 
   /** Timeline / admin overview — filter by patientId when provided.
@@ -447,7 +448,7 @@ class PrescriptionsController {
 
     const deliveries = await this.notify.sendChannels(channels, { to, body });
 
-    await this.prisma.auditLog.create({
+    const audit = await this.prisma.auditLog.create({
       data: {
         actorId: req.user.id,
         action: "prescription.share",
@@ -461,6 +462,7 @@ class PrescriptionsController {
         },
       },
     });
+    for (const d of deliveries) this.retry.share(audit.id, d);
 
     return {
       prescriptionId: rx.id,
@@ -517,12 +519,8 @@ class PrescriptionsController {
 
   /** Pharmacy verify */
   @Get("verify/:code")
-  async verify(@Param("code") code: string, @Req() req: { ip?: string; headers?: Record<string, unknown> }) {
-    const ip = String(req.ip || req.headers?.["x-forwarded-for"] || "unknown");
-    const gate = takeToken(`rx-verify:${ip}`, 30, 60_000);
-    if (!gate.ok) {
-      throw new HttpException("Too many verify attempts", HttpStatus.TOO_MANY_REQUESTS);
-    }
+  async verify(@Param("code") code: string, @Req() req: { ip?: string }) {
+    await this.limits.enforce(`rx-verify:${req.ip || "unknown"}`, 30, 60_000, "Too many verify attempts");
     const rx = await this.prisma.prescription.findUnique({
       where: { verifyCode: code.toUpperCase() },
       include: {

@@ -27,6 +27,10 @@ import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { Roles } from "../auth/roles.decorator";
 import { RolesGuard } from "../auth/roles.guard";
 import { PrismaService } from "../prisma/prisma.service";
+import { RealtimeService } from "../realtime/realtime.service";
+import { remember } from "../common/shared-cache";
+import { clinicPlanChanged, planKeys, planSeconds } from "./clinic-plan";
+import { PaymentRetryService } from "./payment-retry.service";
 import { BillingCheckoutController } from "./billing-checkout.controller";
 import { BillingCheckoutService } from "./billing-checkout.service";
 import {
@@ -122,7 +126,8 @@ function publicPlan(row: {
 class BillingController {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly checkout: BillingCheckoutService
+    private readonly checkout: BillingCheckoutService,
+    private readonly realtime: RealtimeService
   ) {}
 
   /** Public catalog of active plans. */
@@ -196,6 +201,8 @@ class BillingController {
         ...(dto.trialDays !== undefined ? { trialDays: dto.trialDays } : {}),
       },
     });
+    const using = await this.prisma.subscription.findMany({ where: { planId: id }, select: { clinicId: true }, distinct: ["clinicId"] });
+    if (using.length) await clinicPlanChanged(this.realtime, ...using.map((u) => u.clinicId));
     return { ...publicPlan(row), isActive: row.isActive };
   }
 
@@ -278,6 +285,7 @@ class BillingController {
         },
       });
     });
+    await clinicPlanChanged(this.realtime, sub.clinicId);
     await this.prisma.auditLog.create({
       data: {
         actorId: req.user.id,
@@ -301,6 +309,7 @@ class BillingController {
       data: { status: SubscriptionStatus.CANCELLED },
       include: { clinic: true, plan: true },
     });
+    await clinicPlanChanged(this.realtime, sub.clinicId);
     await this.prisma.auditLog.create({
       data: {
         actorId: req.user.id,
@@ -338,6 +347,10 @@ export async function getActiveClinicSubscription(
   clinicId: string | null | undefined
 ) {
   if (!clinicId) return null;
+  return remember(planKeys.active(clinicId), planSeconds, () => loadActivePlan(prisma, clinicId));
+}
+
+async function loadActivePlan(prisma: PrismaService, clinicId: string) {
   await expireEndedSubscriptions(prisma, clinicId);
   const now = new Date();
   return prisma.subscription.findFirst({
@@ -359,6 +372,10 @@ export async function getClinicSubscriptionForLogin(
   clinicId: string | null | undefined
 ) {
   if (!clinicId) return null;
+  return remember(planKeys.login(clinicId), planSeconds, () => loadLoginPlan(prisma, clinicId));
+}
+
+async function loadLoginPlan(prisma: PrismaService, clinicId: string) {
   await expireEndedSubscriptions(prisma, clinicId);
   const now = new Date();
   // Store signup creates PENDING first — still allow doctor login to open their profile.
@@ -437,7 +454,7 @@ export async function assertClinicSubscriptionAllowsLogin(
 
 @Module({
   controllers: [BillingController, BillingCheckoutController],
-  providers: [BillingCheckoutService],
+  providers: [BillingCheckoutService, PaymentRetryService],
   exports: [BillingCheckoutService],
 })
 export class BillingModule {}

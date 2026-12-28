@@ -79,7 +79,7 @@ Confirm `.env` has:
 DATABASE_URL=postgresql://clinicalos:clinicalos_dev@localhost:5432/clinicalos?schema=public
 ```
 
-`REDIS_URL` is **optional** today (not required to start the API). Leave it or comment it; caching/jobs are future work.
+`REDIS_URL` is **optional** in development. Without it, live updates, login codes and limits work inside the one API process, and failed messages are not sent again. To use it, run Redis on port 6379 and set `REDIS_URL=redis://localhost:6379`. Production refuses to start without it.
 
 ## 4. Run the API
 

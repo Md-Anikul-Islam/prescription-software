@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
   UnauthorizedException,
 } from "@nestjs/common";
@@ -13,6 +14,8 @@ import {
   User,
 } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
+import { RealtimeService } from "../realtime/realtime.service";
+import { clinicPlanChanged } from "./clinic-plan";
 import {
   amountMatches,
   checkoutTokenMatches,
@@ -36,7 +39,12 @@ function str(v: unknown): string {
 
 @Injectable()
 export class BillingCheckoutService {
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly log = new Logger(BillingCheckoutService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly realtime: RealtimeService,
+  ) {}
 
   gatewayPublic() {
     const cfg = sslcommerzConfig();
@@ -79,6 +87,7 @@ export class BillingCheckoutService {
         },
       });
     }
+    if (rows.length) await clinicPlanChanged(this.realtime, clinicId);
   }
 
   async clinicSnapshot(user: User) {
@@ -346,6 +355,68 @@ export class BillingCheckoutService {
     };
   }
 
+  private async askGateway(url: string, fields: Record<string, string>): Promise<GatewayFields> {
+    const cfg = sslcommerzConfig();
+    const q = new URLSearchParams({ ...fields, store_id: cfg.storeId, store_passwd: cfg.storePasswd, format: "json" });
+    const res = await fetch(`${url}?${q}`, { signal: AbortSignal.timeout(15_000) });
+    if (!res.ok) throw new Error(`SSLCommerz answered ${res.status}`);
+    return (await res.json()) as GatewayFields;
+  }
+
+  /**
+   * Checks unfinished payments again: every turn in the first hour, then about
+   * hourly for a day. One that was paid but still cannot be confirmed is held
+   * for a Super Admin; an abandoned checkout is left as it is.
+   */
+  async retryPending(now = new Date()): Promise<{ checked: number; paid: number; review: number }> {
+    const ago = (minutes: number) => new Date(now.getTime() - minutes * 60_000);
+    const hourly = now.getMinutes() < 5;
+    const rows = await this.prisma.billingPayment.findMany({
+      where: {
+        status: BillingPaymentStatus.PENDING,
+        // Not while the customer's own return may be settling it.
+        updatedAt: { lt: ago(2) },
+        OR: [{ createdAt: { gte: ago(hourly ? 24 * 60 : 60) } }, { valId: { not: null } }],
+      },
+      orderBy: { createdAt: "desc" },
+      take: 100,
+    });
+    const done = { checked: 0, paid: 0, review: 0 };
+    for (const row of rows) {
+      const old = row.createdAt < ago(24 * 60);
+      done.checked += 1;
+      try {
+        const valId = row.valId || (await this.findValId(row.tranId));
+        if (valId) {
+          const settled = await this.settleFromGateway(row.id, { val_id: valId });
+          if (settled.ok) done.paid += 1;
+          if (settled.status !== "PENDING") continue;
+        }
+      } catch (err) {
+        this.log.warn(`Payment ${row.tranId} could not be checked: ${err instanceof Error ? err.message : err}`);
+      }
+      if (old && row.valId) {
+        const held = await this.prisma.billingPayment.updateMany({
+          where: { id: row.id, status: BillingPaymentStatus.PENDING },
+          data: { status: BillingPaymentStatus.REVIEW, failureReason: "SSLCommerz could not confirm this payment for a day. Check it in their panel, then approve." },
+        });
+        if (held.count) {
+          done.review += 1;
+          this.log.error(`Payment ${row.tranId} needs a Super Admin: not confirmed for a day`);
+        }
+      }
+    }
+    return done;
+  }
+
+  /** The validation ID of a payment SSLCommerz knows as paid, when its message to us was lost. */
+  private async findValId(tranId: string): Promise<string | null> {
+    const found = await this.askGateway(sslcommerzConfig().queryUrl, { tran_id: tranId });
+    const list = Array.isArray(found.element) ? (found.element as GatewayFields[]) : [];
+    const paid = list.find((x) => ["VALID", "VALIDATED"].includes(str(x.status).toUpperCase()) && str(x.val_id));
+    return paid ? str(paid.val_id) : null;
+  }
+
   private async settleFromGateway(paymentId: string, fields: GatewayFields) {
     const payment = await this.prisma.billingPayment.findUnique({
       where: { id: paymentId },
@@ -361,18 +432,14 @@ export class BillingCheckoutService {
     }
 
     const cfg = sslcommerzConfig();
-    const url =
-      `${cfg.validateUrl}?val_id=${encodeURIComponent(valId)}` +
-      `&store_id=${encodeURIComponent(cfg.storeId)}` +
-      `&store_passwd=${encodeURIComponent(cfg.storePasswd)}` +
-      `&format=json`;
     let validated: GatewayFields = {};
     try {
-      const res = await fetch(url);
-      validated = (await res.json()) as GatewayFields;
+      validated = await this.askGateway(cfg.validateUrl, { val_id: valId });
+      // An answer without a status is a gateway problem, not a refused payment.
+      if (!str(validated.status)) throw new Error("No status in the answer");
     } catch {
-      await this.prisma.billingPayment.update({
-        where: { id: payment.id },
+      await this.prisma.billingPayment.updateMany({
+        where: { id: payment.id, status: { not: BillingPaymentStatus.PAID } },
         data: { status: BillingPaymentStatus.PENDING, failureReason: "Validation call failed", valId },
       });
       return { ok: false, status: "PENDING" };
@@ -385,8 +452,8 @@ export class BillingCheckoutService {
     const currencyOk = !reportedCurrency || reportedCurrency === "BDT";
 
     if ((status !== "VALID" && status !== "VALIDATED") || !tranOk || !amountOk || !currencyOk) {
-      await this.prisma.billingPayment.update({
-        where: { id: payment.id },
+      await this.prisma.billingPayment.updateMany({
+        where: { id: payment.id, status: { not: BillingPaymentStatus.PAID } },
         data: {
           status: BillingPaymentStatus.FAILED,
           failureReason: "Gateway validation did not match this order",
@@ -399,8 +466,8 @@ export class BillingCheckoutService {
 
     const risk = Number(validated.risk_level ?? fields.risk_level ?? 0);
     if (risk === 1) {
-      await this.prisma.billingPayment.update({
-        where: { id: payment.id },
+      await this.prisma.billingPayment.updateMany({
+        where: { id: payment.id, status: { not: BillingPaymentStatus.PAID } },
         data: {
           status: BillingPaymentStatus.REVIEW,
           valId,
@@ -542,6 +609,7 @@ export class BillingCheckoutService {
         },
       });
     });
+    await clinicPlanChanged(this.realtime, payment.clinicId);
     return this.prisma.billingPayment.findUnique({ where: { id: payment.id } });
   }
 
@@ -623,6 +691,7 @@ export class BillingCheckoutService {
         },
       });
     });
+    await clinicPlanChanged(this.realtime, payment.clinicId);
   }
 
   async approveReviewedPayment(paymentId: string, actorId: string) {
@@ -658,6 +727,7 @@ export class BillingCheckoutService {
           ? { status: SubscriptionStatus.CANCELLED, cancelAtPeriodEnd: false }
           : { cancelAtPeriodEnd: true },
     });
+    await clinicPlanChanged(this.realtime, sub.clinicId);
     await this.prisma.auditLog.create({
       data: {
         actorId: user.id,

@@ -13,9 +13,9 @@ import type {
   StoredLine,
   QueueRow,
 } from "./types";
+import { createSession } from "../../../shared/session.mjs";
 import { recordError } from "../lib/errorJournal";
 
-const TOKEN_KEY = "cos.doctor.token";
 const SESSION_KEY = "cos.doctor.session";
 
 const PENICILLIN_RE =
@@ -47,18 +47,22 @@ export function apiBase(): string {
   return "http://127.0.0.1:3001";
 }
 
-export function getToken(): string {
-  return localStorage.getItem(TOKEN_KEY) || "";
-}
+const auth = createSession({
+  app: "doctor",
+  tokenKey: "cos.doctor.token",
+  apiBase,
+  onSignedOut: () => {
+    clearAuth();
+    window.dispatchEvent(new CustomEvent("cos:auth-expired"));
+  },
+});
 
-function setToken(token: string) {
-  if (token) {
-    localStorage.setItem(TOKEN_KEY, token);
-    localStorage.setItem("cos.sync.token", token);
-  } else {
-    localStorage.removeItem(TOKEN_KEY);
-    localStorage.removeItem("cos.sync.token");
-  }
+/** fetch with the doctor's login, renewed when needed. A 401 answer means really signed out. */
+export const authFetch = auth.fetch;
+
+/** Whose login it is. To call the API use request() or authFetch(), which keep it fresh. */
+export function getToken(): string {
+  return auth.token();
 }
 
 export function getSession(): DoctorSession | null {
@@ -79,7 +83,8 @@ export function isAuthed(): boolean {
 }
 
 export function clearAuth() {
-  setToken("");
+  auth.clear();
+  localStorage.removeItem("cos.sync.token"); // written by older versions
   setSession(null);
   // Lazy import avoided circular init — dynamic clear of sponsor/org cache.
   void import("../lib/orgControls").then((m) => m.clearOrgPublicCache?.());
@@ -90,16 +95,14 @@ export async function request<T = unknown>(path: string, options: RequestInit = 
     "Content-Type": "application/json",
     ...((options.headers as Record<string, string>) || {}),
   };
-  const token = getToken();
   // Public auth calls must not carry a stale JWT; a 401 there is a failed sign-in, not an expired session.
   const publicAuth = /^\/auth\/(login|otp\/request|bmdc\/verify|status)\b/.test(path);
-  if (token && !publicAuth) headers.Authorization = `Bearer ${token}`;
   const method = String(options.method || "GET").toUpperCase();
 
   let res: Response;
   try {
     // Always bypass HTTP cache — a stale/wrong body (e.g. literal "en") was toast-spamming queue polls.
-    res = await fetch(`${apiBase()}${path}`, { ...options, headers, cache: "no-store" });
+    res = await (publicAuth ? fetch : authFetch)(`${apiBase()}${path}`, { ...options, headers, cache: "no-store" });
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     recordError({ source: "api", message: msg || "Failed to fetch", method, path });
@@ -333,17 +336,18 @@ export async function login(credentials: {
   };
   if (credentials.password?.trim()) body.password = credentials.password.trim();
   else if (credentials.otp?.trim()) body.otp = credentials.otp.trim();
-  const data = await request<{ accessToken: string; auth?: Record<string, unknown> }>(
+  const data = await request<{ accessToken: string; expiresInSec?: number; refreshToken?: string; auth?: Record<string, unknown> }>(
     "/auth/login",
     {
       method: "POST",
-      body: JSON.stringify(body),
+      credentials: "include",
+      body: JSON.stringify({ ...body, ...auth.loginFields() }),
     }
   );
-  setToken(data.accessToken);
+  await auth.save(data);
   const me = await request<Record<string, unknown>>("/auth/me");
   if (me.role !== "DOCTOR") {
-    clearAuth();
+    logout();
     throw new Error("Doctor access required");
   }
   const chambers = mapChambers(me);
@@ -412,6 +416,19 @@ export async function updateMyProfile(body: {
 }
 
 export function logout() {
+  auth.logout();
+  clearAuth();
+}
+
+export type Device = { id: string; app: string | null; deviceName: string | null; createdAt: string; lastUsedAt: string; current: boolean };
+
+/** Where this doctor is signed in. */
+export const listDevices = () => request<Device[]>("/auth/sessions");
+export const signOutDevice = (id: string) => request(`/auth/sessions/${id}`, { method: "DELETE" });
+
+/** Signs out everywhere, this device included. */
+export async function logoutAll() {
+  await request("/auth/logout-all", { method: "POST" });
   clearAuth();
 }
 
@@ -880,6 +897,8 @@ export type StaffUser = {
   phone: string | null;
   role: string;
   isActive: boolean;
+  /** Has an app open now. */
+  online?: boolean;
   chambers: Array<{ id: string; name: string }>;
 };
 

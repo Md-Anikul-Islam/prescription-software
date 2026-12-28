@@ -39,12 +39,12 @@ const el = (tag, props = {}, ...children) => {
   return node;
 };
 
-export function createFilesDialog({ apiBase, getToken, getUserId, getLocale }) {
+export function createFilesDialog({ apiBase, fetch, getUserId, getLocale }) {
   document.head.append(el("style", { textContent: CSS }));
   const t = (key) => (TEXT[getLocale()] || TEXT.en)[key];
 
   async function call(path, options = {}) {
-    const res = await fetch(`${apiBase()}${path}`, { ...options, headers: { Authorization: `Bearer ${getToken()}` }, cache: "no-store" });
+    const res = await fetch(`${apiBase()}${path}`, { ...options, cache: "no-store" });
     if (!res.ok) {
       const err = await res.json().catch(() => null);
       throw new Error(res.status === 413 ? t("big") : [].concat(err?.message || res.statusText).join(", "));

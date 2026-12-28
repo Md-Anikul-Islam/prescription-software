@@ -1,3 +1,4 @@
+import { connectRealtime, onSignal, poll } from "../lib/realtime";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useEffect, useState, type ReactNode } from "react";
 import { startCatalog } from "../catalog/catalog";
@@ -97,7 +98,7 @@ export function AppShell() {
     pull();
     void hydratePrefsFromServer();
     // Super Admin can flip spotlight / banners / locks while the desktop stays open.
-    const timer = window.setInterval(pull, 2000);
+    const stops = [poll(pull, { live: 60_000, offline: 15_000 }), onSignal(["org"], pull)];
     const onFocus = () => pull();
     const onVis = () => {
       if (document.visibilityState === "visible") pull();
@@ -106,7 +107,7 @@ export function AppShell() {
     document.addEventListener("visibilitychange", onVis);
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
+      stops.forEach((stop) => stop());
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVis);
     };
@@ -115,6 +116,8 @@ export function AppShell() {
   // Here, not on the queue page: calls are read aloud whatever page is open.
   const chamberId = session?.activeChamberId || session?.chambers[0]?.id || null;
   useEffect(() => watchQueue(chamberId), [chamberId]);
+  const userId = session?.doctor.id;
+  useEffect(() => (userId ? connectRealtime(chamberId) : undefined), [userId, chamberId]);
 
   if (!session) return null;
 

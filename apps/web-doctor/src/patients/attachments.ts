@@ -1,4 +1,4 @@
-import { apiBase, getToken, request } from "../api/client";
+import { apiBase, authFetch, request } from "../api/client";
 
 export type AttachmentKind = "report" | "imaging" | "prescription" | "other";
 export type Attachment = {
@@ -19,8 +19,8 @@ export const listAttachments = (patientId: string) => request<Attachment[]>(`/pa
 export const deleteAttachment = (id: string) => request(`/attachments/${id}`, { method: "DELETE" });
 
 /** `request` speaks JSON only, so files are sent and read here. */
-async function fileRequest(path: string, init: RequestInit = {}): Promise<Response> {
-  const res = await fetch(`${apiBase()}${path}`, { ...init, headers: { Authorization: `Bearer ${getToken()}` }, cache: "no-store" });
+async function fileRequest(path: string, init: Omit<RequestInit, "headers"> = {}): Promise<Response> {
+  const res = await authFetch(`${apiBase()}${path}`, { ...init, cache: "no-store" });
   if (!res.ok) {
     const err = (await res.json().catch(() => null)) as { message?: string | string[] } | null;
     const message = Array.isArray(err?.message) ? err.message.join(", ") : err?.message;

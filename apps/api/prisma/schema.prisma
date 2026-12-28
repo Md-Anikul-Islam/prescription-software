@@ -109,10 +109,35 @@ model User {
   attachmentsUploaded    PatientAttachment[]
   certificates           PatientCertificate[]
   certificateTemplates   CertificateTemplate[]
+  sessions               Session[]
 
   @@index([role])
   @@index([clinicId])
   @@map("users")
+}
+
+/// One signed-in device. Only hashes of its refresh token are kept.
+model Session {
+  id           String    @id @default(uuid())
+  userId       String    @map("user_id")
+  /// doctor | assistant | admin; null = an app version from before sessions
+  app          String?
+  deviceName   String?   @map("device_name")
+  tokenHash    String?   @map("token_hash")
+  /// The token before, accepted until the device shows it received the new one
+  previousHash String?   @map("previous_hash")
+  rotation     Int       @default(0)
+  confirmed    Boolean   @default(false)
+  rotatedAt    DateTime  @default(now()) @map("rotated_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  lastUsedAt   DateTime  @default(now()) @map("last_used_at")
+  expiresAt    DateTime  @map("expires_at")
+  revokedAt    DateTime? @map("revoked_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
 }
 
 /// Tenant for per-clinic monthly subscription (covers all staff).
@@ -316,6 +341,7 @@ model Chamber {
   homePatients       Patient[]
   queuePause         QueuePause?
   certificates       PatientCertificate[]
+  assistantPresence  AssistantPresence?
 
   @@map("chambers")
 }
@@ -701,6 +727,19 @@ model QueueSetup {
 }
 
 /// An announcement on the waiting-room screen that pauses visits (one per chamber).
+/// Set by the doctor for one day: is the chamber's assistant at the desk?
+model AssistantPresence {
+  chamberId String   @id @map("chamber_id")
+  /// Clinic day, YYYY-MM-DD. On any other day the assistant counts as present.
+  date      String
+  present   Boolean
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  chamber Chamber @relation(fields: [chamberId], references: [id], onDelete: Cascade)
+
+  @@map("assistant_presence")
+}
+
 model QueuePause {
   chamberId String    @id @map("chamber_id")
   text      String
