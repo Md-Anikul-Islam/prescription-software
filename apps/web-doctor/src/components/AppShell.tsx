@@ -180,6 +180,9 @@ export function AppShell() {
           <NavLink to="/patients" className={({ isActive }) => (isActive ? "active" : "")}>
             {tr("navPatients")}
           </NavLink>
+          <NavLink to="/reports" className={({ isActive }) => (isActive ? "active" : "")}>
+            {tr("navReports")}
+          </NavLink>
           {org.features.library ? (
             <NavLink to="/library" className={({ isActive }) => (isActive ? "active" : "")}>
               {tr("navLibrary")}

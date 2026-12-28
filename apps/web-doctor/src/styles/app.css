@@ -714,6 +714,18 @@ kbd {
   transition: color 0.15s;
 }
 
+/* Ten links on a laptop: tighter, so none is cut off. */
+@media (max-width: 1480px) {
+  .app-nav {
+    gap: 0;
+  }
+
+  .app-nav a {
+    padding: 0 8px;
+    font-size: 0.81rem;
+  }
+}
+
 .app-nav a::after {
   content: "";
   position: absolute;
