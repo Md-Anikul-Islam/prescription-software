@@ -79,4 +79,11 @@ describe("groupContent and one patient's data", () => {
     });
     assert.deepEqual(out, { cc: [{ label: "Toothache" }], plan: [{ label: "Plaster", nextPlan: "Remove" }], specialty: { cardiology: { nyha: "II" } } });
   });
+  it("keeps physiotherapy and diet, but not the dental chart, glasses or diet goals", () => {
+    const physio = [{ label: "SWD", region: "Knee" }];
+    const diet = [{ label: "Rice", meal: "lunch" }];
+    assert.deepEqual(groupContent("all", { physio, diet, specialty: { "dental-chart": { UR6: "x" }, "eye-glass": { r_sph: "-1" }, "diet-goals": { weight: "70" } } }), { physio, diet });
+    assert.deepEqual(groupContent("diet", { physio, diet }), { diet });
+    assert.deepEqual(groupContent("physio", { physio, diet }), { physio });
+  });
 });

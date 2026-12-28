@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { describe, it } from "node:test";
-import { cleanTeeth, splitTeeth, teethCross, toggleTooth, withTeeth } from "./dentistry/teeth.ts";
+import { cleanTeeth, splitTeeth, teethCross, teethParts, toggleTooth, withTeeth } from "./dentistry/teeth.ts";
 import { editorSpecialty } from "./doctorSpecialty.ts";
 import { entDiagrams, entExam, toggleSeptum } from "./ent/exam.ts";
 import { cardiacExam, cha2ds2Vasc } from "./cardiology/forms.ts";
@@ -9,7 +9,15 @@ import { childExam } from "./paediatrics/forms.ts";
 import { perSizeDose } from "./oncology/dose.ts";
 import { breastExam } from "./breast/forms.ts";
 import { targetHeight } from "./endocrinology/forms.ts";
-import { dioptre, eyeExam } from "./eye/forms.ts";
+import { eyeExam } from "./eye/forms.ts";
+import { cleanPower, eyeGlassForm, glassTable, glassWarnings, nearPower, powerOptions, transposed } from "./eye/glass.ts";
+import { dentalChart, fdi, FINDINGS, setDetail, setFinding } from "./dentistry/chart.ts";
+import { emptyContent, upgradeContent } from "../../content.ts";
+import { dailyEnergy } from "../dietChart/goals.ts";
+import { DIET_SAMPLES, FOODS } from "../dietChart/foods.ts";
+import { formatDiet } from "../dietChart/format.ts";
+import { newDietItem } from "../dietChart/model.ts";
+import { physioText } from "../physiotherapy/format.ts";
 import { countForms, EXAM_FORM_IDS, formAtLine, formDiagrams, formLines, formsFor, dropVisitFields, SPECIALTY_FORMS, staleResults, type FormPatient } from "./forms/index.ts";
 import { toggleMulti, withoutRepeat } from "./forms/text.ts";
 import { carboplatin, oncologyExam, oncologyHistory } from "./oncology/forms.ts";
@@ -34,7 +42,7 @@ describe("doctor's specialty", () => {
       cardiology: "cardio", "Cardiovascular surgery": "cardio", "Vascular Surgery": "vascular",
       Diabetology: "diabetes", "Diabetes & Endocrinology": "endocrine",
       Pediatrics: "paeds", "Paediatric surgery": "paeds", Rheumatology: "rheum",
-      Surgery: "surgery", "General Surgery": "surgery", "Laparoscopic surgeon": "surgery", Neurosurgery: null, "Plastic surgery": null,
+      Surgery: "surgery", "General Surgery": "surgery", "Laparoscopic surgeon": "surgery", "Physical Medicine": "physical", "Physical medicine & rheumatology": "physical", Physiotherapist: "physical", Nutritionist: "nutrition", Dietician: "nutrition", Neurosurgery: null, "Plastic surgery": null,
     };
     for (const [s, want] of Object.entries(cases)) assert.equal(editorSpecialty(s), want, s);
   });
@@ -139,8 +147,37 @@ describe("eye", () => {
     assert.deepEqual(texts(eyeExam, { vaR: "6/9", vaL: "6/6", iopL: "18", lensR: "PSC" }), ["Vision: VA R 6/9, L 6/6; IOP L 18 mmHg", "Anterior segment: Lens R PSC"]);
   });
   it("always prints the sign of a lens power", () => {
-    assert.deepEqual(["1.5", "-2", "+0.75", "0", "Plano", ""].map(dioptre), ["+1.50 D", "-2.00 D", "+0.75 D", "0.00 D", "Plano", ""]);
-    assert.deepEqual(texts(eyeExam, { sphR: "-1.25", cylR: "-0.5", axisR: "90", sphL: "Plano", add: "+2.00", pd: "62" }), ["Glasses: R SPH -1.25 D, CYL -0.50 D, axis 90°; L SPH Plano; add +2.00 D; PD 62 mm"]);
+    assert.deepEqual(["1.5", "-2", "+0.75", "0", "plano", "", "− 1.25 D"].map(cleanPower), ["+1.50", "-2.00", "+0.75", "0.00", "Plano", "", "-1.25"]);
+    assert.deepEqual(texts(eyeGlassForm, { sphR: "-1.25", cylR: "-0.50", axisR: "90", sphL: "Plano", addR: "+2.00", pd: "62", lensType: "Bifocal|Tinted" }), [
+      "R SPH -1.25 D, CYL -0.50 D, axis 90°, add +2.00 D; L SPH Plano",
+      "PD 62 mm",
+      "Lens: Bifocal, Tinted",
+    ]);
+  });
+  it("prints the powers as a table, with add and prism only when used", () => {
+    assert.deepEqual(glassTable({ sphR: "-1.25" }), { heads: ["", "SPH (D)", "CYL (D)", "Axis (°)", "V/A"], rows: [["R", "-1.25", "-", "-", "-"], ["L", "-", "-", "-", "-"]] });
+    assert.equal(glassTable({ prismL: "2", baseL: "In" })?.rows[1][4], "2 base in");
+    assert.equal(glassTable({ pd: "62" }), null);
+  });
+  it("transposes to the same lens, and back", () => {
+    const s = { sphR: "-1.00", cylR: "-0.50", axisR: "180" };
+    const t = transposed(s);
+    assert.deepEqual(t, { sphR: "-1.50", cylR: "+0.50", axisR: "90" });
+    assert.deepEqual(transposed(t), { sphR: "-1.00", cylR: "-0.50", axisR: "180" });
+    assert.deepEqual(transposed({ sphR: "-1.00" }), {});
+  });
+  it("warns about what an optician would send back", () => {
+    assert.deepEqual(glassWarnings({ sphR: "-1.00", cylR: "-0.50", axisR: "90", pd: "62" }), []);
+    assert.deepEqual(glassWarnings({ cylR: "-0.50", axisL: "90", sphL: "-1.10" }), ["Right: CYL needs an axis.", "Left: axis without a CYL.", "Left: SPH is not a quarter step."]);
+    assert.equal(nearPower({ sphR: "-1.25", addR: "+2.00", sphL: "Plano", addL: "+2.00" }), "Near SPH: R +0.75, L +2.00 D");
+  });
+  it("offers both signs for typed digits", () => {
+    assert.deepEqual(powerOptions(20)("1.2").map((o) => o.value), ["-1.25", "+1.25"]);
+    assert.ok(powerOptions(20)("-12").every((o) => o.value.startsWith("-12")));
+  });
+  it("moves glasses written in the eye examination to their own section", () => {
+    const old = { ...emptyContent(), specialty: { "eye-exam": { vaR: "6/9", sphR: "-1.25", gvaR: "6/6", add: "+2.00", glassesNote: "Constant" } } };
+    assert.deepEqual(upgradeContent(old).specialty, { "eye-exam": { vaR: "6/9" }, "eye-glass": { sphR: "-1.25", vaR: "6/6", addR: "+2.00", addL: "+2.00", remarks: "Constant" } });
   });
 });
 
@@ -316,5 +353,63 @@ describe("patient data", () => {
   it("examinations are not repeated with the last visit, histories are", () => {
     assert.ok(EXAM_FORM_IDS.includes("eye-exam") && EXAM_FORM_IDS.includes("oncology-exam"));
     assert.ok(!EXAM_FORM_IDS.some((id) => id.endsWith("history")));
+  });
+});
+
+describe("dental chart", () => {
+  const put = (s: Record<string, string>, id: string, teeth: string[], on = true) => ({ ...s, ...setFinding(s, id, teeth, on) });
+  it("numbers teeth by ISO 3950", () => {
+    assert.deepEqual(["UR8", "UL1", "LL6", "LR3", "URE", "ULA", "LLC", "LRD"].map(fdi), ["18", "21", "36", "43", "55", "61", "73", "84"]);
+  });
+  it("writes one line a finding, teeth with the same surfaces together", () => {
+    let s = put({}, "caries", ["LL7", "UR6", "UR7"]);
+    assert.deepEqual(texts(dentalChart, s), ["Caries (UR7 UR6 LL7)".replace("UR7 UR6", "UR6 UR7")]);
+    const caries = FINDINGS.find((f) => f.id === "caries")!;
+    s = { ...s, caries: setDetail(s, caries, ["UR6", "UR7"], "O", true) };
+    s = { ...s, caries: setDetail(s, caries, ["UR6", "UR7"], "M", true) };
+    assert.deepEqual(texts(dentalChart, s), ["Caries: MO (UR6 UR7); (LL7)"]);
+    assert.deepEqual(teethParts(texts(dentalChart, s)[0]), ["Caries: MO ", ["UR6", "UR7"], "; ", ["LL7"]]);
+    // The print profile splits "name, note" at a comma.
+    assert.ok(!FINDINGS.some((f) => f.label.includes(",")));
+  });
+  it("keeps no caries on a missing tooth, and no missing under a filling", () => {
+    let s = put(put({}, "caries", ["UR6", "UL6"]), "missing", ["UR6"]);
+    assert.deepEqual([s.caries, s.missing], ["UL6", "UR6"]);
+    s = put(s, "bridge", ["UR6"]);
+    assert.equal(s.missing, "UR6");
+    s = put(s, "filled", ["UR6"]);
+    assert.equal(s.missing, "");
+  });
+});
+
+describe("diet chart", () => {
+  it("lists meals in the order of the day, the time once", () => {
+    const c = { ...emptyContent(), diet: [newDietItem("dinner", "20:30", { label: "Rice", amount: "1", unit: "cup" }), newDietItem("breakfast", "08:00", { label: "Boiled egg", amount: "2", unit: "piece" })] };
+    assert.deepEqual(formatDiet(c, TODAY).map((g) => [g.label, g.lines.map((l) => [l.index, l.text])]), [
+      ["Breakfast, 8:00 AM", [[1, "Boiled egg, 2 pieces"]]],
+      ["Dinner, 8:30 PM", [[0, "Rice, 1 cup"]]],
+    ]);
+  });
+  it("builds its samples from known foods, each with a Bangla name", () => {
+    assert.ok(FOODS.every((x) => x.labelBn));
+    for (const s of DIET_SAMPLES) assert.equal(new Set(s.items.map((i) => `${i.meal}|${i.label}`)).size, s.items.length, s.name);
+  });
+  it("works out the energy of an adult only with everything it needs", () => {
+    const man: FormPatient = { ageYears: 40, sex: "male", weightKg: 70, heightCm: 170 };
+    // 700 + 1062.5 - 200 + 5 = 1567.5; x 1.375 = 2155
+    assert.equal(dailyEnergy({ activity: "Light" }, man).value, "2150");
+    assert.equal(dailyEnergy({ activity: "Light", change: "-500" }, man).value, "1650");
+    assert.deepEqual(dailyEnergy({}, { ...man, weightKg: null }), { value: "", needs: ["weight", "activity"] });
+    assert.equal(dailyEnergy({ activity: "Light" }, { ...man, ageYears: 9 }).value, "");
+  });
+  it("never replaces an energy the doctor typed", () => {
+    assert.deepEqual(staleResults({ specialty: { "diet-goals": { kcal: "1800", activity: "Light" } } }, { ageYears: 40, sex: "male", weightKg: 70, heightCm: 170 }), []);
+  });
+});
+
+describe("physiotherapy", () => {
+  it("reads where, how much, how often and how long", () => {
+    assert.equal(physioText({ label: "TENS", region: "Knee", side: "R", dose: "15 min", frequency: "Once daily", duration: { value: 10, unit: "d" } }), "TENS: Knee (right), 15 min, Once daily, 10 days");
+    assert.equal(physioText({ label: "TENS" }), "TENS");
   });
 });

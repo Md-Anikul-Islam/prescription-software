@@ -1,0 +1,68 @@
+{
+  "format": "clinicalos.presets/1",
+  "specialty": "plastic surgery",
+  "terms": {
+    "cc": [
+      {"label": "Burn injury", "score": 40},
+      {"label": "Scar", "score": 39},
+      {"label": "Non-healing ulcer", "score": 38},
+      {"label": "Contracture", "score": 37},
+      {"label": "Cut injury", "score": 36},
+      {"label": "Cleft lip", "score": 35},
+      {"label": "Swelling", "score": 34},
+      {"label": "Skin loss after trauma", "score": 33},
+      {"label": "Overgrown scar", "score": 32}
+    ],
+    "oe": [
+      {"label": "Superficial burn", "score": 40},
+      {"label": "Deep burn", "score": 39},
+      {"label": "Burn area (TBSA %)", "score": 38},
+      {"label": "Granulating wound", "score": 37},
+      {"label": "Slough present", "score": 36},
+      {"label": "Hypertrophic scar", "score": 35},
+      {"label": "Post-burn contracture", "score": 34}
+    ],
+    "dx": [
+      {"label": "Flame burn", "score": 40},
+      {"label": "Scald burn", "score": 39},
+      {"label": "Electric burn", "score": 38},
+      {"label": "Post-burn contracture", "score": 37},
+      {"label": "Keloid", "score": 36},
+      {"label": "Hypertrophic scar", "score": 35},
+      {"label": "Cleft lip", "score": 34},
+      {"label": "Cleft palate", "score": 33},
+      {"label": "Pressure sore", "score": 32},
+      {"label": "Diabetic foot ulcer", "score": 31},
+      {"label": "Hand injury", "score": 30},
+      {"label": "Soft tissue defect", "score": 29}
+    ],
+    "inv": [
+      {"label": "CBC", "score": 40},
+      {"label": "S. Electrolyte", "score": 39},
+      {"label": "S. creatinine", "score": 38},
+      {"label": "S. albumin", "score": 37},
+      {"label": "RBS", "score": 36},
+      {"label": "Wound swab C/S", "score": 35},
+      {"label": "Blood Grouping & Rh Factor", "score": 34},
+      {"label": "X-ray of affected part", "score": 33},
+      {"label": "BT & CT", "score": 32}
+    ],
+    "adv": [
+      {"label": "ক্ষতস্থান পরিষ্কার ও শুকনা রাখবেন", "score": 40},
+      {"label": "নিয়মিত ড্রেসিং করাবেন", "score": 39},
+      {"label": "আমিষ জাতীয় খাবার বেশি খাবেন", "score": 38},
+      {"label": "দাগে রোদ লাগাবেন না", "score": 37},
+      {"label": "জ্বর বা পুঁজ হলে দ্রুত যোগাযোগ করবেন", "score": 36}
+    ],
+    "plan": [
+      {"label": "Dressing", "score": 40},
+      {"label": "Skin grafting", "score": 39},
+      {"label": "Debridement", "score": 38},
+      {"label": "Flap cover", "score": 37},
+      {"label": "Scar revision", "score": 36},
+      {"label": "Pressure garment", "score": 35},
+      {"label": "Intralesional injection", "score": 34}
+    ]
+  },
+  "groups": []
+}

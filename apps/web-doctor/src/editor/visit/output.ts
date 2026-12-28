@@ -10,8 +10,11 @@ import type { SheetData } from "../../print-profiles/render";
 import type { RxContentV2, RxLine } from "../content";
 import { formatSection } from "../format";
 import { getSpecialtySection, type SectionKey } from "../sections";
+import { clockBn, dietMeals, dietText, clock } from "../sections/dietChart/format";
+import { physioText } from "../sections/physiotherapy/format";
+import { eyeGlassForm, glassTable } from "../sections/specialties/eye/glass";
 import { entDiagrams, entExam } from "../sections/specialties/ent/exam";
-import { formDiagrams, sectionFormLines } from "../sections/specialties/forms";
+import { formDiagrams, formSheet, sectionFormLines } from "../sections/specialties/forms";
 import { addDays } from "../sections/followUp/model";
 import { formLabel, medName, rxSigPartsBn, rxStepRowsBn } from "../sections/medicine/format";
 import { todayIso } from "../sections/shared/padFormat";
@@ -54,6 +57,53 @@ function treatmentPrint(c: RxContentV2, today = todayIso()): { line: string; hea
   return sectionFormLines("plan", c, today).map((l) => ({ line: l.text, head: l.head, items: l.items }));
 }
 
+/** Glasses, physiotherapy or a diet chart for print, under its own heading: `lines` are its texts among the advice. */
+export type ExtraBlock = {
+  title: string;
+  lines: string[];
+  table?: { heads: string[]; rows: string[][] };
+  /** Printed under the table: a text and its note. */
+  items: { text: string; note?: string }[];
+};
+
+const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
+const noted = (text: string, n?: string) => (n?.trim() ? `${text} (${n.trim()})` : text);
+
+/**
+ * The specialty sections as printed blocks. Older readers (the patient's
+ * page, the classic pad) have no such headings: for them the same words are
+ * lines of the advice, English and Bangla.
+ */
+function extraBlocks(c: RxContentV2, today: string): (ExtraBlock & { en: string[]; bn: string[] })[] {
+  const block = (title: string, en: string[], bn: string[], more: Pick<ExtraBlock, "items" | "table">) => ({ title, en: en.map(oneLine), bn: bn.map(oneLine), lines: [...en, ...bn].map(oneLine), ...more });
+  const out: ReturnType<typeof block>[] = [];
+  const glass = sectionFormLines("glass", c, today);
+  if (glass.length) {
+    const table = glassTable(formSheet(c, eyeGlassForm)) ?? undefined;
+    const lines = glass.map((l) => `Eye glass: ${l.text}`);
+    out.push(block("Eye glass", lines, lines, { table, items: glass.filter((l) => !(table && l.index === eyeGlassForm.lineBase)).map((l) => ({ text: l.text })) }));
+  }
+  if (c.physio.length) {
+    const lines = c.physio.map((p) => `Physiotherapy: ${noted(physioText(p), p.note)}`);
+    out.push(block("Physiotherapy", lines, lines, { items: c.physio.map((p) => ({ text: physioText(p), note: p.note })) }));
+  }
+  const goals = sectionFormLines("diet", c, today).map((l) => l.text);
+  const meals = dietMeals(c);
+  if (goals.length || meals.length) {
+    const goalLines = goals.map((g) => `Diet: ${g}`);
+    const en = meals.map((m) => `${m.meal.label} (${clock(m.time)}): ${m.items.map(({ it }) => noted(dietText(it), it.note)).join("; ")}`);
+    const bn = meals.map((m) => `${m.meal.labelBn} (${clockBn(m.time)}): ${m.items.map(({ it }) => noted(dietText(it, true), it.note)).join("; ")}`);
+    out.push(
+      block("Diet chart", [...goalLines, ...en], [...goalLines, ...bn], {
+        // Foods in Bangla, like the advice, for the patient to follow.
+        table: meals.length ? { heads: ["সময়", "খাবার"], rows: meals.map((m) => [`${m.meal.labelBn}\n${clockBn(m.time)}`, m.items.map(({ it }) => noted(dietText(it, true), it.note)).join("\n")]) } : undefined,
+        items: goals.map((text) => ({ text })),
+      }),
+    );
+  }
+  return out;
+}
+
 /** The follow-up date as yyyy-mm-dd, from the date or the day count. */
 export function followUpIso(c: RxContentV2, today = todayIso()): string {
   if (!c.fu) return "";
@@ -75,6 +125,7 @@ export type LegacyText = {
 };
 
 export function legacyText(c: RxContentV2, today = todayIso()): LegacyText {
+  const extra = extraBlocks(c, today);
   const plan = sectionLines("plan", c, today);
   const advEn = c.adv.map((a) => (a.note ? `${a.label} (${a.note})` : a.label));
   const advBn = c.adv.map((a) => {
@@ -88,8 +139,8 @@ export function legacyText(c: RxContentV2, today = todayIso()): LegacyText {
     onExamination: [...sectionLines("oe", c, today), ...specialtyLines(c, today)].join("\n"),
     investigations: sectionLines("inv", c, today),
     diagnosis: sectionLines("dx", c, today).join("\n"),
-    advice: [...plan, ...advEn].join("\n"),
-    adviceBn: [...plan, ...advBn, ...fuTexts].join("\n"),
+    advice: [...extra.flatMap((b) => b.en), ...plan, ...advEn].join("\n"),
+    adviceBn: [...extra.flatMap((b) => b.bn), ...plan, ...advBn, ...fuTexts].join("\n"),
     followUpDate: followUpIso(c, today),
   };
 }
@@ -173,6 +224,7 @@ export function printData(opts: {
     diagnosis: t.diagnosis,
     advice: t.advice,
     adviceBn: t.adviceBn,
+    extras: extraBlocks(c, opts.today ?? todayIso()).map(({ title, lines, table, items }) => ({ title, lines, table, items })),
     treatment: treatmentPrint(c, opts.today),
     complaint: t.chiefComplaint,
     clinicalHistory: t.history,

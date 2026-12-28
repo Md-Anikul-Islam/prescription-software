@@ -1,0 +1,71 @@
+{
+  "format": "clinicalos.presets/1",
+  "specialty": "dentistry",
+  "terms": {
+    "cc": [
+      {"label": "Toothache", "score": 40},
+      {"label": "Sensitivity to cold", "score": 39},
+      {"label": "Pain on chewing", "score": 38},
+      {"label": "Bleeding gum", "score": 37},
+      {"label": "Swelling of face", "score": 36},
+      {"label": "Loose tooth", "score": 35},
+      {"label": "Broken tooth", "score": 34},
+      {"label": "Food impaction", "score": 33},
+      {"label": "Missing tooth", "score": 32},
+      {"label": "Bad breath", "score": 31},
+      {"label": "Mouth ulcer", "score": 30}
+    ],
+    "oe": [
+      {"label": "Dental caries", "score": 40},
+      {"label": "Tenderness on percussion", "score": 39},
+      {"label": "Calculus", "score": 38},
+      {"label": "Gingival swelling", "score": 37},
+      {"label": "Tooth mobility", "score": 36},
+      {"label": "Periodontal pocket", "score": 35},
+      {"label": "Attrition", "score": 34},
+      {"label": "Restricted mouth opening", "score": 33}
+    ],
+    "dx": [
+      {"label": "Dental caries", "score": 40},
+      {"label": "Reversible pulpitis", "score": 39},
+      {"label": "Irreversible pulpitis", "score": 38},
+      {"label": "Apical periodontitis", "score": 37},
+      {"label": "Periapical abscess", "score": 36},
+      {"label": "Chronic gingivitis", "score": 35},
+      {"label": "Periodontitis", "score": 34},
+      {"label": "Pericoronitis", "score": 33},
+      {"label": "Impacted third molar", "score": 32},
+      {"label": "Dry socket", "score": 31},
+      {"label": "Oral submucous fibrosis", "score": 30}
+    ],
+    "inv": [
+      {"label": "IOPA X-ray", "score": 40},
+      {"label": "OPG", "score": 39},
+      {"label": "Bitewing X-ray", "score": 38},
+      {"label": "CBCT", "score": 37},
+      {"label": "CBC", "score": 36},
+      {"label": "RBS", "score": 35},
+      {"label": "BT & CT", "score": 34}
+    ],
+    "adv": [
+      {"label": "দিনে দুইবার নরম ব্রাশ দিয়ে দাঁত ব্রাশ করবেন", "score": 40},
+      {"label": "কুসুম গরম লবণ পানি দিয়ে কুলি করবেন", "score": 39},
+      {"label": "পান, জর্দা ও তামাক পরিহার করুন", "score": 38},
+      {"label": "অতিরিক্ত মিষ্টি ও ঠান্ডা খাবার পরিহার করুন", "score": 37},
+      {"label": "দাঁত তোলার পর ২৪ ঘণ্টা কুলি করবেন না", "score": 36}
+    ],
+    "plan": [
+      {"label": "Scaling and polishing", "score": 40},
+      {"label": "Filling", "score": 39},
+      {"label": "Root Canal", "score": 38},
+      {"label": "Cap", "score": 37},
+      {"label": "Extraction", "score": 36},
+      {"label": "Surgical Extraction", "score": 35},
+      {"label": "Denture", "score": 34},
+      {"label": "Bridges", "score": 33},
+      {"label": "Gum Surgery", "score": 32},
+      {"label": "Implant", "score": 31}
+    ]
+  },
+  "groups": []
+}

@@ -1,0 +1,78 @@
+{
+  "format": "clinicalos.presets/1",
+  "specialty": "surgery",
+  "terms": {
+    "cc": [
+      {"label": "Abdominal pain", "score": 40},
+      {"label": "Lump", "score": 39},
+      {"label": "Inguinal swelling", "score": 38},
+      {"label": "Pain in right iliac fossa", "score": 37},
+      {"label": "Right upper abdominal pain", "score": 36},
+      {"label": "Bleeding per rectum", "score": 35},
+      {"label": "Pain during defecation", "score": 34},
+      {"label": "Breast lump", "score": 33},
+      {"label": "Discharging wound", "score": 32},
+      {"label": "Vomiting", "score": 31},
+      {"label": "Neck swelling", "score": 30}
+    ],
+    "oe": [
+      {"label": "Tenderness in right iliac fossa", "score": 40},
+      {"label": "Rebound tenderness", "score": 39},
+      {"label": "Murphy's sign positive", "score": 38},
+      {"label": "Cough impulse present", "score": 37},
+      {"label": "Abdominal distension", "score": 36},
+      {"label": "External haemorrhoids", "score": 35},
+      {"label": "Anal fissure on DRE", "score": 34},
+      {"label": "Fluctuation positive", "score": 33}
+    ],
+    "dx": [
+      {"label": "Acute appendicitis", "score": 40},
+      {"label": "Cholelithiasis", "score": 39},
+      {"label": "Acute cholecystitis", "score": 38},
+      {"label": "Inguinal hernia", "score": 37},
+      {"label": "Haemorrhoids", "score": 36},
+      {"label": "Anal fissure", "score": 35},
+      {"label": "Fistula in ano", "score": 34},
+      {"label": "Abscess", "score": 33},
+      {"label": "Fibroadenoma Breast", "score": 32},
+      {"label": "Lipoma", "score": 31},
+      {"label": "Sebaceous cyst", "score": 30},
+      {"label": "Intestinal obstruction", "score": 29},
+      {"label": "Multinodular goitre", "score": 28}
+    ],
+    "inv": [
+      {"label": "USG - Whole Abdomen", "score": 40},
+      {"label": "CBC", "score": 39},
+      {"label": "X-Ray: Abdomen (Erect/Supine)", "score": 38},
+      {"label": "S. creatinine", "score": 37},
+      {"label": "RBS", "score": 36},
+      {"label": "LFT", "score": 35},
+      {"label": "CXR P/A view", "score": 34},
+      {"label": "ECG", "score": 33},
+      {"label": "Blood Grouping & Rh Factor", "score": 32},
+      {"label": "BT & CT", "score": 31},
+      {"label": "Colonoscopy", "score": 30},
+      {"label": "FNAC", "score": 29},
+      {"label": "HBsAg", "score": 28}
+    ],
+    "adv": [
+      {"label": "অপারেশনের আগে ৬ ঘণ্টা খালি পেটে থাকবেন", "score": 40},
+      {"label": "ক্ষতস্থান পরিষ্কার ও শুকনা রাখবেন", "score": 39},
+      {"label": "ভারি কাজ করবেন না", "score": 38},
+      {"label": "আঁশযুক্ত খাবার ও পানি বেশি খাবেন", "score": 37},
+      {"label": "গরম পানির গামলায় দিনে ২ বার বসবেন", "score": 36},
+      {"label": "জ্বর, ব্যথা বা পুঁজ হলে দ্রুত যোগাযোগ করবেন", "score": 35}
+    ],
+    "plan": [
+      {"label": "Laparoscopic cholecystectomy", "score": 40},
+      {"label": "Appendicectomy", "score": 39},
+      {"label": "Hernia repair", "score": 38},
+      {"label": "Incision and drainage", "score": 37},
+      {"label": "Excision biopsy", "score": 36},
+      {"label": "Haemorrhoidectomy", "score": 35},
+      {"label": "Dressing", "score": 34},
+      {"label": "Conservative treatment", "score": 33}
+    ]
+  },
+  "groups": []
+}

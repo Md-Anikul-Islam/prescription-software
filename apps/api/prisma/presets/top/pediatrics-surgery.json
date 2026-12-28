@@ -1,0 +1,63 @@
+{
+  "format": "clinicalos.presets/1",
+  "specialty": "pediatrics surgery",
+  "terms": {
+    "cc": [
+      {"label": "Inguinal swelling", "score": 40},
+      {"label": "Undescended testis", "score": 39},
+      {"label": "Abdominal pain", "score": 38},
+      {"label": "Vomiting", "score": 37},
+      {"label": "Not passing stool", "score": 36},
+      {"label": "Constipation", "score": 35},
+      {"label": "Umbilical swelling", "score": 34},
+      {"label": "Difficulty in micturition", "score": 33},
+      {"label": "Abdominal lump", "score": 32}
+    ],
+    "oe": [
+      {"label": "Reducible inguinal swelling", "score": 40},
+      {"label": "Empty scrotum", "score": 39},
+      {"label": "Abdominal distension", "score": 38},
+      {"label": "Tenderness in right iliac fossa", "score": 37},
+      {"label": "Phimosis", "score": 36},
+      {"label": "Hypospadias", "score": 35}
+    ],
+    "dx": [
+      {"label": "Inguinal hernia", "score": 40},
+      {"label": "Hydrocele", "score": 39},
+      {"label": "Undescended testis", "score": 38},
+      {"label": "Phimosis", "score": 37},
+      {"label": "Acute appendicitis", "score": 36},
+      {"label": "Intussusception", "score": 35},
+      {"label": "Hirschsprung's disease", "score": 34},
+      {"label": "Hypospadias", "score": 33},
+      {"label": "Umbilical hernia", "score": 32},
+      {"label": "Infantile hypertrophic pyloric stenosis", "score": 31},
+      {"label": "Anorectal malformation", "score": 30}
+    ],
+    "inv": [
+      {"label": "CBC", "score": 40},
+      {"label": "USG - Whole Abdomen", "score": 39},
+      {"label": "X-Ray: Abdomen (Erect/Supine)", "score": 38},
+      {"label": "USG of scrotum", "score": 37},
+      {"label": "Barium enema", "score": 36},
+      {"label": "S. Electrolyte", "score": 35},
+      {"label": "Blood Grouping & Rh Factor", "score": 34},
+      {"label": "BT & CT", "score": 33}
+    ],
+    "adv": [
+      {"label": "অপারেশনের আগে নির্ধারিত সময় খালি পেটে রাখবেন", "score": 40},
+      {"label": "ফোলা শক্ত হলে বা বমি হলে দ্রুত হাসপাতালে আনবেন", "score": 39},
+      {"label": "ক্ষতস্থান পরিষ্কার ও শুকনা রাখবেন", "score": 38},
+      {"label": "আঁশযুক্ত খাবার ও পানি বেশি দেবেন", "score": 37}
+    ],
+    "plan": [
+      {"label": "Herniotomy", "score": 40},
+      {"label": "Circumcision", "score": 39},
+      {"label": "Orchidopexy", "score": 38},
+      {"label": "Appendicectomy", "score": 37},
+      {"label": "Incision and drainage", "score": 36},
+      {"label": "Dressing", "score": 35}
+    ]
+  },
+  "groups": []
+}

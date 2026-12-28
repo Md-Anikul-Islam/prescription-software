@@ -1,0 +1,72 @@
+{
+  "format": "clinicalos.presets/1",
+  "specialty": "endocrinology",
+  "terms": {
+    "cc": [
+      {"label": "Weight gain", "score": 40},
+      {"label": "Weight loss", "score": 39},
+      {"label": "Palpitation", "score": 38},
+      {"label": "Heat intolerance", "score": 37},
+      {"label": "Cold intolerance", "score": 36},
+      {"label": "Neck swelling", "score": 35},
+      {"label": "Excessive hair growth", "score": 34},
+      {"label": "Irregular menstruation", "score": 33},
+      {"label": "Short stature", "score": 32},
+      {"label": "Easy Fatigueability", "score": 31},
+      {"label": "Increased thirst", "score": 30}
+    ],
+    "oe": [
+      {"label": "Goitre", "score": 40},
+      {"label": "Fine tremor", "score": 39},
+      {"label": "Exophthalmos", "score": 38},
+      {"label": "Moist palms", "score": 37},
+      {"label": "Dry coarse skin", "score": 36},
+      {"label": "Moon face", "score": 35},
+      {"label": "Acanthosis nigricans", "score": 34},
+      {"label": "Hirsutism", "score": 33}
+    ],
+    "dx": [
+      {"label": "Hypothyroidism", "score": 40},
+      {"label": "Hyperthyroidism", "score": 39},
+      {"label": "Graves' disease", "score": 38},
+      {"label": "Multinodular goitre", "score": 37},
+      {"label": "Type 2 diabetes mellitus", "score": 36},
+      {"label": "Polycystic Ovarian Syndrome", "score": 35},
+      {"label": "Cushing syndrome", "score": 34},
+      {"label": "Adrenal insufficiency", "score": 33},
+      {"label": "Hyperprolactinaemia", "score": 32},
+      {"label": "Vitamin D deficiency", "score": 31},
+      {"label": "Osteoporosis", "score": 30},
+      {"label": "Obesity", "score": 29}
+    ],
+    "inv": [
+      {"label": "S. TSH", "score": 40},
+      {"label": "FT4", "score": 39},
+      {"label": "FT3", "score": 38},
+      {"label": "Anti-TPO antibody", "score": 37},
+      {"label": "USG - Thyroid Gland", "score": 36},
+      {"label": "HbA1c", "score": 35},
+      {"label": "Prolactin", "score": 34},
+      {"label": "S. cortisol (morning)", "score": 33},
+      {"label": "S. calcium", "score": 32},
+      {"label": "Vit D (25-OH)", "score": 31},
+      {"label": "FSH & LH", "score": 30},
+      {"label": "BMD (DEXA)", "score": 29}
+    ],
+    "adv": [
+      {"label": "থাইরয়েডের ওষুধ সকালে খালি পেটে খাবেন", "score": 40},
+      {"label": "ওষুধ নিজে থেকে বন্ধ করবেন না", "score": 39},
+      {"label": "আয়রন বা ক্যালসিয়াম থাইরয়েডের ওষুধের ৪ ঘণ্টা পরে খাবেন", "score": 38},
+      {"label": "প্রতিদিন অন্তত ৩০ মিনিট হাঁটবেন", "score": 37},
+      {"label": "ওজন নিয়ন্ত্রণে রাখবেন", "score": 36}
+    ],
+    "plan": [
+      {"label": "FNAC of thyroid", "score": 40},
+      {"label": "Radioiodine therapy", "score": 39},
+      {"label": "Thyroidectomy", "score": 38},
+      {"label": "Blood sugar chart", "score": 37},
+      {"label": "Weight monitoring", "score": 36}
+    ]
+  },
+  "groups": []
+}

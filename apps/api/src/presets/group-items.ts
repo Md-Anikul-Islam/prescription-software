@@ -2,7 +2,7 @@ import { BadRequestException } from "@nestjs/common";
 import type { GroupItem } from "./preset-parse";
 
 /** Sections a whole-prescription template line can fill. */
-export const TEMPLATE_SECTIONS = ["cc", "hx", "oe", "inv", "dx", "rx", "plan", "adv", "fu"] as const;
+export const TEMPLATE_SECTIONS = ["cc", "hx", "oe", "inv", "dx", "rx", "physio", "diet", "plan", "adv", "fu"] as const;
 
 const t = (v: unknown) => String(v ?? "").trim();
 

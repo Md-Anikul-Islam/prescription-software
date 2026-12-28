@@ -11,6 +11,8 @@ const empty = (): RxContentV2 => ({
   dx: [],
   rx: [],
   plan: [],
+  physio: [],
+  diet: [],
   adv: [],
   fu: null,
   groupsApplied: [],
@@ -40,6 +42,8 @@ const full = (): RxContentV2 => ({
     },
   ],
   plan: [{ label: "Rest" }],
+  physio: [],
+  diet: [],
   adv: [{ label: "Drink plenty of water", labelBn: "বেশি করে পানি পান করুন" }, { label: "Avoid oily food", note: "1 week" }],
   fu: { days: 7, texts: ["জ্বর বাড়লে আসবেন"] },
   groupsApplied: ["g1"],
@@ -67,6 +71,22 @@ describe("parseContentV2", () => {
     assert.equal(t.chiefComplaint, "Toothache (UR6 LLC)");
     assert.equal(t.diagnosis, "Fracture (left)");
     assert.equal(t.advice, "Plaster, 21/12/2026 (6 weeks; Next: Remove, 01/02/2027)\nSWD, 2 weeks");
+  });
+
+  it("keeps physiotherapy and the diet chart, and writes them as advice for old readers", () => {
+    const c = empty();
+    c.physio = [{ label: "SWD", region: "Knee", side: "R", dose: "10 min", frequency: "Once daily", duration: { value: 2, unit: "w" }, note: "stop if painful" }];
+    c.diet = [
+      { label: "Ruti", labelBn: "রুটি", meal: "breakfast", time: "08:00", amount: "2", unit: "piece" },
+      { label: "Rice", meal: "lunch", amount: "1", unit: "cup" },
+    ];
+    assert.deepEqual(parseContentV2(c), c);
+    const t = toLegacy(c, "2026-12-27");
+    assert.equal(t.advice, "Physiotherapy: SWD: Knee (right), 10 min, Once daily, 2 weeks (stop if painful)\nBreakfast (08:00): Ruti 2 piece\nLunch: Rice 1 cup");
+    assert.match(t.adviceBn, /রুটি 2 piece/);
+    const bad = parseContentV2({ ...c, diet: [{ label: "Rice", meal: "<b>", time: "25:99" }, { meal: "lunch" }], physio: [{ region: "Knee" }] });
+    assert.deepEqual(bad.diet, [{ label: "Rice", meal: "breakfast" }]);
+    assert.deepEqual(bad.physio, []);
   });
 
   it("keeps an empty prescription as it is", () => {

@@ -1,0 +1,67 @@
+{
+  "format": "clinicalos.presets/1",
+  "specialty": "dermatology",
+  "terms": {
+    "cc": [
+      {"label": "Itching", "score": 40},
+      {"label": "Skin rash", "score": 39},
+      {"label": "Acne", "score": 38},
+      {"label": "Hair fall", "score": 37},
+      {"label": "White patches", "score": 36},
+      {"label": "Dark spots on face", "score": 35},
+      {"label": "Scaly lesions", "score": 34},
+      {"label": "Ring-shaped lesion", "score": 33},
+      {"label": "Dry skin", "score": 32},
+      {"label": "Nail changes", "score": 31}
+    ],
+    "oe": [
+      {"label": "Erythematous plaque", "score": 40},
+      {"label": "Papules", "score": 39},
+      {"label": "Pustules", "score": 38},
+      {"label": "Vesicles", "score": 37},
+      {"label": "Scaling", "score": 36},
+      {"label": "Hypopigmented macules", "score": 35},
+      {"label": "Excoriation marks", "score": 34},
+      {"label": "Comedones", "score": 33}
+    ],
+    "dx": [
+      {"label": "Scabies", "score": 40},
+      {"label": "Tinea corporis", "score": 39},
+      {"label": "Tinea cruris", "score": 38},
+      {"label": "Acne vulgaris", "score": 37},
+      {"label": "Atopic dermatitis", "score": 36},
+      {"label": "Contact dermatitis", "score": 35},
+      {"label": "Psoriasis", "score": 34},
+      {"label": "Seborrhoeic dermatitis", "score": 33},
+      {"label": "Melasma", "score": 32},
+      {"label": "Vitiligo", "score": 31},
+      {"label": "Urticaria", "score": 30},
+      {"label": "Alopecia areata", "score": 29}
+    ],
+    "inv": [
+      {"label": "Skin scraping for fungus (KOH)", "score": 40},
+      {"label": "Skin biopsy", "score": 39},
+      {"label": "S. IgE", "score": 38},
+      {"label": "Wood's lamp examination", "score": 37},
+      {"label": "CBC", "score": 36},
+      {"label": "S. TSH", "score": 35},
+      {"label": "Patch test", "score": 34}
+    ],
+    "adv": [
+      {"label": "অন্যের কাপড়, তোয়ালে ব্যবহার করবেন না", "score": 40},
+      {"label": "পরিবারের সবাই একসাথে চিকিৎসা নেবেন", "score": 39},
+      {"label": "কাপড় ও বিছানার চাদর গরম পানিতে ধুয়ে রোদে শুকাবেন", "score": 38},
+      {"label": "রোদে গেলে ছাতা বা সানস্ক্রিন ব্যবহার করবেন", "score": 37},
+      {"label": "স্টেরয়েড ক্রিম নিজে থেকে ব্যবহার করবেন না", "score": 36}
+    ],
+    "plan": [
+      {"label": "Skin biopsy", "score": 40},
+      {"label": "Cryotherapy", "score": 39},
+      {"label": "Electrocautery", "score": 38},
+      {"label": "Phototherapy", "score": 37},
+      {"label": "Chemical peeling", "score": 36},
+      {"label": "Intralesional injection", "score": 35}
+    ]
+  },
+  "groups": []
+}

@@ -1,0 +1,71 @@
+{
+  "format": "clinicalos.presets/1",
+  "specialty": "pediatrics",
+  "terms": {
+    "cc": [
+      {"label": "Fever", "score": 40},
+      {"label": "Cough", "score": 39},
+      {"label": "Runny nose", "score": 38},
+      {"label": "Vomiting", "score": 37},
+      {"label": "Loose motion", "score": 36},
+      {"label": "Breathing difficulty", "score": 35},
+      {"label": "Poor feeding", "score": 34},
+      {"label": "Convulsion", "score": 33},
+      {"label": "Abdominal pain", "score": 32},
+      {"label": "Skin rash", "score": 31},
+      {"label": "Excessive crying", "score": 30},
+      {"label": "Poor weight gain", "score": 29}
+    ],
+    "oe": [
+      {"label": "Dehydration", "score": 40},
+      {"label": "Chest indrawing", "score": 39},
+      {"label": "Fast breathing", "score": 38},
+      {"label": "Wheeze", "score": 37},
+      {"label": "Congested throat", "score": 36},
+      {"label": "Anterior fontanelle normal", "score": 35},
+      {"label": "Pallor", "score": 34},
+      {"label": "Jaundice", "score": 33}
+    ],
+    "dx": [
+      {"label": "Acute watery diarrhoea", "score": 40},
+      {"label": "Pneumonia", "score": 39},
+      {"label": "Bronchiolitis", "score": 38},
+      {"label": "Viral fever", "score": 37},
+      {"label": "Acute tonsillitis", "score": 36},
+      {"label": "Bronchial asthma", "score": 35},
+      {"label": "Febrile convulsion", "score": 34},
+      {"label": "Neonatal jaundice", "score": 33},
+      {"label": "Helminthiasis", "score": 32},
+      {"label": "Iron deficiency anaemia", "score": 31},
+      {"label": "Severe acute malnutrition", "score": 30},
+      {"label": "Hand, foot and mouth disease", "score": 29}
+    ],
+    "inv": [
+      {"label": "CBC", "score": 40},
+      {"label": "CRP", "score": 39},
+      {"label": "CXR P/A view", "score": 38},
+      {"label": "Urine R/M/E", "score": 37},
+      {"label": "Stool R/M/E", "score": 36},
+      {"label": "Dengue NS 1 Ag", "score": 35},
+      {"label": "Serum Bilirubin", "score": 34},
+      {"label": "S. Electrolyte", "score": 33},
+      {"label": "Blood for C/S", "score": 32},
+      {"label": "RBS", "score": 31}
+    ],
+    "adv": [
+      {"label": "৬ মাস পর্যন্ত শুধু বুকের দুধ খাওয়াবেন", "score": 40},
+      {"label": "প্রতিবার পাতলা পায়খানার পর খাবার স্যালাইন খাওয়াবেন", "score": 39},
+      {"label": "সময়মতো সব টিকা দেবেন", "score": 38},
+      {"label": "জ্বর হলে কুসুম গরম পানি দিয়ে শরীর মুছে দেবেন", "score": 37},
+      {"label": "শ্বাসকষ্ট, খিঁচুনি বা খেতে না পারলে দ্রুত হাসপাতালে আনবেন", "score": 36}
+    ],
+    "plan": [
+      {"label": "Nebulisation", "score": 40},
+      {"label": "Growth monitoring", "score": 39},
+      {"label": "Vaccination", "score": 38},
+      {"label": "Admit to hospital", "score": 37},
+      {"label": "Phototherapy", "score": 36}
+    ]
+  },
+  "groups": []
+}

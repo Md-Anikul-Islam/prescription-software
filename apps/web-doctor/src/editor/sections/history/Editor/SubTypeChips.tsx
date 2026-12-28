@@ -1,45 +1,24 @@
 import type { HxSubType } from "../../types";
 import { HX_SUBTYPES } from "../meta";
 
-/** What the chips choose: a history type, or a specialty form ("form:eye-history"). */
-export type HxChoice = HxSubType | `form:${string}`;
-export const isFormChoice = (v: HxChoice): v is `form:${string}` => v.startsWith("form:");
-
-/** Sub-type filter chips with counts; the chosen one is where new items go. */
+/** History type chips with counts; the chosen one is where new items go. */
 export function SubTypeChips({
+  types,
   value,
   counts,
   onChange,
-  forms,
 }: {
-  value: HxChoice;
+  types: readonly HxSubType[];
+  value: HxSubType;
   counts: Partial<Record<HxSubType, number>>;
-  onChange: (v: HxChoice) => void;
-  /** Specialty history chips, shown first (gynae, eye…). */
-  forms: { id: string; label: string; filled: boolean }[];
+  onChange: (v: HxSubType) => void;
 }) {
   return (
     <div className="rxe-chips" role="radiogroup" aria-label="History type">
-      {forms.map((f) => {
-        const on = value === `form:${f.id}`;
-        return (
-          <button key={f.id} type="button" role="radio" aria-checked={on} className={`rxe-chip${on ? " is-on" : ""}`} onClick={() => onChange(`form:${f.id}`)}>
-            {f.label}
-            {f.filled && <span className="rxe-chip-count">✓</span>}
-          </button>
-        );
-      })}
-      {HX_SUBTYPES.map((s) => (
-        <button
-          key={s.key}
-          type="button"
-          role="radio"
-          aria-checked={value === s.key}
-          className={`rxe-chip${value === s.key ? " is-on" : ""}`}
-          onClick={() => onChange(s.key)}
-        >
-          {s.label}
-          {counts[s.key] ? <span className="rxe-chip-count">{counts[s.key]}</span> : null}
+      {types.map((t) => (
+        <button key={t} type="button" role="radio" aria-checked={value === t} className={`rxe-chip${value === t ? " is-on" : ""}`} onClick={() => onChange(t)}>
+          {HX_SUBTYPES.find((s) => s.key === t)?.label}
+          {counts[t] ? <span className="rxe-chip-count">{counts[t]}</span> : null}
         </button>
       ))}
     </div>

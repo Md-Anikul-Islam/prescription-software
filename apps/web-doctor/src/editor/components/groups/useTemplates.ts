@@ -4,7 +4,9 @@ import type { CatalogGroupSection, CatalogIndex } from "../../../catalog/search"
 import { contentFromLabels, contentFromTemplate, countItems, groupStatus, type GroupContent, type GroupSection } from "../../../groups/apply";
 import { markGroupUsed, useDoctorGroups, type DoctorGroup } from "../../../groups/store";
 import { useToast } from "../../../lib/toast";
+import { DIET_SAMPLES } from "../../sections/dietChart/foods";
 import { confirmSameGenericAdds } from "../../sections/medicine/confirmSameGeneric";
+import { PHYSIO_SAMPLES } from "../../sections/physiotherapy/suggestions";
 import { CORE_SECTIONS, getModule, type SectionKey } from "../../sections";
 import { useEditor } from "../../store/context";
 import type { GroupView } from "./GroupCard";
@@ -16,6 +18,8 @@ const PRESET_SECTION: Partial<Record<SectionKey, CatalogGroupSection>> = {
   oe: "oe",
   inv: "inv",
   dx: "dx",
+  physio: "physio",
+  diet: "diet",
   plan: "plan",
   adv: "adv",
   fu: "fu",
@@ -31,14 +35,21 @@ export const ownView = (g: DoctorGroup): GroupView => ({
   useCount: g.useCount,
 });
 
+/** Built in: their lines carry a meal, a dose or a frequency, which a platform group has no place for. */
+const SAMPLES: Partial<Record<SectionKey, GroupView[]>> = {
+  physio: PHYSIO_SAMPLES.map((g) => ({ id: g.id, section: "physio", name: g.name, owner: "preset", content: { physio: g.items } })),
+  diet: DIET_SAMPLES.map((g) => ({ id: g.id, section: "diet", name: g.name, owner: "preset", content: { diet: g.items } })),
+};
+
 /** The platform's preset groups for a section, in the doctor's specialty. */
 export function presetViews(index: CatalogIndex | null, section: SectionKey): GroupView[] {
   const cat = PRESET_SECTION[section];
-  if (!cat || !index) return [];
-  return index
+  const samples = SAMPLES[section] ?? [];
+  if (!cat || !index) return samples;
+  return [...samples, ...index
     .groupsFor(cat, 200)
     .map((g): GroupView => ({ id: g.id, section, name: g.name, owner: "preset", content: contentFromLabels(section, g.items), specialty: g.specialty || undefined }))
-    .filter((g) => countItems(g.content) > 0);
+    .filter((g) => countItems(g.content) > 0)];
 }
 
 /** What a template fills: "All sections", or the section's name. */

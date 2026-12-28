@@ -16,14 +16,19 @@ export type EditorSpecialty =
   | "paeds"
   | "rheum"
   | "vascular"
-  | "surgery";
+  | "surgery"
+  | "physical"
+  | "nutrition";
 
 /** First match wins, so the narrower specialty comes first ("Paediatric surgery" is paediatrics). */
 const RULES: [EditorSpecialty, RegExp][] = [
+  ["nutrition", /nutrition|diet(?:et|ic|it|ary)/i],
   // Dental before ortho: "Orthodontist" is a dentist.
   ["dental", /dent(?:al|ist)|odont|maxillo/i],
   ["gyne", /gyn|obstet|\bobs\b/i],
   ["ortho", /orthop/i],
+  // Before rheumatology: "Physical medicine and rheumatology".
+  ["physical", /physical\s*(?:medicine|therap)|physio\s*therap|physiatr|rehabilit/i],
   // The bare letters only as a word: "dentist" and "enterology" also contain "ent".
   ["ent", /\be\.?\s?n\.?\s?t\b|otolaryng|otorhino|ear,?\s*nose/i],
   ["breast", /breast|mammo/i],

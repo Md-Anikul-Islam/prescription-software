@@ -1,6 +1,7 @@
 import { configure, reaction } from "mobx";
 import { deleteDraft, putDraft } from "../../doctorData/drafts";
 import type { RxContentV2 } from "../content";
+import { editorSpecialty } from "../sections/specialties/doctorSpecialty";
 import { staleResults } from "../sections/specialties/forms";
 import { formPatient } from "../sections/specialties/forms/patient";
 import { getItem, subscribeItems } from "../../doctorData/items";
@@ -36,7 +37,7 @@ export class EditorRoot {
     this.doctorId = init.doctorId;
     this.specialty = init.specialty;
     this.doc = new RxDocument(init.content);
-    this.ui = new EditorUi(loadPrefs(init.doctorId), init);
+    this.ui = new EditorUi(loadPrefs(init.doctorId, editorSpecialty(init.specialty)), init);
   }
 
   /** Starts side effects: prefs persistence and draft autosave (O-05). */

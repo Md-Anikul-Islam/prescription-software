@@ -1,14 +1,10 @@
-import { splitTeeth, teethCross } from "./teeth";
+import { teethCross, teethParts } from "./teeth";
 
-/** Text with its tooth selection drawn as the quadrant cross, as it prints. */
+/** Text with its tooth selections drawn as quadrant crosses, as it prints. */
 export function TeethText({ text }: { text: string }) {
-  const t = splitTeeth(text);
-  if (!t) return <>{text}</>;
   return (
     <>
-      {t.before}
-      <TeethCrossView teeth={t.teeth} />
-      {t.after}
+      {teethParts(text).map((p, i) => (typeof p === "string" ? p : <TeethCrossView key={i} teeth={p} />))}
     </>
   );
 }

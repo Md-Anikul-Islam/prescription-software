@@ -1,0 +1,57 @@
+{
+  "format": "clinicalos.presets/1",
+  "specialty": "ultrasonologist",
+  "terms": {
+    "cc": [
+      {"label": "Abdominal pain", "score": 40},
+      {"label": "Pregnancy check-up", "score": 39},
+      {"label": "Lower abdominal pain", "score": 38},
+      {"label": "Loin pain", "score": 37},
+      {"label": "Neck swelling", "score": 36},
+      {"label": "Breast lump", "score": 35},
+      {"label": "Scrotal swelling", "score": 34},
+      {"label": "Leg swelling", "score": 33}
+    ],
+    "oe": [
+      {"label": "Abdominal tenderness", "score": 40},
+      {"label": "Palpable mass", "score": 39},
+      {"label": "Fundal height corresponds to dates", "score": 38}
+    ],
+    "dx": [
+      {"label": "Cholelithiasis", "score": 40},
+      {"label": "Fatty liver disease", "score": 39},
+      {"label": "Renal stone disease", "score": 38},
+      {"label": "Hydronephrosis", "score": 37},
+      {"label": "Single live intrauterine pregnancy", "score": 36},
+      {"label": "Ovarian cyst", "score": 35},
+      {"label": "Uterine fibroid", "score": 34},
+      {"label": "Enlarged prostate", "score": 33},
+      {"label": "Thyroid nodule", "score": 32}
+    ],
+    "inv": [
+      {"label": "USG - Whole Abdomen", "score": 40},
+      {"label": "USG - Lower Abdomen", "score": 39},
+      {"label": "USG - Pregnancy Profile", "score": 38},
+      {"label": "USG - KUB", "score": 37},
+      {"label": "USG - Thyroid Gland", "score": 36},
+      {"label": "USG of both breast", "score": 35},
+      {"label": "USG of scrotum", "score": 34},
+      {"label": "TVS", "score": 33},
+      {"label": "USG-Anomaly Scan", "score": 32},
+      {"label": "Doppler Study of Lower limb Vessels", "score": 31},
+      {"label": "S. creatinine", "score": 30}
+    ],
+    "adv": [
+      {"label": "পরীক্ষার আগে ৬ ঘণ্টা খালি পেটে থাকবেন", "score": 40},
+      {"label": "পরীক্ষার আগে বেশি পানি পান করে প্রস্রাব চেপে রাখবেন", "score": 39},
+      {"label": "আগের সব রিপোর্ট সাথে আনবেন", "score": 38}
+    ],
+    "plan": [
+      {"label": "Repeat ultrasonography", "score": 40},
+      {"label": "USG guided FNAC", "score": 39},
+      {"label": "CT scan", "score": 38},
+      {"label": "Refer to consultant", "score": 37}
+    ]
+  },
+  "groups": []
+}

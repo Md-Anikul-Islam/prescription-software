@@ -15,13 +15,14 @@ import type { RxContentV2 } from "../content";
 import type { EditorUi } from "../store/EditorUi";
 import type { RxDocument } from "../store/RxDocument";
 import type { PadGroup } from "./shared/padFormat";
+import type { EditorSpecialty } from "./specialties/doctorSpecialty";
 
 // ---------------------------------------------------------------------------
 // Keys
 // ---------------------------------------------------------------------------
 
-/** Client section keys, in default pad order (Alt+1…9). */
-export type SectionKey = "cc" | "hx" | "oe" | "inv" | "dx" | "rx" | "plan" | "adv" | "fu";
+/** Client section keys, in default pad order. Glasses, physiotherapy and diet are for some specialties and have no shortcut. */
+export type SectionKey = "cc" | "hx" | "oe" | "inv" | "dx" | "rx" | "glass" | "physio" | "diet" | "plan" | "adv" | "fu";
 
 /** Optional sections that exist but are hidden and unplanned (FEATURE_PLAN §4, §13 #1). */
 export type OptionalSectionKey = "ref";
@@ -118,15 +119,19 @@ export type SectionMeta = {
   visibleByDefault: boolean;
 };
 
-/** One of the nine core sections. */
+/** A built-in section. */
 export type SectionDef = SectionMeta & {
   key: SectionKey;
-  /** Alt+N shortcut digit. */
-  shortcut: number;
+  /** Alt+N shortcut digit; none for the specialty sections. */
+  shortcut?: number;
+  /** Shown from the start only to these doctors; others turn it on in Layout. */
+  specialties?: readonly EditorSpecialty[];
+  /** One patient's values only (glasses): nothing to save as a group. */
+  noGroups?: boolean;
   /** Server section for terms and groups; null for Rx (groups use "RX"). */
   termSection: TermSection | null;
   /** `PresetGroup.section` value. */
-  groupSection: TermSection | "RX";
+  groupSection: TermSection | "RX" | "PHYSIO" | "DIET" | null;
   catalogue: Catalogue;
   listEditor: ListEditor;
   /** Fields per item for sections without sub-types (note excluded). */

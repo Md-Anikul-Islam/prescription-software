@@ -6,6 +6,7 @@ import type { RxMed } from "../../../content";
 import { formLabel } from "../format";
 import { normalizeForm } from "../model";
 import { sameMed } from "../steps";
+import { readTyped } from "../../shared/searchBox";
 import { useFitPopover } from "./Pill";
 
 const toMed = (m: CatalogMedicine): RxMed => ({ medicineId: m.id, brand: m.brand, generic: m.generic, form: normalizeForm(m.form), strength: m.strength });
@@ -129,7 +130,7 @@ function PickerBody({
         role="combobox"
         aria-expanded={list.length > 0}
         onChange={(e) => {
-          setQ(e.target.value);
+          setQ(readTyped(e));
           setCursor(0);
         }}
         onKeyDown={(e) => {

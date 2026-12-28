@@ -5,7 +5,7 @@
  */
 
 import DOMPurify from "dompurify";
-import { splitTeeth, teethCross } from "../editor/sections/specialties/dentistry/teeth";
+import { teethCross, teethParts } from "../editor/sections/specialties/dentistry/teeth";
 import { DIAGRAMS } from "../editor/sections/specialties/diagrams";
 import { ONCOLOGY_TREATMENT } from "../editor/sections/treatmentPlan/format";
 import type { buildPayload } from "../lib/padPrint";
@@ -300,10 +300,13 @@ function renderPatient(cfg: PrintProfileConfig, d: SheetData) {
 
 /** Escaped text, with a tooth selection drawn as the quadrant cross. */
 function escTeeth(s: string): string {
-  const t = splitTeeth(s);
-  if (!t) return esc(s);
-  const c = teethCross(t.teeth);
-  return `${esc(t.before)}<span class="pp-teeth"><span>${c.UR}</span><span>${c.UL}</span><span>${c.LR}</span><span>${c.LL}</span></span>${esc(t.after)}`;
+  return teethParts(s)
+    .map((p) => {
+      if (typeof p === "string") return esc(p);
+      const c = teethCross(p);
+      return `<span class="pp-teeth"><span>${c.UR}</span><span>${c.UL}</span><span>${c.LR}</span><span>${c.LL}</span></span>`;
+    })
+    .join("");
 }
 
 /** Diagrams the doctor chose, in rows under the findings. */
@@ -405,7 +408,7 @@ function builtinBody(b: BuiltinSection, d: SheetData, st: SectionStyle, c: Ctx):
     case "diagnosis":
       return list(lines(rx.diagnosis));
     case "advice":
-      return list(lines(rx.adviceBn || rx.advice).filter((l) => !(rx.treatment ?? []).some((t) => t.line === l)));
+      return list(lines(rx.adviceBn || rx.advice).filter((l) => !(rx.treatment ?? []).some((t) => t.line === l) && !(rx.extras ?? []).some((x) => x.lines.includes(l))));
     case "followUp": {
       if (!rx.followUpDate) return "";
       const e = c.p.entity;
@@ -456,6 +459,29 @@ function renderTreatment(advice: BodySection, cfg: PrintProfileConfig, d: SheetD
   );
 }
 
+/** Glasses, physiotherapy and diet chart, each under its own title, in the Advice style; they print even when the profile hides Advice. */
+function renderExtras(advice: BodySection, cfg: PrintProfileConfig, d: SheetData, opts: RenderOptions): string {
+  return (d.rx.extras ?? [])
+    .map((x, i) =>
+      renderSection({ ...advice, id: `${advice.id}-extra${i}`, title: x.title, show: true }, cfg, d, opts, (st, c) => {
+        const css = c.p.entity ? partCss(c.p.entity, { inheritFont: c.font }) : "";
+        const cell = (t: string) => t.split("\n").map(esc).join("<br>");
+        const table = x.table
+          ? `<table class="pp-extra" style="${css}"><thead><tr>${x.table.heads.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${x.table.rows
+              .map((r) => `<tr>${r.map((v, j) => (j ? `<td>${cell(v)}</td>` : `<th>${cell(v)}</th>`)).join("")}</tr>`)
+              .join("")}</tbody></table>`
+          : "";
+        // Each text whole in the entity style: its commas are not an "item, note".
+        const items = x.items.map((it) => {
+          const [text] = listItems([it.text], st, { ...c, p: { ...c.p, note: undefined as never } });
+          return it.note ? `${text}<div class="pp-extra-note">${esc(it.note)}</div>` : text;
+        });
+        return table + (items.length ? renderItems(items, { ...st, itemLayout: "stacked" }, c) : "");
+      }),
+    )
+    .join("");
+}
+
 function renderSection(s: BodySection, cfg: PrintProfileConfig, d: SheetData, opts: RenderOptions, bodyOf?: (st: SectionStyle, c: Ctx) => string): string {
   if (!s.show) return "";
   const [, pageH] = pageSizeMm(cfg.page);
@@ -504,7 +530,7 @@ function renderBody(cfg: PrintProfileConfig, d: SheetData, opts: RenderOptions) 
   const col = (c: 0 | 1) =>
     b.sections
       .filter((s) => (b.columns === 1 ? true : s.column === c))
-      .map((s) => (s.kind === "builtin" && s.builtin === "advice" ? renderTreatment(s, cfg, d, opts) : "") + renderSection(s, cfg, d, opts))
+      .map((s) => (s.kind === "builtin" && s.builtin === "advice" ? renderExtras(s, cfg, d, opts) + renderTreatment(s, cfg, d, opts) : "") + renderSection(s, cfg, d, opts))
       .join("");
   if (b.columns === 1) return `<div class="pp-body is-one"><div class="pp-col">${col(0)}</div></div>`;
   const gap = lenMm(b.gap, w).toFixed(2);
@@ -576,6 +602,11 @@ export const SHEET_CSS = `
 .pp-teeth > span { min-width: 2.5mm; min-height: 1.2em; padding: 0 0.8mm; }
 .pp-teeth > span:nth-child(odd) { border-right: 0.75px solid currentColor; text-align: right; }
 .pp-teeth > span:nth-child(-n+2) { border-bottom: 0.75px solid currentColor; }
+.pp-extra { border-collapse: collapse; width: 100%; margin: 0 0 1mm; }
+.pp-extra th, .pp-extra td { border: 0.2mm solid #999; padding: 0.6mm 1.4mm; text-align: left; vertical-align: top; font-weight: inherit; }
+.pp-extra thead th { font-weight: 600; }
+.pp-extra tbody tr { break-inside: avoid; }
+.pp-extra-note { opacity: 0.8; font-size: 0.92em; }
 .pp-treatment { margin: 0; padding-left: 3.5mm; list-style-type: "– "; }
 .pp-diagrams { display: flex; flex-wrap: wrap; gap: 1.5mm 3mm; margin-top: 1mm; }
 .pp-diagrams figure { width: 20mm; margin: 0; text-align: center; font-size: 0.7em; line-height: 1.15; break-inside: avoid; }

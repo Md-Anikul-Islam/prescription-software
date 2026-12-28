@@ -5,8 +5,6 @@ import { useLocale } from "../../../../lib/i18n";
 import { AddBox } from "../../shared/AddBox";
 import { FieldInputs } from "../../shared/FieldInputs";
 import { ItemRows } from "../../shared/ItemRows";
-import { formAtLine, formsFor, hasSheet } from "../../specialties/forms";
-import { FormEditor } from "../../specialties/forms/FormEditor";
 import type { HxSubType, SectionEditorProps } from "../../types";
 import { formatHistory } from "../format";
 import { HX_SUBTYPES } from "../meta";
@@ -19,31 +17,45 @@ import { parseSlots } from "../../medicine/dose";
 import { rxLineFromPick } from "../../medicine/model";
 import { TransferBar } from "../../shared/TransferBar";
 import { drugLines, historyDrug } from "../transfer";
-import { isFormChoice, SubTypeChips, type HxChoice } from "./SubTypeChips";
+import { SubTypeChips } from "./SubTypeChips";
 
 /** Catalogue sections suggested here (presets from the platform admin). */
 const CATALOG = { sections: ["hx"] as TermSection[] };
 /** Investigation history picks from the same tests as the Investigation section. */
 const INV_CATALOG = { sections: ["inv"] as TermSection[] };
 
+const ALL_TYPES = HX_SUBTYPES.map((s) => s.key);
+
+/** The types an open tab holds: History is the medical list, "hx:drug" the drugs; Others also has allergy. */
+function tabTypes(tab: string | undefined): HxSubType[] {
+  const type = tab?.startsWith("hx:") ? (tab.slice(3) as HxSubType) : "medical";
+  return type === "other" ? ["other", "allergy"] : [type];
+}
+
 /**
- * History: pick the type (medical, drug, family…), type or pick an entry, fill
- * its fields. A specialty with its own history form (gynae, eye, oncology…)
- * gets a chip for it.
+ * History: type or pick an entry and fill its fields. Each type (medical, drug,
+ * family…) is a tab of the panel; a group being built has no tabs, so there
+ * the types are chips.
  */
 export const HistoryEditor = observer(function HistoryEditor(props: SectionEditorProps) {
   const { doc, ui } = props;
   const { locale } = useLocale();
   const i = ui.active?.itemIndex;
   const item = i != null && i >= 0 ? doc.content.hx[i] : undefined;
-  const forms = ui.forGroup ? [] : formsFor("hx", ui.specialty, doc.content);
-  const own = forms.find((f) => ui.specialty && f.specialties.includes(ui.specialty));
-  const [picked, setPicked] = useState<HxChoice>(item?.subType ?? (own ? `form:${own.id}` : "medical"));
+  const tab = ui.active?.tab ?? "list";
+  const types = ui.forGroup ? ALL_TYPES : tabTypes(tab);
+  const [picked, setPicked] = useState<HxSubType>("medical");
   // The open line's type wins, so clicking an item shows its own fields.
-  const lineForm = formAtLine("hx", i);
-  const wanted: HxChoice = item?.subType ?? (lineForm ? `form:${lineForm.id}` : picked);
-  const form = forms.find((f) => wanted === `form:${f.id}`);
-  const subType: HxSubType = isFormChoice(wanted) ? "medical" : wanted;
+  const wanted = item?.subType ?? picked;
+  const subType = types.includes(wanted) ? wanted : types[0];
+  const open = (index?: number) => ui.open("hx", tab, index);
+  /** The lines of this tab only; the tab already names a single type. */
+  const format: typeof formatHistory = (c, today) =>
+    ui.forGroup
+      ? formatHistory(c, today)
+      : formatHistory({ ...c, specialty: undefined }, today)
+          .filter((g) => types.some((t) => HX_SUBTYPES.find((s) => s.key === t)?.label === g.label))
+          .map((g) => (types.length > 1 ? g : { lines: g.lines }));
   const sub = HX_SUBTYPES.find((s) => s.key === subType);
   const { toast } = useToast();
   /** Copies medicines the patient takes to Rx, with their schedule when it is one (1+0+1). */
@@ -65,22 +77,22 @@ export const HistoryEditor = observer(function HistoryEditor(props: SectionEdito
   };
   return (
     <div className="rxe-panel-stack">
-      <SubTypeChips
-        value={form ? wanted : subType}
-        forms={forms.map((f) => ({ id: f.id, label: f.title, filled: hasSheet(doc.content, f) }))}
-        counts={historyCounts(doc.content)}
-        onChange={(t) => {
-          setPicked(t);
-          ui.open("hx", "list");
-        }}
-      />
-      {form ? <FormEditor key={form.id} {...props} form={form} /> : subType === "drug" ? (
+      {types.length > 1 && (
+        <SubTypeChips
+          types={types}
+          value={subType}
+          counts={historyCounts(doc.content)}
+          onChange={(t) => {
+            setPicked(t);
+            open();
+          }}
+        />
+      )}
+      {subType === "drug" ? (
         <DrugSearch
           added={doc.content.hx.filter((x) => x.subType === "drug").map((x) => x.label)}
           onAdd={(m) =>
-            ui.open(
-              "hx",
-              "list",
+            open(
               doc.addItem("hx", {
                 ...newHistoryItem("drug", drugItemLabel(m)),
                 // Kept so the line can be copied to Rx as the same medicine.
@@ -103,12 +115,11 @@ export const HistoryEditor = observer(function HistoryEditor(props: SectionEdito
           sttMode: "chrome",
           preferLang: locale === "bn" ? "bn-BD" : "en-US",
         }}
-        onAdd={(s) => ui.open("hx", "list", doc.addItem("hx", newHistoryItem(subType, s.label)))}
+        onAdd={(s) => open(doc.addItem("hx", newHistoryItem(subType, s.label)))}
       />}
-      {!form && (
-        <ItemRows
+      <ItemRows
           {...props}
-          format={formatHistory}
+          format={format}
           listKey="hx"
           row={(at) => {
             const it = doc.content.hx[at];
@@ -131,8 +142,7 @@ export const HistoryEditor = observer(function HistoryEditor(props: SectionEdito
             };
           }}
         />
-      )}
-      {!form && subType === "drug" && !ui.forGroup && (
+      {subType === "drug" && !ui.forGroup && (
         <TransferBar
           title="Copy to Rx"
           items={drugLines(doc.content.hx).map(({ index, item, ticked }) => ({

@@ -215,7 +215,7 @@
       "file": "gynecologysurgery.json",
       "specialty": "gynecologysurgery",
       "terms": {
-        "cc": 150,
+        "cc": 149,
         "hx": 8,
         "oe": 16,
         "inv": 376,
@@ -667,16 +667,16 @@
       "file": "vascular-surgery.json",
       "specialty": "vascular surgery",
       "terms": {
-        "cc": 139,
-        "hx": 9,
-        "oe": 19,
-        "inv": 387,
-        "dx": 79,
-        "plan": 3,
-        "physio": 13,
-        "adv": 52,
-        "fu": 7,
-        "rxnote": 12
+        "cc": 136,
+        "hx": 7,
+        "oe": 16,
+        "inv": 380,
+        "dx": 76,
+        "plan": 0,
+        "physio": 10,
+        "adv": 48,
+        "fu": 4,
+        "rxnote": 9
       },
       "groups": 0
     }

@@ -62,6 +62,10 @@ describe("preset group lines", () => {
     assert.deepEqual(cleanGroupItems([med, { label: "Rest", kind: "adv" }], "rx").map((i) => i.kind), ["med", "adv"]);
     assert.throws(() => cleanGroupItems([{ label: "Rest" }], "rx"), /medicine group/);
   });
+  it("takes physiotherapy and diet lines in a template", () => {
+    const out = cleanGroupItems([{ label: "SWD", section: "physio" }, { label: "Rice", section: "diet" }], "all");
+    assert.deepEqual(out.map((i) => i.section), ["physio", "diet"]);
+  });
   it("tags every template line with its section", () => {
     const out = cleanGroupItems([{ label: "Fever", section: "cc" }, med, { label: "Rest", kind: "adv" }], "all");
     assert.deepEqual(out.map((i) => i.section), ["cc", "rx", "adv"]);
