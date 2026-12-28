@@ -13,9 +13,7 @@ import { getSpecialtySection, type SectionKey } from "../sections";
 import { clockBn, dietMeals, dietText, clock } from "../sections/dietChart/format";
 import { physioText } from "../sections/physiotherapy/format";
 import { eyeGlassForm, glassTable } from "../sections/specialties/eye/glass";
-import { entDiagrams, entExam } from "../sections/specialties/ent/exam";
-import { pictureFigures, type Figure } from "../sections/specialties/pictures/pictures";
-import { formDiagrams, formSheet, sectionFormLines } from "../sections/specialties/forms";
+import { figures, formSheet, sectionFormLines } from "../sections/specialties/forms";
 import { VITALS_LINE_INDEX } from "../sections/onExamination/model";
 import { addDays } from "../sections/followUp/model";
 import { formLabel, medName, rxSigPartsBn, rxStepRowsBn } from "../sections/medicine/format";
@@ -211,13 +209,6 @@ export function signPayload(c: RxContentV2, patientId: string, chamberId: string
 function vitalsLine(c: RxContentV2, today = todayIso()): string {
   // They come first when there are any.
   return formatSection("oe", c, today)[0]?.lines[0]?.index === VITALS_LINE_INDEX ? sectionLines("oe", c, today)[0] : "";
-}
-
-/** Pictures to print: the Pictures tab, then those of the specialty forms, each picture once. */
-function figures(c: RxContentV2): Figure[] {
-  const own = pictureFigures(c);
-  const more = [...entDiagrams(c.specialty?.[entExam.id]), ...formDiagrams(c)].filter((id) => !own.some((f) => f.id === id));
-  return [...own, ...[...new Set(more)].map((id) => ({ id }))];
 }
 
 /** The print payload: the same data the print profile renderer and classic pad read. */

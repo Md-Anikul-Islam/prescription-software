@@ -7,7 +7,7 @@ import { diabeticFootExam, diabetesHistory } from "../diabetology/forms.ts";
 import type { DiagramId } from "../diagrams.ts";
 import type { EditorSpecialty } from "../doctorSpecialty.ts";
 import { endocrineExam, endocrineHistory } from "../endocrinology/forms.ts";
-import { entExam } from "../ent/exam.ts";
+import { entDiagrams, entExam } from "../ent/exam.ts";
 import { eyeExam, eyeHistory } from "../eye/forms.ts";
 import { eyeGlassForm } from "../eye/glass.ts";
 import { gyneExam } from "../gynecology/exam.ts";
@@ -16,7 +16,7 @@ import { oncologyExam, oncologyHistory } from "../oncology/forms.ts";
 import { oncologyStaging } from "../oncology/staging.ts";
 import { oncologyTreatment } from "../oncology/treatment.ts";
 import { childExam, childHistory } from "../paediatrics/forms.ts";
-import { examPictures } from "../pictures/pictures.ts";
+import { examPictures, pictureFigures, type Figure } from "../pictures/pictures.ts";
 import { rheumatologyExam } from "../rheumatology/forms.ts";
 import { surgeryExam } from "../surgery/forms.ts";
 import { vascularExam } from "../vascular/forms.ts";
@@ -114,6 +114,25 @@ export function formDiagrams(c: Pick<RxContentV2, "specialty">): DiagramId[] {
     const sheet = formSheet(c, form);
     return form.blocks.flatMap((b) => b.fields).flatMap((f) => (f.diagram && sheet[f.id] ? [f.diagram] : []));
   });
+}
+
+/** A picture with the form it comes from and, when one block of that form draws it, the block's pad line. */
+export type PlacedFigure = Figure & { formId: string; index?: number };
+
+/** The pictures of a prescription, on the pad and in print: the Pictures tab, then those of the specialty forms, each picture once. */
+export function figures(c: Pick<RxContentV2, "specialty">): PlacedFigure[] {
+  const placed = (id: DiagramId): Omit<PlacedFigure, "id"> => {
+    for (const form of SPECIALTY_FORMS) {
+      if (form === examPictures) continue;
+      const sheet = formSheet(c, form);
+      const i = form.blocks.findIndex((b) => b.fields.some((f) => f.diagram === id && sheet[f.id]));
+      if (i >= 0) return { formId: form.id, index: form.lineBase - i };
+    }
+    return { formId: entExam.id };
+  };
+  const own = pictureFigures(c).map((f) => ({ ...f, formId: examPictures.id, index: examPictures.lineBase - examPictures.blocks.findIndex((b) => b.id === f.id) }));
+  const more = new Set([...entDiagrams(c.specialty?.[entExam.id]), ...formDiagrams(c)]);
+  return [...own, ...[...more].filter((id) => !own.some((f) => f.id === id)).map((id) => ({ id, ...placed(id) }))];
 }
 
 /**

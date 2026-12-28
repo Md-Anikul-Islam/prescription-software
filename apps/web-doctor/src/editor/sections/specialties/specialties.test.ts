@@ -18,7 +18,7 @@ import { DIET_SAMPLES, FOODS } from "../dietChart/foods.ts";
 import { formatDiet } from "../dietChart/format.ts";
 import { newDietItem } from "../dietChart/model.ts";
 import { physioText } from "../physiotherapy/format.ts";
-import { countForms, EXAM_FORM_IDS, formAtLine, formDiagrams, formLines, formsFor, dropVisitFields, SPECIALTY_FORMS, staleResults, type FormPatient } from "./forms/index.ts";
+import { countForms, EXAM_FORM_IDS, figures, formAtLine, formDiagrams, formLines, formsFor, dropVisitFields, SPECIALTY_FORMS, staleResults, type FormPatient } from "./forms/index.ts";
 import { toggleMulti, withoutRepeat } from "./forms/text.ts";
 import { carboplatin, oncologyExam, oncologyHistory } from "./oncology/forms.ts";
 import { oncologyStaging, tnmCode } from "./oncology/staging.ts";
@@ -487,4 +487,14 @@ describe("physiotherapy", () => {
     assert.equal(physioText({ label: "TENS", region: "Knee", side: "R", dose: "15 min", frequency: "Once daily", duration: { value: 10, unit: "d" } }), "TENS: Knee (right), 15 min, Once daily, 10 days");
     assert.equal(physioText({ label: "TENS" }), "TENS");
   });
+});
+
+it("the pad and print show the same pictures, each once, and know the line they open", () => {
+  const c = { specialty: { "exam-pictures": { chest: "Show", chestMark1: "10,20,wheeze" }, "breast-exam": { diagram: "Show" }, [entExam.id]: { tonsils: "Enlarged" } } };
+  const list = figures(c);
+  assert.deepEqual(list.map((f) => [f.id, f.formId]), [["chest", "exam-pictures"], ["tonsils", entExam.id], ["breasts", "breast-exam"]]);
+  assert.equal(list[0].marks?.length, 1);
+  assert.equal(formAtLine("oe", list[0].index)?.id, "exam-pictures");
+  assert.equal(formAtLine("oe", list[2].index)?.id, "breast-exam");
+  assert.deepEqual(figures({}), []);
 });

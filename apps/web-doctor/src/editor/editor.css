@@ -3886,6 +3886,35 @@ body:has(.rxe-panel) .helper-dock {
   max-width: 100%;
 }
 
+/* The chosen pictures on the pad, under the findings, as they print. */
+.rxe-pad-pics {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.rxe-pad-pics button {
+  max-width: 100%;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  cursor: pointer;
+}
+
+.rxe-pad-pics button:hover,
+.rxe-pad-pics .is-highlighted {
+  border-color: var(--brand);
+}
+
+.rxe-pad-pics svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
 /* Pictures tab: the chosen pictures, large enough to tap a place on. */
 .rxe-pic-more summary {
   padding: 4px 0;
