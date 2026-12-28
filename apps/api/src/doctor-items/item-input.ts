@@ -79,7 +79,7 @@ export function cleanData(kind: ItemKind, v: unknown): Obj {
       if (!out.dose && !out.recent) throw new ContentError("a dose needs a dose");
       break;
     case "med":
-      out = compact({ id: str(o.id, 80), brand: str(o.brand, 200), generic: str(o.generic, 300), strength: str(o.strength, 120), form: str(o.form, 40) });
+      out = compact({ id: str(o.id, 80), brand: str(o.brand, 200), generic: str(o.generic, 300), strength: str(o.strength, 120), form: str(o.form, 40), pos: cleanCount(o.pos) });
       if (!out.brand) throw new ContentError("a medicine needs a brand");
       break;
     case "prefs":

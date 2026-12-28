@@ -304,6 +304,9 @@ export type OrgControls = {
   searchBlocklist: string[];
 };
 
+/** A sponsor may bring a whole range of brands. */
+const MAX_BIND_RULES = 300;
+
 export type PharmaBindRule = {
   id: string;
   brand: string;
@@ -397,7 +400,7 @@ function asPharmaBindRules(raw: unknown, legacy: {
 }): PharmaBindRule[] {
   const out: PharmaBindRule[] = [];
   if (Array.isArray(raw)) {
-    for (const row of raw.slice(0, 40)) {
+    for (const row of raw.slice(0, MAX_BIND_RULES)) {
       if (!row || typeof row !== "object") continue;
       const r = row as Partial<PharmaBindRule>;
       const brand = typeof r.brand === "string" ? r.brand.trim().slice(0, 120) : "";

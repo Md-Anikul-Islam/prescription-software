@@ -21,8 +21,10 @@ export function isBoundProduct(m: Med, bind: Bind): boolean {
   if (!bb && !bg) return false;
   if (bb && b !== bb && !b.startsWith(`${bb} `)) return false;
   if (bg && g && !g.includes(bg) && !bg.includes(g)) return false;
-  // A bind by generic only: the company says whose product it is.
-  if (!bb && norm(bind.company) && !norm(m.company).includes(norm(bind.company))) return false;
+  // The sponsor's own product: another company's brand of the same name is not it.
+  const bc = norm(bind.company);
+  const c = norm(m.company);
+  if (bc && (c || !bb) && !c.includes(bc)) return false;
   return bb ? true : !!g;
 }
 
