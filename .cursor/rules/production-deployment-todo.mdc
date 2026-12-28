@@ -1,0 +1,25 @@
+---
+description: Maintain and follow the production deployment to-do list
+alwaysApply: true
+---
+
+# Production deployment to-do list
+
+Kawsar's standing order: keep [`docs/PRODUCTION_TODO.md`](docs/PRODUCTION_TODO.md) up to date. It is the source of truth for Clinical OS production deployment tasks.
+
+## Keep the list current
+
+- Whenever finishing or merging a feature, fix, migration, seed change, environment variable, dependency, infrastructure change, or desktop change, check whether it needs a production action.
+- Add any new production task to `docs/PRODUCTION_TODO.md` in the same commit, update its "Last updated" line, and commit and push it with the change.
+- Review the list regularly, especially when reviewing or merging PRs and when planning a release.
+
+## When Kawsar starts a production deployment
+
+- Read `docs/PRODUCTION_TODO.md` first, check for newer changes that need production actions, and remind Kawsar of all pending to-dos before deploying.
+- Perform the pending and recurring deployment actions as part of that deployment. If a manual action by Kawsar is required, tell him exactly what to do.
+- Mark tasks completed only after verifying them in production. Record the date and deployed commit in the deployment history.
+- At the end, tell Kawsar what was completed and what remains.
+
+## Redis cache troubleshooting
+
+- `REDIS_CACHE_ENABLED=0` disables only the Redis data cache. See `docs/PRODUCTION_TODO.md` for the procedure.
