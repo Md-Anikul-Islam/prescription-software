@@ -1,5 +1,7 @@
-import { renderSheet, type SheetData } from "./render";
+import { pageSizeMm } from "./defaults";
+import { renderSheet, type RenderOptions, type SheetData } from "./render";
 import type { PrintProfileConfig } from "./types";
+import { sidesMm } from "./units";
 
 const HOST_ID = "pp-print-host";
 
@@ -29,24 +31,38 @@ async function waitForImages(host: HTMLElement, ms = 1500) {
   ]);
 }
 
+/**
+ * Page rules for the sheet. A prescription is one page with its margins inside.
+ * A certificate may be longer: its margins go to the page box, so the second
+ * page has them too.
+ */
+function pageCss(cfg: PrintProfileConfig, flows: boolean): string {
+  const [w, h] = pageSizeMm(cfg.page);
+  if (!flows) return `@page { size: ${w}mm ${h}mm; margin: 0; } @media print { #${HOST_ID} .pp-sheet { height: ${h}mm; min-height: 0 !important; overflow: hidden; } }`;
+  const m = sidesMm(cfg.page.margin, w, h);
+  return `@page { size: ${w}mm ${h}mm; margin: ${m.top}mm ${m.right}mm ${m.bottom}mm ${m.left}mm; }
+    @media print {
+      #${HOST_ID} .pp-sheet { width: auto !important; min-height: 0 !important; padding: 0 !important; }
+      #${HOST_ID} .pp-inner { min-height: ${(h - m.top - m.bottom - 1).toFixed(2)}mm !important; }
+    }`;
+}
+
 /** Prints one sheet with a print profile. Same renderer as the live preview. */
-export async function printWithProfile(cfg: PrintProfileConfig, data: SheetData): Promise<void> {
+export async function printWithProfile(cfg: PrintProfileConfig, data: SheetData, opts: Pick<RenderOptions, "certificate"> = {}): Promise<void> {
   window.dispatchEvent(new Event("cos:stop-dictation"));
-  const { html, css, widthMm, heightMm } = renderSheet(cfg, data);
+  const { html, css } = renderSheet(cfg, data, { certificate: opts.certificate });
   const host = ensureHost();
   host.innerHTML = html;
   const style = document.getElementById(`${HOST_ID}-style`) as HTMLStyleElement;
-  // Margins live inside the sheet, so the page box itself has none.
   style.textContent = `
     ${css}
-    @page { size: ${widthMm}mm ${heightMm}mm; margin: 0; }
+    ${pageCss(cfg, !!opts.certificate)}
     @media screen { #${HOST_ID} { position: fixed; left: -10000px; top: 0; visibility: hidden; } }
     @media print {
       html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; height: auto !important; overflow: visible !important; }
       body > *:not(#${HOST_ID}) { display: none !important; }
       #${HOST_ID} { display: block !important; position: static !important; visibility: visible !important;
         -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-      #${HOST_ID} .pp-sheet { height: ${heightMm}mm; min-height: 0 !important; overflow: hidden; }
     }
   `;
   await waitForImages(host);

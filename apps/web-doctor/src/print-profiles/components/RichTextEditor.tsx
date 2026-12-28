@@ -18,6 +18,9 @@ type Props = {
   label: string;
   placeholder?: string;
   minHeight?: number;
+  /** The "Insert field" list; none hides it. */
+  fields?: { key: string; label: string }[];
+  images?: boolean;
 };
 
 /**
@@ -25,7 +28,7 @@ type Props = {
  * bold/italic/underline/strike, colour, highlight, alignment, lists, images
  * and `{{field}}` tokens filled in at print time.
  */
-export function RichTextEditor({ value, onChange, label, placeholder, minHeight = 110 }: Props) {
+export function RichTextEditor({ value, onChange, label, placeholder, minHeight = 110, fields = FIELD_TOKENS, images = true }: Props) {
   const editor = useEditor({
     extensions: [
       StarterKit.configure({ heading: { levels: [1, 2, 3] }, link: false, codeBlock: false, code: false, blockquote: false }),
@@ -53,20 +56,20 @@ export function RichTextEditor({ value, onChange, label, placeholder, minHeight 
 
   // Keep in step when the value changes from outside (e.g. switching column count).
   useEffect(() => {
-    if (!editor) return;
+    if (!editor || editor.isDestroyed) return;
     const current = editor.isEmpty ? "" : editor.getHTML();
     if (value !== current) editor.commands.setContent(value || "", { emitUpdate: false });
   }, [value, editor]);
 
   return (
     <div className="pp-rte">
-      {editor && <Toolbar editor={editor} />}
+      {editor && <Toolbar editor={editor} fields={fields} images={images} />}
       <EditorContent editor={editor} />
     </div>
   );
 }
 
-function Toolbar({ editor }: { editor: Editor }) {
+function Toolbar({ editor, fields, images }: { editor: Editor; fields: { key: string; label: string }[]; images: boolean }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState("");
   const ids = useId();
@@ -189,9 +192,11 @@ function Toolbar({ editor }: { editor: Editor }) {
         1≡
       </Tb>
       <span className="pp-rte-sep" />
-      <Tb label="Add image" onClick={() => fileRef.current?.click()}>
-        🖼
-      </Tb>
+      {images && (
+        <Tb label="Add image" onClick={() => fileRef.current?.click()}>
+          🖼
+        </Tb>
+      )}
       <input
         ref={fileRef}
         type="file"
@@ -201,13 +206,14 @@ function Toolbar({ editor }: { editor: Editor }) {
       />
       <select
         aria-label="Insert field"
+        hidden={!fields.length}
         value=""
         onChange={(e) => {
           if (e.target.value) chain().insertContent(`{{${e.target.value}}}`).run();
         }}
       >
         <option value="">Insert field…</option>
-        {FIELD_TOKENS.map((t) => (
+        {fields.map((t) => (
           <option key={t.key} value={t.key}>
             {t.label}
           </option>

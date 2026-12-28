@@ -8,8 +8,10 @@ import DOMPurify from "dompurify";
 import { teethCross, teethParts } from "../editor/sections/specialties/dentistry/teeth";
 import { DIAGRAMS } from "../editor/sections/specialties/diagrams";
 import { ONCOLOGY_TREATMENT } from "../editor/sections/treatmentPlan/format";
+import { paint, type Seg } from "../editor/sections/shared/highlight";
 import type { buildPayload } from "../lib/padPrint";
 import { BANGLA_FONTS_URL, pageSizeMm } from "./defaults";
+import { barcodeSvg } from "./barcode";
 import { qrSvg } from "./qr";
 import { resolveParts } from "./style";
 import type {
@@ -32,7 +34,12 @@ import { lenCss, lenMm, sidesMm } from "./units";
 
 export type SheetData = ReturnType<typeof buildPayload>;
 
+/** A certificate: its title and text (HTML from the editor, cleaned here). */
+export type CertificateBody = { title: string; html: string };
+
 export type RenderOptions = {
+  /** Printed on the profile's letterhead in place of the patient row and the prescription. */
+  certificate?: CertificateBody;
   /** Preview shows pre-printed header/footer faintly and placeholders for empty sections; print does not. */
   preview?: boolean;
   /** Preview only: outline this section (the one open in the editor). */
@@ -228,6 +235,9 @@ const span = (cls: string, css: string, html: string, part?: string) => `<span c
 // Parts
 // ---------------------------------------------------------------------------
 
+/** Letterhead lines about the prescription itself (verify code, QR): a certificate has none. */
+const RX_ONLY = /<p[^>]*>(?:(?!<\/p>)[\s\S])*\{\{\s*rx\.(?:verifyCode|qr|id)\s*\}\}[\s\S]*?<\/p>/g;
+
 function renderBand(kind: "header" | "footer", b: BandConfig, d: SheetData, cfg: PrintProfileConfig, opts: RenderOptions) {
   if (!b.enabled) return "";
   const [, h] = pageSizeMm(cfg.page);
@@ -244,7 +254,7 @@ function renderBand(kind: "header" | "footer", b: BandConfig, d: SheetData, cfg:
     .join(";");
   const cells = b.cells
     .slice(0, b.columns)
-    .map((html) => `<div class="pp-cell pp-rich">${fillRichText(html, d)}</div>`)
+    .map((html) => `<div class="pp-cell pp-rich">${fillRichText(opts.certificate ? html.replace(RX_ONLY, "") : html, d)}</div>`)
     .join("");
   return `<div class="${cls}" style="${style}">${cells}</div>`;
 }
@@ -293,9 +303,22 @@ function renderPatient(cfg: PrintProfileConfig, d: SheetData) {
       return `<span class="pp-pfield">${span("pp-plabel", labelCss, mark(pt.label, `${esc(f.label)}:`))} ${value}</span>`;
     })
     .join("");
-  if (!items) return "";
+  const code = renderBarcode(cfg, d);
+  if (!items && !code) return "";
   const style = pt.layout === "grid" ? `grid-template-columns:repeat(${pt.gridColumns},minmax(0,1fr))` : "";
-  return `<div class="pp-patient is-${pt.layout}${pt.divider ? " has-divider" : ""}" style="${style}">${items}</div>`;
+  const line = pt.divider ? " has-divider" : "";
+  if (!code) return `<div class="pp-patient is-${pt.layout}${line}" style="${style}">${items}</div>`;
+  return `<div class="pp-patient-box is-${pt.barcode.place}${line}"><div class="pp-patient is-${pt.layout}" style="${style}">${items}</div>${code}</div>`;
+}
+
+/** The patient's number as a barcode. A patient registered offline has no number yet, so nothing prints. */
+function renderBarcode(cfg: PrintProfileConfig, d: SheetData): string {
+  const b = cfg.patient.barcode;
+  const svg = b.show ? barcodeSvg(d.patient.code) : "";
+  if (!svg) return "";
+  const [w, h] = pageSizeMm(cfg.page);
+  const text = b.showText ? `<div style="${textCss(b.text, { align: true, inheritFont: cfg.page.fontFamily })}">${mark(b.text, esc(d.patient.code))}</div>` : "";
+  return `<div class="pp-barcode" data-part="barcode" style="${boxCss(b)}"><div style="width:${lenMm(b.width, w).toFixed(2)}mm"><div style="height:${lenMm(b.height, h).toFixed(2)}mm">${svg}</div>${text}</div></div>`;
 }
 
 /** Escaped text, with a tooth selection drawn as the quadrant cross. */
@@ -315,17 +338,31 @@ function renderDiagrams(d: SheetData): string {
   return figs.length ? `<div class="pp-diagrams">${figs.join("")}</div>` : "";
 }
 
+/** Text with its highlighted stretches coloured; `write` escapes the words. */
+function painted(text: string, segs: Seg[] | undefined, offset = 0, write: (s: string) => string = escTeeth): string {
+  if (!segs?.length) return write(text);
+  return paint(text, segs, offset)
+    .map((x) => (x.color && COLOR.test(x.color) ? `<span class="pp-hl" style="background-color:${x.color}">${write(x.text)}</span>` : write(x.text)))
+    .join("");
+}
+/** The whole text in one colour. */
+const whole = (text: string, color: string | undefined): Seg[] | undefined => (color ? [{ from: 0, to: text.length, color }] : undefined);
+
 /** A list section (complaints, history, findings…): entity + optional note per line. */
-function listItems(raw: string[], st: SectionStyle, c: Ctx): string[] {
+function listItems(raw: string[], st: SectionStyle, c: Ctx, marks: Record<string, Seg[]> = {}): string[] {
   const e = c.p.entity;
   const n = c.p.note;
   const o = { inheritFont: c.font };
   return raw.map((line) => {
     const [entity, note] = n ? splitNote(line) : [line, ""];
-    const ent = e && e.show ? span("pp-p-entity", partCss(e, o), mark(e, escTeeth(entity)), "entity") : "";
-    if (!note || !n || !n.show) return ent || escTeeth(entity);
-    if (st.notePlacement === "below") return `${ent}<div class="pp-p-note" data-part="note" style="${join(textCss(n, o), boxCss(n))}">${mark(n, escTeeth(note))}</div>`;
-    return `${ent}${ent ? `<span class="pp-sep">${esc(st.noteSeparator)}</span>` : ""}${span("pp-p-note", partCss(n, o), mark(n, escTeeth(note)), "note")}`;
+    const segs = marks[line];
+    const entityHtml = painted(entity, segs);
+    // The note is the end of the line.
+    const noteHtml = note ? painted(note, segs, line.length - note.length) : "";
+    const ent = e && e.show ? span("pp-p-entity", partCss(e, o), mark(e, entityHtml), "entity") : "";
+    if (!note || !n || !n.show) return ent || entityHtml;
+    if (st.notePlacement === "below") return `${ent}<div class="pp-p-note" data-part="note" style="${join(textCss(n, o), boxCss(n))}">${mark(n, noteHtml)}</div>`;
+    return `${ent}${ent ? `<span class="pp-sep">${esc(st.noteSeparator)}</span>` : ""}${span("pp-p-note", partCss(n, o), mark(n, noteHtml), "note")}`;
   });
 }
 
@@ -355,7 +392,7 @@ function renderRx(d: SheetData, st: SectionStyle, c: Ctx): string {
       duration: m.duration,
       remarks: m.instructionBn || m.instruction,
     };
-    const entity = p.entity.show ? span("pp-p-entity", partCss(p.entity, o), mark(p.entity, esc(name)), "entity") : "";
+    const entity = p.entity.show ? span("pp-p-entity", partCss(p.entity, o), mark(p.entity, painted(name, whole(name, m.hl.name), 0, esc)), "entity") : "";
     let generic = "";
     if (p.generic.show && m.genericName) {
       generic =
@@ -374,7 +411,7 @@ function renderRx(d: SheetData, st: SectionStyle, c: Ctx): string {
     // Schedule, duration and remarks share one row, in their order and widths, so every medicine lines up.
     let sig = order.length && order.some((k) => values[k])
       ? `<div class="pp-sig" data-part="instructions" style="grid-template-columns:${cols}">${order
-          .map((k) => `<span class="pp-p-${k}" data-part="${k}" style="${join(textCss(p[k], o), boxCss(p[k]))}">${mark(p[k], esc(values[k]))}</span>`)
+          .map((k) => `<span class="pp-p-${k}" data-part="${k}" style="${join(textCss(p[k], o), boxCss(p[k]))}">${mark(p[k], k === "remarks" ? painted(values[k], whole(m.instructionBn || m.instruction, m.hl.note), 0, esc) : esc(values[k]))}</span>`)
           .join("")}</div>`
       : "";
     // Step rows span the full width: the dose style without the dose column's width.
@@ -395,7 +432,7 @@ function renderRx(d: SheetData, st: SectionStyle, c: Ctx): string {
 
 function builtinBody(b: BuiltinSection, d: SheetData, st: SectionStyle, c: Ctx): string {
   const rx = d.rx;
-  const list = (raw: string[]) => renderItems(listItems(raw, st, c), st, c);
+  const list = (raw: string[]) => renderItems(listItems(raw, st, c, rx.marks), st, c);
   switch (b) {
     case "chiefComplaint":
       return list(lines(rx.chiefComplaint));
@@ -465,7 +502,7 @@ function renderExtras(advice: BodySection, cfg: PrintProfileConfig, d: SheetData
     .map((x, i) =>
       renderSection({ ...advice, id: `${advice.id}-extra${i}`, title: x.title, show: true }, cfg, d, opts, (st, c) => {
         const css = c.p.entity ? partCss(c.p.entity, { inheritFont: c.font }) : "";
-        const cell = (t: string) => t.split("\n").map(esc).join("<br>");
+        const cell = (t: string) => t.split("\n").map((l) => painted(l, d.rx.marks[l], 0, esc)).join("<br>");
         const table = x.table
           ? `<table class="pp-extra" style="${css}"><thead><tr>${x.table.heads.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${x.table.rows
               .map((r) => `<tr>${r.map((v, j) => (j ? `<td>${cell(v)}</td>` : `<th>${cell(v)}</th>`)).join("")}</tr>`)
@@ -473,8 +510,8 @@ function renderExtras(advice: BodySection, cfg: PrintProfileConfig, d: SheetData
           : "";
         // Each text whole in the entity style: its commas are not an "item, note".
         const items = x.items.map((it) => {
-          const [text] = listItems([it.text], st, { ...c, p: { ...c.p, note: undefined as never } });
-          return it.note ? `${text}<div class="pp-extra-note">${esc(it.note)}</div>` : text;
+          const [text] = listItems([it.text], st, { ...c, p: { ...c.p, note: undefined as never } }, it.hl?.name ? { [it.text]: whole(it.text, it.hl.name)! } : {});
+          return it.note ? `${text}<div class="pp-extra-note">${painted(it.note, whole(it.note, it.hl?.note), 0, esc)}</div>` : text;
         });
         return table + (items.length ? renderItems(items, { ...st, itemLayout: "stacked" }, c) : "");
       }),
@@ -496,7 +533,7 @@ function renderSection(s: BodySection, cfg: PrintProfileConfig, d: SheetData, op
   else if (s.kind === "list") {
     // The designer's preview has no prescription: sample lines show the style.
     const raw = d.rx.custom[s.id]?.length ? d.rx.custom[s.id] : opts.preview && !opts.noPlaceholders ? LIST_SAMPLE : [];
-    body = renderItems(listItems(raw, st, c), st, c);
+    body = renderItems(listItems(raw, st, c, d.rx.marks), st, c);
   }
   else if (s.kind === "text") body = s.html.replace(/<[^>]*>/g, "").trim() || /<img/i.test(s.html) ? `<div class="pp-rich" data-part="text">${fillRichText(s.html, d)}</div>` : "";
   else {
@@ -544,6 +581,19 @@ function renderBody(cfg: PrintProfileConfig, d: SheetData, opts: RenderOptions) 
 // Sheet
 // ---------------------------------------------------------------------------
 
+/** Title, date, text, and the doctor's signature with name and BMDC number. */
+function renderCertificate(c: CertificateBody, d: SheetData): string {
+  const p = d.prescriber;
+  const id = d.patient.code ? `<span>Patient ID: ${esc(d.patient.code)}</span>` : "<span></span>";
+  const bmdc = p.bmdc && p.bmdc !== "—" ? `<div>BMDC Reg. No. ${esc(p.bmdc)}</div>` : "";
+  const sign = p.signatureDataUrl ? `<img class="pp-sign-img" src="${esc(p.signatureDataUrl)}" alt="">` : "";
+  return (
+    `<div class="pp-cert"><div class="pp-cert-title" role="heading" aria-level="1">${esc(c.title)}</div><div class="pp-cert-meta">${id}<span>Date: ${esc(dmy(d.rx.authoredOn))}</span></div>` +
+    `<div class="pp-cert-text pp-rich">${sanitize(c.html)}</div>` +
+    `<div class="pp-cert-sign">${sign}<div class="pp-cert-line"></div><strong>${esc(p.name)}</strong>${p.qualification ? `<div>${esc(p.qualification)}</div>` : ""}${bmdc}</div></div>`
+  );
+}
+
 export function renderSheet(cfg: PrintProfileConfig, d: SheetData, opts: RenderOptions = {}): { html: string; css: string; widthMm: number; heightMm: number } {
   const [w, h] = pageSizeMm(cfg.page);
   const m = sidesMm(cfg.page.margin, w, h);
@@ -558,7 +608,7 @@ export function renderSheet(cfg: PrintProfileConfig, d: SheetData, opts: RenderO
     `--pp-accent:${COLOR.test(cfg.page.accent) ? cfg.page.accent : "#0b5f4b"}`,
   ].join(";");
   const inner = `padding:${f(p.top)}mm ${f(p.right)}mm ${f(p.bottom)}mm ${f(p.left)}mm;min-height:${f(h - m.top - m.bottom)}mm`;
-  const html = `<div class="pp-sheet" style="${style}"><div class="pp-inner" style="${inner}">${renderBand("header", cfg.header, d, cfg, opts)}${renderPatient(cfg, d)}${renderBody(cfg, d, opts)}${renderBand("footer", cfg.footer, d, cfg, opts)}</div></div>`;
+  const html = `<div class="pp-sheet" style="${style}"><div class="pp-inner" style="${inner}">${renderBand("header", cfg.header, d, cfg, opts)}${opts.certificate ? renderCertificate(opts.certificate, d) : renderPatient(cfg, d) + renderBody(cfg, d, opts)}${renderBand("footer", cfg.footer, d, cfg, opts)}</div></div>`;
   return { html, css: SHEET_CSS, widthMm: w, heightMm: h };
 }
 
@@ -570,7 +620,7 @@ export const SHEET_CSS = `
 .pp-sheet *, .pp-sheet *::before, .pp-sheet *::after { box-sizing: border-box; }
 .pp-inner { display: flex; flex-direction: column; }
 .pp-band { display: grid; gap: 4mm; align-items: start; padding-bottom: 2.5mm; }
-.pp-footer { margin-top: auto; padding-top: 2.5mm; padding-bottom: 0; }
+.pp-footer { break-inside: avoid; margin-top: auto; padding-top: 2.5mm; padding-bottom: 0; }
 .pp-band.is-preprinted { opacity: 0.3; }
 .pp-band.is-preprinted, .pp-band.is-reserved { flex: none; overflow: hidden; }
 .pp-band.is-reserved { visibility: hidden; }
@@ -586,6 +636,15 @@ export const SHEET_CSS = `
 .pp-patient { display: flex; flex-wrap: wrap; gap: 1mm 5mm; padding: 2mm 0; }
 .pp-patient.is-grid { display: grid; }
 .pp-patient.has-divider { border-bottom: 0.75px solid #333; }
+.pp-patient-box { display: flex; align-items: center; gap: 1mm 4mm; }
+.pp-patient-box > .pp-patient { flex: 1 1 0; min-width: 0; }
+.pp-patient-box.is-left { flex-direction: row-reverse; }
+.pp-patient-box.is-above, .pp-patient-box.is-below { flex-direction: column; align-items: stretch; }
+.pp-patient-box.is-above { flex-direction: column-reverse; }
+.pp-patient-box.is-above > .pp-patient, .pp-patient-box.is-below > .pp-patient { flex: none; }
+.pp-patient-box.has-divider { border-bottom: 0.75px solid #333; }
+.pp-barcode { flex: none; max-width: 100%; line-height: 1.15; }
+.pp-barcode-svg { display: block; width: 100%; height: 100%; }
 .pp-pfield { white-space: nowrap; }
 .pp-patient.is-grid .pp-pfield { white-space: normal; }
 .pp-blank { display: inline-block; min-width: 18mm; border-bottom: 0.5px dotted #666; }
@@ -628,5 +687,11 @@ export const SHEET_CSS = `
 .pp-space { border-bottom: 0.5px dashed #bbb; }
 .pp-space.is-ruled, .pp-lines { border-bottom: 0; background-image: repeating-linear-gradient(to bottom, transparent 0, transparent calc(6mm - 0.5px), #bbb calc(6mm - 0.5px), #bbb 6mm); }
 .pp-empty { margin: 0; color: #aaa; font-style: italic; font-size: 0.85em; }
+.pp-cert { display: flex; flex: 1; flex-direction: column; padding: 6mm 2mm 4mm; }
+.pp-cert-title { margin: 0 0 6mm; font-size: 1.5em; font-weight: 700; text-align: center; text-decoration: underline; text-underline-offset: 1.2mm; }
+.pp-cert-meta { display: flex; justify-content: space-between; gap: 4mm; margin-bottom: 5mm; }
+.pp-cert-text { font-size: 1.08em; line-height: 1.65; overflow-wrap: anywhere; }
+.pp-cert-sign { align-self: flex-end; min-width: 45mm; max-width: 60%; margin-top: 16mm; text-align: center; break-inside: avoid; }
+.pp-cert-line { margin-bottom: 1mm; border-top: 0.75px solid #333; }
 .pp-section.is-highlight { outline: 1.5px dashed #2f80ed; outline-offset: 1mm; border-radius: 1mm; }
 `;
