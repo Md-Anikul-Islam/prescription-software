@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { apiBase } from "../api/client";
 import { getOrgPublicCached, loadOrgPublic, subscribeOrgPublic } from "../lib/orgControls";
 import { openExternal } from "../lib/desktop";
+import { onSignal, poll } from "../lib/realtime";
 
 type Props = {
   /** Large sticky brand unit on workbench/starter; smaller on login. */
@@ -36,7 +37,7 @@ export function PharmaSpotlight({ variant = "workbench" }: Props) {
       void loadOrgPublic();
     };
     pull();
-    const timer = window.setInterval(pull, 2000);
+    const stops = [poll(pull, { live: 60_000, offline: 15_000 }), onSignal(["org"], pull)];
     const onFocus = () => pull();
     const onVis = () => {
       if (document.visibilityState === "visible") pull();
@@ -45,7 +46,7 @@ export function PharmaSpotlight({ variant = "workbench" }: Props) {
     document.addEventListener("visibilitychange", onVis);
     return () => {
       unsub();
-      window.clearInterval(timer);
+      stops.forEach((stop) => stop());
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVis);
     };

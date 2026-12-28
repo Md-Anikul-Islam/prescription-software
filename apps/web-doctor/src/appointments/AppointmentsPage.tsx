@@ -6,6 +6,7 @@ import { handOff } from "../editor/visit/handoff";
 import { patientFacts } from "../editor/visit/pastVisit";
 import { getDialog } from "../lib/dialog";
 import { useT } from "../lib/i18n";
+import { onSignal, poll } from "../lib/realtime";
 import { useToast } from "../lib/toast";
 import { useQueue } from "../queue/store";
 import { typeLabel } from "../queue/useQueueActions";
@@ -15,7 +16,7 @@ import { addDays, clinicToday, clock, dayText, monthOf, rangeOf } from "./days";
 import "../queue/queue.css";
 import "./appointments.css";
 
-const EVERY_MS = 15_000;
+const EVERY = { live: 60_000, offline: 15_000 };
 
 export const STATUS_LABEL: Record<AppointmentStatus, string> = {
   confirmed: "Confirmed",
@@ -57,8 +58,8 @@ export function AppointmentsPage() {
 
   useEffect(() => {
     void load();
-    const t = window.setInterval(() => void load(), EVERY_MS);
-    return () => window.clearInterval(t);
+    const stops = [poll(load, EVERY), onSignal(["appointments"], () => void load())];
+    return () => stops.forEach((stop) => stop());
   }, [load]);
 
   const go = (next: { from?: string; to?: string; status?: AppointmentStatus | null }) => {

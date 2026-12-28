@@ -1,6 +1,6 @@
 /** Per-doctor prescription pad layout (Page Setting) — PadLayoutV1 */
 
-import { apiBase, getToken } from "../api/client";
+import { apiBase, authFetch, getToken } from "../api/client";
 
 export type PadBindPath =
   | "prescriber.name"
@@ -260,13 +260,11 @@ export function savePadLayoutLocal(layout: PadLayoutV1) {
 }
 
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
-  const token = getToken();
-  const res = await fetch(`${apiBase()}${path}`, {
+  const res = await authFetch(`${apiBase()}${path}`, {
     ...init,
     headers: {
       "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(init?.headers || {}),
+      ...((init?.headers as Record<string, string>) || {}),
     },
   });
   if (!res.ok) throw new Error(`pad-layout ${res.status}`);

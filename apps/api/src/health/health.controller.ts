@@ -1,9 +1,13 @@
 import { Controller, Get, ServiceUnavailableException } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
+import { RedisService } from "../redis/redis.service";
 
 @Controller()
 export class HealthController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly redis: RedisService,
+  ) {}
 
   @Get("health")
   health() {
@@ -19,7 +23,8 @@ export class HealthController {
   async ready() {
     try {
       await this.prisma.$queryRaw`SELECT 1`;
-      return { status: "ready", db: true };
+      // Ready even when Redis is down: clinics can still work without it.
+      return { status: "ready", db: true, redis: this.redis.state() };
     } catch {
       throw new ServiceUnavailableException({ status: "not_ready", db: false });
     }

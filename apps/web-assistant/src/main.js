@@ -2,6 +2,8 @@ import { applyUiLocale, loadLocale, saveLocale, t } from "./i18n.js";
 import { mountSectionTips } from "./section-tip.js";
 import { enableVoiceFields, teachNameFix } from "./voice-field.js";
 import { mountAssistantAccounts } from "./accounts-pos.js";
+import { connectRealtime, isLive } from "./realtime.js";
+import { createSession } from "../../shared/session.mjs";
 
 let uiLocale = loadLocale();
 
@@ -26,7 +28,7 @@ function esc(value) {
     .replace(/"/g, "&quot;");
 }
 
-let token = localStorage.getItem("cos.assistant.token") || "";
+const session = createSession({ app: "assistant", tokenKey: "cos.assistant.token", apiBase, onSignedOut: () => showLoggedOut() });
 let me = null;
 let orgPublic = {
   features: {
@@ -127,10 +129,10 @@ async function loadOrgPublic() {
 
 async function api(path, options = {}) {
   const headers = { "Content-Type": "application/json", ...(options.headers || {}) };
-  if (token) headers.Authorization = `Bearer ${token}`;
-  const res = await fetch(`${apiBase()}${path}`, { ...options, headers, cache: "no-store" });
-  if (res.status === 401 && !String(path).startsWith("/auth/login")) {
-    logout();
+  const login = String(path).startsWith("/auth/login");
+  const res = await (login ? fetch : session.fetch)(`${apiBase()}${path}`, { ...options, headers, cache: "no-store" });
+  if (res.status === 401 && !login) {
+    showLoggedOut();
     throw new Error("Session expired — sign in again");
   }
   if (!res.ok) {
@@ -156,8 +158,8 @@ const accountsPos = mountAssistantAccounts({
 
 function showLoggedOut() {
   me = null;
-  token = "";
-  localStorage.removeItem("cos.assistant.token");
+  session.clear();
+  goLive();
   document.getElementById("login").hidden = false;
   document.getElementById("desk").hidden = true;
   const headerUser = document.getElementById("header-user");
@@ -167,6 +169,7 @@ function showLoggedOut() {
 }
 
 function logout() {
+  session.logout();
   showLoggedOut();
   const err = document.getElementById("login-error");
   if (err) {
@@ -176,10 +179,11 @@ function logout() {
 }
 
 async function boot() {
-  if (!token) return;
+  if (!session.token()) return;
   try {
     me = await api("/auth/me");
     if (!["ASSISTANT", "ADMIN", "SUPER_ADMIN", "DOCTOR"].includes(me.role)) {
+      session.logout();
       throw new Error("Assistant access required");
     }
     document.getElementById("login").hidden = true;
@@ -190,6 +194,7 @@ async function boot() {
     await refreshChambers();
     await loadOrgPublic();
     await refreshQueue();
+    goLive();
     await accountsPos.refresh();
     enableVoiceFields(document);
     applyOrgLocks();
@@ -197,7 +202,9 @@ async function boot() {
     const pq = document.getElementById("pq");
     if (pq?.value) await fillPatients(pq.value).catch(() => {});
   } catch {
-    showLoggedOut();
+    // The server could not be reached: still signed in, so try again.
+    if (session.token()) setTimeout(() => void boot(), 5000);
+    else showLoggedOut();
   }
 }
 
@@ -227,10 +234,10 @@ document.getElementById("login-form").addEventListener("submit", async (e) => {
   try {
     const data = await api("/auth/login", {
       method: "POST",
-      body: JSON.stringify({ email: fd.get("email"), password: fd.get("password") }),
+      credentials: "include",
+      body: JSON.stringify({ email: fd.get("email"), password: fd.get("password"), ...session.loginFields() }),
     });
-    token = data.accessToken;
-    localStorage.setItem("cos.assistant.token", token);
+    await session.save(data);
     await boot();
   } catch (ex) {
     err.textContent = ex.message;
@@ -238,10 +245,35 @@ document.getElementById("login-form").addEventListener("submit", async (e) => {
   }
 });
 
+let stopLive = null;
+let liveFor = "";
+
+/** Follows the chosen chamber. Only the queue table and the locks reload, never a form being filled in. */
+function goLive() {
+  const chamberId = document.getElementById("chamber")?.value || "";
+  const want = me && session.token() ? `${me.id}:${chamberId}` : "";
+  if (want === liveFor) return;
+  liveFor = want;
+  stopLive?.();
+  stopLive = want
+    ? connectRealtime({
+        url: `${apiBase()}/events${chamberId ? `?chamberId=${chamberId}` : ""}`,
+        fetch: session.fetch,
+        onChange: (names) => {
+          if (names.has("queue") || names.has("ready")) void refreshQueue().catch(() => {});
+          if (names.has("org") || names.has("ready")) void loadOrgPublic();
+        },
+      })
+    : null;
+}
+
+let queueAsk = 0;
 async function refreshQueue() {
   const chamberId = document.getElementById("chamber").value;
   if (!chamberId) return;
+  const ask = ++queueAsk;
   const rows = await api(`/queue?chamberId=${chamberId}`);
+  if (ask !== queueAsk) return; // a newer load is on its way
   const currentLabel = t(uiLocale, "btnCurrent");
   const doneLabel = t(uiLocale, "btnDone");
   document.getElementById("queue-body").innerHTML = rows
@@ -282,6 +314,7 @@ document.getElementById("refresh").addEventListener("click", () => {
   })();
 });
 document.getElementById("chamber").addEventListener("change", () => {
+  goLive();
   void refreshQueue().then(() => accountsPos.refresh());
 });
 
@@ -289,7 +322,7 @@ document.getElementById("chamber").addEventListener("change", () => {
 (function watchChambers() {
   let last = 0;
   const pull = () => {
-    if (!token || document.getElementById("desk")?.hidden) return;
+    if (!session.token() || document.getElementById("desk")?.hidden) return;
     const now = Date.now();
     if (now - last < 2000) return;
     last = now;
@@ -302,7 +335,11 @@ document.getElementById("chamber").addEventListener("change", () => {
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") pull();
   });
-  window.setInterval(pull, 10000);
+  // Every 10 seconds, or every 30 while live updates are connected.
+  let ticks = 0;
+  window.setInterval(() => {
+    if (!isLive() || ++ticks % 3 === 0) pull();
+  }, 10000);
 })();
 
 function refreshUiChrome() {

@@ -27,7 +27,15 @@ services:
     container_name: clinicalos-redis
     restart: unless-stopped
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
+    # noeviction: login codes and jobs must never be dropped silently, so every cache key needs an expiry.
+    command: >-
+      redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy noeviction
+      --requirepass ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD}
+    volumes:
+      - redisdata:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -44,9 +52,9 @@ services:
       - .env
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-clinicalos}:${POSTGRES_PASSWORD:-clinicalos_dev}@postgres:5432/${POSTGRES_DB:-clinicalos}?schema=public
-      REDIS_URL: redis://redis:6379
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
       API_PORT: 3001
-      JWT_SECRET: ${JWT_SECRET:-change-me-in-production-use-long-random-string}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
     ports:
       - "${API_PORT:-3001}:3001"
     volumes:
@@ -78,4 +86,5 @@ services:
         condition: service_healthy
 
 volumes:
+  redisdata:
   pgdata:
