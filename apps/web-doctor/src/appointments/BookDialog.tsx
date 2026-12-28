@@ -121,6 +121,7 @@ export function BookDialog({
           chamberId={chamberId}
           submitText="Continue"
           requireContact
+          onScan={(p) => choose(p)}
           onRegistered={(p) => choose(p, "new")}
           action={(p) => (
             <button type="button" className="btn btn-secondary btn-sm" onClick={() => choose(p)}>
