@@ -5,6 +5,7 @@
 
 import { storedLines } from "../api/client";
 import type { Patient, Prescription, QueueRow } from "../api/types";
+import { linesOfOldCopy } from "../editor/visit/pastLine";
 
 const EHR_KEY = "clinicalos.react.ehr.v1";
 
@@ -24,11 +25,18 @@ function blank(): LocalEhr {
   };
 }
 
+/** The stored text as today's shape: a prescription kept by an earlier version has no `lines`. */
+function parseEhr(raw: string): LocalEhr {
+  const ehr = { ...blank(), ...JSON.parse(raw) } as LocalEhr;
+  ehr.prescriptions = ehr.prescriptions.map((rx) => (Array.isArray(rx.lines) ? rx : { ...rx, lines: linesOfOldCopy(rx.medications) }));
+  return ehr;
+}
+
 export function loadEhr(): LocalEhr {
   try {
     const raw = localStorage.getItem(EHR_KEY);
     if (!raw) return blank();
-    return { ...blank(), ...JSON.parse(raw) } as LocalEhr;
+    return parseEhr(raw);
   } catch {
     return blank();
   }
@@ -47,7 +55,7 @@ export async function hydrateEhr(): Promise<LocalEhr> {
     try {
       const raw = await window.clinicalOSDesktop.localDbGet(EHR_KEY);
       if (raw) {
-        const desktop = { ...blank(), ...JSON.parse(raw) } as LocalEhr;
+        const desktop = parseEhr(raw);
         const localMs = stampMs(local.updatedAt);
         const deskMs = stampMs(desktop.updatedAt);
         // Keep whichever store is newer — never clobber fresher localStorage.
