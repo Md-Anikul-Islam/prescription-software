@@ -238,6 +238,17 @@ export function putItem(kind: ItemKind, key: string, data: Record<string, unknow
   enqueue("doctorItem.put", { kind, key, data, updatedAt: at, ...(counts.useCount ? { useCount: it.useCount } : {}), ...(it.lastUsedAt ? { lastUsedAt: it.lastUsedAt } : {}) });
 }
 
+/** Saves new data for several items at once (the medicine order on My items). */
+export function putData(list: { it: DoctorItem; data: Record<string, unknown> }[]): void {
+  if (!doctorId || !list.length) return;
+  const at = new Date().toISOString();
+  const changed = list.map(({ it, data }) => ({ ...(items.get(id(it.kind, it.key)) ?? it), data, updatedAt: at }));
+  for (const it of changed) items.set(id(it.kind, it.key), it);
+  void idbWrite(changed).catch(() => undefined);
+  emit();
+  enqueueMany(changed.map((it) => ({ type: "doctorItem.put", payload: { kind: it.kind, key: it.key, data: it.data, updatedAt: at } })));
+}
+
 /** Stops suggesting these items, on all the doctor's computers. */
 export function deleteItems(list: Pick<DoctorItem, "kind" | "key">[]): void {
   const gone = list.map((it) => items.get(id(it.kind, it.key))).filter((it): it is DoctorItem => !!it);

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { addUse, HALF_LIFE_DAYS, itemHidden, itemScore, labelKey, mergeItem, rankItems, type DoctorItem } from "./itemRules.ts";
+import { addUse, HALF_LIFE_DAYS, itemHidden, itemScore, labelKey, mergeItem, movePlaces, placedScore, rankItems, type DoctorItem } from "./itemRules.ts";
 
 const DAY = 86_400_000;
 const now = Date.parse("2026-12-17T00:00:00Z");
@@ -14,6 +14,27 @@ const item = (over: Partial<DoctorItem> = {}): DoctorItem => ({
   lastUsedAt: ago(0),
   updatedAt: "2026-12-16T10:00:00Z",
   ...over,
+});
+
+describe("the doctor's own medicine order", () => {
+  const med = (key: string, useCount: number, pos?: number, over: Partial<DoctorItem> = {}) => item({ kind: "med", key, useCount, data: { brand: key, ...(pos == null ? {} : { pos }) }, ...over });
+
+  it("goes before use, boosts and admin pins", () => {
+    const list = [med("used", 90), med("pinned", 1, undefined, { pinned: true }), med("second", 1, 1), med("first", 2, 0)];
+    assert.deepEqual(rankItems(list, now).map((m) => m.key), ["first", "second", "pinned", "used"]);
+    assert.ok(placedScore(med("a", 0, 5000)) > 1000 + 90 * 10);
+    assert.equal(placedScore(med("a", 9)), 0);
+  });
+
+  it("numbers only what is needed when one is moved", () => {
+    const list = ["a", "b", "c", "d"].map((k) => med(k, 1));
+    assert.deepEqual(movePlaces(list, 2, 0).map((m) => [m.it.key, m.pos]), [["c", 0], ["a", 1], ["b", 2]]);
+  });
+
+  it("keeps the places already given below the moved one", () => {
+    const list = [med("a", 1, 0), med("b", 1, 1), med("c", 1, 2), med("d", 1)];
+    assert.deepEqual(movePlaces(list, 1, 0).map((m) => [m.it.key, m.pos]), [["b", 0], ["a", 1]]);
+  });
 });
 
 describe("itemScore", () => {
