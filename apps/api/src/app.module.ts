@@ -1,12 +1,15 @@
 import { Module } from "@nestjs/common";
 import { APP_INTERCEPTOR } from "@nestjs/core";
 import { ConfigModule } from "@nestjs/config";
+import { AttachmentsModule } from "./attachments/attachments.module";
 import { AuditModule } from "./audit/audit.module";
 import { AuthModule } from "./auth/auth.module";
 import { BillingModule } from "./billing/billing.module";
 import { ChambersModule } from "./chambers/chambers.module";
 import { SubscriptionActiveInterceptor } from "./billing/subscription-active.interceptor";
 import { MaintenanceInterceptor } from "./common/maintenance.interceptor";
+import { CertificatesModule } from "./certificates/certificates.module";
+import { ReportsModule } from "./reports/reports.module";
 import { DoctorsModule } from "./doctors/doctors.module";
 import { DoctorGroupsModule } from "./doctor-groups/doctor-groups.module";
 import { DoctorItemsModule } from "./doctor-items/doctor-items.module";
@@ -48,6 +51,9 @@ import { VisitFeesModule } from "./visit-fees/visit-fees.module";
     ChambersModule,
     PatientsModule,
     LabsModule,
+    AttachmentsModule,
+    CertificatesModule,
+    ReportsModule,
     NotifyModule,
     PrescriptionsModule,
     QueueModule,
