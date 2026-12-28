@@ -1,8 +1,10 @@
 import { observer } from "mobx-react-lite";
 import { useRef } from "react";
 import { formatSection, VITALS_LINE_INDEX, type PadLine } from "../format";
+import type { Highlight } from "../content";
 import { getSection, type SectionKey } from "../sections";
 import { TeethText } from "../sections/specialties/dentistry/TeethText";
+import { markAt, paint, segsOf } from "../sections/shared/highlight";
 import type { LineTable } from "../sections/shared/padFormat";
 import { useEditor } from "../store/context";
 import { RxLinePopover } from "./RxLinePopover";
@@ -64,6 +66,8 @@ export const SectionCard = observer(function SectionCard({ sectionKey }: { secti
                 <PadLineButton
                   key={line.index}
                   line={line}
+                  marks={markAt(sectionKey, doc.content, line.index)}
+                  rxNote={sectionKey === "rx" ? doc.content.rx[line.index]?.note : undefined}
                   highlighted={ui.isHighlighted(sectionKey, line.index)}
                   // A medicine opens in place, under its line (DigitalRx); other sections open their panel.
                   onOpen={() => (sectionKey === "rx" && line.index >= 0 ? ui.openRxLine(line.index) : ui.open(sectionKey, tabOfLine(sectionKey, line.index, doc.content), line.index))}
@@ -92,6 +96,8 @@ function removeLabel(key: SectionKey, line: PadLine): string {
 
 function PadLineButton({
   line,
+  marks,
+  rxNote,
   highlighted,
   onOpen,
   inPlace,
@@ -99,6 +105,9 @@ function PadLineButton({
   removeLabel: label,
 }: {
   line: PadLine;
+  marks?: Highlight;
+  /** A medicine's remarks: they read inside its dose line. */
+  rxNote?: string;
   highlighted: boolean;
   onOpen: () => void;
   /** This Rx line's card is open in a popover under it. */
@@ -117,10 +126,18 @@ function PadLineButton({
     >
       {line.num != null && <span className="rxe-line-num">{line.num}</span>}
       <span className="rxe-line-main">
-        {line.table ? <PowerTable table={line.table} /> : <span className={`rxe-line-text${line.num ? " is-strong" : ""}`}><TeethText text={line.text} /></span>}
+        {line.table ? <PowerTable table={line.table} /> : <span className={`rxe-line-text${line.num ? " is-strong" : ""}`}><span className={marks?.name ? "rxe-hl" : undefined} style={{ background: marks?.name }}><TeethText text={line.text} /></span></span>}
         {line.sub?.map((s, i) => (
           <span key={i} className={`rxe-line-sub is-${s.kind}`} lang={s.kind === "sig" ? "bn" : undefined}>
-            {s.text}
+            {paint(s.text, s.kind === "note" ? segsOf(s.text, marks, "", s.text) : i === 0 ? segsOf(s.text, { note: marks?.note }, "", rxNote) : undefined).map((x, j) =>
+              x.color ? (
+                <span key={j} className="rxe-hl" style={{ background: x.color }}>
+                  {x.text}
+                </span>
+              ) : (
+                x.text
+              ),
+            )}
           </span>
         ))}
       </span>

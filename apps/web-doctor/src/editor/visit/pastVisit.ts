@@ -40,6 +40,8 @@ export function contentFromPast(rx: Prescription, today = todayIso()): RxContent
     out.inv = (out.inv ?? []).filter((i) => i.mode === "advised");
     out.fu = followUpFromPast(rx, out.fu, today);
     out.groupsApplied = [];
+    // Highlights were made for that one paper.
+    for (const list of [out.cc, out.hx, out.oe.findings, out.inv, out.dx, out.rx, out.plan, out.physio, out.diet, out.adv]) list.forEach((it) => delete it.hl);
     return out;
   }
   const out = emptyContent();

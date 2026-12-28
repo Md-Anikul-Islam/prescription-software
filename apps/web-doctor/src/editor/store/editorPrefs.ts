@@ -9,6 +9,7 @@
 
 import { getItem, putItem } from "../../doctorData/items";
 
+import { isMarkColor, type MarkPart } from "../sections/shared/highlight.ts";
 import { isSectionKey, normalizeScreenLayout, type HxSubType, type ScreenLayout, type SectionKey } from "../sections";
 import type { EditorSpecialty } from "../sections/specialties/doctorSpecialty";
 
@@ -24,6 +25,8 @@ export type EditorPrefs = {
   version: 1;
   layout: ScreenLayout;
   lastTab: Partial<Record<SectionKey, EditorTab>>;
+  /** The highlight colour one click gives, per section, for the name and for the note. */
+  marks: Partial<Record<SectionKey, Partial<Record<MarkPart, string>>>>;
 };
 
 const KEY_PREFIX = "cos.editor.prefs.";
@@ -34,7 +37,12 @@ export function normalizePrefs(raw: unknown, specialty: EditorSpecialty | null =
   for (const [k, v] of Object.entries(r.lastTab ?? {})) {
     if (isSectionKey(k) && typeof v === "string" && TAB.test(v)) lastTab[k] = v;
   }
-  return { version: 1, layout: normalizeScreenLayout(r.layout, specialty), lastTab };
+  const marks: EditorPrefs["marks"] = {};
+  for (const [k, v] of Object.entries(r.marks ?? {})) {
+    if (!isSectionKey(k) || !v || typeof v !== "object") continue;
+    marks[k] = { ...(isMarkColor(v.name) ? { name: v.name } : {}), ...(isMarkColor(v.note) ? { note: v.note } : {}) };
+  }
+  return { version: 1, layout: normalizeScreenLayout(r.layout, specialty), lastTab, marks };
 }
 
 export function loadPrefs(doctorId: string, specialty: EditorSpecialty | null = null): EditorPrefs {

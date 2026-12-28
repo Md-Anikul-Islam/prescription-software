@@ -2,6 +2,8 @@ import { observer } from "mobx-react-lite";
 import { useEffect, useRef, type ReactNode } from "react";
 import { TeethText } from "../specialties/dentistry/TeethText";
 import type { SectionEditorProps, SectionModule } from "../types";
+import { markAt, withMark, type MarkPart } from "./highlight";
+import { HighlightMark } from "./HighlightMark";
 import { NoteInput } from "./NoteInput";
 import { todayIso, type PadLine } from "./padFormat";
 
@@ -81,18 +83,26 @@ export const ItemRows = observer(function ItemRows({
       );
     }
     const [up, down] = [lines[n - 1], lines[n + 1]];
+    const marks = markAt(listKey, doc.content, line.index);
+    const marker = (part: MarkPart) => (
+      <HighlightMark section={listKey} part={part} item={line.text} value={marks?.[part]} onChange={(color) => doc.updateItem(listKey, line.index, { hl: withMark(marks, part, color) })} />
+    );
     return (
       <li key={line.index} className={`rxe-row is-item${hl}`}>
         <div className="rxe-row-cells">
           <span className="rxe-row-name">
             <span className="rxe-row-num">{n + 1}</span>
             <span>
-              {r.label}
+              <span className={marks?.name ? "rxe-hl" : undefined} style={{ background: marks?.name }}>
+                {r.label}
+              </span>
               {r.sub && <small>{r.sub}</small>}
             </span>
+            {marker("name")}
           </span>
           {r.fields}
-          {r.note && <NoteInput compact placeholder="Add note" suggest={{ section: r.note.section, item: r.note.item }} value={r.note.value} onSave={r.note.onSave} />}
+          {r.note && <NoteInput compact placeholder="Add note" suggest={{ section: r.note.section, item: r.note.item }} value={r.note.value} onSave={r.note.onSave} tint={marks?.note} />}
+          {r.note?.value && marker("note")}
           {r.below}
         </div>
         <span className="rxe-row-actions">

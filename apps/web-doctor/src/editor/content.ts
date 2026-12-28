@@ -16,6 +16,9 @@ export type Side = "L" | "R" | "B";
 /** Selected teeth, e.g. ["UR6", "LLC"] (sections/specialties/dentistry/teeth.ts). */
 export type Teeth = string[];
 
+/** Marker colours (#rrggbb) on an item's name and on its note (sections/shared/highlight.ts). */
+export type Highlight = { name?: string; note?: string };
+
 export type CcItem = {
   termId?: string;
   label: string;
@@ -23,6 +26,7 @@ export type CcItem = {
   side?: Side;
   teeth?: Teeth;
   note?: string;
+  hl?: Highlight;
 };
 
 export type HxItem = {
@@ -32,9 +36,10 @@ export type HxItem = {
   /** Sub-type fields by key (see HX_SUBTYPES in sections.ts). */
   fields: Record<string, string>;
   note?: string;
+  hl?: Highlight;
 };
 
-export type OeFinding = { termId?: string; label: string; value?: string; teeth?: Teeth; note?: string };
+export type OeFinding = { termId?: string; label: string; value?: string; teeth?: Teeth; note?: string; hl?: Highlight };
 
 export type OeContent = {
   vitals: Partial<Record<VitalKey, string>>;
@@ -53,6 +58,7 @@ export type InvItem = {
   side?: Side;
   teeth?: Teeth;
   note?: string;
+  hl?: Highlight;
 };
 
 export type DxItem = {
@@ -63,6 +69,7 @@ export type DxItem = {
   side?: Side;
   teeth?: Teeth;
   note?: string;
+  hl?: Highlight;
 };
 
 export type DoseSource = "brand" | "generic" | "standard" | "group" | "manual";
@@ -86,6 +93,7 @@ export type RxLine = {
   alternates?: RxMed[];
   /** Later dose steps of this medicine, printed under the first: "এরপর ১+০+১ টি, ৭ দিন". */
   steps?: RxStep[];
+  hl?: Highlight;
 };
 
 /** A medicine named on an Rx line besides its main one (an alternate, or a step's own medicine). */
@@ -116,6 +124,7 @@ export type PlanItem = {
   /** What comes after this plan, and when (orthopaedics). */
   nextPlan?: string;
   nextDate?: string;
+  hl?: Highlight;
 };
 
 /** A physiotherapy: what, where, how much, how often and for how long (sections/physiotherapy). */
@@ -129,6 +138,7 @@ export type PhysioItem = {
   frequency?: string;
   duration?: Dur;
   note?: string;
+  hl?: Highlight;
 };
 
 /** A food of the diet chart, in its meal (sections/dietChart). */
@@ -144,14 +154,15 @@ export type DietItem = {
   /** A unit key of `DIET_UNITS`, or typed text. */
   unit?: string;
   note?: string;
+  hl?: Highlight;
 };
 
-export type AdvItem = { termId?: string; label: string; labelBn?: string; note?: string };
+export type AdvItem = { termId?: string; label: string; labelBn?: string; note?: string; hl?: Highlight };
 
 export type FuContent = { date?: string; days?: number; texts: string[] };
 
 /** An item in one of the doctor's custom sections (sections/customSections). */
-export type CustomItem = { label: string; note?: string };
+export type CustomItem = { label: string; note?: string; hl?: Highlight };
 
 /** A specialty sheet: field id → value (sections/specialties). */
 export type SpecialtySheet = Record<string, string>;
