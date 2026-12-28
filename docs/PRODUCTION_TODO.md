@@ -42,6 +42,7 @@ This PR adds no database migration of its own.
 No migration, seed or setting is needed. Deploy the API with the doctor panel: its list of patient-only forms has a new entry and it accepts more fields per form.
 
 - [ ] Have a doctor check the 27 new pictures and their labels before clinics use them, above all the dermatomes, brain and pregnancy.
+- [ ] Print a prescription with 15 or more medicines on the clinic's own pad and on blank paper: 2 or more pages, each with header, patient, page number and footer in place, and no empty page at the end. On a pad, load enough pads.
 - [ ] Add a picture with two marks, print it on the clinic's own A5 or A4 pad, save, and reopen the prescription.
 
 ### Earlier one-time data task

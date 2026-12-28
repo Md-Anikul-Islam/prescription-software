@@ -2,9 +2,9 @@
 const SMALLEST = 0.55;
 
 /**
- * A prescription is one page and what is past its end does not print, so the
- * examination pictures give way: they shrink until the page fits. Returns
- * false when it is still too long. `root` holds a laid-out sheet (render.ts).
+ * Shrinks the examination pictures until the prescription fits one page.
+ * Returns false when it is still too long: it then takes more pages
+ * (pages.ts). `root` holds a laid-out sheet (render.ts).
  */
 export function fitPictures(root: HTMLElement, heightMm: number): boolean {
   const sheet = root.querySelector<HTMLElement>(".pp-sheet");

@@ -1,13 +1,15 @@
 import { useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
-import { fitPictures } from "../fit";
+import { layoutPages } from "../pages";
 import { renderSheet, type CertificateBody, type SheetData } from "../render";
 import type { PrintProfileConfig } from "../types";
 import "../print-profiles.css";
 
 const PX_PER_MM = 96 / 25.4;
+/** Between two pages, before scaling. */
+const PAGE_GAP = 16;
 
 /**
- * Live preview: the same HTML the printer gets, scaled to fit the panel.
+ * Live preview: the same HTML and pages the printer gets, scaled to fit the panel.
  * With `onSectionClick`, clicking a body section opens it for editing.
  */
 export function SheetPreview({
@@ -48,15 +50,23 @@ export function SheetPreview({
     return () => ro.disconnect();
   }, []);
 
-  // The same fitting as print, again once the fonts are in. A certificate may take more pages.
+  // The same pages as print, again once the fonts and images are in.
+  const paper = useRef<HTMLDivElement>(null);
+  const [pages, setPages] = useState(1);
   const [tooLong, setTooLong] = useState(false);
   useLayoutEffect(() => {
     let live = true;
-    const fit = () => {
-      if (live && wrap.current) setTooLong(!certificate && !fitPictures(wrap.current, sheet.heightMm));
+    const layout = () => {
+      const el = paper.current;
+      if (!live || !el) return;
+      // Rich text is sanitised in renderSheet (DOMPurify) and values are escaped.
+      el.innerHTML = sheet.html;
+      setTooLong(!certificate && !layoutPages(el, sheet.heightMm));
+      setPages(el.childElementCount);
     };
-    fit();
-    void document.fonts?.ready.then(fit);
+    layout();
+    const images = [...(paper.current?.querySelectorAll("img") ?? [])].map((i) => i.decode().catch(() => undefined));
+    void Promise.all([document.fonts?.ready, ...images]).then(layout);
     return () => {
       live = false;
     };
@@ -65,6 +75,10 @@ export function SheetPreview({
   const sheetPx = sheet.widthMm * PX_PER_MM;
   const pad = maxScale < 1 ? 0 : 24;
   const scale = width ? Math.min(maxScale, (width - pad) / sheetPx) : maxScale;
+
+  // A thumbnail shows the first page.
+  const shown = maxScale < 1 ? 1 : pages;
+  const heightPx = shown * sheet.heightMm * PX_PER_MM + (shown - 1) * PAGE_GAP;
 
   const onClick = (e: MouseEvent) => {
     const el = (e.target as HTMLElement).closest?.("[data-section]");
@@ -78,16 +92,15 @@ export function SheetPreview({
       {highlightPart && <style>{partHighlightCss(highlightPart, highlightId)}</style>}
       {asPrinted && tooLong && (
         <p className="pp-too-long" role="alert">
-          This is longer than one page. What is past the end will not print: shorten it, or use a larger paper.
+          A part of this is taller than the room on a page, and its end will not print. Make the header, footer or that part smaller, or use a larger paper.
         </p>
       )}
-      <div className="pp-preview-stage" style={{ height: sheet.heightMm * PX_PER_MM * scale + pad, marginLeft: Math.max(0, (width - pad - sheetPx * scale) / 2) }}>
+      <div className="pp-preview-stage" style={{ height: heightPx * scale + pad, marginLeft: Math.max(0, (width - pad - sheetPx * scale) / 2) }}>
         <div
           className="pp-preview-paper"
-          style={{ transform: `scale(${scale})`, width: sheetPx, minHeight: sheet.heightMm * PX_PER_MM }}
+          ref={paper}
+          style={{ transform: `scale(${scale})`, width: sheetPx, rowGap: PAGE_GAP }}
           onClick={onSectionClick ? onClick : undefined}
-          // Rich text is sanitised in renderSheet (DOMPurify) and values are escaped.
-          dangerouslySetInnerHTML={{ __html: sheet.html }}
         />
       </div>
     </div>

@@ -1,5 +1,5 @@
 import { pageSizeMm } from "./defaults";
-import { fitPictures } from "./fit";
+import { layoutPages } from "./pages";
 import { renderSheet, type RenderOptions, type SheetData } from "./render";
 import type { PrintProfileConfig } from "./types";
 import { sidesMm } from "./units";
@@ -33,13 +33,14 @@ async function waitForImages(host: HTMLElement, ms = 1500) {
 }
 
 /**
- * Page rules for the sheet. A prescription is one page with its margins inside.
+ * Page rules for the sheet. A prescription is one sheet per page (pages.ts),
+ * with the margins inside.
  * A certificate may be longer: its margins go to the page box, so the second
  * page has them too.
  */
 function pageCss(cfg: PrintProfileConfig, flows: boolean): string {
   const [w, h] = pageSizeMm(cfg.page);
-  if (!flows) return `@page { size: ${w}mm ${h}mm; margin: 0; } @media print { #${HOST_ID} .pp-sheet { height: ${h}mm; min-height: 0 !important; overflow: hidden; } }`;
+  if (!flows) return `@page { size: ${w}mm ${h}mm; margin: 0; } @media print { #${HOST_ID} .pp-sheet { height: ${h}mm; min-height: 0 !important; overflow: hidden; } #${HOST_ID} .pp-sheet + .pp-sheet { break-before: page; } }`;
   const m = sidesMm(cfg.page.margin, w, h);
   return `@page { size: ${w}mm ${h}mm; margin: ${m.top}mm ${m.right}mm ${m.bottom}mm ${m.left}mm; }
     @media print {
@@ -69,7 +70,11 @@ export async function printWithProfile(cfg: PrintProfileConfig, data: SheetData,
   await waitForImages(host);
   // Fonts picked in the profile (e.g. a Bangla font) load with the sheet; don't print the fallback.
   await Promise.race([document.fonts?.ready, new Promise((r) => setTimeout(r, 1500))]);
-  if (!opts.certificate) fitPictures(host, heightMm);
+  if (!opts.certificate) {
+    layoutPages(host, heightMm);
+    // The header's pictures, once more for each further page.
+    await waitForImages(host);
+  }
   try {
     if (window.clinicalOSDesktop?.print) await window.clinicalOSDesktop.print({ printBackground: true });
     else window.print();

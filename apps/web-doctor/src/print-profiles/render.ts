@@ -627,7 +627,8 @@ const NO_BOX_CSS: BoxStyle = { margin: null, padding: null, border: null, backgr
 
 export const SHEET_CSS = `
 @import url("${BANGLA_FONTS_URL}");
-.pp-sheet { box-sizing: border-box; background: #fff; color: #111; line-height: 1.35; }
+/* geometricPrecision: letters as wide on screen as on paper, so lines and pages break at the same word. */
+.pp-sheet { box-sizing: border-box; background: #fff; color: #111; line-height: 1.35; text-rendering: geometricPrecision; }
 .pp-sheet *, .pp-sheet *::before, .pp-sheet *::after { box-sizing: border-box; }
 .pp-inner { display: flex; flex-direction: column; }
 .pp-band { display: grid; gap: 4mm; align-items: start; padding-bottom: 2.5mm; }
@@ -662,6 +663,8 @@ export const SHEET_CSS = `
 .pp-body { display: grid; padding-top: 3mm; flex: 1; align-items: start; }
 .pp-body.has-divider .pp-col + .pp-col { align-self: stretch; }
 .pp-col { min-width: 0; }
+/* Only on a prescription of several pages (pages.ts). */
+.pp-page-no { flex: none; padding: 1mm 0; text-align: right; font-size: 0.85em; line-height: 1.2; }
 .pp-section { break-inside: avoid; }
 .pp-title { margin: 0 0 1mm; font-size: 1.05em; }
 .pp-title.is-rx { line-height: 1; }
@@ -681,7 +684,7 @@ export const SHEET_CSS = `
 .pp-diagrams { display: flex; flex-wrap: wrap; gap: 1.5mm 3mm; margin-top: 1mm; }
 .pp-diagrams figure { width: 20mm; margin: 0; text-align: center; font-size: 0.7em; line-height: 1.15; break-inside: avoid; }
 .pp-diagrams figure.is-wide { width: 40mm; }
-/* --pp-picture: set by fit.ts when the page would be too long. The words keep their width. */
+/* --pp-picture: set by fit.ts when smaller pictures save a page. The words keep their width. */
 .pp-diagrams figure.is-picture { width: var(--pp-mm); max-width: 100%; font-size: 0.85em; text-align: left; }
 .pp-diagrams .is-picture svg { width: calc(100% * var(--pp-picture, 1)); }
 .pp-diagrams figcaption { overflow-wrap: anywhere; }
