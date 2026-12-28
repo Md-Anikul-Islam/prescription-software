@@ -402,6 +402,8 @@ model Patient {
   ownerDoctorId   String?  @map("owner_doctor_id")
   createdAt       DateTime @default(now()) @map("created_at")
   updatedAt       DateTime @updatedAt @map("updated_at")
+  /// Set when a doctor deletes the patient: hidden everywhere, but prescriptions and payments keep pointing here
+  deletedAt       DateTime? @map("deleted_at")
 
   ownerDoctor   User?          @relation("PatientOwnerDoctor", fields: [ownerDoctorId], references: [id])
   chamber       Chamber?       @relation(fields: [chamberId], references: [id], onDelete: SetNull)

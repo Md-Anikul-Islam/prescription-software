@@ -1,6 +1,8 @@
 import {
   Body,
+  ConflictException,
   Controller,
+  Delete,
   ForbiddenException,
   Get,
   Module,
@@ -21,6 +23,7 @@ import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { Roles } from "../auth/roles.decorator";
 import { RolesGuard } from "../auth/roles.guard";
 import { assertChamberAccess } from "../common/clinic-scope";
+import { todayVisitDateCandidates } from "../common/visit-date";
 import { loadEffectiveOrgControls } from "../org/org.module";
 import { PrismaService } from "../prisma/prisma.service";
 import { RealtimeService } from "../realtime/realtime.service";
@@ -41,7 +44,7 @@ const SIGNED = ["SIGNED", "SUPERSEDED"] as const;
  * A doctor's own patients: registered by them, prescribed for by them, or
  * given a serial in one of their chambers. `p` is the patients table.
  */
-const minePatient = (doctorId: string) => Prisma.sql`(
+const minePatient = (doctorId: string) => Prisma.sql`p.deleted_at IS NULL AND (
   p.owner_doctor_id = ${doctorId}
   OR EXISTS (SELECT 1 FROM prescriptions r WHERE r.patient_id = p.id AND r.doctor_id = ${doctorId})
   OR EXISTS (
@@ -514,6 +517,37 @@ class PatientsController {
     });
     void this.realtime.patientChanged(patient.id);
     return patient;
+  }
+
+  /**
+   * Hides the patient everywhere, for every doctor who shares them. Their
+   * prescriptions, payments, files and certificates stay as they are; open
+   * bookings are cancelled, since nobody can be expected for them.
+   */
+  @Delete(":id")
+  @Roles(Role.DOCTOR)
+  async remove(@Req() req: { user: User }, @Param("id") id: string) {
+    const controls = await loadEffectiveOrgControls(this.prisma, req.user);
+    if (!controls.patientRegisterEnabled) {
+      throw new ServiceUnavailableException("Patient updates are temporarily locked by Super Admin or your clinic plan");
+    }
+    if (!UUID.test(id)) throw new NotFoundException("Patient not found");
+    await this.prisma.$transaction(async (tx) => {
+      const patient = await tx.patient.findFirst({ where: { AND: [{ id }, patientWhereFor(req.user)] }, select: { name: true } });
+      if (!patient) throw new NotFoundException("Patient not found");
+      const queued = await tx.queueItem.findFirst({
+        where: { patientId: id, visitDate: { in: todayVisitDateCandidates() }, status: { in: ["waiting", "current"] } },
+        select: { serial: true },
+      });
+      if (queued) throw new ConflictException(`${patient.name} is in today's queue (serial ${queued.serial}). Finish or skip that visit first.`);
+      await tx.appointment.updateMany({
+        where: { patientId: id, status: { in: OPEN_STATUSES }, date: { gte: asDate(clinicDay(new Date())) } },
+        data: { status: "cancelled" },
+      });
+      await tx.patient.update({ where: { id }, data: { deletedAt: new Date() } });
+    });
+    void this.realtime.patientChanged(id);
+    return { ok: true };
   }
 }
 
