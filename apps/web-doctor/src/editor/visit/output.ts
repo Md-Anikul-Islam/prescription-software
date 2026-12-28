@@ -16,6 +16,7 @@ import { eyeGlassForm, glassTable } from "../sections/specialties/eye/glass";
 import { entDiagrams, entExam } from "../sections/specialties/ent/exam";
 import { pictureFigures, type Figure } from "../sections/specialties/pictures/pictures";
 import { formDiagrams, formSheet, sectionFormLines } from "../sections/specialties/forms";
+import { VITALS_LINE_INDEX } from "../sections/onExamination/model";
 import { addDays } from "../sections/followUp/model";
 import { formLabel, medName, rxSigPartsBn, rxStepRowsBn } from "../sections/medicine/format";
 import { markAt, segsOf, type Seg } from "../sections/shared/highlight";
@@ -206,6 +207,12 @@ export function signPayload(c: RxContentV2, patientId: string, chamberId: string
   };
 }
 
+/** The vitals as they stand in the examination text, "" when there are none. */
+function vitalsLine(c: RxContentV2, today = todayIso()): string {
+  // They come first when there are any.
+  return formatSection("oe", c, today)[0]?.lines[0]?.index === VITALS_LINE_INDEX ? sectionLines("oe", c, today)[0] : "";
+}
+
 /** Pictures to print: the Pictures tab, then those of the specialty forms, each picture once. */
 function figures(c: RxContentV2): Figure[] {
   const own = pictureFigures(c);
@@ -259,6 +266,7 @@ export function printData(opts: {
     complaint: t.chiefComplaint,
     clinicalHistory: t.history,
     onExamination: t.onExamination,
+    vitalsLine: vitalsLine(c, opts.today),
     diagrams: figures(c),
     investigations: t.investigations,
     followUp: t.followUpDate,

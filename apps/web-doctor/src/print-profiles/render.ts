@@ -360,12 +360,12 @@ function painted(text: string, segs: Seg[] | undefined, offset = 0, write: (s: s
 const whole = (text: string, color: string | undefined): Seg[] | undefined => (color ? [{ from: 0, to: text.length, color }] : undefined);
 
 /** A list section (complaints, history, findings…): entity + optional note per line. */
-function listItems(raw: string[], st: SectionStyle, c: Ctx, marks: Record<string, Seg[]> = {}): string[] {
+function listItems(raw: string[], st: SectionStyle, c: Ctx, marks: Record<string, Seg[]> = {}, asWritten = ""): string[] {
   const e = c.p.entity;
   const n = c.p.note;
   const o = { inheritFont: c.font };
   return raw.map((line) => {
-    const [entity, note] = n ? splitNote(line) : [line, ""];
+    const [entity, note] = n && line !== asWritten ? splitNote(line) : [line, ""];
     const segs = marks[line];
     const entityHtml = painted(entity, segs);
     // The note is the end of the line.
@@ -443,7 +443,7 @@ function renderRx(d: SheetData, st: SectionStyle, c: Ctx): string {
 
 function builtinBody(b: BuiltinSection, d: SheetData, st: SectionStyle, c: Ctx): string {
   const rx = d.rx;
-  const list = (raw: string[]) => renderItems(listItems(raw, st, c, rx.marks), st, c);
+  const list = (raw: string[]) => renderItems(listItems(raw, st, c, rx.marks, rx.vitalsLine), st, c);
   switch (b) {
     case "chiefComplaint":
       return list(lines(rx.chiefComplaint));

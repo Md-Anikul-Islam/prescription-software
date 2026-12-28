@@ -23,6 +23,8 @@ type PadCtx = {
   complaint?: string;
   clinicalHistory?: string;
   onExamination?: string;
+  /** The line of `onExamination` that holds the vitals: it prints as written, not as a finding and its note. */
+  vitalsLine?: string;
   /** Diagrams printed under On examination (print profiles only). */
   diagrams?: Figure[];
   /** Oncology treatment lines; `line` is also in the advice text, for readers without this heading. */
@@ -215,6 +217,7 @@ export function buildPayload(ctx: PadCtx) {
       chiefComplaint: complaint || "",
       clinicalHistory: clinicalHistory || "",
       onExamination: onExamination || "",
+      vitalsLine: ctx.vitalsLine ?? "",
       diagrams: ctx.diagrams ?? [],
       treatment: ctx.treatment ?? [],
       extras: ctx.extras ?? [],
