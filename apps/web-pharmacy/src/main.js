@@ -1,4 +1,7 @@
+import { startUpdates } from "../../shared/updates.mjs";
 import { formatDuration, formatFrequency } from "./frequency.js";
+
+startUpdates("pharmacy");
 
 /** Read at call time — Electron injects CLINICAL_OS_API_URL after first paint. */
 function apiBase() {
@@ -98,7 +101,7 @@ if (!desktopPanel) {
     err.hidden = true;
     out.hidden = true;
     try {
-      const data = await fetch(`${apiBase()}/prescriptions/verify/${encodeURIComponent(code)}`).then(async (r) => {
+      const data = await fetch(`${apiBase()}/prescriptions/verify/${encodeURIComponent(code)}`, { cache: "no-store" }).then(async (r) => {
         if (!r.ok) throw new Error((await r.json()).message || "Invalid code");
         return r.json();
       });

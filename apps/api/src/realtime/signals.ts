@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-export const SIGNAL_TYPES = ["queue", "appointments", "patients", "org", "signout"] as const;
+export const SIGNAL_TYPES = ["queue", "appointments", "patients", "org", "catalog", "layout", "signout"] as const;
 export type SignalType = (typeof SIGNAL_TYPES)[number];
 
 /** Who hears a signal. */
@@ -58,6 +58,11 @@ export class SignalHub {
         if (!set?.size) this.listeners.delete(t);
       }
     };
+  }
+
+  /** Tells only this server's devices, for changes each server detects itself. */
+  publishLocal(topics: string[], types: SignalType[]) {
+    this.deliver([...new Set(topics)], types);
   }
 
   /** A device listening to several of the topics is told once. */

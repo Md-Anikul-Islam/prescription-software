@@ -1,4 +1,7 @@
+import { startUpdates } from "../../shared/updates.mjs";
 import { controlsCopy, getAdminLang, setAdminLang } from "./controls-i18n.js";
+
+startUpdates("admin");
 import { openChamberPrint } from "./chamber-print.js";
 import { renderPresets } from "./presets.js";
 import { createSession } from "../../shared/session.mjs";
@@ -575,6 +578,64 @@ document.querySelectorAll("aside .nav").forEach((btn) => {
     if (view === "audit") await renderAudit();
   });
 });
+
+// Keep the open admin view current without overwriting unsaved edits.
+(function watchAdminChanges() {
+  const relevant = new Set(["dashboard", "pharma", "controls", "plans", "subscriptions", "medicines", "presets", "chambers"]);
+  const dirty = new Set();
+  const currentView = () => document.querySelector("aside .nav.active")?.dataset.view || "";
+  const removeNotice = () => document.getElementById("cos-admin-data-notice")?.remove();
+
+  document.querySelector("main")?.addEventListener("input", () => dirty.add(currentView()));
+  document.querySelector("main")?.addEventListener("change", () => dirty.add(currentView()));
+  document.querySelectorAll("aside .nav").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      dirty.delete(btn.dataset.view);
+      removeNotice();
+    }, true);
+  });
+
+  window.addEventListener("cos:content-changed", () => {
+    if (!state.user || document.getElementById("app-view")?.hidden) return;
+    const view = currentView();
+    if (!relevant.has(view)) return;
+    const root = document.getElementById(`view-${view}`);
+    const active = document.activeElement;
+    const editing =
+      root &&
+      active &&
+      root.contains(active) &&
+      (active.matches("input, textarea, select") || active.isContentEditable);
+    const nav = document.querySelector(`aside .nav[data-view="${view}"]`);
+    if (!nav) return;
+    if (!dirty.has(view) && !editing) {
+      nav.click();
+      return;
+    }
+    if (document.getElementById("cos-admin-data-notice")) return;
+    const notice = document.createElement("div");
+    notice.id = "cos-admin-data-notice";
+    notice.setAttribute("role", "status");
+    notice.style.cssText =
+      "position:fixed;left:16px;bottom:16px;z-index:10000;display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:8px;background:#fff;color:#123c32;border:1px solid #b7d5cb;box-shadow:0 6px 20px rgba(0,0,0,.15);font:14px system-ui,sans-serif";
+    const text = document.createElement("span");
+    text.textContent = "Data changed on the server.";
+    const refresh = document.createElement("button");
+    refresh.type = "button";
+    refresh.textContent = "Refresh view";
+    refresh.addEventListener("click", () => {
+      const current = document.querySelector("aside .nav.active");
+      removeNotice();
+      current?.click();
+    });
+    const dismiss = document.createElement("button");
+    dismiss.type = "button";
+    dismiss.textContent = "Dismiss";
+    dismiss.addEventListener("click", removeNotice);
+    notice.append(text, refresh, dismiss);
+    document.body.appendChild(notice);
+  });
+})();
 
 const PLAN_FEATURE_KEYS = [
   "helper",

@@ -1,7 +1,9 @@
 import { connectRealtime, onSignal, poll } from "../lib/realtime";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useEffect, useState, type ReactNode } from "react";
-import { startCatalog } from "../catalog/catalog";
+import { refreshCatalogAfterChange, startCatalog } from "../catalog/catalog";
+import { pullItemsAfterChange } from "../doctorData/items";
+import { hydratePadLayoutFromServer } from "../lib/padLayout";
 import { startGroups } from "../groups/store";
 import { startItems } from "../doctorData/items";
 import { useAuth } from "../lib/auth";
@@ -61,6 +63,18 @@ export function AppShell() {
 
   // The doctor's own groups and templates, offline first.
   const doctorId = session?.doctor?.id;
+  useEffect(() => {
+    if (!doctorId) return;
+    void hydratePadLayoutFromServer();
+    const stops = [
+      onSignal(["catalog"], () => void refreshCatalogAfterChange()),
+      onSignal(["layout"], () => {
+        void pullItemsAfterChange();
+        void hydratePadLayoutFromServer();
+      }),
+    ];
+    return () => stops.forEach((stop) => stop());
+  }, [doctorId]);
   useEffect(() => {
     if (doctorId) {
       void startGroups(doctorId);

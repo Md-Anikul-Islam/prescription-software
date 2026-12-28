@@ -4,7 +4,7 @@
 **Product:** Unified Clinical Practice Platform for Bangladesh  
 **Tagline:** One Doctor. One Patient Record. Every Chamber.  
 **Status:** Phase 1 skeleton in progress — doctor JWT shares Postgres with admin/assistant  
-**Last reviewed:** 2026-12-27  
+**Last reviewed:** 2026-12-28  
 
 > **Keep this document current.** After any meaningful change (new module, DB wiring, IPC, schema, dependency, or runtime path), update the narrative sections below **and** run `python scripts/sync-developer-doc.py`. Cursor agents are instructed to do this automatically via `.cursor/rules/update-developer-doc.mdc`.
 
@@ -301,13 +301,15 @@ flowchart TB
 
 ### 6.4 Live updates and Redis
 
-**Path:** a write is saved in PostgreSQL, then the API publishes a signal through Redis, each API server passes it to its connected devices over an event stream, and each device reloads through the normal API. A signal says only `queue`, `appointments`, `patients` or `org`: never patient data.
+**Path:** a write is saved in PostgreSQL, then the API publishes a signal through Redis, each API server passes it to its connected devices over an event stream, and each device reloads through the normal API. A signal says only `queue`, `appointments`, `patients`, `org`, `catalog`, `layout` or `signout`: never patient data.
 
 - **Server:** `RealtimeService` (`apps/api/src/realtime`). Publish after the transaction, never inside it. Use `queueChanged`, `appointmentChanged`, `patientChanged`, or `clinicPlanChanged` for subscriptions. Sync writes to the queue without `QueueService`, so it publishes for itself.
 - **Streams:** `GET /events?chamberId=` (signed in) and `GET /queue-screen/:key/events` (public, `queue` only). They are plain routes, not Nest `@Sse`, which answers 200 before the access checks finish. Each ends after about 15 minutes, so access is checked again.
 - **Doctor app:** `src/lib/realtime.ts` has `onSignal` and `poll`. **Assistant app:** `src/realtime.js`. Polling stays as the backup: slow while connected, as before when not. `REALTIME_ENABLED=0` turns streams off.
 - **Login codes and limits:** `otp-store.ts` and `RateLimiter`. Only a keyed hash of a code is in Redis. While Redis is down, code login answers 503 and password login works.
-- **Cache:** `remember` / `forget` in `common/shared-cache.ts`, for the org controls (30 seconds) and a clinic's subscription (up to 45). Call `forget` after every write. Do not cache patients, the queue or prescriptions.
+- **Cache:** `remember` in `common/shared-cache.ts` caches org controls, clinic subscriptions, public plans, shared medicine searches and facets, preset groups and summaries, dose rules and clinical settings. Entries normally last five minutes; subscriptions never last past the end of the paid period. PostgreSQL triggers (migration `20261228190000_cache_revisions`) change `cache_revisions` in the same transaction as every write, including seeds, scripts and direct SQL. Every cached read checks those revisions, so manual invalidation is not needed. Keys include a fingerprint of the running API build, separating deployments. To cache another table, add a database trigger for it and pass its domain to `remember`; include every query parameter and any user or clinic scope in the key (use `cacheKey`). Read-modify-write operations should read PostgreSQL directly. Do not cache patients, the queue, prescriptions, sessions or permissions.
+- **Cache protection:** the cache holds at most 5,000 entries of up to 1 MB each. It stops adding entries when Redis uses 70% of its memory limit and removes only cache entries. If Redis or the revision table fails, reads go to PostgreSQL. `REDIS_CACHE_ENABLED=0` disables only this cache. `/ready` reports cache hits, misses and fallbacks.
+- **Changes reaching panels:** each API server checks `cache_revisions` every two seconds and sends `org`, `catalog` and `layout` signals to its connected devices, even when Redis is down. All six web panels load `apps/shared/updates.mjs`, which checks public `GET /content-version` every 30 seconds and on focus, and shows a reload notice when a new web build is deployed without discarding unsaved work. API responses default to `Cache-Control: no-store`. Serve web apps with `infra/nginx/web-app.conf.example`: HTML is not stored, and hashed assets are cached permanently.
 - **Background:** `MessageRetryService` sends failed login codes and shared prescriptions again; jobs hold only IDs. `PaymentRetryService` checks unfinished SSLCommerz payments every 5 minutes, and holds one for review when it cannot be confirmed for a day. `SMS_DAILY_LIMIT` (default 2000) stops a runaway SMS bill.
 - **Redis never holds the only copy of clinic data.** Every key starts with `cos:`, and needs an expiry because the server runs with `noeviction`.
 
@@ -710,6 +712,7 @@ Update the **narrative** sections (not only run the script) if you:
 <!-- AUTO:CHANGELOG:START -->
 | Date | Change |
 |---|---|
+| 2026-12-28 | Make Redis caching follow transactional PostgreSQL revisions and notify all panels of deployments and data changes |
 | 2026-12-27 | Move the demo clinic to Clinic Plus so store signup can add a doctor |
 | 2026-12-27 | Alert when a Chrome/Edge Mic is pressed offline; fix medicine group saves and rxnote synonyms |
 | 2026-12-27 | Admin preset term details, CSV import/export, medicine groups, templates and clinical settings in the doctor app |
@@ -1023,7 +1026,7 @@ Full list: [`DEFERRED_FEATURES.md`](./DEFERRED_FEATURES.md).
 <!-- AUTO:SNAPSHOT:START -->
 _Generated snapshot — regenerated by `scripts/sync-developer-doc.py`._
 
-- Snapshot time (UTC): `2026-12-27T20:11:56Z`
+- Snapshot time (UTC): `2026-12-28T12:38:52Z`
 - Desktop package name/version: `clinical-os-desktop@0.1.1`
 - Electron: `^33.2.1`
 - TypeScript: `^5.7.2`

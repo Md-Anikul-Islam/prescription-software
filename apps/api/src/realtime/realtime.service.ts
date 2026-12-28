@@ -9,6 +9,9 @@ const CHANNEL = "signals";
 const PING_MS = 25_000;
 /** Streams end and reconnect, so disabled users, lost chamber access and old screen links are checked again. */
 const MAX_AGE_MS = 15 * 60_000;
+const WATCH_MS = 2000;
+
+type RevisionRow = { domain: string; revision: string };
 
 /** Tells connected devices that something changed. Publish only after the change is saved. */
 @Injectable()
@@ -19,6 +22,10 @@ export class RealtimeService implements OnModuleDestroy {
   /** Users connected to this server, with how many streams each has. */
   private readonly here = new Map<string, number>();
   private closing = false;
+  private watcher: NodeJS.Timeout | null = null;
+  private watching = false;
+  private revisions: Map<string, string> | null = null;
+  private watchFailed = false;
 
   constructor(
     private readonly redis: RedisService,
@@ -29,6 +36,74 @@ export class RealtimeService implements OnModuleDestroy {
       void this.redis.publish(CHANNEL, message).catch((err: Error) => this.log.debug(`Signal not sent: ${err.message}`));
     });
     this.redis.subscribe(CHANNEL, (message) => this.hub.receive(message));
+    this.redis.onSubscriberReconnect?.(() => {
+      this.hub.publishLocal([topic.all], ["queue", "appointments", "patients", "org", "catalog", "layout"]);
+    });
+  }
+
+  onModuleInit() {
+    if (process.env.REALTIME_ENABLED === "0") return;
+    void this.checkRevisions();
+    this.watcher = setInterval(() => void this.checkRevisions(), WATCH_MS);
+    this.watcher.unref();
+  }
+
+  /**
+   * Detects every committed change, including seeds and direct SQL, without
+   * depending on Redis. Each API server tells its own connected devices.
+   */
+  private async checkRevisions() {
+    if (this.watching || this.closing) return;
+    this.watching = true;
+    try {
+      const rows = await this.prisma.$queryRaw<RevisionRow[]>`
+        SELECT "domain", "revision" FROM "cache_revisions" WHERE "domain" NOT LIKE 'layout:%'`;
+      const next = new Map(rows.map((r) => [r.domain, r.revision]));
+      const prev = this.revisions;
+      if (!prev) {
+        const layouts = await this.layoutRevisions();
+        for (const r of layouts) next.set(r.domain, r.revision);
+        this.revisions = next;
+        this.watchFailed = false;
+        return;
+      }
+
+      const global = new Set<SignalType>();
+      for (const [domain, revision] of next) {
+        if (prev.get(domain) === revision) continue;
+        if (domain === "org" || domain === "billing") global.add("org");
+        if (domain === "billing" || domain === "settings" || domain === "medicines" || domain === "presets") global.add("catalog");
+        if (domain === "layouts") global.add("layout");
+      }
+
+      if (prev.get("doctor-layouts") !== next.get("doctor-layouts")) {
+        const layouts = await this.layoutRevisions();
+        const changed = new Set<string>();
+        for (const r of layouts) {
+          next.set(r.domain, r.revision);
+          if (prev.get(r.domain) !== r.revision) changed.add(r.domain.slice("layout:".length));
+        }
+        for (const id of changed) this.hub.publishLocal([topic.user(id)], ["layout"]);
+      } else {
+        for (const [domain, revision] of prev) {
+          if (domain.startsWith("layout:")) next.set(domain, revision);
+        }
+      }
+
+      this.revisions = next;
+      if (global.size) this.hub.publishLocal([topic.all], [...global]);
+      this.watchFailed = false;
+    } catch (err) {
+      if (!this.watchFailed) this.log.warn(`Could not check database changes: ${err instanceof Error ? err.message : String(err)}`);
+      this.watchFailed = true;
+    } finally {
+      this.watching = false;
+    }
+  }
+
+  private layoutRevisions() {
+    return this.prisma.$queryRaw<RevisionRow[]>`
+      SELECT "domain", "revision" FROM "cache_revisions" WHERE "domain" LIKE 'layout:%'`;
   }
 
   publish(topics: string[], ...types: SignalType[]) {
@@ -131,6 +206,8 @@ export class RealtimeService implements OnModuleDestroy {
   /** Ends the streams on shutdown, so a deploy does not wait for them. */
   onModuleDestroy() {
     this.closing = true;
+    if (this.watcher) clearInterval(this.watcher);
+    this.watcher = null;
     for (const end of [...this.open]) end();
   }
 }

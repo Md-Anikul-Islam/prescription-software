@@ -1,4 +1,5 @@
-import { Controller, Get, Global, Module, ParseUUIDPipe, Query, Req, Res, UseGuards } from "@nestjs/common";
+import { Controller, Get, Global, Header, Module, ParseUUIDPipe, Query, Req, Res, UseGuards } from "@nestjs/common";
+import { publicRevisions } from "../common/shared-cache";
 import { Role, type User } from "@prisma/client";
 import type { Response } from "express";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
@@ -38,6 +39,28 @@ class RealtimeController {
   }
 }
 
+/** Public, content-free revision check for every panel, including panels without a login. */
+@Controller("content-version")
+class ContentVersionController {
+  private cached: { at: number; value: Promise<Record<string, string>> } | null = null;
+
+  constructor(private readonly prisma: PrismaService) {}
+
+  @Get()
+  @Header("Cache-Control", "no-store")
+  get() {
+    // Many open panels can ask at once; one small query per second is enough.
+    if (!this.cached || Date.now() - this.cached.at >= 1000) {
+      const value = publicRevisions(this.prisma);
+      this.cached = { at: Date.now(), value };
+      value.catch(() => {
+        if (this.cached?.value === value) this.cached = null;
+      });
+    }
+    return this.cached.value;
+  }
+}
+
 @Global()
-@Module({ controllers: [RealtimeController], providers: [RealtimeService], exports: [RealtimeService] })
+@Module({ controllers: [RealtimeController, ContentVersionController], providers: [RealtimeService], exports: [RealtimeService] })
 export class RealtimeModule {}

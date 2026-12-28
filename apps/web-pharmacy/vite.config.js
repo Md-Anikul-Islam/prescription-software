@@ -1,6 +1,6 @@
 import { defineConfig } from "vite";
 export default defineConfig({
   base: "./",
-  server: { host: "127.0.0.1", port: 5176 },
+  server: { host: "127.0.0.1", port: 5176, fs: { allow: [".."] } },
   build: { outDir: "dist", emptyOutDir: true },
 });
