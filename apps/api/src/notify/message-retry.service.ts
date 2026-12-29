@@ -109,9 +109,9 @@ export class MessageRetryService implements OnModuleInit, OnModuleDestroy {
     if (!audit?.entityId || !to) return null;
     const rx = await this.prisma.prescription.findUnique({
       where: { id: audit.entityId },
-      select: { id: true, status: true, shareToken: true, verifyCode: true, patient: { select: { name: true } }, doctor: { select: { fullName: true } } },
+      select: { id: true, status: true, shareToken: true, verifyCode: true, patient: { select: { name: true, deletedAt: true } }, doctor: { select: { fullName: true } } },
     });
-    if (!rx?.shareToken || rx.status !== "SIGNED") return null;
+    if (!rx?.shareToken || rx.status !== "SIGNED" || rx.patient.deletedAt) return null;
     const body = this.notify.buildShareBody({ patientName: rx.patient.name, doctorName: rx.doctor.fullName, verifyCode: rx.verifyCode, shareToken: rx.shareToken });
     const result = await this.notify.send({ to, channel, body });
     if (result.ok) {

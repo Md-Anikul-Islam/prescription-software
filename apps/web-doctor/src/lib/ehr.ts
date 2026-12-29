@@ -177,6 +177,13 @@ export function applyPullToEhr(
       skippedPending += 1;
       continue;
     }
+    if (sp.deletedAt) {
+      ehr.patients = ehr.patients.filter((p) => p.id !== id);
+      ehr.prescriptions = ehr.prescriptions.filter((r) => r.patientId !== id);
+      ehr.queue = ehr.queue.filter((q) => q.patientId !== id);
+      merged += 1;
+      continue;
+    }
     const mapped = mapPatient(sp);
     const idx = ehr.patients.findIndex((p) => p.id === id);
     if (idx < 0) {

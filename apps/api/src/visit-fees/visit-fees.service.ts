@@ -174,7 +174,7 @@ export class VisitFeesService {
 
     const visitDates = [asDate(day), new Date(`${day}T12:00:00.000Z`)];
     const queue = await this.prisma.queueItem.findMany({
-      where: { chamberId, visitDate: { in: visitDates } },
+      where: { chamberId, visitDate: { in: visitDates }, patient: { deletedAt: null } },
       include: { patient: { select: { id: true, name: true, phone: true, ageYears: true, sex: true } } },
       orderBy: [{ serial: "asc" }],
     });

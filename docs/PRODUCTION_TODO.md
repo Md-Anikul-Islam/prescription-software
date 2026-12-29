@@ -1,6 +1,6 @@
 # Production deployment to-do list
 
-Last updated: 2026-12-29. Reviewed through the merge of PR #28, with PR #29 still to land.
+Last updated: 2026-12-29. Reviewed through `main` at `de616c0` (merge of PR #29).
 
 This is the single source of truth for production deployment tasks. Add tasks whenever a change needs a production action. Move a pending task to **Completed** only after verifying it on the production server, and record the date, deployed commit, and evidence. Never store secrets here.
 
@@ -36,6 +36,7 @@ This PR adds no database migration of its own.
 - [ ] Over HTTPS, scan a printed patient barcode with a phone camera and with a USB scanner. Browsers block the camera without HTTPS.
 - [ ] In Admin, add a sponsor's brands and check that they come first in a doctor's medicine search.
 - [ ] Upload an attachment, print a certificate, and delete a test patient; check that the patient's prescription is still in the database.
+- [ ] After that delete, confirm the patient is gone from search, the queue, appointments and the prescription list, including on a second computer after it syncs.
 
 ### Pictures in On examination — `feat/clinical-diagrams`
 

@@ -117,6 +117,7 @@ class PrescriptionsController {
         ...(patientId ? { patientId } : {}),
         ...doctorScope,
         ...clinicScope,
+        patient: { deletedAt: null },
         status: { in: [PrescriptionStatus.SIGNED, PrescriptionStatus.SUPERSEDED] },
         ...(createdFrom ? { createdAt: { gte: createdFrom } } : {}),
       },
@@ -415,11 +416,11 @@ class PrescriptionsController {
     const rx = await this.prisma.prescription.findUnique({
       where: { id },
       include: {
-        patient: { select: { id: true, name: true, phone: true } },
+        patient: { select: { id: true, name: true, phone: true, deletedAt: true } },
         doctor: { select: { id: true, fullName: true } },
       },
     });
-    if (!rx || !rx.shareToken || rx.status !== PrescriptionStatus.SIGNED) {
+    if (!rx || !rx.shareToken || rx.status !== PrescriptionStatus.SIGNED || rx.patient.deletedAt) {
       throw new NotFoundException("Signed prescription not found");
     }
     if (req.user.role === Role.DOCTOR && rx.doctorId !== req.user.id) {

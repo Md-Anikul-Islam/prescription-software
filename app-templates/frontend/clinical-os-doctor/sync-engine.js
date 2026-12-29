@@ -379,6 +379,13 @@
         return;
       }
       const idx = (db.patients || []).findIndex((p) => p.id === sp.id);
+      if (sp.deletedAt) {
+        db.patients = (db.patients || []).filter((p) => p.id !== sp.id);
+        db.prescriptions = (db.prescriptions || []).filter((r) => r.patientId !== sp.id);
+        db.queue = (db.queue || []).filter((q) => q.patientId !== sp.id);
+        merged += 1;
+        return;
+      }
       const mapped = mapServerPatient(sp);
       if (idx < 0) {
         db.patients.push(mapped);

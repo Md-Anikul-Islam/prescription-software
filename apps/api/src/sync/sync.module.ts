@@ -383,16 +383,25 @@ class SyncController {
             ...(chamberIds.length ? { chamberId: { in: chamberIds } } : {}),
           };
 
-    const [patients, prescriptions, queue] = await Promise.all([
+    const deletedWhere = { ...patientWhere, deletedAt: { not: null } };
+    const [patients, deletedPatients, prescriptions, queue] = await Promise.all([
       this.prisma.patient.findMany({
         where: patientWhere,
         orderBy: { updatedAt: "asc" },
         take: limit,
       }),
+      // Tombstones only: the client drops the patient and never sees the name again.
+      this.prisma.patient.findMany({
+        where: deletedWhere,
+        orderBy: { updatedAt: "asc" },
+        take: limit,
+        select: { id: true, deletedAt: true, updatedAt: true },
+      }),
       this.prisma.prescription.findMany({
         where: {
           updatedAt: { gte: sinceDate },
           status: { in: [PrescriptionStatus.SIGNED, PrescriptionStatus.SUPERSEDED] },
+          patient: { deletedAt: null },
           ...(doctorId ? { doctorId } : {}),
           ...(clinicAdmin ? { doctor: { clinicId: req.user.clinicId } } : {}),
           ...(req.user.role === Role.ASSISTANT
@@ -408,7 +417,7 @@ class SyncController {
       }),
       queueWhere
         ? this.prisma.queueItem.findMany({
-            where: queueWhere,
+            where: { ...queueWhere, patient: { deletedAt: null } },
             orderBy: { updatedAt: "asc" },
             take: limit,
             include: {
@@ -437,15 +446,20 @@ class SyncController {
 
     const stamps = [
       ...patients.map((p) => p.updatedAt.getTime()),
+      ...deletedPatients.map((p) => p.updatedAt.getTime()),
       ...prescriptions.map((p) => p.updatedAt.getTime()),
       ...queue.map((q) => q.updatedAt.getTime()),
     ];
     const hitLimit =
-      patients.length >= limit || prescriptions.length >= limit || queue.length >= limit;
+      patients.length >= limit ||
+      deletedPatients.length >= limit ||
+      prescriptions.length >= limit ||
+      queue.length >= limit;
     // When one collection hits `take`, advance only to the earliest truncated
     // tail so the other collections are not skipped on the next pull.
     const truncatedTails = [
       patients.length >= limit ? patients[patients.length - 1]?.updatedAt.getTime() : null,
+      deletedPatients.length >= limit ? deletedPatients[deletedPatients.length - 1]?.updatedAt.getTime() : null,
       prescriptions.length >= limit ? prescriptions[prescriptions.length - 1]?.updatedAt.getTime() : null,
       queue.length >= limit ? queue[queue.length - 1]?.updatedAt.getTime() : null,
     ].filter((n): n is number => typeof n === "number");
@@ -466,7 +480,14 @@ class SyncController {
         queue: "last_write_wins",
         prescriptions: "signed_immutable_idempotent",
       },
-      patients,
+      patients: [
+        ...patients,
+        ...deletedPatients.map((p) => ({
+          id: p.id,
+          deletedAt: p.deletedAt?.toISOString() ?? null,
+          updatedAt: p.updatedAt.toISOString(),
+        })),
+      ],
       prescriptions,
       queue,
     };
