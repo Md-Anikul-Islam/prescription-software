@@ -352,6 +352,7 @@ export class AppointmentsService {
     // Default: still expected. `all`: every status, cancelled ones too.
     const where: Prisma.AppointmentWhereInput = {
       date: { gte: asDate(from), lte: asDate(to) },
+      patient: { deletedAt: null },
       ...(q.all ? {} : { status: { in: OPEN_STATUSES } }),
     };
     if (user.role === Role.DOCTOR) {

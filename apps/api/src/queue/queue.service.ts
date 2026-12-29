@@ -144,7 +144,7 @@ export class QueueService {
   async list(user: User, chamberId: string) {
     await this.assertChamberAccess(user, chamberId);
     const rows = await this.prisma.queueItem.findMany({
-      where: { chamberId, visitDate: { in: todayVisitDateCandidates() } },
+      where: { chamberId, visitDate: { in: todayVisitDateCandidates() }, patient: { deletedAt: null } },
       orderBy: QUEUE_ORDER,
       include: WITH_PATIENT,
     });
@@ -581,6 +581,7 @@ export class QueueService {
         chamberId: setup.chamberId,
         visitDate: { in: todayVisitDateCandidates() },
         status: { in: ["waiting", "current"] },
+        patient: { deletedAt: null },
       },
       orderBy: QUEUE_ORDER,
       select: { id: true, serial: true, status: true, callCount: true, calledAt: true, patient: { select: { name: true, nameBn: true } } },
