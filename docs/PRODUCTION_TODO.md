@@ -37,6 +37,14 @@ This PR adds no database migration of its own.
 - [ ] In Admin, add a sponsor's brands and check that they come first in a doctor's medicine search.
 - [ ] Upload an attachment, print a certificate, and delete a test patient; check that the patient's prescription is still in the database.
 
+### Pictures in On examination — `feat/clinical-diagrams`
+
+No migration, seed or setting is needed. Deploy the API with the doctor panel: its list of patient-only forms has a new entry and it accepts more fields per form.
+
+- [ ] Have a doctor check the 27 new pictures and their labels before clinics use them, above all the dermatomes, brain and pregnancy.
+- [ ] Print a prescription with 15 or more medicines on the clinic's own pad and on blank paper: 2 or more pages, each with header, patient, page number and footer in place, and no empty page at the end. On a pad, load enough pads.
+- [ ] Add a picture with two marks, print it on the clinic's own A5 or A4 pad, save, and reopen the prescription.
+
 ### Earlier one-time data task
 
 - [ ] Check whether `scripts/fill-past-notes.mjs` has already been applied in production. If not, run it without arguments to preview, then with `--apply` to write (see `docs/DEVELOPER.md`).

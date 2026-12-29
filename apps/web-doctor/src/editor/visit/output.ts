@@ -13,8 +13,8 @@ import { getSpecialtySection, type SectionKey } from "../sections";
 import { clockBn, dietMeals, dietText, clock } from "../sections/dietChart/format";
 import { physioText } from "../sections/physiotherapy/format";
 import { eyeGlassForm, glassTable } from "../sections/specialties/eye/glass";
-import { entDiagrams, entExam } from "../sections/specialties/ent/exam";
-import { formDiagrams, formSheet, sectionFormLines } from "../sections/specialties/forms";
+import { figures, formSheet, sectionFormLines } from "../sections/specialties/forms";
+import { VITALS_LINE_INDEX } from "../sections/onExamination/model";
 import { addDays } from "../sections/followUp/model";
 import { formLabel, medName, rxSigPartsBn, rxStepRowsBn } from "../sections/medicine/format";
 import { markAt, segsOf, type Seg } from "../sections/shared/highlight";
@@ -205,6 +205,12 @@ export function signPayload(c: RxContentV2, patientId: string, chamberId: string
   };
 }
 
+/** The vitals as they stand in the examination text, "" when there are none. */
+function vitalsLine(c: RxContentV2, today = todayIso()): string {
+  // They come first when there are any.
+  return formatSection("oe", c, today)[0]?.lines[0]?.index === VITALS_LINE_INDEX ? sectionLines("oe", c, today)[0] : "";
+}
+
 /** The print payload: the same data the print profile renderer and classic pad read. */
 export function printData(opts: {
   content: RxContentV2;
@@ -251,7 +257,8 @@ export function printData(opts: {
     complaint: t.chiefComplaint,
     clinicalHistory: t.history,
     onExamination: t.onExamination,
-    diagrams: [...entDiagrams(c.specialty?.[entExam.id]), ...formDiagrams(c)],
+    vitalsLine: vitalsLine(c, opts.today),
+    diagrams: figures(c),
     investigations: t.investigations,
     followUp: t.followUpDate,
     // The doctor's own list sections: "Item, note", split again by the print profile.

@@ -66,6 +66,7 @@ export const PATIENT_FORMS = [
   "vascular-exam",
   "surgery-exam",
   "dental-chart",
+  "exam-pictures",
   "eye-glass",
   "diet-goals",
 ];

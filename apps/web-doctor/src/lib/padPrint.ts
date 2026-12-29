@@ -12,7 +12,7 @@ import { patientCode } from "../patients/patientCode";
 import { resolveDefaultProfile } from "../print-profiles/api";
 import { printWithProfile } from "../print-profiles/print";
 import type { ExtraBlock } from "../editor/visit/output";
-import type { DiagramId } from "../editor/sections/specialties/diagrams";
+import type { Figure } from "../editor/sections/specialties/pictures/pictures";
 
 type PadCtx = {
   patient: Record<string, unknown> | null;
@@ -23,8 +23,10 @@ type PadCtx = {
   complaint?: string;
   clinicalHistory?: string;
   onExamination?: string;
+  /** The line of `onExamination` that holds the vitals: it prints as written, not as a finding and its note. */
+  vitalsLine?: string;
   /** Diagrams printed under On examination (print profiles only). */
-  diagrams?: DiagramId[];
+  diagrams?: Figure[];
   /** Oncology treatment lines; `line` is also in the advice text, for readers without this heading. */
   treatment?: { line: string; head: string; items: string[] }[];
   /** Glasses, physiotherapy and diet chart; `lines` are also in the advice text, for readers without these headings. */
@@ -215,6 +217,7 @@ export function buildPayload(ctx: PadCtx) {
       chiefComplaint: complaint || "",
       clinicalHistory: clinicalHistory || "",
       onExamination: onExamination || "",
+      vitalsLine: ctx.vitalsLine ?? "",
       diagrams: ctx.diagrams ?? [],
       treatment: ctx.treatment ?? [],
       extras: ctx.extras ?? [],

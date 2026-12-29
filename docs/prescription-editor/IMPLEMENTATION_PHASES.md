@@ -204,7 +204,14 @@ Dependencies that block others: **F-02 (content types) and F-03 (migration) on d
   - The medicine ☰ menu has a child dose calculator for patients under 12 (mg/kg per dose, mL from the strength), now inside its **Dose guide** tab. A child's mL or mg dose is not remembered as the doctor's usual dose.
   - The calculators that only the old workbench had: GCS in the O/E row, QTc and CHA2DS2-VASc in the cardiology exam, APGAR in the child exam.
   - Breast: BI-RADS in the breast exam; ER, PR, HER2 and Ki-67 in Cancer staging, now also for breast surgeons. Eye: cup:disc ratio, corneal thickness and target IOP.
-- **Not done yet:** saved chemotherapy regimens, growth charts, the EPI vaccine schedule, trend graphs, DigitalRx's heart, chest X-ray, rectum and eye pictures, the stage worked out from T, N and M, and the DMARD and vaccination charts. The option lists need a clinical review. The classic pad prints teeth as text and has no diagrams.
+- **Pictures in On examination (2026-12-28, branch `feat/clinical-diagrams`):** a Pictures tab for every doctor, with 35 pictures. The doctor's own specialty comes first, the rest are under "More pictures", and a search box finds any of them by title or common words ("heart", "CAG").
+  - 27 are new, drawn for this app as SVG line art in `specialties/pictures/drawings.ts` (none is taken from DigitalRx): coronary arteries, aorta and bypass grafts, chest and lungs, chest and abdomen, digestive system, large bowel, rectum, anal canal, fundus, body front and back, arteries of the body, uterus and ovaries, kidneys to bladder, spine, shoulders, knees, hands, feet, pregnancy (head down, breech, transverse), cervix, front of the eye, brain, dermatomes, soles of the feet, and face. The other 8 are those of the ENT, breast, surgical and arterial forms, which keep their own fields.
+  - Each picture has a note and up to six numbered marks: tap a place, write what is there. DigitalRx prints a fixed picture only.
+  - Stored in `content.specialty["exam-pictures"]`: `<id>`, `<id>Note`, and `<id>Mark1`…`6` as "x,y,text" with the place in percent. There is no schema change; the API now takes 300 fields a form (`MAX_SHEET_KEYS`). Add a picture to `PICTURES` (`pictures/pictures.ts`); its id is saved, so never rename it. Neurology, urology, chest, gastro and skin doctors are matched by the words on their profile (`BY_WORDS`).
+  - The pad shows every picture that will print, with its marks, under the examination lines (`pictures/PadPictures.tsx`); a click opens it. Pad and print share one list, `figures()` in `forms/index.ts`.
+  - Pictures shrink (to 55% at most) when that keeps the prescription on one page (`print-profiles/fit.ts`). Otherwise they keep their size and it takes more pages.
+  - A print profile prints the picture with its marks, note and list. Readers without pictures (patient page, classic pad) get the same in words. Like the other examination forms, pictures are not in groups or "Repeat last visit".
+- **Not done yet:** saved chemotherapy regimens, growth charts, the EPI vaccine schedule, trend graphs, the stage worked out from T, N and M, and the DMARD and vaccination charts. The option lists need a clinical review. The classic pad prints teeth as text and has no diagrams.
 
 ### Phase 4: Save, preview, print (Tier 1 part)
 
@@ -264,7 +271,12 @@ Dependencies that block others: **F-02 (content types) and F-03 (migration) on d
   - **Fields:** `{{rx.qr}}` (20 mm, the patient's share link, drawn in the app so the link goes to no outside service and it works offline; blank until the prescription is saved) and `{{rx.id}}`.
   - **Chamber default:** a profile with `doctorId` null. Admin → Chambers → Print profile copies one of the chamber's doctors' profiles (`GET /admin/print-profiles?chamberId`, `PUT` and `DELETE /admin/print-profiles/default`). Order when printing: the doctor's own default, the chamber's shared one, the built-in layout. Doctors can copy the shared one, not change it.
   - **Pre-printed pad:** the header and footer height is now exact. Before, text that isn't printed could push the prescription down when it was taller than the space set.
-- **Not done yet:** retiring the old `PageSettingPage`. Pre-printed alignment is exact in the PDF, and still needs a check on real paper. A prescription longer than one page is cut at the end of the page.
+- **Not done yet:** retiring the old `PageSettingPage`. Pre-printed alignment is exact in the PDF, and still needs a check on real paper.
+- **Prescriptions of several pages (2026-12-28):** a longer prescription continues on further pages, each with the same header, patient strip and footer, on blank paper and on a pre-printed pad (`print-profiles/pages.ts`, used by print and preview, so they break at the same place).
+  - Each column continues in its own place. A page ends between two items: a medicine is never cut from its doses, a title stays with its first item, numbering goes on, and a table repeats its head row.
+  - "Page 1 of 2" prints above the footer, at the right, only when there is more than one page. It is outside the footer so that it also prints on a pad.
+  - The signature comes once, at the end, and never on a page with nothing before it in its column.
+  - Only a part taller than a page by itself (or a header and footer that leave no room) is cut; the preview says so.
 
 ### Follow-up and data migration
 

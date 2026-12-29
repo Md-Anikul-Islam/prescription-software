@@ -98,6 +98,8 @@ export type SpecialtyForm = {
   section: FormSection;
   /** Doctors it is offered to. */
   specialties: readonly EditorSpecialty[];
+  /** Offered to every doctor, after the forms of their own specialty. */
+  everyone?: boolean;
   /** Pad line index of the first block; the next ones count down from it. */
   lineBase: number;
   /** Headings open one at a time, the others show their line. */

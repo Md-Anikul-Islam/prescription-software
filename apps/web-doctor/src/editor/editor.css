@@ -3886,6 +3886,119 @@ body:has(.rxe-panel) .helper-dock {
   max-width: 100%;
 }
 
+/* The chosen pictures on the pad, under the findings, as they print. */
+.rxe-pad-pics {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.rxe-pad-pics button {
+  max-width: 100%;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  cursor: pointer;
+}
+
+.rxe-pad-pics button:hover,
+.rxe-pad-pics .is-highlighted {
+  border-color: var(--brand);
+}
+
+.rxe-pad-pics svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* Pictures tab: the chosen pictures, large enough to tap a place on. */
+.rxe-pic-more summary {
+  padding: 4px 0;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* A fieldset is otherwise never narrower than what is in it. */
+.rxe-pic {
+  min-width: 0;
+}
+
+.rxe-pic-canvas {
+  display: block;
+  width: 100%;
+  margin: 0 auto;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: #fff;
+  cursor: crosshair;
+  touch-action: manipulation;
+}
+
+.rxe-pic-canvas:disabled {
+  cursor: default;
+}
+
+.rxe-pic-canvas svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.rxe-pic-marks {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.rxe-pic-marks li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rxe-pic-marks .rxe-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.rxe-pic-num {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 2px solid #c00;
+  border-radius: 50%;
+  background: #fff;
+  color: #c00;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.rxe-pic-x {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.rxe-pic-foot {
+  display: flex;
+  gap: 16px;
+  margin-top: 8px;
+}
+
 /* The doctor's own list sections (print profile → Body → + List section): add inline. */
 .rxe-list-add {
   margin-top: 4px;

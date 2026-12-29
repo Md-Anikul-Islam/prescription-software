@@ -4,6 +4,7 @@ import { formatSection, VITALS_LINE_INDEX, type PadLine } from "../format";
 import type { Highlight } from "../content";
 import { getSection, type SectionKey } from "../sections";
 import { TeethText } from "../sections/specialties/dentistry/TeethText";
+import { PadPictures } from "../sections/specialties/pictures/PadPictures";
 import { markAt, paint, segsOf } from "../sections/shared/highlight";
 import type { LineTable } from "../sections/shared/padFormat";
 import { useEditor } from "../store/context";
@@ -83,6 +84,7 @@ export const SectionCard = observer(function SectionCard({ sectionKey }: { secti
           ))}
         </div>
       )}
+      {sectionKey === "oe" && <PadPictures />}
     </section>
   );
 });
