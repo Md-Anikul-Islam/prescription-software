@@ -9,14 +9,15 @@
  */
 
 import { labelKey } from "../../../doctorData/itemRules.ts";
+import { fold, INSIDE, matchText, NO_MATCH, textQuery } from "../../../catalog/textMatch.ts";
 import type { Suggestion } from "./recentTerms";
 
-const hay = (s: Suggestion) => `${s.label} ${s.labelBn ?? ""} ${s.hint ?? ""}${s.synonyms?.length ? ` ${s.synonyms.join(" ")}` : ""}`.toLowerCase();
+const hay = (s: Suggestion) => [s.label, s.labelBn ?? "", s.hint ?? "", ...(s.synonyms ?? [])].map(fold).join("");
 
 export function rankTerms(own: Suggestion[], presets: Suggestion[], query: string, limit = 50): Suggestion[] {
   const q = labelKey(query);
-  const words = q.split(" ").filter(Boolean);
-  if (!words.length) return [];
+  const typed = textQuery(query);
+  if (!typed.text) return [];
   const all = new Map<string, { s: Suggestion; own: number }>();
   own.forEach((s, i) => {
     const k = labelKey(s.label);
@@ -31,10 +32,9 @@ export function rankTerms(own: Suggestion[], presets: Suggestion[], query: strin
   }
   return [...all.values()]
     .flatMap((x, i) => {
-      const h = hay(x.s);
-      if (!words.every((w) => h.includes(w))) return [];
-      const parts = h.split(/[\s/(),+-]+/);
-      const starts = words.every((w) => parts.some((p) => p.startsWith(w)) || h.startsWith(w));
+      const m = matchText(hay(x.s), typed);
+      if (m === NO_MATCH) return [];
+      const starts = m !== INSIDE;
       const mine = x.own >= 0;
       return [{ ...x, i, group: labelKey(x.s.label) === q ? 0 : starts ? (mine ? 1 : 2) : mine ? 3 : 4 }];
     })

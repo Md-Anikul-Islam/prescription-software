@@ -4,7 +4,7 @@
 **Product:** Unified Clinical Practice Platform for Bangladesh  
 **Tagline:** One Doctor. One Patient Record. Every Chamber.  
 **Status:** Phase 1 skeleton in progress — doctor JWT shares Postgres with admin/assistant  
-**Last reviewed:** 2026-12-28  
+**Last reviewed:** 2026-12-29  
 
 > **Keep this document current.** After any meaningful change (new module, DB wiring, IPC, schema, dependency, or runtime path), update the narrative sections below **and** run `python scripts/sync-developer-doc.py`. Cursor agents are instructed to do this automatically via `.cursor/rules/update-developer-doc.mdc`.
 
@@ -164,7 +164,7 @@ Full workflow: [`docs/BRANCHING.md`](./BRANCHING.md).
 |---|---|
 | Patient search + today’s queue | Done — Patient drawer |
 | Follow-ups due | Done — Patient drawer section |
-| Online medicine search + pharma-bind | Done — `MedicineSearch` waits for `/medicines/search` so a bound brand stays first (e.g. Amodis before Camlodin); local catalogue only if the API fails; Generic/Medicine toggle + Load more |
+| Online medicine search + pharma-bind | Done — `MedicineSearch` shows the catalogue on the computer at once, then asks `/medicines/search` and uses the API order so a bound brand stays first (e.g. Amodis before Camlodin). The local catalogue stays when the API cannot be reached. Generic/Medicine toggle + Load more |
 | Rx medicine cards + pad popover | Done — `MedicineCard` / `RxLinePopover` / ☰ menu; remarks print on the dose line. Remarks menu ticks use `.rxe-tick` (not `.rxe-check`, which is the Layout drawer checkbox row). `MedicineCard.tsx` exports only the card component so Vite Fast Refresh can update the desktop editor. Landed as merge `d8220ee` (revert with `git revert -m 1 d8220ee`) |
 | Clinical Mic (CC/Hx/OE/Dx/Advice) | Done — AddBox / DictateAdvice |
 | Drug Mic | Done — medicine search Mic always uses Whisper + Ollama formulary interpretation, same as classic workbench |
@@ -375,6 +375,8 @@ For a signed-in doctor, results are then grouped: (1) pharma-bound products rela
 **Notes from past prescriptions (once, after deploy):** `node scripts/fill-past-notes.mjs` previews, `--apply` writes, `--list` shows the texts. Uses `DATABASE_URL` (else `apps/api/.env`) and needs Node 22.18+, a repo checkout and `npm ci` in `apps/api`. It runs the editor's own rules (`doctorData/pastNotes.ts`) over SIGNED prescriptions, only raises counts, and leaves removed items out, so it is safe to repeat. Old-format prescriptions (no `content`) are skipped.
 
 **Specialty editors (`apps/web-doctor/src/editor/sections`):** Eye glass (ophthalmology), Physiotherapy (orthopedics, physical medicine) and Diet chart (nutritionist) are pad sections under Rx, on by default for those specialties and available to others in Layout; each prints under its own title. Dentists get a **Dental chart** tab in Chief complaint and On examination. History opens as tabs: History, Groups, the specialty's own history, then Drug, Investigation, Personal, Family, Surgical, Others. A doctor's specialty text is matched to a family in `src/catalog/specialtyFamily.ts` ("Dentist" = `dentistry`), which also lists the usual generics for an empty medicine box. `apps/api/prisma/presets/top/` holds what each specialty writes most, best first; `npx prisma db seed` adds these and raises the score of seeded terms nobody has changed.
+
+**How the editor searches:** from one letter, in every section. Terms (`catalog/textMatch.ts`, used by `catalog/search.ts` and `shared/rankTerms.ts`): a match may start any word ("pain", "back" and "back pain" all find Back pain), then inside a word; terms scored for the doctor's field come first. Medicines (`catalog/medicineMatch.ts`): name with strength or form as in DigitalRx ("napa 665", "napa 500mg"), inside a brand from 2 letters and inside a generic from 4. The API has the same medicine rule in `apps/api/src/medicines/medicine-match.ts`: change both together. Search text is folded once when the catalogue loads, so a keystroke is one scan. While the computer is online, medicine search and drug history still ask `/medicines/search` and keep that order, including when the local catalogue already has matches. The local list is the offline fallback.
 
 **Section search boxes (`editor/sections/shared/searchBox.ts`):** every section's add box, the drug history and the medicine search behave as DigitalRx. The first letter typed becomes a capital. After a pick the focus, the list and the text stay, with the text selected so the next typing replaces it; dictation replaces it too. Leaving the box closes the list and keeps the text, and clicking back selects it. Esc clears the box. The list floats (`FloatList`), so closing it does not move the rows under it.
 
@@ -713,6 +715,7 @@ Update the **narrative** sections (not only run the script) if you:
 <!-- AUTO:CHANGELOG:START -->
 | Date | Change |
 |---|---|
+| 2026-12-29 | Keep online medicine search on the API order so a bound brand stays first |
 | 2026-12-28 | Patient records: attachments, certificates, barcodes, summary, delete; sponsor medicines, highlighter and basic reports |
 | 2026-12-28 | Add a maintained production deployment to-do list |
 | 2026-12-28 | Make Redis caching follow transactional PostgreSQL revisions and notify all panels of deployments and data changes |
@@ -1029,7 +1032,7 @@ Full list: [`DEFERRED_FEATURES.md`](./DEFERRED_FEATURES.md).
 <!-- AUTO:SNAPSHOT:START -->
 _Generated snapshot — regenerated by `scripts/sync-developer-doc.py`._
 
-- Snapshot time (UTC): `2026-12-28T14:53:18Z`
+- Snapshot time (UTC): `2026-12-29T12:19:20Z`
 - Desktop package name/version: `clinical-os-desktop@0.1.1`
 - Electron: `^33.2.1`
 - TypeScript: `^5.7.2`

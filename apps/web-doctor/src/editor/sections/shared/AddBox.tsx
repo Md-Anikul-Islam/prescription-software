@@ -13,7 +13,7 @@ import { capitalFirst, focusSelected, readTyped, useSelectOnClick } from "./sear
 
 /** How many quick-pick chips show with an empty box, and how many matches while typing. */
 export const QUICK_LIMIT = 25;
-export const MATCH_LIMIT = 50;
+export const MATCH_LIMIT = 100;
 /** How many items the list shows when the empty box is clicked. */
 export const OPEN_LIMIT = 20;
 

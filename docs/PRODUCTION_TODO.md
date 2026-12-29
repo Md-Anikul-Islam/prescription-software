@@ -1,6 +1,6 @@
 # Production deployment to-do list
 
-Last updated: 2026-12-28. Reviewed through `main` at `69ffc77` (merge of PR #26).
+Last updated: 2026-12-29. Reviewed through the merge of PR #28, with PR #29 still to land.
 
 This is the single source of truth for production deployment tasks. Add tasks whenever a change needs a production action. Move a pending task to **Completed** only after verifying it on the production server, and record the date, deployed commit, and evidence. Never store secrets here.
 
@@ -44,6 +44,13 @@ No migration, seed or setting is needed. Deploy the API with the doctor panel: i
 - [ ] Have a doctor check the 27 new pictures and their labels before clinics use them, above all the dermatomes, brain and pregnancy.
 - [ ] Print a prescription with 15 or more medicines on the clinic's own pad and on blank paper: 2 or more pages, each with header, patient, page number and footer in place, and no empty page at the end. On a pad, load enough pads.
 - [ ] Add a picture with two marks, print it on the clinic's own A5 or A4 pad, save, and reopen the prescription.
+
+### Search from one letter — `feat/rx-search`
+
+No migration. Publish the API and the doctor panel together so medicine matching stays the same on both.
+
+- [ ] Search a rival brand of a bound generic and confirm the bound brand stays first, including when the doctor's computer already has the catalogue.
+- [ ] Search a medicine by one letter, by a word inside the name, and by strength.
 
 ### Earlier one-time data task
 

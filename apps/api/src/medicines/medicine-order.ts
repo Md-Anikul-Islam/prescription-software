@@ -2,10 +2,13 @@
  * The order of medicine search results (pure):
  *   0  sponsored (pharma bind) medicines related to the search (always first)
  *   1  the brand typed in full
- *   2  the doctor's own medicines, highest score first
+ *   2  the doctor's own medicines, highest score first (not for a few letters
+ *      inside a brand: "ap" must not put Napa before Aprocin)
  *   3  the rest of the catalogue, in the order given (match, platform score)
  * Same rule as apps/web-doctor/src/catalog/medicineOrder.ts (offline search).
  */
+
+import { isWeakMatch } from "./medicine-match";
 
 export type Bind = { brand: string; generic: string; company: string };
 export type Med = { brand?: string | null; generic?: string | null; company?: string | null };
@@ -32,7 +35,8 @@ export function orderMedicines<T extends Med>(list: T[], query: string, by: { sp
   const q = norm(query);
   return list
     .map((m, i) => {
-      const own = by.own(m);
+      const score = by.own(m);
+      const own = score > 0 && isWeakMatch({ brand: norm(m.brand), generic: norm(m.generic) }, q) ? 0 : score;
       const group = by.sponsored(m) ? 0 : q && norm(m.brand) === q ? 1 : own > 0 ? 2 : 3;
       return { m, i, own, group };
     })

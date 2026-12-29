@@ -23,3 +23,9 @@ describe("rankTerms", () => {
     assert.equal(s.labelBn, "হাঁটবেন");
   });
 });
+
+describe("rankTerms, word in the middle", () => {
+  it("lists Back pain for back, pain, back pain and a single letter", () => {
+    for (const q of ["back", "pain", "back pain", "b", "p"]) assert.ok(names(rankTerms([], l("Back pain", "Fever"), q)).includes("Back pain"), q);
+  });
+});

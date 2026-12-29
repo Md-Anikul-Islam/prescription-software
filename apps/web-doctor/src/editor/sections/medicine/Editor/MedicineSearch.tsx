@@ -34,8 +34,11 @@ const OPEN_LIMIT = 20;
 
 /**
  * Medicine search, one box, two modes switched by the Generic toggle:
- *  - Brand (default): brand or generic, ↑ ↓ to move, Enter to add. Online uses the API
- *    `/medicines/search` (pharma-bind / ranking); offline or API down, the local catalogue.
+ *  - Brand (default): brand or generic, with strength or form ("napa 665"), from one
+ *    letter; ↑ ↓ to move, Enter to add. The catalogue on this computer answers at once, with
+ *    the same order as the API (pharma-bind, own scores). While online, `/medicines/search` is
+ *    still asked, and its order replaces the local list so a newly bound brand stays first.
+ *    The local list stays when the API cannot be reached.
  *    Empty box: most used, then platform-boosted medicines.
  *  - Generic (local catalogue): the box finds generics; pick one and the same box then
  *    filters that generic's medicines. Backspace on an empty box goes back to generics.
@@ -79,8 +82,7 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
   const listId = useId();
   const q = query.trim();
   const genericMode = genericModeState && local;
-  const brandSearch = !genericMode && q.length >= 2;
-  const matchMax = preferServer || !local ? MATCH_MAX_SERVER : MATCH_MAX_LOCAL;
+  const brandSearch = !genericMode && q.length >= 1;
 
   const focusBox = () => focusSelected(input);
   const reset = () => {
@@ -109,10 +111,12 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
     return index!.searchMedicines(q, limit, getOrgPublicCached().searchBlocklist, getOrgPublicCached().pharmaBinds);
   }, [local, index, q, brandSearch, limit, orgTick]);
 
-  // Prefer live API so pharma-bind / doctor-targeted ranking stay intact.
-  // Fall back to IndexedDB when offline or the request fails.
+  const askServer = brandSearch;
+  const matchMax = preferServer ? MATCH_MAX_SERVER : MATCH_MAX_LOCAL;
+
+  // Online, the API still decides the order. The local catalogue covers the wait and the offline case.
   useEffect(() => {
-    if (!searchAllowed || !brandSearch) {
+    if (!searchAllowed || !askServer) {
       setServerHits([]);
       setPreferServer(false);
       setError("");
@@ -121,8 +125,6 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
     }
     let live = true;
     setLoading(true);
-    // Do not paint the local catalogue first: it has no pharma-bind order, so a
-    // bound brand would jump to the top only after the API answered.
     setPreferServer(false);
     setServerHits([]);
     const n = Math.min(limit, MATCH_MAX_SERVER);
@@ -154,7 +156,7 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
       live = false;
       window.clearTimeout(t);
     };
-  }, [q, local, searchAllowed, brandSearch, limit, orgTick]);
+  }, [q, local, searchAllowed, askServer, limit, orgTick]);
 
   const quickAll = useMemo(() => {
     const { pharmaBinds, searchBlocklist } = getOrgPublicCached();
@@ -196,8 +198,8 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
   let options: Option[] = [];
   let more = false;
   if (brandSearch) {
-    // Online: the API's hits. Local catalogue only after the API fails. Both get this computer's latest scores.
-    const hits = preferServer ? serverHits : loading ? [] : localHits;
+    // Both get this computer's latest scores.
+    const hits = preferServer ? serverHits : localHits;
     options = [...withOwnMedicines<Hit>(hits, q).map((hit) => ({ hit })), { typed: q }];
     more = hits.length >= limit && limit < matchMax;
   } else if (genericMode && picked) {
@@ -427,7 +429,6 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
       )}
       {genericMode && picked && options.length === 0 && <p className="rxe-muted">No {picked.generic} medicine matches “{q}”.</p>}
       {genericMode && !picked && q && options.length === 0 && <p className="rxe-muted">No generic matches “{q}”.</p>}
-      {!genericMode && q.length > 0 && q.length < 2 && <p className="rxe-muted">Type at least 2 letters.</p>}
 
       {/* Empty box: suggested medicines (brand mode) or common generics (generic mode). */}
       {!genericMode && quickAll.length > 0 && (
