@@ -30,4 +30,5 @@ export function request(path, options = {}) {
 // Used only by the retired per-doctor pad layout.
 export const apiBase = () => "";
 export const getToken = () => "";
+export const getSession = () => null;
 export const authFetch = () => Promise.reject(new Error("Not available in the admin panel"));

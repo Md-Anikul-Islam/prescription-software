@@ -1,6 +1,6 @@
 # Production deployment to-do list
 
-Last updated: 2026-12-29. Admin row actions open in a modal: chamber Edit and Print profile, Users Chambers, library Edit, and preset Details.
+Last updated: 2026-12-29. Admin row actions open in a modal, and the admin print-profile build includes the doctor session shim.
 
 This is the single source of truth for production deployment tasks. Add tasks whenever a change needs a production action. Move a pending task to **Completed** only after verifying it on the production server, and record the date, deployed commit, and evidence. Never store secrets here.
 
@@ -62,7 +62,7 @@ This change adds no database migration.
 These changes add no database migration.
 
 - [ ] Run `npm ci` in `apps/web-admin` (new dependencies) and build it from the full repository checkout, because the admin build includes `apps/web-doctor/src/print-profiles`.
-- [ ] Deploy the API before the admin web panel, then rebuild and publish the admin and doctor web panels. `print-admin.html` must be served with the admin panel and allowed in a same-origin frame (no `X-Frame-Options: DENY` or `frame-ancestors 'none'` on it).
+- [ ] Deploy the API before the admin web panel, then rebuild and publish the admin and doctor web panels. Confirm the admin build succeeds. `print-admin.html` must be served with the admin panel and allowed in a same-origin frame (no `X-Frame-Options: DENY` or `frame-ancestors 'none'` on it).
 - [ ] In Admin → Chambers → **Print profile**, create a profile for a test doctor and confirm that doctor sees it in their app.
 - [ ] Change one Super controls setting and confirm it saves without a Save button.
 - [ ] Publish a new Windows desktop release. Older desktop builds print admin-made layouts but ignore a signature that an admin saved in the profile, and saving the profile there removes that signature.
