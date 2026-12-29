@@ -36,8 +36,9 @@ const OPEN_LIMIT = 20;
  * Medicine search, one box, two modes switched by the Generic toggle:
  *  - Brand (default): brand or generic, with strength or form ("napa 665"), from one
  *    letter; ↑ ↓ to move, Enter to add. The catalogue on this computer answers at once, with
- *    the same order as the API (pharma-bind, own scores). The API `/medicines/search` is asked
- *    when that catalogue is not loaded or has no match (company, DAR, newly added medicines).
+ *    the same order as the API (pharma-bind, own scores). While online, `/medicines/search` is
+ *    still asked, and its order replaces the local list so a newly bound brand stays first.
+ *    The local list stays when the API cannot be reached.
  *    Empty box: most used, then platform-boosted medicines.
  *  - Generic (local catalogue): the box finds generics; pick one and the same box then
  *    filters that generic's medicines. Backspace on an empty box goes back to generics.
@@ -110,10 +111,10 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
     return index!.searchMedicines(q, limit, getOrgPublicCached().searchBlocklist, getOrgPublicCached().pharmaBinds);
   }, [local, index, q, brandSearch, limit, orgTick]);
 
-  const askServer = brandSearch && !localHits.length;
-  const matchMax = askServer ? MATCH_MAX_SERVER : MATCH_MAX_LOCAL;
+  const askServer = brandSearch;
+  const matchMax = preferServer ? MATCH_MAX_SERVER : MATCH_MAX_LOCAL;
 
-  // The API, only for what the local catalogue cannot answer.
+  // Online, the API still decides the order. The local catalogue covers the wait and the offline case.
   useEffect(() => {
     if (!searchAllowed || !askServer) {
       setServerHits([]);
@@ -198,7 +199,7 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
   let more = false;
   if (brandSearch) {
     // Both get this computer's latest scores.
-    const hits = askServer ? (preferServer ? serverHits : []) : localHits;
+    const hits = preferServer ? serverHits : localHits;
     options = [...withOwnMedicines<Hit>(hits, q).map((hit) => ({ hit })), { typed: q }];
     more = hits.length >= limit && limit < matchMax;
   } else if (genericMode && picked) {

@@ -29,8 +29,9 @@ export function drugItemLabel(m: DrugPick): string {
 
 /**
  * History → Drug: the medicine catalogue, as in the Medicine section (DigitalRx
- * D/H): the catalogue on this computer, and the API when that is not loaded or
- * has no match. With an empty box: the doctor's most used medicines. Enter
+ * D/H): the catalogue on this computer answers at once, and the API is still
+ * asked while online so the bound brand stays first. With an empty box: the
+ * doctor's most used medicines. Enter
  * adds the highlighted medicine, or the text as typed; the search stays, selected.
  */
 export function DrugSearch({ onAdd, added, bare = false, label = "Search a medicine the patient takes", placeholder = "Type a medicine the patient takes (brand or generic), e.g. amlodipine" }: {
@@ -65,7 +66,7 @@ export function DrugSearch({ onAdd, added, bare = false, label = "Search a medic
     () => (local && q ? index!.searchMedicines(q, LIMIT, getOrgPublicCached().searchBlocklist, getOrgPublicCached().pharmaBinds) : []),
     [q, local, index, orgTick], // eslint-disable-line react-hooks/exhaustive-deps
   );
-  const askServer = !!q && !localHits.length;
+  const askServer = !!q;
 
   useEffect(() => {
     setServer(null);
@@ -87,7 +88,7 @@ export function DrugSearch({ onAdd, added, bare = false, label = "Search a medic
 
   const hits = useMemo<DrugPick[]>(() => {
     if (!q) return [];
-    const rows = askServer ? (server ?? []) : localHits;
+    const rows = server ?? localHits;
     const seen = new Set<string>();
     return withOwnMedicines<DrugPick>(rows, q).filter((m) => {
       const k = `${m.brand}|${normalizeForm(m.form)}|${m.strength}`.toLowerCase();
@@ -95,7 +96,7 @@ export function DrugSearch({ onAdd, added, bare = false, label = "Search a medic
       seen.add(k);
       return true;
     });
-  }, [q, server, askServer, localHits]);
+  }, [q, server, localHits]);
 
   // Most used, then the platform's suggested medicines.
   const top = useMemo<DrugPick[]>(() => {
