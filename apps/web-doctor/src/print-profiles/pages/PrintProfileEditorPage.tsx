@@ -12,6 +12,7 @@ import { pageSizeMm } from "../defaults";
 import { printWithProfile } from "../print";
 import { samplePayload } from "../sample";
 import type { PrintProfile, PrintProfileConfig } from "../types";
+import { adminHost } from "../host";
 import "../print-profiles.css";
 
 const TABS = [
@@ -133,7 +134,13 @@ export function PrintProfileEditorPage() {
     <div className="pp-page pp-editor">
       <header className="pp-page-head">
         <div>
-          <Link to="/print-profiles" className="pp-back">
+          <Link
+            to="/print-profiles"
+            className="pp-back"
+            onClick={(e) => {
+              if (adminHost() && dirty && !window.confirm("Leave without saving your changes?")) e.preventDefault();
+            }}
+          >
             ← Print profiles
           </Link>
           <h1>

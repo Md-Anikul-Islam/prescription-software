@@ -22,6 +22,7 @@ import { surgeryExam } from "../surgery/forms.ts";
 import { vascularExam } from "../vascular/forms.ts";
 import { blockAt, formLines, formSheet, hasSheet, type FormLine } from "./lines.ts";
 import type { FormPatient, FormSection, SpecialtyForm } from "./types.ts";
+import { getOrgPublicCached } from "../../../../lib/orgControls";
 
 export * from "./lines.ts";
 export type * from "./types.ts";
@@ -83,7 +84,13 @@ export function dropVisitFields(c: Pick<RxContentV2, "specialty">): void {
  * then those for every doctor.
  */
 export function formsFor(section: FormSection, specialty: EditorSpecialty | null, c: Pick<RxContentV2, "specialty">): SpecialtyForm[] {
-  const forms = SPECIALTY_FORMS.filter((f) => f.section === section);
+  const features = getOrgPublicCached().features;
+  const forms = SPECIALTY_FORMS.filter((f) => {
+    if (f.id === "dental-chart" && features.dentalChart === false) return false;
+    if (f.id === "eye-glass" && features.eyeGlass === false) return false;
+    if (f.id === "diet-goals" && features.dietChart === false) return false;
+    return f.section === section;
+  });
   const own = forms.filter((f) => specialty && f.specialties.includes(specialty));
   return [...own, ...forms.filter((f) => !own.includes(f) && !f.everyone && hasSheet(c, f)), ...forms.filter((f) => f.everyone)];
 }

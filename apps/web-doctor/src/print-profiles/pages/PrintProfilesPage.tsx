@@ -9,6 +9,7 @@ import { STARTERS } from "../defaults";
 import { isShared, pickDefault } from "../pick";
 import { samplePayload } from "../sample";
 import type { PrintProfile, PrintProfileConfig } from "../types";
+import { adminHost } from "../host";
 import "../print-profiles.css";
 
 /** Print profiles for each of the doctor's chambers: cards with a thumbnail, create, default, duplicate, delete. */
@@ -76,8 +77,14 @@ export function PrintProfilesPage() {
         <div>
           <h1>Print profiles</h1>
           <p className="pp-muted">
-            How your prescription prints in each chamber: paper, header, patient section, body and footer. The default profile is used when you
-            print from the workbench.
+            {adminHost() ? (
+              <>How this doctor's prescriptions print: paper, header, patient section, body and footer. The default profile is used when they print.</>
+            ) : (
+              <>
+                How your prescription prints in each chamber: paper, header, patient section, body and footer. The default profile is used when you
+                print from the workbench.
+              </>
+            )}
           </p>
         </div>
         <div className="pp-row">
@@ -106,8 +113,7 @@ export function PrintProfilesPage() {
       {sorted?.length === 0 && !error && (
         <div className="pp-empty-state">
           <p>
-            <strong>{chamber?.name ?? "This chamber"}</strong> has no print profile yet. Prescriptions print with the standard layout until you add
-            one.
+            <strong>{chamber?.name ?? "This chamber"}</strong> has no print profile yet. Prescriptions print with the standard layout until {adminHost() ? "one is added" : "you add one"}.
           </p>
           <button type="button" className="pp-btn is-primary" disabled={busy} onClick={() => setCreating(true)}>
             Create the first profile
@@ -137,7 +143,11 @@ export function PrintProfilesPage() {
                   </div>
                   {shared && (
                     <p className="pp-muted">
-                      Set by the admin for this chamber. {p === inUse ? "You print with it until you make your own." : "You print with your own default instead."}
+                      {adminHost() ? (
+                        <>Shared profile of this chamber. {p === inUse ? "This doctor prints with it until they have their own." : "This doctor prints with their own default instead."}</>
+                      ) : (
+                        <>Set by the admin for this chamber. {p === inUse ? "You print with it until you make your own." : "You print with your own default instead."}</>
+                      )}
                     </p>
                   )}
                   <p className="pp-muted">
@@ -299,7 +309,7 @@ function NewProfileDialog({
                   Copy of {p.name}
                   {p === defaultProfile ? " (default)" : ""}
                 </strong>
-                <small>{isShared(p) ? "The chamber's shared profile, ready to customise" : "Your existing profile, ready to customise"}</small>
+                <small>{isShared(p) ? "The chamber's shared profile, ready to customise" : `${adminHost() ? "This doctor's" : "Your"} existing profile, ready to customise`}</small>
               </span>
             </label>
           ))}

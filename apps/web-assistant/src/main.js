@@ -39,6 +39,10 @@ let orgPublic = {
     patientRegister: true,
     queue: true,
     dictation: true,
+    appointments: true,
+    visitFees: true,
+    dayClose: true,
+    queueScreen: true,
   },
   maintenanceMode: false,
   bannerMessage: "",
@@ -106,6 +110,10 @@ async function loadOrgPublic() {
         patientRegister: body.features?.patientRegister !== false,
         queue: body.features?.queue !== false,
         dictation: body.features?.dictation !== false,
+        appointments: body.features?.appointments !== false,
+        visitFees: body.features?.visitFees !== false,
+        dayClose: body.features?.dayClose !== false,
+        queueScreen: body.features?.queueScreen !== false,
       },
       maintenanceMode: body.maintenanceMode === true,
       bannerMessage: typeof body.bannerMessage === "string" ? body.bannerMessage : "",
@@ -117,6 +125,7 @@ async function loadOrgPublic() {
     /* keep defaults */
   }
   applyOrgLocks();
+  void accountsPos.refresh();
 }
 
 (function syncBadge() {
@@ -168,6 +177,7 @@ const accountsPos = mountAssistantAccounts({
   getChamberId: () => document.getElementById("chamber")?.value || "",
   getLocale: () => uiLocale,
   t,
+  features: () => orgPublic.features,
 });
 
 const files = createFilesDialog({ apiBase, fetch: session.fetch, getUserId: () => me?.id, getLocale: () => uiLocale });

@@ -46,7 +46,7 @@
 
     <section id="plans" class="section">
       <h2>Plans</h2>
-      <p class="section-lede">Clear monthly pricing in BDT. Each plan lists seats and the features it unlocks. Pay with SSLCommerz — card, mobile banking, or internet banking.</p>
+      <p class="section-lede">Clear monthly pricing in BDT. Each plan lists the features it unlocks. Pay with SSLCommerz — card, mobile banking, or internet banking.</p>
       <p id="pay-banner" class="pay-banner" hidden></p>
       <div id="plans-grid" class="plans-grid"></div>
     </section>
@@ -55,8 +55,9 @@
       <div>
         <h2>Register your clinic</h2>
         <p class="section-lede">
-          Creates your clinic, owner account, and a <strong>pending</strong> subscription. Pay with SSLCommerz
-          to activate. Staff join with your invite code after the plan is active.
+          A doctor owner can choose a plan. If no plan is chosen, the clinic starts on the <strong>Free</strong> tour.
+          The first chamber is named Default chamber, and the doctor can rename it or add more chambers.
+          A paid plan is paid with SSLCommerz. Staff join with the invite code after the plan is active.
         </p>
       </div>
       <form id="register-clinic" class="form-card">
@@ -88,14 +89,15 @@
         <div class="form-group">
           <h3 class="form-group-title">Plan & payment</h3>
           <div class="form-grid">
-            <label class="span-2">
+            <p id="free-plan-note" class="span-2 muted">Leave the plan empty to start on the Free tour. The first chamber is named Default chamber.</p>
+            <label class="span-2" id="plan-field">
               <span>Plan</span>
-              <select name="planId" id="plan-select" required></select>
+              <select name="planId" id="plan-select"></select>
             </label>
             <label class="span-2"><span>Payment note (optional)</span><input name="paymentNote" placeholder="Clinic reference" /></label>
           </div>
         </div>
-        <button type="submit">Register and continue to payment</button>
+        <button type="submit">Register clinic</button>
         <p id="register-msg" class="form-msg" role="status"></p>
         <button type="button" id="pay-now" hidden>Pay with SSLCommerz</button>
       </form>

@@ -1,9 +1,11 @@
 import { observer } from "mobx-react-lite";
 import { useMemo, useState } from "react";
 import { useCatalog } from "../../../catalog/catalog";
-import { contentForGroup, groupItems, groupStatus, type GroupContent } from "../../../groups/apply";
+import { allowedContent, leftOutText } from "../../../catalog/blocklist";
+import { contentForGroup, countItems, groupItems, groupStatus, type GroupContent } from "../../../groups/apply";
 import { deleteGroup, markGroupUsed, renameGroup, useDoctorGroups } from "../../../groups/store";
 import { useToast } from "../../../lib/toast";
+import { getOrgPublicCached } from "../../../lib/orgControls";
 import { confirmSameGenericAdds } from "../../sections/medicine/confirmSameGeneric";
 import { getModule, type SectionKey } from "../../sections";
 import { useEditor } from "../../store/context";
@@ -45,12 +47,19 @@ export const GroupsTab = observer(function GroupsTab({ section }: { section: Sec
       content: fromWritten ? contentForGroup(doc.content, section) : undefined,
     });
 
-  const apply = async (g: GroupView, content: GroupContent, replace: boolean) => {
+  const apply = async (g: GroupView, chosen: GroupContent, replace: boolean) => {
+    const { content, dropped } = allowedContent(chosen);
+    if (dropped.length && !countItems(content)) {
+      toast(`“${g.name}” was not added. ${leftOutText(dropped)}`, "err");
+      return;
+    }
     if (replace && written > 0 && !window.confirm(`Replace the ${written} item(s) in ${title} with “${g.name}”?`)) return;
     if (!(await confirmSameGenericAdds(replace && section === "rx" ? [] : doc.content.rx, content.rx))) return;
     const n = doc.applyGroup(g.name, content, { replace: replace ? section : undefined, groupId: g.id });
     if (g.owner === "mine") markGroupUsed(g.id);
-    toast(n ? `“${g.name}”: ${n} added to ${title}` : `Everything in “${g.name}” is already written`, n ? "ok" : "info");
+    const said = n ? `“${g.name}”: ${n} added to ${title}` : `Everything ${dropped.length ? "else " : ""}in “${g.name}” is already written`;
+    if (dropped.length) toast(`${said}. ${leftOutText(dropped)}`, "err");
+    else toast(said, n ? "ok" : "info");
   };
 
   const remove = (g: GroupView) => {
@@ -64,14 +73,18 @@ export const GroupsTab = observer(function GroupsTab({ section }: { section: Sec
         {own.length + presets.length > 0 && (
           <input className="rxe-input" type="search" value={q} placeholder={`Search ${lower} groups`} aria-label="Search groups" onChange={(e) => setQ(e.target.value)} />
         )}
-        <button type="button" className="rxe-btn is-primary" onClick={() => create(false)}>
-          + New group
-        </button>
-        {written > 0 && (
-          <button type="button" className="rxe-btn" onClick={() => create(true)} title={`Make a group of the ${written} item(s) written in ${title}`}>
-            Save the {written} written as group
-          </button>
-        )}
+        {getOrgPublicCached().features.doctorItems !== false ? (
+          <>
+            <button type="button" className="rxe-btn is-primary" onClick={() => create(false)}>
+              + New group
+            </button>
+            {written > 0 && (
+              <button type="button" className="rxe-btn" onClick={() => create(true)} title={`Make a group of the ${written} item(s) written in ${title}`}>
+                Save the {written} written as group
+              </button>
+            )}
+          </>
+        ) : null}
       </div>
 
       {own.length > 0 && presets.length > 0 && (
@@ -91,18 +104,25 @@ export const GroupsTab = observer(function GroupsTab({ section }: { section: Sec
               key={`${g.owner}:${g.id}`}
               group={g}
               open={openId === g.id}
-              status={groupStatus(doc.content, g.content)}
+              status={groupStatus(doc.content, allowedContent(g.content).content)}
               onToggle={() => setOpenId(openId === g.id ? null : g.id)}
               replaceLabel={`Replace ${lower}`}
               onApply={(content, replace) => apply(g, content, replace)}
               onRemove={() => remove(g)}
-              onEdit={() =>
-                visit.openBuilder(
-                  g.owner === "mine" ? { section, id: g.id, name: g.name, content: g.content } : { section, name: g.name, content: g.content },
-                )
+              onEdit={
+                getOrgPublicCached().features.doctorItems === false
+                  ? undefined
+                  : () =>
+                      visit.openBuilder(
+                        g.owner === "mine" ? { section, id: g.id, name: g.name, content: g.content } : { section, name: g.name, content: g.content },
+                      )
               }
-              onRename={g.owner === "mine" ? (name) => renameGroup(g.id, name) : undefined}
-              onDelete={g.owner === "mine" ? () => window.confirm(`Delete the group “${g.name}”?`) && deleteGroup(g.id) : undefined}
+              onRename={g.owner === "mine" && getOrgPublicCached().features.doctorItems !== false ? (name) => renameGroup(g.id, name) : undefined}
+              onDelete={
+                g.owner === "mine" && getOrgPublicCached().features.doctorItems !== false
+                  ? () => window.confirm(`Delete the group “${g.name}”?`) && deleteGroup(g.id)
+                  : undefined
+              }
             />
           ))}
         </ul>
@@ -111,9 +131,11 @@ export const GroupsTab = observer(function GroupsTab({ section }: { section: Sec
           {needle ? (
             <>
               <p>No group matches “{q.trim()}”.</p>
-              <button type="button" className="rxe-btn is-primary" onClick={() => create(false)}>
-                + Create group “{q.trim()}”
-              </button>
+              {getOrgPublicCached().features.doctorItems !== false ? (
+                <button type="button" className="rxe-btn is-primary" onClick={() => create(false)}>
+                  + Create group “{q.trim()}”
+                </button>
+              ) : null}
             </>
           ) : (
             <>
@@ -121,6 +143,7 @@ export const GroupsTab = observer(function GroupsTab({ section }: { section: Sec
               <p className="rxe-muted">
                 A group is a set of {lower} items you often write together, such as everything for viral fever. One click adds them all.
               </p>
+              {getOrgPublicCached().features.doctorItems !== false ? (
               <div className="rxe-groups-empty-actions">
                 <button type="button" className="rxe-btn is-primary" onClick={() => create(false)}>
                   + Create {lower} group
@@ -131,6 +154,7 @@ export const GroupsTab = observer(function GroupsTab({ section }: { section: Sec
                   </button>
                 )}
               </div>
+              ) : null}
             </>
           )}
         </div>

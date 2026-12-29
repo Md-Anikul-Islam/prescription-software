@@ -3,6 +3,7 @@ import { getSection, type HxSubType, type SectionKey } from "../sections";
 import type { EditorSpecialty } from "../sections/specialties/doctorSpecialty";
 import { formAtLine, hasSheet, tabForms, type SpecialtyForm } from "../sections/specialties/forms";
 import type { EditorTab } from "../store/editorPrefs";
+import { getOrgPublicCached } from "../../lib/orgControls";
 
 export type SectionTab = { id: EditorTab; label: string; /** Items in it; a filled form shows ✓. */ count?: number; form?: SpecialtyForm };
 
@@ -30,7 +31,8 @@ export function sectionTabs(section: SectionKey, specialty: EditorSpecialty | nu
     const n = (...types: (HxSubType | undefined)[]) => c.hx.filter((h) => types.includes(h.subType)).length;
     return [{ id: "list", label: "History", count: n("medical") }, ...groups("Groups"), ...forms, ...HX_TABS.map((t): SectionTab => ({ id: `hx:${t.type}`, label: t.label, count: n(t.type, t.with) }))];
   }
-  const teeth: SectionTab[] = section === "cc" && (specialty === "dental" || c.cc.some((x) => x.teeth?.length)) ? [{ id: "teeth", label: "Dental chart" }] : [];
+  const teethOpen = getOrgPublicCached().features.dentalChart !== false;
+  const teeth: SectionTab[] = teethOpen && section === "cc" && (specialty === "dental" || c.cc.some((x) => x.teeth?.length)) ? [{ id: "teeth", label: "Dental chart" }] : [];
   const extra = [...forms, ...teeth];
   // Two tabs have room for the full title.
   const title = (extra.length > 0 && SHORT_TITLE[section]) || def.title;

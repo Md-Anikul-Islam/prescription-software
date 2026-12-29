@@ -2,6 +2,7 @@ import { observer } from "mobx-react-lite";
 import { useEffect, useRef, useState } from "react";
 import { DoseGuide } from "./DoseGuide";
 import { useFitPopover } from "./Pill";
+import { catalogBlocker, isBlocked } from "../../../../catalog/blocklist";
 import { useCatalog } from "../../../../catalog/catalog";
 import type { CatalogIndex, CatalogMedicine } from "../../../../catalog/search";
 import { useItemsVersion } from "../../../../doctorData/items";
@@ -77,6 +78,7 @@ const MenuBody = observer(function MenuBody({ doc, index, tab, setTab, close }: 
   const med = catalog ? findMed(catalog, line) : undefined;
   const set = (patch: Partial<RxLine>) => doc.updateItem("rx", index, { ...patch, confirmed: true });
   const swap = (m: CatalogMedicine) => {
+    if (isBlocked(m)) return;
     const form = normalizeForm(m.form);
     set({ medicineId: m.id, brand: m.brand, generic: m.generic, strength: m.strength, form, ...(form !== line.form ? { unit: unitForForm(form) } : {}) });
   };
@@ -254,7 +256,7 @@ function Similar({ catalog, line, onPick }: { catalog: CatalogIndex | null; line
   const [shown, setShown] = useState(15);
   if (!catalog || !line.generic) return <span className="rxe-muted rxe-menu-empty">No generic known for this medicine.</span>;
   const list = catalog
-    .medicinesForGeneric(line.generic, 400, getOrgPublicCached().pharmaBinds)
+    .medicinesForGeneric(line.generic, 400, getOrgPublicCached().pharmaBinds, catalogBlocker())
     .filter((m) => m.b !== line.brand.toLowerCase() && (!line.strength || norm(m.strength) === norm(line.strength)))
     .sort((a, b) => Number(!!b.sponsored) - Number(!!a.sponsored) || Number(normalizeForm(b.form) === line.form) - Number(normalizeForm(a.form) === line.form));
   if (!list.length) return <span className="rxe-muted rxe-menu-empty">No other brand of {line.generic} {line.strength} on this computer.</span>;
@@ -309,7 +311,7 @@ function Generic({ catalog, line, med }: { catalog: CatalogIndex | null; line: R
 
 /** Formats & Type: the same brand in other strengths and forms, and the line's type. */
 function Formats({ catalog, line, onPick, onForm }: { catalog: CatalogIndex | null; line: RxLine; onPick: (m: CatalogMedicine) => void; onForm: (form: string) => void }) {
-  const same = catalog ? catalog.searchMedicines(line.brand, 80).filter((m) => m.b === line.brand.toLowerCase()) : [];
+  const same = catalog ? catalog.searchMedicines(line.brand, 80, catalogBlocker()).filter((m) => m.b === line.brand.toLowerCase()) : [];
   const isCurrent = (m: CatalogMedicine) => norm(m.strength) === norm(line.strength) && normalizeForm(m.form) === line.form;
   return (
     <span className="rxe-menu-list">

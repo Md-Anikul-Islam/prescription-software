@@ -237,6 +237,8 @@ export type PrintProfileConfig = {
   patient: PatientConfig;
   body: BodyConfig;
   footer: BandConfig;
+  /** Signature image kept in this profile (set up by an admin). Wins over the one on the doctor's computer. */
+  signature?: string;
 };
 
 export type PrintProfile = {

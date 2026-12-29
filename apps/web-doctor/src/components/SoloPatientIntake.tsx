@@ -96,6 +96,10 @@ export function SoloPatientIntake({
       toast(tr("noChamber"), "err");
       return;
     }
+    if (getOrgPublicCached().features.assistantPresence === false) {
+      toast("Assistant presence is locked by the administrator", "err");
+      return;
+    }
     try {
       const s = await setAssistantPresentToday(chamberId, present);
       onModeChange?.(s?.hasAssistant ? "yes" : "no");

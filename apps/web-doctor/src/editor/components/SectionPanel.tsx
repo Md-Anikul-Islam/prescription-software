@@ -8,6 +8,8 @@ import { hasSheet, SPECIALTY_FORMS } from "../sections/specialties/forms";
 import { FormTab } from "../sections/specialties/forms/FormTab";
 import { useEditor } from "../store/context";
 import type { RxDocument } from "../store/RxDocument";
+import { allowedContent, leftOutText } from "../../catalog/blocklist";
+import { useToast } from "../../lib/toast";
 import { contentFromPast } from "../visit/pastVisit";
 import { useDoctorGroups } from "../../groups/store";
 import { GroupsTab } from "./groups/GroupsTab";
@@ -40,6 +42,7 @@ function copySection(doc: RxDocument, key: SectionKey, past: RxContentV2): numbe
  */
 export const SectionPanel = observer(function SectionPanel() {
   const { doc, ui, visit } = useEditor();
+  const { toast } = useToast();
   const head = useRef<HTMLHeadingElement>(null);
   const active = ui.active;
   const sectionKey = active?.section;
@@ -147,7 +150,13 @@ export const SectionPanel = observer(function SectionPanel() {
           </button>
         )}
         {last && pastCount > 0 && active.section !== "oe" && (
-          <button type="button" className="rxe-link" onClick={() => copySection(doc, active.section, contentFromPast(last))}>
+          <button type="button" className="rxe-link" onClick={() => {
+              const past = contentFromPast(last);
+              if (active.section !== "rx") return void copySection(doc, active.section, past);
+              const { content, dropped } = allowedContent(past);
+              copySection(doc, active.section, content);
+              if (dropped.length) toast(leftOutText(dropped), "err");
+            }}>
             Copy from last visit ({pastCount})
           </button>
         )}

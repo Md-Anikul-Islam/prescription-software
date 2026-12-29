@@ -171,6 +171,7 @@ function ChamberIntakePrefs({
               className={`rxe-chip${present !== false ? " is-on" : ""}`}
               aria-pressed={present !== false}
               onClick={() => {
+                if (getOrgPublicCached().features.assistantPresence === false) return;
                 void setAssistantPresentToday(chamberId, true).then(() => onChange());
               }}
             >
@@ -181,6 +182,7 @@ function ChamberIntakePrefs({
               className={`rxe-chip${present === false ? " is-on" : ""}`}
               aria-pressed={present === false}
               onClick={() => {
+                if (getOrgPublicCached().features.assistantPresence === false) return;
                 void setAssistantPresentToday(chamberId, false).then(() => onChange());
               }}
             >

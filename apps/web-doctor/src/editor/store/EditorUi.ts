@@ -9,6 +9,7 @@ import {
 import { editorSpecialty, type EditorSpecialty } from "../sections/specialties/doctorSpecialty";
 import { FIRST_MARK, type MarkPart } from "../sections/shared/highlight";
 import type { EditorPrefs, EditorTab } from "./editorPrefs";
+import { getOrgPublicCached } from "../../lib/orgControls";
 
 export type ActiveSection = {
   section: SectionKey;
@@ -127,6 +128,10 @@ export class EditorUi {
   }
 
   isHidden(key: SectionKey): boolean {
+    const features = getOrgPublicCached().features;
+    if (key === "glass" && features.eyeGlass === false) return true;
+    if (key === "diet" && features.dietChart === false) return true;
+    if (key === "physio" && features.physiotherapy === false) return true;
     return this.layout.hidden.includes(key);
   }
 

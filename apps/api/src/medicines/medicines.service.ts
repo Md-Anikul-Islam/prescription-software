@@ -11,6 +11,7 @@ import {
   type PharmaBind,
 } from "../org/org.module";
 import { placedScore, scoreNow } from "../doctor-items/item-score";
+import { makeBlocker } from "../org/blocklist";
 import { PrismaService } from "../prisma/prisma.service";
 import { cacheKey, remember } from "../common/shared-cache";
 import {
@@ -138,10 +139,8 @@ export class MedicinesService {
 
     const limit = Math.min(query.limit ?? 40, 100);
     const q = (query.q || "").trim();
-    const blocked = controls.searchBlocklist.some(
-      (term) => term && q.toLowerCase().includes(term.toLowerCase())
-    );
-    if (blocked) {
+    const blocker = makeBlocker(controls.searchBlockRules);
+    if (blocker.blocksQuery(q)) {
       return [];
     }
 
@@ -153,11 +152,11 @@ export class MedicinesService {
 
     const binds = doctorId ? pharmaBindsForDoctor(controls, doctorId) : [];
 
-    const take = Math.min(Math.max(limit * 5, 40), 200);
+    const take = Math.min(Math.max(limit * 5, 40), 200) * (blocker.active ? 3 : 1);
     // Shared catalogue rows only. Access checks, doctor preferences and pharma
     // binds are applied for each caller below.
     const { rows, exactBrand } = await remember(
-      cacheKey("medicines:search:v2", { q, system: query.system || null, limit }),
+      cacheKey("medicines:search:v2", { q, system: query.system || null, limit, take }),
       () => 300,
       async () => {
         const byRank: Prisma.MedicineOrderByWithRelationInput[] = [{ boostScore: "desc" }, { searchRank: "asc" }, { brand: "asc" }];
@@ -264,14 +263,7 @@ export class MedicinesService {
     for (const m of [...pinnedRows.filter(isSponsored), ...exactBrand, ...ownRows, ...rows]) byId.set(m.id, m);
     let filtered = [...byId.values()];
 
-    if (controls.searchBlocklist.length) {
-      filtered = filtered.filter((m) => {
-        const hay = `${m.brand} ${m.generic} ${m.company || ""}`.toLowerCase();
-        return !controls.searchBlocklist.some(
-          (term) => term && hay.includes(term.toLowerCase())
-        );
-      });
-    }
+    if (blocker.active) filtered = filtered.filter((m) => !blocker.blocks(m));
 
     const typed = medicineQuery(q);
     // Found by company or code, or brought in by a pharma bind: after every match on the name.

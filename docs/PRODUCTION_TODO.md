@@ -1,6 +1,6 @@
 # Production deployment to-do list
 
-Last updated: 2026-12-29. Reviewed through `main` at `d299ac0` (merge of PR #30).
+Last updated: 2026-12-29. Merged Anik admin search, cards, and row-action modals onto main.
 
 This is the single source of truth for production deployment tasks. Add tasks whenever a change needs a production action. Move a pending task to **Completed** only after verifying it on the production server, and record the date, deployed commit, and evidence. Never store secrets here.
 
@@ -52,6 +52,46 @@ No migration. Publish the API and the doctor panel together so medicine matching
 
 - [ ] Search a rival brand of a bound generic and confirm the bound brand stays first, including when the doctor's computer already has the catalogue.
 - [ ] Search a medicine by one letter, by a word inside the name, and by strength.
+
+### Per-doctor spotlights
+
+This change adds no database migration. The existing spotlight is carried over automatically. If it was shown to all doctors, it arrives turned off with no doctors assigned, because there is no longer a default spotlight.
+
+- [ ] Deploy the API before the admin and doctor web panels.
+- [ ] Make sure the spotlight upload folder (`SPONSOR_UPLOAD_DIR`, default `apps/api/uploads/sponsor`) is on persistent storage. New images go in its `items/` subfolder.
+- [ ] Check that the previous spotlight appears in Admin → Pharma bind. If it is off with no doctors, assign doctors and turn it on. Add a second spotlight for another doctor and confirm each doctor sees only their own below the Rx editor and on the login screen after signing out. A new device and an unassigned doctor must see none.
+- [ ] Publish a new Windows desktop release. Older desktop builds show per-doctor spotlights in the Rx editor, but their login screen shows no spotlight.
+
+### Search blocklist and offline Max Rx lines
+
+This change adds no database migration.
+
+- [ ] Before deploying, note the current blocklist and Max Rx lines. The old seed script resets both on every API start, so re-enter them in Admin → Super controls if they were lost.
+- [ ] Deploy the API first and replace every old API instance. An old instance that saves controls drops the new blocklist types and spotlights.
+- [ ] Rebuild and publish the admin and doctor web panels, and publish a new Windows desktop release. Older doctor builds only get the server-side search filter and the sync-time line limit.
+- [ ] In Admin → Super controls, check that earlier blocklist terms are still listed. Block a test generic, confirm a doctor cannot add it (also offline), then remove it.
+- [ ] Restart the API once and confirm the blocklist and Max Rx lines are unchanged.
+- [ ] Publish the admin panel so Super controls → Doctor features lists patient registration, queue, and offline sync, and those switches stay in step with Clinic ops.
+- [ ] Deploy the API before the admin, doctor, and assistant panels. Existing plans without the new feature keys stay on, because a missing plan key is treated as on. After deploy, open Admin → Super controls and confirm Doctor features, Clinic ops, and the clinic/doctor lock section save, then turn a test lock off and on again.
+- [ ] Publish the doctor and assistant panels, and a Windows desktop release, so locked appointments, accounts, queue display, specialty sections, and templates hide or refuse the action.
+- [ ] Deploy the API, then restart it once so it creates the Free plan and writes any missing feature keys onto existing plans. Confirm Admin → Plans lists Free and that each plan edit form shows all 26 features.
+- [ ] Publish the store and doctor panels. Register a test doctor and choose a paid plan; confirm that plan is assigned and checkout starts. Register another test doctor with no plan and a clinic name other than Default chamber; confirm the clinic is ACTIVE on the Free tour, prescriptions cannot be signed, and the chamber is named Default chamber. Rename that chamber, then remove both test clinics.
+- [ ] Publish the admin panel, then open Admin → Subscriptions and confirm the clinic and payment tables filter by search, status, plan, and payment. Do not reseed production just to add the local demo clinics.
+- [ ] Publish the admin panel, then open Admin → Super controls and confirm each section shows an i button instead of a How to use paragraph. Open one i button in English and one after switching to বাংলা.
+- [ ] Deploy the API, then restart it once so stored plans drop their doctor and assistant caps. Publish the admin, store, and doctor panels. Confirm Admin → Plans has no doctor or assistant limit, the store and Clinic plan pages list features only, and a clinic can add another doctor after the old plan seat count.
+- [ ] Publish the admin panel, then open Admin → Plans → Edit plan and confirm the Store listing checkbox has a caption explaining that it shows or hides the plan in the store.
+- [ ] Publish the admin panel, then open Admin → Super controls → One clinic or one doctor. Search a clinic by name, switch to One doctor, and search a doctor by name. Confirm the feature boxes follow the picked clinic or doctor.
+- [ ] Deploy the API before the admin panel. Open Admin → Chambers and confirm each Default chamber shows its clinic and doctor. Open Login code help and confirm it starts on Active codes. Open a Default chamber, confirm its clinic and doctor, and open Edit in a modal without saving. Open Print profile and confirm it opens in a modal. Open Doctor library, search an article, and open Edit in a modal without saving. Open Clinical presets → Details and confirm it opens in a modal. Open Audit and search a person name. Open Users, open Password for a test account and cancel without saving, and open Chambers and cancel without saving. Open Sync conflicts, switch Status to All, and confirm a closed case shows Closed and Reopen.
+
+### Admin-managed print profiles and Super controls autosave
+
+These changes add no database migration.
+
+- [ ] Run `npm ci` in `apps/web-admin` (new dependencies) and build it from the full repository checkout, because the admin build includes `apps/web-doctor/src/print-profiles`.
+- [ ] Deploy the API before the admin web panel, then rebuild and publish the admin and doctor web panels. Confirm the admin build succeeds. `print-admin.html` must be served with the admin panel and allowed in a same-origin frame (no `X-Frame-Options: DENY` or `frame-ancestors 'none'` on it).
+- [ ] In Admin → Chambers → **Print profile**, create a profile for a test doctor and confirm that doctor sees it in their app.
+- [ ] Change one Super controls setting and confirm it saves without a Save button.
+- [ ] Publish a new Windows desktop release. Older desktop builds print admin-made layouts but ignore a signature that an admin saved in the profile, and saving the profile there removes that signature.
 
 ### Earlier one-time data task
 

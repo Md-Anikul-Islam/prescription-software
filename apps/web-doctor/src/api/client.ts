@@ -73,7 +73,26 @@ export function getSession(): DoctorSession | null {
   }
 }
 
+/** Kept after sign-out so the sign-in screen can show this device's doctor their spotlight. */
+const LAST_DOCTOR_KEY = "cos.doctor.lastDoctorId";
+
+export function lastDoctorId(): string {
+  try {
+    return localStorage.getItem(LAST_DOCTOR_KEY) || "";
+  } catch {
+    return "";
+  }
+}
+
 function setSession(session: DoctorSession | null) {
+  const id = (session || getSession())?.doctor?.id;
+  if (id) {
+    try {
+      localStorage.setItem(LAST_DOCTOR_KEY, id);
+    } catch {
+      /* storage full */
+    }
+  }
   if (session) localStorage.setItem(SESSION_KEY, JSON.stringify(session));
   else localStorage.removeItem(SESSION_KEY);
 }
@@ -994,6 +1013,17 @@ function mapChamberRow(row: Record<string, unknown>): Chamber {
     active: row.isActive !== false,
     isActive: row.isActive !== false,
   };
+}
+
+export async function getClinicName(): Promise<{ id: string; name: string }> {
+  return request("/chambers/clinic-name");
+}
+
+export async function renameClinic(name: string): Promise<{ id: string; name: string }> {
+  return request("/chambers/clinic-name", {
+    method: "PATCH",
+    body: JSON.stringify({ name }),
+  });
 }
 
 /** Doctor/admin create chamber. Doctor is auto-linked on the API. */

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useAuth } from "../../lib/auth";
 import { clearDoctorSignature, fileToSignatureDataUrl, loadDoctorSignature, saveDoctorSignature } from "../../lib/doctorSignature";
 import { useToast } from "../../lib/toast";
+import { adminHost } from "../host";
 import { defaultSectionStyle, MARKERS, pageSizeMm, sectionParts, SIG_LABELS } from "../defaults";
 import { columnWidthMm, sectionKindLabel } from "../layout";
 import { hasTitleRule, partFamily, resolveParts, TITLE_RULE } from "../style";
@@ -285,6 +286,13 @@ export function SectionDrawer({
               if (Object.keys(rest).length) setPart("image", rest);
             }}
             colMm={colMm}
+            stored={cfg.signature ?? ""}
+            onStored={(url) =>
+              update((c) => {
+                if (url) c.signature = url;
+                else delete c.signature;
+              })
+            }
           />
         ),
       },
@@ -412,24 +420,38 @@ export function SectionDrawer({
   );
 }
 
-/** Signature image: upload, where it sits and how wide it prints. Saved on this computer, not in the profile. */
+/**
+ * Signature image: upload, where it sits and how wide it prints. Saved on this
+ * computer; one uploaded by an admin is kept in the profile so it reaches the doctor.
+ */
 function SignatureGroup({
   image,
   onImage,
   colMm,
+  stored,
+  onStored,
 }: {
   image: PartStyle;
   onImage: (p: { show?: boolean; width?: Len | null; align?: PartStyle["align"] }) => void;
   colMm: number;
+  stored: string;
+  onStored: (url: string) => void;
 }) {
   const { session } = useAuth();
   const { toast } = useToast();
   const input = useRef<HTMLInputElement>(null);
-  const [src, setSrc] = useState(() => loadDoctorSignature()?.dataUrl ?? "");
+  const [local, setSrc] = useState(() => loadDoctorSignature()?.dataUrl ?? "");
+  const inProfile = !!adminHost() || !!stored;
+  const src = inProfile ? stored : local;
 
   const upload = async (file: File | undefined) => {
     if (!file) return;
     try {
+      if (inProfile) {
+        onStored(await fileToSignatureDataUrl(file));
+        toast("Signature added. Save the profile to keep it.", "ok");
+        return;
+      }
       setSrc(saveDoctorSignature(await fileToSignatureDataUrl(file), session?.doctor?.name).dataUrl);
       toast("Signature saved", "ok");
     } catch (e) {
@@ -460,6 +482,10 @@ function SignatureGroup({
             type="button"
             className="pp-link-btn"
             onClick={() => {
+              if (inProfile) {
+                onStored("");
+                return;
+              }
               clearDoctorSignature();
               setSrc("");
             }}
@@ -486,7 +512,13 @@ function SignatureGroup({
           <LenInput value={image.width} refMm={colMm} maxMm={colMm} label="Signature width" nullable onChange={(l) => onImage({ width: l })} />
         </label>
       </div>
-      <p className="pp-hint">Without an image, a line to sign on is printed. The image is shared by all your profiles on this computer.</p>
+      <p className="pp-hint">
+        {adminHost()
+          ? "This image is saved with this profile and prints on every computer the doctor uses. Without one, the signature saved on the doctor's own computer is used, or a line to sign on."
+          : stored
+            ? "This image is saved with this profile. Remove it to use the signature on this computer."
+            : "Without an image, a line to sign on is printed. The image is shared by all your profiles on this computer."}
+      </p>
     </div>
   );
 }

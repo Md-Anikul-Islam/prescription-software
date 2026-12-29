@@ -7,6 +7,7 @@ import type { QueueRow } from "../api/types";
 import { patientFacts } from "../editor/visit/pastVisit";
 import { doctorDoesOwnIntake, refreshChamberDeskStatus, subscribeChamberDesk } from "../lib/chamberAssistantPref";
 import { useT } from "../lib/i18n";
+import { getOrgPublicCached } from "../lib/orgControls";
 import { AddPatientDialog } from "./AddPatientDialog";
 import { useToast } from "../lib/toast";
 import { AnnounceDialog, pauseText } from "./AnnounceDialog";
@@ -80,17 +81,21 @@ export function QueuePage() {
           <button type="button" className="btn btn-secondary" onClick={() => setAnnouncing(true)}>
             Announcement
           </button>
-          <button
-            type="button"
-            className="btn btn-secondary"
-            title="Opens the waiting-room screen in a new tab"
-            onClick={() => void openLiveScreen(chamberId).catch((e: unknown) => toast(e instanceof Error ? e.message : "Could not open the screen", "err"))}
-          >
-            Live preview ↗
-          </button>
-          <Link to="/queue/setup" className="btn btn-secondary">
-            Setup
-          </Link>
+          {getOrgPublicCached().features.queueScreen !== false ? (
+            <>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                title="Opens the waiting-room screen in a new tab"
+                onClick={() => void openLiveScreen(chamberId).catch((e: unknown) => toast(e instanceof Error ? e.message : "Could not open the screen", "err"))}
+              >
+                Live preview ↗
+              </button>
+              <Link to="/queue/setup" className="btn btn-secondary">
+                Setup
+              </Link>
+            </>
+          ) : null}
         </div>
       </header>
 

@@ -21,6 +21,7 @@
  */
 
 import type { PresetGroupItem } from "../groups/apply";
+import type { Blocker } from "./blockRules";
 import { termDetails, type TermDetails } from "./clinicalRules";
 import { ownScore, type MedicineRow } from "./medicineDb";
 import { INSIDE_GENERIC, medicineKeys, medicineQuery, medicineTier, type MedicineKeys } from "./medicineMatch";
@@ -280,10 +281,9 @@ export class CatalogIndex {
   }
 
   /** Medicines matching the query by name, or name with strength or form (medicineMatch.ts), from one letter. */
-  searchMedicines(query: string, limit = 50, blocklist: string[] = [], binds: Bind[] = []): CatalogMedicine[] {
+  searchMedicines(query: string, limit = 50, block?: Blocker, binds: Bind[] = []): CatalogMedicine[] {
     const q = query.trim().toLowerCase();
-    const blocked = blocklist.map((b) => b.trim().toLowerCase()).filter(Boolean);
-    if (!q || blocked.some((b) => q.includes(b))) return [];
+    if (!q || block?.blocksQuery(q)) return [];
     const typed = medicineQuery(q);
     // One list per match tier, each in rank order already.
     const tiers: CatalogMedicine[][] = Array.from({ length: 6 }, () => []);
@@ -291,16 +291,17 @@ export class CatalogIndex {
     const rivals = new Set<string>();
     for (const { m, keys } of this.searchable) {
       const t = medicineTier(keys, typed);
-      if (t < 0 || (blocked.length && blocked.some((b) => m.b.includes(b) || m.g.includes(b) || m.company.toLowerCase().includes(b)))) continue;
+      if (t < 0 || block?.blocks(m)) continue;
       tiers[t].push(m);
       if (binds.length && (t < 5 || typed.length >= INSIDE_GENERIC) && keys.brand.includes(typed.words[0])) rivals.add(m.g);
     }
     const active = binds.length ? activeBinds(binds, q, [...rivals].map((generic) => ({ brand: "", generic }))) : [];
-    const sponsored = new Set(active.flatMap((b) => this.productsOf(binds, b)).filter((m) => !blocked.some((b) => `${m.b} ${m.g} ${m.company.toLowerCase()}`.includes(b))));
+    const sponsored = new Set(active.flatMap((b) => this.productsOf(binds, b)).filter((m) => !block?.blocks(m)));
     const seen = new Set<string>();
     const out: CatalogMedicine[] = [];
     const ordered = orderMedicines([...new Set([...tiers.flat(), ...sponsored])], q, { sponsored: (m) => sponsored.has(m), own: ownScore });
     for (const m of ordered) {
+      if (block?.blocks(m)) continue;
       const k = `${m.b}|${m.form.toLowerCase()}|${m.strength.toLowerCase()}`;
       if (seen.has(k)) continue;
       seen.add(k);
@@ -323,7 +324,7 @@ export class CatalogIndex {
   private sponsors: { binds: Bind[]; list: CatalogMedicine[] } | null = null;
 
   /** For an empty search box: this doctor's sponsored medicines, which always come first. */
-  sponsoredMedicines(binds: Bind[], blocklist: string[] = []): CatalogMedicine[] {
+  sponsoredMedicines(binds: Bind[], block?: Blocker): CatalogMedicine[] {
     if (!binds.length) return [];
     if (this.sponsors?.binds !== binds) {
       const mine = this.meds
@@ -331,19 +332,19 @@ export class CatalogIndex {
         .sort((a, b) => b.boost - a.boost || a.rank - b.rank || formOrder(a.form) - formOrder(b.form) || a.b.localeCompare(b.b));
       this.sponsors = { binds, list: sponsoredFirst(mine, binds).map((m) => ({ ...m, sponsored: true })) };
     }
-    const blocked = blocklist.map((b) => b.toLowerCase()).filter(Boolean);
-    return this.sponsors.list.filter((m) => !blocked.some((b) => `${m.b} ${m.g} ${m.company.toLowerCase()}`.includes(b)));
+    return this.sponsors.list.filter((m) => !block?.blocks(m));
   }
 
   /** For an empty search box: medicines the doctor's field usually writes, then platform-boosted ones (admin score). One chip per brand + form + strength. */
-  topMedicines(limit = 25): CatalogMedicine[] {
+  topMedicines(limit = 25, block?: Blocker): CatalogMedicine[] {
     const seen = new Set<string>();
     const out: CatalogMedicine[] = [];
-    const own = (this.own ??= specialtyMedicines(this.meds, this.doctorSpecialty, 40)).slice(0, limit);
+    const own = (this.own ??= specialtyMedicines(this.meds, this.doctorSpecialty, 40)).filter((m) => !block?.blocks(m)).slice(0, limit);
     const ranked = this.meds
       .filter((m) => m.boost > 0 || m.rank < 1000)
       .sort((a, b) => b.boost - a.boost || a.rank - b.rank || formOrder(a.form) - formOrder(b.form));
     for (const m of [...own, ...ranked]) {
+      if (block?.blocks(m)) continue;
       const k = `${m.b}|${m.form.toLowerCase()}|${m.strength.toLowerCase()}`;
       if (seen.has(k)) continue;
       seen.add(k);
@@ -357,23 +358,29 @@ export class CatalogIndex {
 
   /** Generics with the most brands on the market: a fair "commonly prescribed" guess when there is no score yet. */
   commonGenerics(limit = 25): { generic: string; brands: number }[] {
-    if (!this.generics) {
-      const brands = new Map<string, { generic: string; set: Set<string> }>();
-      for (const m of this.meds) {
-        if (!m.g) continue;
-        const e = brands.get(m.g) ?? brands.set(m.g, { generic: m.generic, set: new Set() }).get(m.g)!;
-        e.set.add(m.b);
-      }
-      this.generics = [...brands.values()]
-        .map((e) => ({ generic: e.generic, brands: e.set.size }))
-        .sort((a, b) => b.brands - a.brands || a.generic.localeCompare(b.generic));
-    }
+    this.generics ??= this.countGenerics();
     return this.generics.slice(0, limit);
   }
 
+  private allowed: { block: Blocker; list: { generic: string; brands: number }[] } | null = null;
+
+  private countGenerics(block?: Blocker): { generic: string; brands: number }[] {
+    const brands = new Map<string, { generic: string; set: Set<string> }>();
+    for (const m of this.meds) {
+      if (!m.g || block?.blocks(m)) continue;
+      const e = brands.get(m.g) ?? brands.set(m.g, { generic: m.generic, set: new Set() }).get(m.g)!;
+      e.set.add(m.b);
+    }
+    return [...brands.values()]
+      .map((e) => ({ generic: e.generic, brands: e.set.size }))
+      .sort((a, b) => b.brands - a.brands || a.generic.localeCompare(b.generic));
+  }
+
   /** Generics whose name matches the query (starts-with first, then a later word, then inside a word), most brands first. Empty query = all. */
-  findGenerics(query: string, limit = 25): { generic: string; brands: number }[] {
-    const all = this.commonGenerics(Number.MAX_SAFE_INTEGER);
+  findGenerics(query: string, limit = 25, block?: Blocker): { generic: string; brands: number }[] {
+    if (block?.blocksQuery(query.trim().toLowerCase())) return [];
+    if (block && this.allowed?.block !== block) this.allowed = { block, list: this.countGenerics(block) };
+    const all = block ? this.allowed!.list : this.commonGenerics(Number.MAX_SAFE_INTEGER);
     if (!query.trim()) return all.slice(0, limit);
     const q = textQuery(query);
     const places: (typeof all)[] = [[], [], []];
@@ -385,11 +392,11 @@ export class CatalogIndex {
   }
 
   /** Every medicine of one generic: sponsored first, then this doctor's own by score, then best-ranked (one row per brand + form + strength). */
-  medicinesForGeneric(generic: string, limit = 50, binds: Bind[] = []): CatalogMedicine[] {
+  medicinesForGeneric(generic: string, limit = 50, binds: Bind[] = [], block?: Blocker): CatalogMedicine[] {
     const g = generic.trim().toLowerCase();
     const seen = new Set<string>();
     return this.meds
-      .filter((m) => m.g === g)
+      .filter((m) => m.g === g && !block?.blocks(m))
       .map((m) => (binds.some((b) => isBoundProduct(m, b)) ? { ...m, sponsored: true } : m))
       .map((m) => ({ m, own: ownScore(m) }))
       .sort((x, y) => Number(!!y.m.sponsored) - Number(!!x.m.sponsored) || y.own - x.own || y.m.boost - x.m.boost || x.m.rank - y.m.rank || formOrder(x.m.form) - formOrder(y.m.form) || x.m.b.localeCompare(y.m.b))
@@ -403,8 +410,14 @@ export class CatalogIndex {
       .slice(0, limit);
   }
 
+  private byId: Map<string, CatalogMedicine> | null = null;
+
   medicineById(id: string): CatalogMedicine | undefined {
-    return this.meds.find((m) => m.id === id);
+    return (this.byId ??= new Map(this.meds.map((m) => [m.id, m]))).get(id);
+  }
+
+  allMedicines(): readonly CatalogMedicine[] {
+    return this.meds;
   }
 }
 

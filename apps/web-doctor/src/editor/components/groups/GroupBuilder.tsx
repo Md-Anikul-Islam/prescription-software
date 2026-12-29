@@ -2,7 +2,9 @@ import { observer } from "mobx-react-lite";
 import { useState } from "react";
 import { applyGroup, contentForGroup, countItems, groupItems, summary, type GroupContent, type GroupSection } from "../../../groups/apply";
 import { deleteGroup, markGroupUsed, saveGroup, useDoctorGroups } from "../../../groups/store";
+import { allowedContent, leftOutText } from "../../../catalog/blocklist";
 import { useToast } from "../../../lib/toast";
+import { getOrgPublicCached } from "../../../lib/orgControls";
 import { emptyContent } from "../../content";
 import { CORE_SECTIONS, getModule, type SectionKey } from "../../sections";
 import { EditorScope, useEditor } from "../../store/context";
@@ -72,16 +74,22 @@ export const GroupBuilder = observer(function GroupBuilder({ init }: { init: Bui
   };
 
   const save = async (andApply: boolean) => {
+    if (getOrgPublicCached().features.doctorItems === false) {
+      toast("Templates, groups, and My items are locked by the administrator", "err");
+      return;
+    }
     if (!canSave) return;
     if (clash && !window.confirm(`A ${kind} named “${clash.name}” exists. Replace it?`)) return;
-    const applyNow = andApply && (await confirmSameGenericAdds(main.doc.content.rx, content.rx));
+    const { content: allowed, dropped } = allowedContent(content);
+    const applyNow = andApply && (await confirmSameGenericAdds(main.doc.content.rx, allowed.rx));
     const id = init.id ?? clash?.id;
     if (init.id && clash) deleteGroup(clash.id);
     const g = saveGroup({ id, section, name, content });
     if (applyNow) {
-      const added = main.doc.applyGroup(g.name, content, { groupId: g.id });
+      const added = main.doc.applyGroup(g.name, allowed, { groupId: g.id });
       markGroupUsed(g.id);
-      toast(`“${g.name}” saved and ${added} item${added === 1 ? "" : "s"} added`, "ok");
+      const said = `“${g.name}” saved and ${added} item${added === 1 ? "" : "s"} added`;
+      toast(dropped.length ? `${said}. ${leftOutText(dropped)}` : said, dropped.length ? "err" : "ok");
     } else {
       toast(
         `${asTemplate ? "Template" : "Group"} “${g.name}” ${editing ? "updated" : "saved"}${asTemplate && section !== "all" ? `, also in ${getModule(section).def.title} groups` : ""}`,

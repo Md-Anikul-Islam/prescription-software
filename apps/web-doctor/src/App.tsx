@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { lazy, Suspense, useEffect } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { AppShell } from "./components/AppShell";
+import { FeatureGate } from "./components/FeatureGate";
 import { AuthProvider, useAuth } from "./lib/auth";
 import { DialogProvider } from "./lib/dialog";
 import { LocaleProvider, useT } from "./lib/i18n";
@@ -71,24 +72,26 @@ export default function App() {
                 <Route path="/patients" element={<PatientsPage />} />
                 <Route path="/patients/:id" element={<PatientPage />} />
                 <Route path="/queue" element={<QueuePage />} />
-                <Route path="/appointments" element={<AppointmentsPage />} />
-                <Route path="/queue/setup" element={<QueueSetupPage />} />
+                <Route path="/appointments" element={<FeatureGate feature="appointments"><AppointmentsPage /></FeatureGate>} />
+                <Route path="/queue/setup" element={<FeatureGate feature="queueScreen"><QueueSetupPage /></FeatureGate>} />
                 <Route path="/library" element={<LibraryPage />} />
-                <Route path="/assistants" element={<AssistantsPage />} />
-                <Route path="/chambers" element={<ChambersPage />} />
+                <Route path="/assistants" element={<FeatureGate feature="assistants"><AssistantsPage /></FeatureGate>} />
+                <Route path="/chambers" element={<FeatureGate feature="chambers"><ChambersPage /></FeatureGate>} />
                 <Route path="/profile" element={<ProfilePage />} />
-                <Route path="/my-items" element={<MyItemsPage />} />
+                <Route path="/my-items" element={<FeatureGate feature="doctorItems"><MyItemsPage /></FeatureGate>} />
                 <Route path="/billing" element={<BillingPage />} />
                 <Route path="/reports" element={<ReportsPage />} />
-                <Route path="/accounts" element={<AccountsPage />} />
+                <Route path="/accounts" element={<FeatureGate feature="visitFees"><AccountsPage /></FeatureGate>} />
                 <Route path="/rx-editor" element={<RxEditorPage />} />
-                <Route path="/print-profiles" element={<PrintProfilesPage />} />
+                <Route path="/print-profiles" element={<FeatureGate feature="printProfiles"><PrintProfilesPage /></FeatureGate>} />
                 <Route
                   path="/print-profiles/:id"
                   element={
-                    <Suspense fallback={<p className="muted">Loading…</p>}>
-                      <PrintProfileEditorPage />
-                    </Suspense>
+                    <FeatureGate feature="printProfiles">
+                      <Suspense fallback={<p className="muted">Loading…</p>}>
+                        <PrintProfileEditorPage />
+                      </Suspense>
+                    </FeatureGate>
                   }
                 />
               </Route>

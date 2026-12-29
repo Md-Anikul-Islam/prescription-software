@@ -1,5 +1,8 @@
 import { defineConfig } from "vite";
 
+/** Dev only: another local API, e.g. COS_DEV_API=http://127.0.0.1:3201. */
+const devApi = process.env.COS_DEV_API || "http://127.0.0.1:3001";
+
 export default defineConfig({
   base: "./",
   server: {
@@ -8,7 +11,7 @@ export default defineConfig({
     fs: { allow: [".."] },
     proxy: {
       "/api": {
-        target: "http://127.0.0.1:3001",
+        target: devApi,
         changeOrigin: true,
         rewrite: (p) => p.replace(/^\/api/, ""),
       },

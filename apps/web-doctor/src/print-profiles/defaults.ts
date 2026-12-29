@@ -680,6 +680,7 @@ export function normalizeConfig(raw: unknown): PrintProfileConfig {
       sections,
     },
     footer,
+    ...(typeof r.signature === "string" && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(r.signature) ? { signature: r.signature } : {}),
   };
 }
 

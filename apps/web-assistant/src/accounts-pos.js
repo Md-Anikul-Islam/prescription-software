@@ -57,7 +57,7 @@ function printReceipt(row) {
   window.setTimeout(() => frame.remove(), 1500);
 }
 
-export function mountAssistantAccounts({ api, getChamberId, getLocale, t }) {
+export function mountAssistantAccounts({ api, getChamberId, getLocale, t, features = () => ({}) }) {
   const card = document.getElementById("accounts-pos");
   if (!card) return { refresh: async () => {} };
   if (!isElectronShell()) {
@@ -142,6 +142,10 @@ export function mountAssistantAccounts({ api, getChamberId, getLocale, t }) {
   async function refresh() {
     const chamberId = getChamberId();
     if (!chamberId || !card) return;
+    if (features().visitFees === false) {
+      card.hidden = true;
+      return;
+    }
     card.hidden = false;
     try {
       const settings = await api(`/visit-fees/settings?chamberId=${encodeURIComponent(chamberId)}`);
@@ -173,7 +177,7 @@ export function mountAssistantAccounts({ api, getChamberId, getLocale, t }) {
       if (els.totals) {
         els.totals.textContent = `${state.desk.totals.receiptCount} · ${money(state.desk.totals.feeTotalBdt)}`;
       }
-      if (els.close) els.close.disabled = state.busy || !!state.desk.dayClosed || manager !== "ASSISTANT";
+      if (els.close) els.close.disabled = state.busy || !!state.desk.dayClosed || manager !== "ASSISTANT" || features().dayClose === false;
       const keep = state.picked && state.desk.queue.find((r) => r.queueItemId === state.picked.queueItemId);
       pick(keep || state.desk.queue.find((r) => !r.paid) || state.desk.queue[0] || null);
     } catch (ex) {

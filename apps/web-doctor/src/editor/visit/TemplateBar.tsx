@@ -5,6 +5,7 @@ import { searchTemplates } from "../../groups/search";
 import type { GroupView } from "../components/groups/GroupCard";
 import { sectionLabel, useTemplateActions, useTemplates } from "../components/groups/useTemplates";
 import { useEditor } from "../store/context";
+import { getOrgPublicCached } from "../../lib/orgControls";
 
 /** Rows shown at once; typing narrows the rest. */
 const MAX_ROWS = 30;
@@ -33,10 +34,11 @@ export const TemplateBar = observer(function TemplateBar() {
 
   // Rows: the templates, then "create" actions.
   type Row = { kind: "tpl"; t: GroupView } | { kind: "create" } | { kind: "fromWritten" };
+  const itemsOpen = getOrgPublicCached().features.doctorItems !== false;
   const rows: Row[] = [
     ...shown.map((t) => ({ kind: "tpl" as const, t })),
-    ...(!exact ? [{ kind: "create" as const }] : []),
-    ...(doc.hasWriting ? [{ kind: "fromWritten" as const }] : []),
+    ...(itemsOpen && !exact ? [{ kind: "create" as const }] : []),
+    ...(itemsOpen && doc.hasWriting ? [{ kind: "fromWritten" as const }] : []),
   ];
 
   useEffect(() => {

@@ -536,7 +536,7 @@ export function WorkbenchPage() {
     patientName?: string | null;
   }) {
     const prefsFlow = loadVisitFlowPrefs();
-    if (prefsFlow.autoWhatsApp && share.url && getOrgPublicCached().features.share) {
+    if (prefsFlow.autoWhatsApp && share.url && getOrgPublicCached().features.share && getOrgPublicCached().features.whatsapp !== false) {
       const hasPhone = !!String(share.patientPhone || "").trim();
       if (hasPhone) {
         const wa = buildWhatsAppShareUrl({
@@ -2295,7 +2295,7 @@ export function WorkbenchPage() {
                 {tr("shareOpenLink")}
               </button>
             ) : null}
-            {lastShare?.url && getOrgPublicCached().features.share ? (
+            {lastShare?.url && getOrgPublicCached().features.share && getOrgPublicCached().features.whatsapp !== false ? (
               <button
                 className="btn btn-secondary"
                 type="button"

@@ -8,6 +8,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import { isSpotlightId, LEGACY_SPOTLIGHT_ID } from "./spotlights";
 
 export type SponsorImageMeta = {
   filename: string;
@@ -40,15 +41,26 @@ function uploadRoot(): string {
   return join(process.cwd(), "uploads", "sponsor");
 }
 
-function ensureRoot() {
-  const root = uploadRoot();
+/** The carried-over spotlight keeps the original folder; every other one has its own. */
+function dirFor(id: string): string {
+  if (id === LEGACY_SPOTLIGHT_ID) return uploadRoot();
+  if (!isSpotlightId(id)) throw new Error("Invalid spotlight id");
+  return join(uploadRoot(), "items", id);
+}
+
+function pathFor(id: string, version: string): string {
+  return id === LEGACY_SPOTLIGHT_ID
+    ? `/org/sponsor-image?v=${version}`
+    : `/org/sponsor-image/${id}?v=${version}`;
+}
+
+function ensureRoot(id: string) {
+  const root = dirFor(id);
   mkdirSync(root, { recursive: true });
   return root;
 }
 
 function extFor(mime: string, originalName: string): string {
-  const fromName = (originalName.match(/\.[a-z0-9]+$/i) || [])[0];
-  if (fromName && fromName.length <= 8) return fromName.toLowerCase();
   switch (mime) {
     case "image/png":
       return ".png";
@@ -70,13 +82,14 @@ export function isAllowedSponsorMime(mime: string): boolean {
   return ALLOWED.has(String(mime || "").toLowerCase());
 }
 
-export function readSponsorImageMeta(): SponsorImageMeta | null {
-  const root = uploadRoot();
+export function readSponsorImageMeta(id: string = LEGACY_SPOTLIGHT_ID): SponsorImageMeta | null {
+  if (!isSpotlightId(id)) return null;
+  const root = dirFor(id);
   const metaPath = join(root, META_FILE);
   if (!existsSync(metaPath)) return null;
   try {
     const raw = JSON.parse(readFileSync(metaPath, "utf8")) as SponsorImageMeta;
-    if (!raw?.filename) return null;
+    if (!raw?.filename || /[\\/]/.test(raw.filename)) return null;
     if (!existsSync(join(root, raw.filename))) return null;
     return raw;
   } catch {
@@ -84,23 +97,25 @@ export function readSponsorImageMeta(): SponsorImageMeta | null {
   }
 }
 
-export function readSponsorImageBytes(): { meta: SponsorImageMeta; buffer: Buffer } | null {
-  const meta = readSponsorImageMeta();
+export function readSponsorImageBytes(
+  id: string = LEGACY_SPOTLIGHT_ID
+): { meta: SponsorImageMeta; buffer: Buffer } | null {
+  const meta = readSponsorImageMeta(id);
   if (!meta) return null;
-  const buffer = readFileSync(join(uploadRoot(), meta.filename));
+  const buffer = readFileSync(join(dirFor(id), meta.filename));
   return { meta, buffer };
 }
 
 /** Public path doctors load — derived from disk file, not a DB blob. */
-export function publicSponsorImagePath(): string {
-  const meta = readSponsorImageMeta();
+export function publicSponsorImagePath(id: string = LEGACY_SPOTLIGHT_ID): string {
+  const meta = readSponsorImageMeta(id);
   if (!meta) return "";
-  return `/org/sponsor-image?v=${meta.sha256}`;
+  return pathFor(id, meta.sha256);
 }
 
 /** Remove spotlight file + meta so admin preview shows empty (no broken icon). */
-export function clearSponsorImage(): boolean {
-  const root = uploadRoot();
+export function clearSponsorImage(id: string = LEGACY_SPOTLIGHT_ID): boolean {
+  const root = dirFor(id);
   if (!existsSync(root)) return false;
   let cleared = false;
   for (const name of readdirSync(root)) {
@@ -124,12 +139,15 @@ export function sponsorUploadRoot(): string {
  * Persist the uploaded file exactly as received (no resize / recompress).
  * Returns the public org path doctors load in <img src>.
  */
-export function saveSponsorImageOriginal(file: {
-  buffer: Buffer;
-  mimetype: string;
-  originalname: string;
-  size: number;
-}): { publicPath: string; meta: SponsorImageMeta } {
+export function saveSponsorImageOriginal(
+  file: {
+    buffer: Buffer;
+    mimetype: string;
+    originalname: string;
+    size: number;
+  },
+  id: string = LEGACY_SPOTLIGHT_ID
+): { publicPath: string; meta: SponsorImageMeta } {
   const mime = String(file.mimetype || "").toLowerCase();
   if (!isAllowedSponsorMime(mime)) {
     throw new Error("Unsupported image type. Use PNG, JPEG, WebP, GIF, or SVG.");
@@ -142,7 +160,7 @@ export function saveSponsorImageOriginal(file: {
     throw new Error("Image is too large (max 8 MB)");
   }
 
-  const root = ensureRoot();
+  const root = ensureRoot(id);
   const sha256 = createHash("sha256").update(file.buffer).digest("hex").slice(0, 20);
   const ext = extFor(mime, file.originalname || "");
   const filename = `spotlight-${sha256}${ext}`;
@@ -172,7 +190,7 @@ export function saveSponsorImageOriginal(file: {
   }
 
   return {
-    publicPath: `/org/sponsor-image?v=${sha256}`,
+    publicPath: pathFor(id, sha256),
     meta,
   };
 }
