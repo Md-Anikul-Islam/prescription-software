@@ -29,8 +29,8 @@ export function drugItemLabel(m: DrugPick): string {
 
 /**
  * History → Drug: the medicine catalogue, as in the Medicine section (DigitalRx
- * D/H). Online it asks the API, so pharma-bind order is kept; offline, the
- * local catalogue. With an empty box: the doctor's most used medicines. Enter
+ * D/H): the catalogue on this computer, and the API when that is not loaded or
+ * has no match. With an empty box: the doctor's most used medicines. Enter
  * adds the highlighted medicine, or the text as typed; the search stays, selected.
  */
 export function DrugSearch({ onAdd, added, bare = false, label = "Search a medicine the patient takes", placeholder = "Type a medicine the patient takes (brand or generic), e.g. amlodipine" }: {
@@ -61,9 +61,16 @@ export function DrugSearch({ onAdd, added, bare = false, label = "Search a medic
   const addedKeys = new Set(added.map((l) => l.trim().toLowerCase()));
   const isAdded = (m: DrugPick) => addedKeys.has(drugItemLabel(m).trim().toLowerCase());
 
+  const localHits = useMemo<DrugPick[]>(
+    () => (local && q ? index!.searchMedicines(q, LIMIT, getOrgPublicCached().searchBlocklist, getOrgPublicCached().pharmaBinds) : []),
+    [q, local, index, orgTick], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const askServer = !!q && !localHits.length;
+
   useEffect(() => {
     setServer(null);
-    if (q.length < 2 || getOrgPublicCached().features.medicineSearch === false) return;
+    setLoading(false);
+    if (!askServer || getOrgPublicCached().features.medicineSearch === false) return;
     let live = true;
     setLoading(true);
     const t = window.setTimeout(() => {
@@ -76,11 +83,11 @@ export function DrugSearch({ onAdd, added, bare = false, label = "Search a medic
       live = false;
       window.clearTimeout(t);
     };
-  }, [q, orgTick]);
+  }, [q, askServer, orgTick]);
 
   const hits = useMemo<DrugPick[]>(() => {
-    if (q.length < 2) return [];
-    const rows = server ?? (local && !loading ? index!.searchMedicines(q, LIMIT, getOrgPublicCached().searchBlocklist, getOrgPublicCached().pharmaBinds) : []);
+    if (!q) return [];
+    const rows = askServer ? (server ?? []) : localHits;
     const seen = new Set<string>();
     return withOwnMedicines<DrugPick>(rows, q).filter((m) => {
       const k = `${m.brand}|${normalizeForm(m.form)}|${m.strength}`.toLowerCase();
@@ -88,7 +95,7 @@ export function DrugSearch({ onAdd, added, bare = false, label = "Search a medic
       seen.add(k);
       return true;
     });
-  }, [q, server, local, loading, index, orgTick]);
+  }, [q, server, askServer, localHits]);
 
   // Most used, then the platform's suggested medicines.
   const top = useMemo<DrugPick[]>(() => {
@@ -170,7 +177,6 @@ export function DrugSearch({ onAdd, added, bare = false, label = "Search a medic
         />
         {loading && <span className="rxe-muted rxe-addbox-status">Searching…</span>}
       </div>
-      {q.length === 1 && <p className="rxe-muted">Type at least 2 letters.</p>}
       {open && options.length > 0 && (
         <FloatList anchor={field} id={listId} className="is-search is-meds">
           {options.map((o, i) => (
