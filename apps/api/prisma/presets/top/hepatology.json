@@ -1,0 +1,69 @@
+{
+  "format": "clinicalos.presets/1",
+  "specialty": "hepatology",
+  "terms": {
+    "cc": [
+      {"label": "Jaundice", "score": 40},
+      {"label": "Loss of appetite", "score": 39},
+      {"label": "Nausea", "score": 38},
+      {"label": "Right upper abdominal pain", "score": 37},
+      {"label": "Abdominal swelling", "score": 36},
+      {"label": "Leg swelling", "score": 35},
+      {"label": "Vomiting of blood", "score": 34},
+      {"label": "Black stool", "score": 33},
+      {"label": "Itching", "score": 32},
+      {"label": "Easy Fatigueability", "score": 31}
+    ],
+    "oe": [
+      {"label": "Jaundice", "score": 40},
+      {"label": "Ascites", "score": 39},
+      {"label": "Hepatomegaly", "score": 38},
+      {"label": "Splenomegaly", "score": 37},
+      {"label": "Spider naevi", "score": 36},
+      {"label": "Palmar erythema", "score": 35},
+      {"label": "Flapping tremor", "score": 34},
+      {"label": "Ankle oedema", "score": 33}
+    ],
+    "dx": [
+      {"label": "Acute viral hepatitis", "score": 40},
+      {"label": "Chronic hepatitis B", "score": 39},
+      {"label": "Chronic hepatitis C", "score": 38},
+      {"label": "Fatty liver disease", "score": 37},
+      {"label": "Cirrhosis of liver", "score": 36},
+      {"label": "Decompensated cirrhosis", "score": 35},
+      {"label": "Hepatic encephalopathy", "score": 34},
+      {"label": "Liver abscess", "score": 33},
+      {"label": "Hepatocellular carcinoma", "score": 32},
+      {"label": "Portal hypertension", "score": 31}
+    ],
+    "inv": [
+      {"label": "LFT", "score": 40},
+      {"label": "Serum Bilirubin", "score": 39},
+      {"label": "SGPT", "score": 38},
+      {"label": "HBsAg", "score": 37},
+      {"label": "Anti - HCV", "score": 36},
+      {"label": "HBV DNA", "score": 35},
+      {"label": "PT with INR", "score": 34},
+      {"label": "S. albumin", "score": 33},
+      {"label": "USG - Whole Abdomen", "score": 32},
+      {"label": "FibroScan of liver", "score": 31},
+      {"label": "Alpha - Feto Protein", "score": 30},
+      {"label": "Endoscopy of upper GIT", "score": 29}
+    ],
+    "adv": [
+      {"label": "কবিরাজি বা ভেষজ ওষুধ খাবেন না", "score": 40},
+      {"label": "চর্বিযুক্ত খাবার পরিহার করুন", "score": 39},
+      {"label": "পর্যাপ্ত বিশ্রাম নিন", "score": 38},
+      {"label": "পরিবারের সবাই হেপাটাইটিস বি টিকা নেবেন", "score": 37},
+      {"label": "অতিরিক্ত ঘুম, অসংলগ্ন কথা বা রক্তবমি হলে দ্রুত হাসপাতালে যাবেন", "score": 36}
+    ],
+    "plan": [
+      {"label": "Endoscopic variceal ligation", "score": 40},
+      {"label": "Therapeutic paracentesis", "score": 39},
+      {"label": "Liver abscess drainage", "score": 38},
+      {"label": "FibroScan", "score": 37},
+      {"label": "Hepatitis B vaccination of family", "score": 36}
+    ]
+  },
+  "groups": []
+}

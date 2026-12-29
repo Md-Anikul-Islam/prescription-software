@@ -78,6 +78,38 @@ function showVoiceMsg(message, kind = "err") {
   }, 5200);
 }
 
+const VOICE_OFFLINE_MESSAGE = "No internet connection. Your device must be connected to the internet to use voice input.";
+const ONLINE_PROBES = ["https://www.gstatic.com/generate_204", "https://www.cloudflare.com/cdn-cgi/trace"];
+let onlineAt = 0;
+
+function alertVoiceOffline() {
+  onlineAt = 0;
+  window.alert(VOICE_OFFLINE_MESSAGE);
+}
+
+/** False, after an alert, when the device cannot reach the internet. */
+async function requireVoiceOnline() {
+  if (!navigator.onLine) {
+    alertVoiceOffline();
+    return false;
+  }
+  if (Date.now() - onlineAt < 30000) return true;
+  const ctrl = new AbortController();
+  const timer = window.setTimeout(() => ctrl.abort(), 2500);
+  try {
+    // A LAN without internet still reports navigator.onLine.
+    await Promise.any(ONLINE_PROBES.map((u) => fetch(`${u}?t=${Date.now()}`, { mode: "no-cors", cache: "no-store", signal: ctrl.signal })));
+    onlineAt = Date.now();
+    return true;
+  } catch {
+    alertVoiceOffline();
+    return false;
+  } finally {
+    window.clearTimeout(timer);
+    ctrl.abort();
+  }
+}
+
 function normalizeSex(transcript) {
   const t = String(transcript || "")
     .toLowerCase()
@@ -85,36 +117,95 @@ function normalizeSex(transcript) {
     .replace(/[.,!?;:]+$/g, "");
   if (!t) return null;
   if (
-    /\b(female|woman|girl|lady|mehela|mahila|মহিলা|নারী|মেয়ে|মেয়ে)\b/.test(t) ||
+    /\b(female|woman|girl|lady|mehela|mahila)\b/.test(t) ||
+    /মহিলা|নারী|মেয়ে|মেয়ে/.test(t) ||
     /^f$/.test(t)
   ) {
     return "female";
   }
   if (
-    (/\b(male|man|boy|gentleman|purush|পুরুষ)\b/.test(t) || /^m$/.test(t)) &&
+    (/\b(male|man|boy|gentleman|purush)\b/.test(t) || /পুরুষ|ছেলে/.test(t) || /^m$/.test(t)) &&
     !/\bfemale\b/.test(t)
   ) {
     return "male";
   }
-  if (/\b(other|others|non[-\s]?binary|prefer not|unspecified|অন্যান্য)\b/.test(t)) {
+  if (/\b(other|others|non[-\s]?binary|prefer not|unspecified)\b/.test(t) || /অন্যান্য/.test(t)) {
     return "others";
   }
   return null;
 }
 
+const DIGIT_WORDS = {
+  zero: "0", oh: "0", one: "1", two: "2", three: "3", four: "4",
+  five: "5", six: "6", seven: "7", eight: "8", nine: "9",
+  শূন্য: "0", এক: "1", দুই: "2", তিন: "3", চার: "4",
+  পাঁচ: "5", ছয়: "6", ছয়: "6", সাত: "7", আট: "8", নয়: "9", নয়: "9",
+};
+
+/** Chrome bn-BD writes Bangla digits; forms store ASCII digits. */
+function asciiDigits(transcript) {
+  return String(transcript || "")
+    .replace(/[০-৯]/g, (ch) => String("০১২৩৪৫৬৭৮৯".indexOf(ch)))
+    .split(/\s+/)
+    .map((w) => DIGIT_WORDS[w.toLowerCase().replace(/[.,।]+$/, "")] ?? w)
+    .join(" ");
+}
+
 function extractNumber(transcript) {
-  const m = String(transcript).replace(/,/g, "").match(/\d+(?:\.\d+)?/);
+  const t = asciiDigits(transcript).replace(/,/g, "");
+  // "3 5" spoken digit by digit
+  const spaced = t.match(/(?:^|\s)(\d(?:\s+\d)+)(?:\s|$|[.।])/);
+  if (spaced) return spaced[1].replace(/\s+/g, "");
+  const m = t.match(/\d+(?:\.\d+)?/);
   return m ? m[0] : null;
 }
 
+function extractPhone(transcript) {
+  const t = asciiDigits(transcript);
+  const digits = t.replace(/\D/g, "");
+  if (!digits) return null;
+  return /^\s*(\+|plus\b)/i.test(t) ? `+${digits}` : digits;
+}
+
+function extractBp(transcript) {
+  const nums = asciiDigits(transcript).match(/\d{2,3}/g);
+  return nums && nums.length >= 2 ? `${nums[0]}/${nums[1]}` : null;
+}
+
+function setControlValue(el, value) {
+  el.value = value;
+  el.dispatchEvent(new Event("input", { bubbles: true }));
+  el.dispatchEvent(new Event("change", { bubbles: true }));
+  return true;
+}
+
 export function applyTranscriptToControl(el, transcript) {
-  const engineRaw = String(transcript || "").trim();
+  const engineRaw = String(transcript || "")
+    .trim()
+    .replace(/[.।]+$/, "")
+    .trim();
   const asName = dictateModeForControl(el) === "name";
   const raw = repairSpeechTranscript(engineRaw, { asName });
   if (!el || !raw) return false;
   // Remember what the mic produced (pre-repair) so “Save spelling” can teach from one Name field.
   if (el.tagName !== "SELECT" && el.type !== "number") {
-    el.dataset.voiceLastHeard = engineRaw;
+    const before = el.value?.trim();
+    const prevHeard = el.dataset.voiceLastHeard;
+    el.dataset.voiceLastHeard = before && prevHeard ? `${prevHeard} ${engineRaw}` : engineRaw;
+  }
+
+  if (el.name === "phone" || el.type === "tel") {
+    const phone = extractPhone(engineRaw);
+    return phone ? setControlValue(el, phone) : false;
+  }
+  if (el.name === "bp") {
+    const bp = extractBp(engineRaw);
+    return bp ? setControlValue(el, bp) : false;
+  }
+  if (el.id === "pq") {
+    // Search box: a new spoken query replaces the previous one.
+    const digits = asciiDigits(engineRaw);
+    return setControlValue(el, /^[\d\s+-]+$/.test(digits) ? extractPhone(digits) : raw);
   }
 
   if (el.tagName === "SELECT") {
@@ -167,20 +258,18 @@ export function applyTranscriptToControl(el, transcript) {
 
 let activeRec = null;
 let activeBtn = null;
-let stopRequested = false;
-
-let usingLocalHttp = false;
+let session = 0;
 
 function stopActive() {
-  stopRequested = true;
-  usingLocalHttp = false;
+  session += 1;
+  const rec = activeRec;
+  activeRec = null;
   try {
-    activeRec?.abort?.();
-    activeRec?.stop();
+    if (rec?.abort) rec.abort();
+    else rec?.stop();
   } catch {
     /* ignore */
   }
-  activeRec = null;
   if (activeBtn) {
     activeBtn.classList.remove("listening");
     activeBtn.setAttribute("aria-pressed", "false");
@@ -208,11 +297,11 @@ async function startDesktopDictation(el, btn) {
   const dictate = window.clinicalOSDesktop?.dictateOnce;
   if (typeof dictate !== "function") return false;
 
-  usingLocalHttp = false;
-  stopRequested = false;
+  const mine = session;
   activeBtn = btn;
   // Placeholder so a second Mic click stops (IPC) instead of restarting.
-  activeRec = { stop: () => void window.clinicalOSDesktop?.dictateStop?.() };
+  const handle = { stop: () => void window.clinicalOSDesktop?.dictateStop?.() };
+  activeRec = handle;
   btn.classList.add("listening");
   btn.setAttribute("aria-pressed", "true");
   const wantBn = String(loadDictationLang() || "").toLowerCase().startsWith("bn");
@@ -226,18 +315,21 @@ async function startDesktopDictation(el, btn) {
     // Always Chrome/Edge helper — assistant never uses Whisper.
     const result = await dictate({
       lang: loadDictationLang(),
-      seconds: 7,
+      seconds: 10,
       mode: "chrome",
     });
-    if (stopRequested) return true;
-    if (!result?.ok || !String(result.transcript || "").trim()) {
-      showVoiceMsg(result?.error || "No speech heard — click Mic and speak again");
+    const heard = String(result?.transcript || "").trim();
+    // Stopping keeps what was heard; only an empty capture is silent.
+    if (mine !== session && !heard) return true;
+    if (!result?.ok || !heard) {
+      if (/internet connection/i.test(result?.error || "")) alertVoiceOffline();
+      else showVoiceMsg(result?.error || "No speech heard — click Mic and speak again");
       return true;
     }
-    const repaired = repairSpeechTranscript(result.transcript, {
+    const repaired = repairSpeechTranscript(heard, {
       asName: fieldMode === "name",
     });
-    const ok = applyTranscriptToControl(el, repaired);
+    const ok = applyTranscriptToControl(el, heard);
     if (!ok) {
       showVoiceMsg(
         el.name === "sex"
@@ -248,7 +340,10 @@ async function startDesktopDictation(el, btn) {
   } catch (ex) {
     showVoiceMsg(ex instanceof Error ? ex.message : "Desktop dictation failed");
   } finally {
-    stopActive();
+    if (activeRec === handle) {
+      activeRec = null;
+      stopActive();
+    }
   }
   return true;
 }
@@ -256,12 +351,13 @@ async function startDesktopDictation(el, btn) {
 export async function startDictationFor(el, btn) {
   if (!el) return;
 
-  if (activeBtn === btn && (activeRec || usingLocalHttp)) {
+  if (activeBtn === btn && activeRec) {
     stopActive();
     return;
   }
   stopActive();
-  stopRequested = false;
+  const mine = session;
+  if (!(await requireVoiceOnline()) || mine !== session) return;
 
   // Electron: IPC → real Chrome/Edge helper (in-app Web Speech → network errors).
   if (isElectronShell()) {
@@ -288,6 +384,7 @@ export async function startDictationFor(el, btn) {
     );
     return;
   }
+  if (mine !== session) return;
 
   const rec = new SR();
   rec.lang = loadDictationLang();
@@ -295,6 +392,7 @@ export async function startDictationFor(el, btn) {
   rec.interimResults = false;
   rec.maxAlternatives = 3;
   rec.onresult = (ev) => {
+    if (activeRec !== rec) return;
     let best = "";
     let bestScore = -1;
     const row = ev.results?.[0];
@@ -309,7 +407,7 @@ export async function startDictationFor(el, btn) {
       }
     }
     const repaired = repairSpeechTranscript(best);
-    const ok = applyTranscriptToControl(el, repaired);
+    const ok = applyTranscriptToControl(el, best);
     if (!ok) {
       showVoiceMsg(
         el.name === "sex"
@@ -319,6 +417,7 @@ export async function startDictationFor(el, btn) {
     }
   };
   rec.onerror = (ev) => {
+    if (activeRec !== rec) return;
     const code = String(ev?.error || "");
     stopActive();
     if (code === "not-allowed" || code === "service-not-allowed") {
@@ -326,15 +425,15 @@ export async function startDictationFor(el, btn) {
     } else if (code === "audio-capture") {
       showVoiceMsg("Microphone unavailable. Check Windows Privacy → Microphone.");
     } else if (code === "network") {
-      showVoiceMsg(
-        "Browser speech needs network — use Clinical OS desktop Mic, or check your connection."
-      );
-    } else if (code && code !== "aborted" && code !== "no-speech") {
+      alertVoiceOffline();
+    } else if (code === "no-speech") {
+      showVoiceMsg("No speech heard — click Mic and speak again");
+    } else if (code && code !== "aborted") {
       showVoiceMsg("Dictation error — try again.");
     }
   };
   rec.onend = () => {
-    if (!stopRequested) stopActive();
+    if (activeRec === rec) stopActive();
   };
 
   activeRec = rec;
@@ -358,7 +457,8 @@ export async function startDictationFor(el, btn) {
 function wrapControl(el) {
   if (el.dataset.voiceReady === "1") return;
   if (el.type === "password" || el.type === "hidden" || el.type === "checkbox") return;
-  if (el.id === "chamber" || el.id === "patient") return; // pickers, not free dictation
+  if (["chamber", "patient", "pos-doctor", "ui-locale"].includes(el.id)) return; // pickers, not free dictation
+  if (["date", "time", "datetime-local", "file", "radio", "range", "color"].includes(el.type)) return;
   // Sex is dropdown-only — no Mic anywhere in the product.
   if (el.name === "sex" || el.dataset.voiceMode === "sex") {
     el.dataset.voiceReady = "1";

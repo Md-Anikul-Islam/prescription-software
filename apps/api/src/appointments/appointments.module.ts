@@ -16,6 +16,8 @@ import {
   UseGuards,
 } from "@nestjs/common";
 import { Prisma, PrescriptionStatus, Role, User } from "@prisma/client";
+import { assertFeature } from "../org/feature-locks";
+import { loadEffectiveOrgControls } from "../org/org.module";
 import { Type } from "class-transformer";
 import { IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min } from "class-validator";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
@@ -24,6 +26,7 @@ import { RolesGuard } from "../auth/roles.guard";
 import { assertChamberAccess as assertClinicChamberAccess } from "../common/clinic-scope";
 import { patientWhereFor } from "../patients/patient-access";
 import { PrismaService } from "../prisma/prisma.service";
+import { RealtimeService } from "../realtime/realtime.service";
 import { todayVisitDateCandidates } from "../common/visit-date";
 import { QueueModule } from "../queue/queue.module";
 import { QueueService } from "../queue/queue.service";
@@ -88,6 +91,7 @@ export class AppointmentsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly queue: QueueService,
+    private readonly realtime: RealtimeService,
   ) {}
 
   /**
@@ -118,6 +122,14 @@ export class AppointmentsService {
    * once its day is here, so a visit before it does not remove it.
    */
   async fromPrescription(rx: RxFollowUp): Promise<AppointmentResult> {
+    try {
+      return await this.saveFollowUp(rx);
+    } finally {
+      this.realtime.appointmentChanged(rx.doctorId, rx.chamberId);
+    }
+  }
+
+  private async saveFollowUp(rx: RxFollowUp): Promise<AppointmentResult> {
     const visitDay = clinicDay(rx.signedAt);
     const day = followUpDay(visitDay, ...rx.dates);
     const key = { doctorId: rx.doctorId, patientId: rx.patientId, fromDay: asDate(visitDay) };
@@ -233,6 +245,7 @@ export class AppointmentsService {
       }
       throw err;
     }
+    this.realtime.appointmentChanged(doctorId, dto.chamberId);
     return (await this.withArrived([row]))[0];
   }
 
@@ -279,6 +292,7 @@ export class AppointmentsService {
       }
       throw err;
     }
+    this.realtime.appointmentChanged(was.doctorId, was.chamberId);
     return (await this.withArrived([row]))[0];
   }
 
@@ -378,7 +392,10 @@ export class AppointmentsService {
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(Role.DOCTOR, Role.ASSISTANT, Role.ADMIN, Role.SUPER_ADMIN)
 class AppointmentsController {
-  constructor(private readonly appointments: AppointmentsService) {}
+  constructor(
+    private readonly appointments: AppointmentsService,
+    private readonly prisma: PrismaService,
+  ) {}
 
   @Get()
   list(
@@ -394,12 +411,14 @@ class AppointmentsController {
   }
 
   @Post()
-  book(@Req() req: { user: User }, @Body() dto: BookDto) {
+  async book(@Req() req: { user: User }, @Body() dto: BookDto) {
+    assertFeature(await loadEffectiveOrgControls(this.prisma, req.user), "appointments", "Appointments are locked by Super Admin or your clinic plan");
     return this.appointments.book(req.user, dto);
   }
 
   @Patch(":id")
-  change(@Req() req: { user: User }, @Param("id") id: string, @Body() dto: ChangeDto) {
+  async change(@Req() req: { user: User }, @Param("id") id: string, @Body() dto: ChangeDto) {
+    assertFeature(await loadEffectiveOrgControls(this.prisma, req.user), "appointments", "Appointments are locked by Super Admin or your clinic plan");
     return this.appointments.change(req.user, id, dto);
   }
 }

@@ -17,6 +17,9 @@ import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { Roles } from "../auth/roles.decorator";
 import { RolesGuard } from "../auth/roles.guard";
 import { VisitFeesService } from "./visit-fees.service";
+import { PrismaService } from "../prisma/prisma.service";
+import { assertFeature } from "../org/feature-locks";
+import { loadEffectiveOrgControls } from "../org/org.module";
 
 class SettingsDto {
   @IsIn(["DOCTOR", "ASSISTANT"]) manager!: string;
@@ -53,7 +56,19 @@ type Authed = { user: User };
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(Role.DOCTOR, Role.ASSISTANT)
 class VisitFeesController {
-  constructor(private readonly fees: VisitFeesService) {}
+  constructor(
+    private readonly fees: VisitFeesService,
+    private readonly prisma: PrismaService,
+  ) {}
+
+  private async assertFees(user: User) {
+    assertFeature(await loadEffectiveOrgControls(this.prisma, user), "visitFees", "Visit fees are locked by Super Admin or your clinic plan");
+  }
+
+  private async assertDayClose(user: User) {
+    await this.assertFees(user);
+    assertFeature(await loadEffectiveOrgControls(this.prisma, user), "dayClose", "Day close is locked by Super Admin or your clinic plan");
+  }
 
   @Get("settings")
   settings(@Req() req: Authed, @Query("chamberId") chamberId?: string) {
@@ -62,7 +77,8 @@ class VisitFeesController {
 
   @Put("settings")
   @Roles(Role.DOCTOR)
-  saveSettings(@Req() req: Authed, @Body() body: SettingsDto) {
+  async saveSettings(@Req() req: Authed, @Body() body: SettingsDto) {
+    await this.assertFees(req.user);
     return this.fees.saveSettings(req.user, body.manager);
   }
 
@@ -77,7 +93,8 @@ class VisitFeesController {
   }
 
   @Post("collect")
-  collect(@Req() req: Authed, @Body() body: CollectDto) {
+  async collect(@Req() req: Authed, @Body() body: CollectDto) {
+    await this.assertFees(req.user);
     return this.fees.collect(req.user, body);
   }
 
@@ -100,18 +117,21 @@ class VisitFeesController {
 
   @Post("receipts/:id/void")
   @Roles(Role.DOCTOR)
-  voidReceipt(@Req() req: Authed, @Param("id") id: string, @Body() body: VoidDto) {
+  async voidReceipt(@Req() req: Authed, @Param("id") id: string, @Body() body: VoidDto) {
+    await this.assertFees(req.user);
     return this.fees.voidReceipt(req.user, id, body.reason);
   }
 
   @Post("day-close")
-  closeDay(@Req() req: Authed, @Body() body: DayCloseDto) {
+  async closeDay(@Req() req: Authed, @Body() body: DayCloseDto) {
+    await this.assertDayClose(req.user);
     return this.fees.closeDay(req.user, body);
   }
 
   @Post("day-close/reopen")
   @Roles(Role.DOCTOR)
-  reopen(@Req() req: Authed, @Body() body: ReopenDto) {
+  async reopen(@Req() req: Authed, @Body() body: ReopenDto) {
+    await this.assertDayClose(req.user);
     return this.fees.reopenDay(req.user, body);
   }
 

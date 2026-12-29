@@ -1,0 +1,87 @@
+{
+  "format": "clinicalos.presets/1",
+  "specialty": "physical medicine",
+  "terms": {
+    "cc": [
+      {"label": "Low back pain", "score": 40},
+      {"label": "Neck pain", "score": 39},
+      {"label": "Shoulder pain", "score": 38},
+      {"label": "Knee pain", "score": 37},
+      {"label": "Weakness of one side of body", "score": 36},
+      {"label": "Pain radiating to leg", "score": 35},
+      {"label": "Stiffness of joint", "score": 34},
+      {"label": "Tingling of limbs", "score": 33},
+      {"label": "Difficulty in walking", "score": 32},
+      {"label": "Heel pain", "score": 31}
+    ],
+    "oe": [
+      {"label": "Restricted range of motion", "score": 40},
+      {"label": "SLR positive", "score": 39},
+      {"label": "Muscle spasm", "score": 38},
+      {"label": "Tenderness", "score": 37},
+      {"label": "Muscle power 4/5", "score": 36},
+      {"label": "Spasticity", "score": 35},
+      {"label": "Muscle wasting", "score": 34},
+      {"label": "Trigger points", "score": 33}
+    ],
+    "dx": [
+      {"label": "Low back pain", "score": 40},
+      {"label": "PLID L4/5", "score": 39},
+      {"label": "Cervical spondylosis", "score": 38},
+      {"label": "Osteoarthritis of knee", "score": 37},
+      {"label": "Frozen shoulder", "score": 36},
+      {"label": "Post-stroke hemiplegia", "score": 35},
+      {"label": "Myofascial pain syndrome", "score": 34},
+      {"label": "Fibromyalgia", "score": 33},
+      {"label": "Plantar fasciitis", "score": 32},
+      {"label": "Carpal tunnel syndrome", "score": 31},
+      {"label": "Tennis elbow", "score": 30},
+      {"label": "Ankylosing spondylitis", "score": 29}
+    ],
+    "inv": [
+      {"label": "X-ray lumbosacral spine B/V", "score": 40},
+      {"label": "X-ray cervical spine B/V", "score": 39},
+      {"label": "X-Ray Knee B/V", "score": 38},
+      {"label": "MRI of L/S Spine", "score": 37},
+      {"label": "NCS & EMG", "score": 36},
+      {"label": "ESR", "score": 35},
+      {"label": "S. uric acid", "score": 34},
+      {"label": "RA factor", "score": 33},
+      {"label": "Vit D (25-OH)", "score": 32},
+      {"label": "RBS", "score": 31}
+    ],
+    "adv": [
+      {"label": "শেখানো ব্যায়াম প্রতিদিন করবেন", "score": 40},
+      {"label": "ভারি জিনিস তুলবেন না", "score": 39},
+      {"label": "শক্ত বিছানায় ঘুমাবেন", "score": 38},
+      {"label": "একটানা অনেকক্ষণ বসে থাকবেন না", "score": 37},
+      {"label": "গরম সেঁক দেবেন", "score": 36},
+      {"label": "ব্যথা বাড়লে ব্যায়াম বন্ধ করে যোগাযোগ করবেন", "score": 35}
+    ],
+    "physio": [
+      {"label": "Short wave diathermy", "score": 40},
+      {"label": "Ultrasound therapy", "score": 39},
+      {"label": "TENS", "score": 38},
+      {"label": "IFT", "score": 37},
+      {"label": "Hot compression", "score": 36},
+      {"label": "Range of motion exercise", "score": 35},
+      {"label": "Stretching exercise", "score": 34},
+      {"label": "Muscle strengthening exercise", "score": 33},
+      {"label": "Lumbar traction", "score": 32},
+      {"label": "Cervical traction", "score": 31},
+      {"label": "Gait training", "score": 30},
+      {"label": "Balance training", "score": 29}
+    ],
+    "plan": [
+      {"label": "Physiotherapy", "score": 40},
+      {"label": "Occupational therapy", "score": 39},
+      {"label": "Trigger point injection", "score": 38},
+      {"label": "Intra-articular injection", "score": 37},
+      {"label": "Lumbar corset", "score": 36},
+      {"label": "Cervical collar", "score": 35},
+      {"label": "Knee brace", "score": 34},
+      {"label": "Walking stick", "score": 33}
+    ]
+  },
+  "groups": []
+}

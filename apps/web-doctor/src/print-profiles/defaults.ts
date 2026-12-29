@@ -94,6 +94,8 @@ export const FIELD_TOKENS: { key: string; label: string; kind: "text" | "image" 
   { key: "chamber.logo", label: "Chamber logo (image)", kind: "image" },
   { key: "rx.date", label: "Prescription date", kind: "text" },
   { key: "rx.verifyCode", label: "Verify code", kind: "text" },
+  { key: "rx.id", label: "Prescription ID", kind: "text" },
+  { key: "rx.qr", label: "QR code (image)", kind: "image" },
 ];
 
 export const MARKERS: { value: ListMarker; label: string }[] = [
@@ -645,6 +647,7 @@ export function normalizeConfig(raw: unknown): PrintProfileConfig {
       sections,
     },
     footer,
+    ...(typeof r.signature === "string" && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(r.signature) ? { signature: r.signature } : {}),
   };
 }
 

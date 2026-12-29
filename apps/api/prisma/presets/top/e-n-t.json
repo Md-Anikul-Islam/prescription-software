@@ -1,0 +1,72 @@
+{
+  "format": "clinicalos.presets/1",
+  "specialty": "e.n.t",
+  "terms": {
+    "cc": [
+      {"label": "Ear pain", "score": 40},
+      {"label": "Ear discharge", "score": 39},
+      {"label": "Hearing loss", "score": 38},
+      {"label": "Tinnitus", "score": 37},
+      {"label": "Vertigo", "score": 36},
+      {"label": "Nasal obstruction", "score": 35},
+      {"label": "Runny nose", "score": 34},
+      {"label": "Sneezing", "score": 33},
+      {"label": "Sore throat", "score": 32},
+      {"label": "Hoarseness of voice", "score": 31},
+      {"label": "Nose bleeding", "score": 30},
+      {"label": "Difficulty in swallowing", "score": 29}
+    ],
+    "oe": [
+      {"label": "Perforated tympanic membrane", "score": 40},
+      {"label": "Congested tympanic membrane", "score": 39},
+      {"label": "Impacted wax", "score": 38},
+      {"label": "Deviated nasal septum", "score": 37},
+      {"label": "Inferior turbinate hypertrophy", "score": 36},
+      {"label": "Enlarged tonsils", "score": 35},
+      {"label": "Congested pharynx", "score": 34},
+      {"label": "Nasal polyp", "score": 33}
+    ],
+    "dx": [
+      {"label": "Acute otitis media", "score": 40},
+      {"label": "Chronic suppurative otitis media", "score": 39},
+      {"label": "Otitis externa", "score": 38},
+      {"label": "Impacted wax", "score": 37},
+      {"label": "Allergic rhinitis", "score": 36},
+      {"label": "Chronic rhinosinusitis", "score": 35},
+      {"label": "Deviated nasal septum", "score": 34},
+      {"label": "Acute tonsillitis", "score": 33},
+      {"label": "Chronic tonsillitis", "score": 32},
+      {"label": "Nasal polyp", "score": 31},
+      {"label": "BPPV", "score": 30},
+      {"label": "Sensorineural hearing loss", "score": 29}
+    ],
+    "inv": [
+      {"label": "Pure tone audiogram", "score": 40},
+      {"label": "Tympanogram", "score": 39},
+      {"label": "Xray PNS (OM view)", "score": 38},
+      {"label": "X-ray nasopharynx lateral view", "score": 37},
+      {"label": "CT scan of PNS", "score": 36},
+      {"label": "Fibre optic laryngoscopy", "score": 35},
+      {"label": "CBC", "score": 34},
+      {"label": "S. IgE", "score": 33}
+    ],
+    "adv": [
+      {"label": "কানে পানি ঢুকতে দেবেন না", "score": 40},
+      {"label": "কান খোঁচাবেন না", "score": 39},
+      {"label": "ধুলাবালি ও ঠান্ডা এড়িয়ে চলুন", "score": 38},
+      {"label": "মাস্ক ব্যবহার করবেন", "score": 37},
+      {"label": "কুসুম গরম লবণ পানি দিয়ে গড়গড়া করবেন", "score": 36}
+    ],
+    "plan": [
+      {"label": "Ear wax removal", "score": 40},
+      {"label": "Aural toileting", "score": 39},
+      {"label": "Tonsillectomy", "score": 38},
+      {"label": "Adenotonsillectomy", "score": 37},
+      {"label": "Septoplasty", "score": 36},
+      {"label": "Tympanoplasty", "score": 35},
+      {"label": "FESS", "score": 34},
+      {"label": "Hearing aid trial", "score": 33}
+    ]
+  },
+  "groups": []
+}

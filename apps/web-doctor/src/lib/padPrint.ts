@@ -9,6 +9,7 @@ import {
 import { loadPadLayoutLocal, type PadLayoutV1 } from "./padLayout";
 import { resolveDefaultProfile } from "../print-profiles/api";
 import { printWithProfile } from "../print-profiles/print";
+import type { ExtraBlock } from "../editor/visit/output";
 import type { DiagramId } from "../editor/sections/specialties/diagrams";
 
 type PadCtx = {
@@ -24,6 +25,8 @@ type PadCtx = {
   diagrams?: DiagramId[];
   /** Oncology treatment lines; `line` is also in the advice text, for readers without this heading. */
   treatment?: { line: string; head: string; items: string[] }[];
+  /** Glasses, physiotherapy and diet chart; `lines` are also in the advice text, for readers without these headings. */
+  extras?: ExtraBlock[];
   investigations?: string | string[];
   labs?: Array<{
     name?: string | null;
@@ -210,6 +213,7 @@ export function buildPayload(ctx: PadCtx) {
       onExamination: onExamination || "",
       diagrams: ctx.diagrams ?? [],
       treatment: ctx.treatment ?? [],
+      extras: ctx.extras ?? [],
       custom: ctx.custom ?? {},
       investigations,
       advice: advice || "",

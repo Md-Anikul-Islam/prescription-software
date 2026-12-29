@@ -1,0 +1,70 @@
+{
+  "format": "clinicalos.presets/1",
+  "specialty": "nutritionist",
+  "terms": {
+    "cc": [
+      {"label": "Weight gain", "score": 40},
+      {"label": "Weight loss", "score": 39},
+      {"label": "Loss of appetite", "score": 38},
+      {"label": "Weakness", "score": 37},
+      {"label": "Constipation", "score": 36},
+      {"label": "Bloating", "score": 35},
+      {"label": "Hair fall", "score": 34},
+      {"label": "Poor weight gain (child)", "score": 33},
+      {"label": "Diet advice for diabetes", "score": 32},
+      {"label": "Diet advice in pregnancy", "score": 31}
+    ],
+    "oe": [
+      {"label": "Overweight", "score": 40},
+      {"label": "Underweight", "score": 39},
+      {"label": "Central obesity", "score": 38},
+      {"label": "Pallor", "score": 37},
+      {"label": "Muscle wasting", "score": 36},
+      {"label": "Dry skin", "score": 35},
+      {"label": "Waist circumference increased", "score": 34}
+    ],
+    "dx": [
+      {"label": "Obesity", "score": 40},
+      {"label": "Overweight", "score": 39},
+      {"label": "Underweight", "score": 38},
+      {"label": "Protein energy malnutrition", "score": 37},
+      {"label": "Type 2 diabetes mellitus", "score": 36},
+      {"label": "Dyslipidaemia", "score": 35},
+      {"label": "Iron deficiency anaemia", "score": 34},
+      {"label": "Vitamin D deficiency", "score": 33},
+      {"label": "Hyperuricaemia", "score": 32},
+      {"label": "Fatty liver disease", "score": 31},
+      {"label": "Polycystic Ovarian Syndrome", "score": 30},
+      {"label": "Food intolerance", "score": 29}
+    ],
+    "inv": [
+      {"label": "CBC", "score": 40},
+      {"label": "FBS", "score": 39},
+      {"label": "HbA1c", "score": 38},
+      {"label": "Lipid profile", "score": 37},
+      {"label": "S. creatinine", "score": 36},
+      {"label": "S. uric acid", "score": 35},
+      {"label": "S. albumin", "score": 34},
+      {"label": "Vit D (25-OH)", "score": 33},
+      {"label": "S. TSH", "score": 32},
+      {"label": "SGPT", "score": 31},
+      {"label": "S. ferritin", "score": 30},
+      {"label": "Body composition analysis", "score": 29}
+    ],
+    "adv": [
+      {"label": "চিনি, মিষ্টি ও কোমল পানীয় পরিহার করুন", "score": 40},
+      {"label": "সময়মতো খাবার খাবেন, কোনো বেলা বাদ দেবেন না", "score": 39},
+      {"label": "প্রতিদিন শাকসবজি ও ফল খাবেন", "score": 38},
+      {"label": "ভাজা ও ফাস্ট ফুড পরিহার করুন", "score": 37},
+      {"label": "প্রতিদিন ৮ থেকে ১০ গ্লাস পানি পান করুন", "score": 36},
+      {"label": "প্রতিদিন অন্তত ৩০ মিনিট হাঁটবেন", "score": 35}
+    ],
+    "plan": [
+      {"label": "Weight monitoring", "score": 40},
+      {"label": "Food diary", "score": 39},
+      {"label": "Blood sugar chart", "score": 38},
+      {"label": "Refer to endocrinologist", "score": 37}
+    ]
+  },
+  "groups": []
+}

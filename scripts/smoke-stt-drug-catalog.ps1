@@ -32,9 +32,13 @@ try {
 if ($OfflineOnly) { exit 0 }
 
 $base = "http://127.0.0.1:$Port"
-try {
-  $h = Invoke-RestMethod -Uri "$base/health" -TimeoutSec 3
-} catch {
+$h = $null
+try { $h = Invoke-RestMethod -Uri "$base/health" -TimeoutSec 3 } catch {}
+if ($h.engine -ne "faster-whisper" -and $Port -eq 8765) {
+  $base = "http://127.0.0.1:18765"
+  try { $h = Invoke-RestMethod -Uri "$base/health" -TimeoutSec 3 } catch { $h = $null }
+}
+if ($h.engine -ne "faster-whisper") {
   Write-Host "Sidecar not up on :$Port — offline lexicon PASS only."
   exit 0
 }
@@ -48,4 +52,12 @@ if ($r.text -notmatch "Fexo" -or $r.text -notmatch "Seclo") {
   exit 1
 }
 Write-Host "PASS live /repair"
+$body = @{ text = "Tablet faxo 120 mg." } | ConvertTo-Json
+$r = Invoke-RestMethod -Method Post -Uri "$base/interpret" -Body $body -ContentType "application/json" -TimeoutSec 60
+Write-Host ("interpret => {0} (ollama={1})" -f $r.text, $r.llm)
+if ($r.text -ne "Fexo") {
+  Write-Host "FAIL live /interpret"
+  exit 1
+}
+Write-Host "PASS live /interpret"
 exit 0

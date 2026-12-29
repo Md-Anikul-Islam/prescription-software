@@ -19,8 +19,9 @@ import {
   localDbSetOutbox,
 } from "./local-db";
 import { ensureDataDirs, resolveUiRoot } from "./paths";
+import { getSessionToken, setSessionToken } from "./session-token";
 import { ensureLocalLlm, getLocalLlmStatus, localLlmAsk } from "./llm-local";
-import { dictateOnceDesktop, localDictateStatus, stopLocalDictate } from "./speech";
+import { dictateOnceDesktop, localDictateStatus, stopDesktopDictate } from "./speech";
 import { getLocalSttStatus } from "./speech-local";
 import { checkForUpdates, getUpdateState } from "./updater";
 
@@ -177,6 +178,11 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null, entry
     };
   });
 
+  ipcMain.handle(IpcChannels.SESSION_TOKEN_GET, async (_event, name: string) => getSessionToken(name));
+  ipcMain.handle(IpcChannels.SESSION_TOKEN_SET, async (_event, name: string, token: string | null) =>
+    setSessionToken(name, token)
+  );
+
   ipcMain.handle(IpcChannels.UPDATE_STATUS, async () => getUpdateState());
   ipcMain.handle(IpcChannels.UPDATE_CHECK, async () => checkForUpdates(true));
 
@@ -191,7 +197,7 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null, entry
   );
 
   ipcMain.handle(IpcChannels.DICTATE_STOP, async () => {
-    await stopLocalDictate();
+    await stopDesktopDictate();
     return { ok: true };
   });
 

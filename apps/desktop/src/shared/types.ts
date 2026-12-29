@@ -66,6 +66,9 @@ export interface ClinicalOSDesktopApi {
   localDbGetOutbox: () => Promise<LocalOutboxItem[]>;
   localDbSetOutbox: (items: LocalOutboxItem[]) => Promise<void>;
   localDbInfo: () => Promise<LocalDbInfo>;
+  /** What keeps an app signed in, encrypted by the operating system. null = none / forget it. */
+  sessionTokenGet: (app: string) => Promise<string | null>;
+  sessionTokenSet: (app: string, token: string | null) => Promise<void>;
   getUpdateStatus: () => Promise<{
     status: string;
     message: string;

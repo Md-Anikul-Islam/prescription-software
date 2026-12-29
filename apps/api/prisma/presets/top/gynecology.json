@@ -1,0 +1,71 @@
+{
+  "format": "clinicalos.presets/1",
+  "specialty": "gynecology",
+  "terms": {
+    "cc": [
+      {"label": "Lower abdominal pain", "score": 40},
+      {"label": "Per vaginal discharge", "score": 39},
+      {"label": "Irregular menstruation", "score": 38},
+      {"label": "Heavy menstrual bleeding", "score": 37},
+      {"label": "Amenorrhoea", "score": 36},
+      {"label": "Painful menstruation", "score": 35},
+      {"label": "Pregnancy check-up", "score": 34},
+      {"label": "Inability to conceive", "score": 33},
+      {"label": "Something coming down per vagina", "score": 32},
+      {"label": "Itching of vulva", "score": 31}
+    ],
+    "oe": [
+      {"label": "Pallor", "score": 40},
+      {"label": "Lower abdominal tenderness", "score": 39},
+      {"label": "Uterus bulky", "score": 38},
+      {"label": "Adnexal tenderness", "score": 37},
+      {"label": "Cervical erosion", "score": 36},
+      {"label": "Cervix healthy", "score": 35},
+      {"label": "Pelvic mass", "score": 34}
+    ],
+    "dx": [
+      {"label": "Normal pregnancy", "score": 40},
+      {"label": "Pelvic inflammatory disease", "score": 39},
+      {"label": "Polycystic Ovarian Syndrome", "score": 38},
+      {"label": "Uterine fibroid", "score": 37},
+      {"label": "Abnormal uterine bleeding", "score": 36},
+      {"label": "Dysmenorrhoea", "score": 35},
+      {"label": "Vaginal candidiasis", "score": 34},
+      {"label": "Primary subfertility", "score": 33},
+      {"label": "Ovarian cyst", "score": 32},
+      {"label": "Endometriosis", "score": 31},
+      {"label": "Uterine prolapse", "score": 30},
+      {"label": "Anaemia in pregnancy", "score": 29}
+    ],
+    "inv": [
+      {"label": "USG - Pregnancy Profile", "score": 40},
+      {"label": "USG - Lower Abdomen", "score": 39},
+      {"label": "Urine for pregnancy test", "score": 38},
+      {"label": "CBC", "score": 37},
+      {"label": "Blood Grouping & Rh Factor", "score": 36},
+      {"label": "Urine R/M/E", "score": 35},
+      {"label": "S. TSH", "score": 34},
+      {"label": "OGTT", "score": 33},
+      {"label": "VIA test", "score": 32},
+      {"label": "High vaginal swab C/S", "score": 31},
+      {"label": "FSH & LH", "score": 30}
+    ],
+    "adv": [
+      {"label": "নিয়মিত আয়রন ও ক্যালসিয়াম খাবেন", "score": 40},
+      {"label": "গর্ভকালীন নিয়মিত চেকআপে আসবেন", "score": 39},
+      {"label": "ভারি কাজ করবেন না", "score": 38},
+      {"label": "পরিষ্কার-পরিচ্ছন্ন থাকবেন", "score": 37},
+      {"label": "রক্ত গেলে, তীব্র পেট ব্যথা হলে বা বাচ্চার নড়াচড়া কমলে দ্রুত হাসপাতালে আসবেন", "score": 36}
+    ],
+    "plan": [
+      {"label": "Normal vaginal delivery", "score": 40},
+      {"label": "Caesarean section", "score": 39},
+      {"label": "D&C", "score": 38},
+      {"label": "Hysterectomy", "score": 37},
+      {"label": "Laparoscopy", "score": 36},
+      {"label": "Pap smear", "score": 35},
+      {"label": "Family planning counselling", "score": 34}
+    ]
+  },
+  "groups": []
+}

@@ -15,10 +15,14 @@
  * by score, then the rest by match and platform boost (medicineOrder.ts).
  */
 
+import type { PresetGroupItem } from "../groups/apply";
+import type { Blocker } from "./blockRules";
+import { termDetails, type TermDetails } from "./clinicalRules";
 import { ownScore, type MedicineRow } from "./medicineDb";
+import { specialtyMedicines, specialtyTier } from "./specialtyFamily";
 import { activeBinds, isBoundProduct, orderMedicines, type Bind } from "./medicineOrder";
 
-export type TermSection = "cc" | "hx" | "oe" | "inv" | "dx" | "plan" | "physio" | "adv" | "fu" | "rxnote" | "sheet";
+export type TermSection = "cc" | "hx" | "oe" | "inv" | "dx" | "plan" | "physio" | "diet" | "adv" | "fu" | "rxnote" | "sheet";
 
 export type CatalogTerm = {
   id: string;
@@ -33,18 +37,23 @@ export type CatalogTerm = {
   meta?: Record<string, unknown>;
   /** 2 = doctor's specialty, 1 = general lists or all specialties, 0 = other. */
   tier: number;
+  /** Order in an empty box: the field's scored terms, the field's own words, general scored terms, then the rest (0). */
+  quick: number;
   /** Lower-case label, for match tiers. */
   key: string;
   /** Lower-case label + Bangla + code, for word matching. */
   hay: string;
 };
 
+/** Term sections, plus medicine groups and whole-prescription templates. */
+export type CatalogGroupSection = TermSection | "rx" | "all";
+
 export type CatalogGroup = {
   id: string;
-  section: TermSection;
+  section: CatalogGroupSection;
   specialty: string;
   name: string;
-  items: { label: string; labelBn?: string }[];
+  items: PresetGroupItem[];
   score: number;
   tier: number;
 };
@@ -67,8 +76,6 @@ export type CatalogMedicine = {
 
 type TermsBody = { version: string; columns: string[]; terms: unknown[][]; groups: Omit<CatalogGroup, "tier">[] };
 
-/** Lists every doctor sees as their own field's neighbours. */
-const GENERAL = new Set(["", "generalphysician", "general", "medicine", "internalmedicine", "other"]);
 /**
  * History presets came from DigitalRx's medical history (DM, HTN, CKD…) and
  * carry no type: they are past medical history. "Notes" was DigitalRx's
@@ -77,15 +84,8 @@ const GENERAL = new Set(["", "generalphysician", "general", "medicine", "interna
 const HX_UNTYPED = "medical";
 const HX_NOT_TERMS = new Set(["notes"]);
 
-const letters = (s: string) => s.toLowerCase().replace(/[^a-z]/g, "");
-
-/** 2 own, 1 general, 0 other. */
-export function specialtyTier(doctorSpecialty: string, termSpecialty: string): number {
-  const d = letters(doctorSpecialty);
-  const t = letters(termSpecialty);
-  if (d && t && (d === t || (GENERAL.has(d) && GENERAL.has(t)))) return 2;
-  return GENERAL.has(t) ? 1 : 0;
-}
+/** Up to this score a preset only came with an imported list; nobody ranked it. */
+const LIST_SCORE = 3;
 
 const byRank = (a: { tier: number; score: number; key?: string; label?: string }, b: typeof a) =>
   b.tier - a.tier || b.score - a.score || (a.key ?? a.label ?? "").length - (b.key ?? b.label ?? "").length || (a.key ?? "").localeCompare(b.key ?? "");
@@ -94,17 +94,24 @@ export class CatalogIndex {
   readonly termsVersion: string;
   /** Per section, best copy of each label, sorted by rank (no query). */
   private bySection = new Map<TermSection, CatalogTerm[]>();
+  /** Terms with admin details, by section and label. */
+  private details = new Map<string, TermDetails>();
   private groups: CatalogGroup[] = [];
   private meds: CatalogMedicine[] = [];
+  private own: CatalogMedicine[] | null = null;
   readonly termCount: number;
 
-  constructor(terms: TermsBody | null, meds: MedicineRow[] | null, doctorSpecialty: string) {
+  constructor(terms: TermsBody | null, meds: MedicineRow[] | null, private readonly doctorSpecialty: string) {
     this.termsVersion = terms?.version ?? "";
     let n = 0;
     if (terms) {
       const col = (name: string) => terms.columns.indexOf(name);
       const [cId, cSec, cSpec, cLabel, cBn, cCode, cSub, cScore, cMeta] = ["id", "section", "specialty", "label", "labelBn", "code", "subType", "score", "meta"].map(col);
       const best = new Map<string, CatalogTerm>();
+      const tiers = new Map<string, number>();
+      const tierOf = (s: string) => tiers.get(s) ?? tiers.set(s, specialtyTier(doctorSpecialty, s)).get(s)!;
+      // Every pack carries the same common list at a low score, so a doctor's own copy says little by itself.
+      const shared = new Set<string>();
       for (const r of terms.terms) {
         const label = String(r[cLabel] ?? "");
         if (!label) continue;
@@ -123,21 +130,37 @@ export class CatalogIndex {
           ...(subType ? { subType } : {}),
           ...(r[cMeta] && typeof r[cMeta] === "object" ? { meta: r[cMeta] as Record<string, unknown> } : {}),
           score: Number(r[cScore]) || 0,
-          tier: specialtyTier(doctorSpecialty, specialty),
+          tier: tierOf(specialty),
+          quick: 0,
           key,
           hay: `${key} ${String(r[cBn] ?? "").toLowerCase()} ${String(r[cCode] ?? "").toLowerCase()}`,
         };
+        if (t.meta?.synonyms) t.hay += ` ${termDetails(t.meta).synonyms.join(" ").toLowerCase()}`;
         // Sheet lists stay separate per list.
         const k = `${section}|${t.subType ?? ""}|${key}`;
+        if (t.tier < 2) shared.add(k);
         const prev = best.get(k);
+        t.quick = Math.max(prev?.quick ?? 0, t.tier && t.score > LIST_SCORE ? t.tier * 1000 + t.score : 0);
         if (!prev || byRank(t, prev) < 0) best.set(k, t);
+        else prev.quick = t.quick;
       }
-      for (const t of best.values()) {
+      for (const [k, t] of best) {
+        if (t.tier === 2 && !shared.has(k)) t.quick ||= 1500;
         const list = this.bySection.get(t.section) ?? this.bySection.set(t.section, []).get(t.section)!;
         list.push(t);
         n++;
       }
-      for (const list of this.bySection.values()) list.sort(byRank);
+      for (const list of this.bySection.values()) {
+        list.sort(byRank);
+        // The best-ranked copy of a label gives its details.
+        const seen = new Set<string>();
+        for (const t of list) {
+          const k = `${t.section}|${t.key.trim()}`;
+          if (seen.has(k)) continue;
+          seen.add(k);
+          if (t.meta) this.details.set(k, termDetails(t.meta));
+        }
+      }
       this.groups = (terms.groups ?? [])
         .map((g) => ({ ...g, tier: specialtyTier(doctorSpecialty, g.specialty) }))
         .sort((a, b) => b.tier - a.tier || b.score - a.score || a.name.localeCompare(b.name));
@@ -172,6 +195,11 @@ export class CatalogIndex {
     return this.meds.length;
   }
 
+  /** Has terms here (of this sub-type, when given), from any specialty. */
+  hasIn(sections: TermSection[], subType?: string): boolean {
+    return this.pool(sections, subType).some((l) => l.length > 0);
+  }
+
   sectionCount(section: TermSection): number {
     return this.bySection.get(section)?.length ?? 0;
   }
@@ -185,9 +213,9 @@ export class CatalogIndex {
 
   /** Best-ranked terms with no query (the section's quick picks). */
   top(sections: TermSection[], limit = 25, subType?: string): CatalogTerm[] {
-    const lists = this.pool(sections, subType);
-    if (lists.length === 1) return lists[0].slice(0, limit);
-    return lists.flatMap((l) => l.slice(0, limit)).sort(byRank).slice(0, limit);
+    const all = this.pool(sections, subType).flat();
+    // Another specialty's terms are found by typing; they are not suggestions.
+    return all.filter((t) => t.tier > 0 || t.section === "sheet").sort((a, b) => b.quick - a.quick || byRank(a, b)).slice(0, limit);
   }
 
   /** Terms matching every typed word, best first. */
@@ -199,7 +227,7 @@ export class CatalogIndex {
     for (const list of this.pool(sections, subType)) {
       for (const t of list) {
         if (!words.every((w) => t.hay.includes(w))) continue;
-        const m = t.key === q ? 0 : t.key.startsWith(q) ? 1 : t.key.split(/[\s/(,-]+/).some((w) => w.startsWith(words[0])) ? 2 : 3;
+        const m = t.key === q ? 0 : t.key.startsWith(q) || (t.meta?.synonyms && termDetails(t.meta).synonyms.some((s) => s.toLowerCase() === q)) ? 1 : t.key.split(/[\s/(,-]+/).some((w) => w.startsWith(words[0])) ? 2 : 3;
         hits.push({ t, m });
       }
     }
@@ -207,14 +235,19 @@ export class CatalogIndex {
     return hits.slice(0, limit).map((h) => h.t);
   }
 
-  groupsFor(section: TermSection, limit = 20): CatalogGroup[] {
+  /** The admin's details for a preset term with this label. */
+  detailsFor(section: TermSection, label: string): TermDetails | undefined {
+    return this.details.get(`${section}|${label.trim().toLowerCase()}`);
+  }
+
+  groupsFor(section: CatalogGroupSection, limit = 20): CatalogGroup[] {
     return this.groups.filter((g) => g.section === section).slice(0, limit);
   }
 
   /** Medicines matching the query: brand exact, brand starts, generic starts, word starts; contains only from 4 letters so "ace" is not every Paracetamol. */
-  searchMedicines(query: string, limit = 50, blocklist: string[] = [], binds: Bind[] = []): CatalogMedicine[] {
+  searchMedicines(query: string, limit = 50, block?: Blocker, binds: Bind[] = []): CatalogMedicine[] {
     const q = query.trim().toLowerCase();
-    if (!q || blocklist.some((b) => b && q.includes(b.toLowerCase()))) return [];
+    if (!q || block?.blocksQuery(q)) return [];
     const hits: { m: CatalogMedicine; t: number }[] = [];
     const wordStart = (s: string) => s.split(/[\s+\-/]+/).some((w) => w.startsWith(q));
     for (const m of this.meds) {
@@ -239,6 +272,7 @@ export class CatalogIndex {
     const out: CatalogMedicine[] = [];
     const ordered = orderMedicines(hits.map((h) => h.m), q, { sponsored: (m) => sponsored.has(m), own: ownScore });
     for (const m of ordered) {
+      if (block?.blocks(m)) continue;
       const k = `${m.b}|${m.form.toLowerCase()}|${m.strength.toLowerCase()}`;
       if (seen.has(k)) continue;
       seen.add(k);
@@ -248,14 +282,16 @@ export class CatalogIndex {
     return out;
   }
 
-  /** Platform-boosted medicines (admin score), for an empty search box. One chip per brand + form + strength. */
-  topMedicines(limit = 25): CatalogMedicine[] {
+  /** For an empty search box: medicines the doctor's field usually writes, then platform-boosted ones (admin score). One chip per brand + form + strength. */
+  topMedicines(limit = 25, block?: Blocker): CatalogMedicine[] {
     const seen = new Set<string>();
     const out: CatalogMedicine[] = [];
+    const own = (this.own ??= specialtyMedicines(this.meds, this.doctorSpecialty, 40)).filter((m) => !block?.blocks(m)).slice(0, limit);
     const ranked = this.meds
       .filter((m) => m.boost > 0 || m.rank < 1000)
       .sort((a, b) => b.boost - a.boost || a.rank - b.rank || formOrder(a.form) - formOrder(b.form));
-    for (const m of ranked) {
+    for (const m of [...own, ...ranked]) {
+      if (block?.blocks(m)) continue;
       const k = `${m.b}|${m.form.toLowerCase()}|${m.strength.toLowerCase()}`;
       if (seen.has(k)) continue;
       seen.add(k);
@@ -269,24 +305,30 @@ export class CatalogIndex {
 
   /** Generics with the most brands on the market: a fair "commonly prescribed" guess when there is no score yet. */
   commonGenerics(limit = 25): { generic: string; brands: number }[] {
-    if (!this.generics) {
-      const brands = new Map<string, { generic: string; set: Set<string> }>();
-      for (const m of this.meds) {
-        if (!m.g) continue;
-        const e = brands.get(m.g) ?? brands.set(m.g, { generic: m.generic, set: new Set() }).get(m.g)!;
-        e.set.add(m.b);
-      }
-      this.generics = [...brands.values()]
-        .map((e) => ({ generic: e.generic, brands: e.set.size }))
-        .sort((a, b) => b.brands - a.brands || a.generic.localeCompare(b.generic));
-    }
+    this.generics ??= this.countGenerics();
     return this.generics.slice(0, limit);
   }
 
+  private allowed: { block: Blocker; list: { generic: string; brands: number }[] } | null = null;
+
+  private countGenerics(block?: Blocker): { generic: string; brands: number }[] {
+    const brands = new Map<string, { generic: string; set: Set<string> }>();
+    for (const m of this.meds) {
+      if (!m.g || block?.blocks(m)) continue;
+      const e = brands.get(m.g) ?? brands.set(m.g, { generic: m.generic, set: new Set() }).get(m.g)!;
+      e.set.add(m.b);
+    }
+    return [...brands.values()]
+      .map((e) => ({ generic: e.generic, brands: e.set.size }))
+      .sort((a, b) => b.brands - a.brands || a.generic.localeCompare(b.generic));
+  }
+
   /** Generics whose name matches the query (starts-with first), most brands first. Empty query = all. */
-  findGenerics(query: string, limit = 25): { generic: string; brands: number }[] {
-    const all = this.commonGenerics(Number.MAX_SAFE_INTEGER);
+  findGenerics(query: string, limit = 25, block?: Blocker): { generic: string; brands: number }[] {
+    if (block && this.allowed?.block !== block) this.allowed = { block, list: this.countGenerics(block) };
     const q = query.trim().toLowerCase();
+    if (block?.blocksQuery(q)) return [];
+    const all = block ? this.allowed!.list : this.commonGenerics(Number.MAX_SAFE_INTEGER);
     if (!q) return all.slice(0, limit);
     const starts: typeof all = [];
     const has: typeof all = [];
@@ -299,11 +341,11 @@ export class CatalogIndex {
   }
 
   /** Every medicine of one generic: this doctor's own by score, then best-ranked (one row per brand + form + strength). */
-  medicinesForGeneric(generic: string, limit = 50): CatalogMedicine[] {
+  medicinesForGeneric(generic: string, limit = 50, block?: Blocker): CatalogMedicine[] {
     const g = generic.trim().toLowerCase();
     const seen = new Set<string>();
     return this.meds
-      .filter((m) => m.g === g)
+      .filter((m) => m.g === g && !block?.blocks(m))
       .map((m) => ({ m, own: ownScore(m) }))
       .sort((x, y) => y.own - x.own || y.m.boost - x.m.boost || x.m.rank - y.m.rank || formOrder(x.m.form) - formOrder(y.m.form) || x.m.b.localeCompare(y.m.b))
       .map((x) => x.m)
@@ -316,8 +358,14 @@ export class CatalogIndex {
       .slice(0, limit);
   }
 
+  private byId: Map<string, CatalogMedicine> | null = null;
+
   medicineById(id: string): CatalogMedicine | undefined {
-    return this.meds.find((m) => m.id === id);
+    return (this.byId ??= new Map(this.meds.map((m) => [m.id, m]))).get(id);
+  }
+
+  allMedicines(): readonly CatalogMedicine[] {
+    return this.meds;
   }
 }
 

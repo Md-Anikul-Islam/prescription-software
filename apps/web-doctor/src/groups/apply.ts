@@ -13,16 +13,33 @@
  * values stay). Picking lets the doctor untick items before applying.
  */
 
-import type { AdvItem, CcItem, DxItem, FuContent, HxItem, InvItem, OeFinding, PlanItem, RxContentV2, RxLine } from "../editor/content";
-
+import type { AdvItem, CcItem, DxItem, DietItem, FuContent, HxItem, InvItem, OeFinding, PhysioItem, PlanItem, RxContentV2, RxLine } from "../editor/content";
+import { MEALS, newDietItem } from "../editor/sections/dietChart/model.ts";
+import { isTopical, joinSlots, parseDuration, parseSlots, timesDailyBn } from "../editor/sections/medicine/dose.ts";
+import { normalizeForm, unitForForm } from "../editor/sections/medicine/forms.ts";
 import { SPECIALTY_FORMS } from "../editor/sections/specialties/forms/index.ts";
+import type { SectionKey } from "../editor/sections/types";
 
-export type SectionKey = "cc" | "hx" | "oe" | "inv" | "dx" | "rx" | "plan" | "adv" | "fu";
+export type { SectionKey };
 export type GroupSection = SectionKey | "all";
 export type GroupContent = Partial<Omit<RxContentV2, "schemaVersion" | "groupsApplied">>;
+/** A platform group line: a label, or a medicine / advice / follow-up extra. */
+export type PresetGroupItem = {
+  label: string;
+  labelBn?: string;
+  kind?: "term" | "med" | "adv" | "fu";
+  section?: string;
+  medicineId?: string;
+  brand?: string;
+  generic?: string;
+  form?: string;
+  strength?: string;
+  dose?: string;
+  duration?: string;
+};
 
 /** The list sections, in pad order (O/E lists its findings). */
-export const LIST_KEYS = ["cc", "hx", "oe", "inv", "dx", "rx", "plan", "adv"] as const;
+export const LIST_KEYS = ["cc", "hx", "oe", "inv", "dx", "rx", "physio", "diet", "plan", "adv"] as const;
 export type ListKey = (typeof LIST_KEYS)[number];
 
 /** Content keys a group of each section fills (mirrors the server). */
@@ -33,12 +50,16 @@ export const FILLS: Record<SectionKey, (keyof GroupContent)[]> = {
   inv: ["inv"],
   dx: ["dx"],
   rx: ["rx", "adv", "fu"],
+  // Glasses are one patient's: nothing to keep in a group.
+  glass: [],
+  physio: ["physio"],
+  diet: ["diet"],
   plan: ["plan"],
   adv: ["adv"],
   fu: ["fu"],
 };
 
-const TEMPLATE_KEYS: (keyof GroupContent)[] = ["cc", "hx", "oe", "inv", "dx", "rx", "plan", "adv", "fu", "custom", "specialty"];
+const TEMPLATE_KEYS: (keyof GroupContent)[] = ["cc", "hx", "oe", "inv", "dx", "rx", "physio", "diet", "plan", "adv", "fu", "custom", "specialty"];
 
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 const same = (a?: string, b?: string) => (a ?? "").trim().toLowerCase() === (b ?? "").trim().toLowerCase();
@@ -64,6 +85,8 @@ const SECTION_LABEL: Record<string, string> = {
   inv: "Investigation",
   dx: "Diagnosis",
   rx: "Rx",
+  physio: "Physiotherapy",
+  diet: "Diet chart",
   plan: "Treatment plan",
   adv: "Advice",
   fu: "Follow-up",
@@ -75,6 +98,10 @@ function itemText(key: ListKey, it: unknown): string {
   if (key === "rx") {
     const l = it as RxLine;
     return [l.brand, l.strength, l.dose && `· ${l.dose}`, l.duration && `· ${l.duration}`].filter(Boolean).join(" ");
+  }
+  if (key === "diet") {
+    const d = it as DietItem;
+    return [`${MEALS.find((m) => m.key === d.meal)?.label ?? d.meal}: ${d.label}`, d.amount, d.unit].filter(Boolean).join(" ");
   }
   const o = it as { label: string; value?: string; labelBn?: string };
   return o.value ? `${o.label}: ${o.value}` : o.label;
@@ -183,12 +210,60 @@ export function contentForGroup(rx: RxContentV2, section: GroupSection, opts: { 
 }
 
 // ---------------------------------------------------------------------------
-// From a platform preset group (labels only) to content
+// From a platform preset group to content
 // ---------------------------------------------------------------------------
 
-/** Platform groups list labels; each section turns a label into its own item. */
-export function contentFromLabels(section: SectionKey, items: { label: string; labelBn?: string }[]): GroupContent {
-  const labels = items.map((i) => ({ label: i.label.trim(), labelBn: i.labelBn })).filter((i) => i.label);
+const isMed = (i: PresetGroupItem) => i.kind === "med" || !!i.brand;
+
+/** "5 days" → 5d; free text stays as written. */
+function groupDuration(text: string): string {
+  const t = text.trim();
+  if (parseDuration(t)) return t.toLowerCase().replace(/\s+/g, "");
+  if (/^cont(inue|inued)?$/i.test(t)) return "cont";
+  const m = /^(\d+)\s*(day|week|month)s?$/i.exec(t);
+  return m ? `${m[1]}${m[2][0].toLowerCase()}` : t;
+}
+
+/** A medicine line the admin wrote into a group, in the pad's own form, unit and duration. */
+function medLine(i: PresetGroupItem): RxLine {
+  const form = normalizeForm(i.form ?? "");
+  const raw = (i.dose ?? "").trim();
+  const slots = parseSlots(raw);
+  let dose = slots ? joinSlots(slots) : raw;
+  let unit = raw && !slots ? "" : unitForForm(form);
+  if (isTopical(form)) {
+    unit = "";
+    if (slots && dose) dose = timesDailyBn(slots.length === 1 ? Number(slots[0]) || 1 : slots.filter((x) => x !== "0").length);
+  }
+  return {
+    ...(i.medicineId ? { medicineId: i.medicineId } : {}),
+    brand: (i.brand || i.label).trim(),
+    generic: (i.generic ?? "").trim(),
+    form,
+    strength: (i.strength ?? "").trim(),
+    dose,
+    unit,
+    timing: "after_food",
+    duration: groupDuration(i.duration ?? ""),
+    doseSource: "group",
+    confirmed: !!dose,
+  };
+}
+
+const advOf = (i: PresetGroupItem): AdvItem => (i.labelBn && i.labelBn !== i.label ? { label: i.label, labelBn: i.labelBn } : { label: i.label });
+
+/** A platform diet line names its meal: "Lunch: Rice". Without one it goes to breakfast, for the doctor to move. */
+function dietOf(i: PresetGroupItem): DietItem {
+  const meal = MEALS.find((m) => i.label.toLowerCase().startsWith(`${m.label.toLowerCase()}:`));
+  const label = meal ? i.label.slice(meal.label.length + 1).trim() : i.label;
+  const { key, time } = meal ?? MEALS[1];
+  return newDietItem(key, time, { label, labelBn: i.labelBn });
+}
+
+/** Platform groups: labels, or for a medicine group medicine lines with advice and follow-up. */
+export function contentFromLabels(section: SectionKey, items: PresetGroupItem[]): GroupContent {
+  const all = items.map((i) => ({ ...i, label: (i.label ?? "").trim() || (i.brand ?? "").trim() })).filter((i) => i.label);
+  const labels = all.filter((i) => !isMed(i));
   switch (section) {
     case "cc":
       return { cc: labels.map((i): CcItem => ({ label: i.label })) };
@@ -200,15 +275,41 @@ export function contentFromLabels(section: SectionKey, items: { label: string; l
       return { inv: labels.map((i): InvItem => ({ label: i.label, mode: "advised" })) };
     case "dx":
       return { dx: labels.map((i): DxItem => ({ label: i.label, status: "confirmed" })) };
+    case "glass":
+      return {};
+    case "physio":
+      return { physio: labels.map((i): PhysioItem => ({ label: i.label })) };
+    case "diet":
+      return { diet: labels.map(dietOf) };
     case "plan":
       return { plan: labels.map((i): PlanItem => ({ label: i.label })) };
     case "adv":
-      return { adv: labels.map((i): AdvItem => (i.labelBn && i.labelBn !== i.label ? { label: i.label, labelBn: i.labelBn } : { label: i.label })) };
+      return { adv: labels.map(advOf) };
     case "fu":
       return { fu: { texts: labels.map((i) => i.label) } };
-    case "rx":
-      return {};
+    case "rx": {
+      // Without a generic the allergy and same-generic checks cannot see it.
+      const rx = all.filter((i) => isMed(i) && (i.generic ?? "").trim()).map(medLine);
+      const adv = labels.filter((i) => i.kind === "adv").map(advOf);
+      const texts = labels.filter((i) => i.kind === "fu").map((i) => i.label);
+      return { ...(rx.length ? { rx } : {}), ...(adv.length ? { adv } : {}), ...(texts.length ? { fu: { texts } } : {}) };
+    }
   }
+}
+
+/** A whole-prescription template: each line names the section it belongs to. */
+export function contentFromTemplate(items: PresetGroupItem[]): GroupContent {
+  const out: GroupContent = {};
+  const by = new Map<SectionKey, PresetGroupItem[]>();
+  for (const it of items) {
+    const section = (isMed(it) ? "rx" : it.kind === "adv" || it.kind === "fu" ? it.kind : it.section ?? "") as SectionKey;
+    if (!Object.keys(FILLS).includes(section) || (section === "rx" && !isMed(it))) continue;
+    const list = by.get(section) ?? [];
+    list.push(it);
+    by.set(section, list);
+  }
+  for (const [section, list] of by) Object.assign(out, contentFromLabels(section, list));
+  return out;
 }
 
 // ---------------------------------------------------------------------------
@@ -216,11 +317,12 @@ export function contentFromLabels(section: SectionKey, items: { label: string; l
 // ---------------------------------------------------------------------------
 
 function isDup(key: ListKey, list: unknown[], it: unknown): boolean {
-  const x = it as { label?: string; brand?: string; strength?: string; subType?: string };
+  const x = it as { label?: string; brand?: string; strength?: string; subType?: string; meal?: string };
   return list.some((raw) => {
     const y = raw as typeof x;
     if (key === "rx") return same(y.brand, x.brand) && same(y.strength, x.strength);
     if (key === "hx") return same(y.label, x.label) && y.subType === x.subType;
+    if (key === "diet") return same(y.label, x.label) && y.meal === x.meal;
     return same(y.label, x.label);
   });
 }
@@ -229,7 +331,7 @@ export type ApplyResult = { content: RxContentV2; added: number };
 
 /** Empties one section, or (for "all") every section but this visit's vitals and report values. */
 function clearFor(c: RxContentV2, replace: GroupSection) {
-  const keys: ListKey[] = replace === "all" ? [...LIST_KEYS] : replace === "fu" ? [] : [replace];
+  const keys: ListKey[] = replace === "all" ? [...LIST_KEYS] : replace === "fu" || replace === "glass" ? [] : [replace];
   for (const key of keys) {
     if (key === "oe") c.oe.findings = [];
     else if (key === "inv") c.inv = c.inv.filter((i) => i.mode === "report");
@@ -309,6 +411,8 @@ export function summary(content: GroupContent): string {
     n("cc") ? `${n("cc")} complaint${n("cc") > 1 ? "s" : ""}` : "",
     n("rx") ? `${n("rx")} medicine${n("rx") > 1 ? "s" : ""}` : "",
     n("inv") ? `${n("inv")} test${n("inv") > 1 ? "s" : ""}` : "",
+    n("physio") ? `${n("physio")} physiotherapy` : "",
+    n("diet") ? `${n("diet")} food${n("diet") > 1 ? "s" : ""}` : "",
     n("adv") ? `${n("adv")} advice` : "",
     content.fu ? "follow-up" : "",
   ];

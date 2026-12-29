@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import type { DoctorSession } from "../api/types";
 import { useLocale, useT } from "../lib/i18n";
 import { labelForChip, type SyncStatus } from "../sync/engine";
+import { getOrgPublicCached } from "../lib/orgControls";
 
 /**
  * The right side of the app header: sync, chamber and doctor. Each is one
@@ -273,9 +274,11 @@ export function DoctorMenu({ session, onSignOut }: { session: DoctorSession; onS
           <Link to="/profile" className="hdr-item" onClick={close}>
             {tr("myProfile")}
           </Link>
-          <Link to="/my-items" className="hdr-item" onClick={close}>
-            {tr("myItems")}
-          </Link>
+          {getOrgPublicCached().features.doctorItems !== false ? (
+            <Link to="/my-items" className="hdr-item" onClick={close}>
+              {tr("myItems")}
+            </Link>
+          ) : null}
           <Link to="/billing" className="hdr-item" onClick={close}>
             {tr("clinicPlan")}
           </Link>

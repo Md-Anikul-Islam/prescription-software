@@ -242,6 +242,35 @@ async function upsertUser(data: {
   });
 }
 
+const PLAN_FEATURES_FREE = {
+  helper: false,
+  helperDiagnose: false,
+  library: true,
+  dictation: false,
+  anatomy3d: false,
+  medicineSearch: false,
+  prescriptionSign: false,
+  patientRegister: false,
+  queue: false,
+  share: false,
+  print: false,
+  syncPush: false,
+  appointments: false,
+  printProfiles: false,
+  assistants: false,
+  chambers: true,
+  doctorItems: false,
+  eyeGlass: false,
+  dentalChart: false,
+  dietChart: false,
+  physiotherapy: false,
+  whatsapp: false,
+  queueScreen: false,
+  visitFees: false,
+  assistantPresence: false,
+  dayClose: false,
+};
+
 const PLAN_FEATURES_STARTER = {
   helper: true,
   helperDiagnose: false,
@@ -255,6 +284,20 @@ const PLAN_FEATURES_STARTER = {
   share: true,
   print: true,
   syncPush: true,
+  appointments: true,
+  printProfiles: true,
+  assistants: true,
+  chambers: true,
+  doctorItems: true,
+  eyeGlass: true,
+  dentalChart: true,
+  dietChart: true,
+  physiotherapy: true,
+  whatsapp: true,
+  queueScreen: true,
+  visitFees: true,
+  assistantPresence: true,
+  dayClose: true,
 };
 
 const PLAN_FEATURES_PRO = {
@@ -270,11 +313,250 @@ const PLAN_FEATURES_PRO = {
   share: true,
   print: true,
   syncPush: true,
+  appointments: true,
+  printProfiles: true,
+  assistants: true,
+  chambers: true,
+  doctorItems: true,
+  eyeGlass: true,
+  dentalChart: true,
+  dietChart: true,
+  physiotherapy: true,
+  whatsapp: true,
+  queueScreen: true,
+  visitFees: true,
+  assistantPresence: true,
+  dayClose: true,
 };
 
 const PLAN_FEATURES_PLUS = {
   ...PLAN_FEATURES_PRO,
 };
+
+/** Named demo clinics so Admin → Subscriptions is a real ledger, not leftover smoke tests. */
+async function seedDemoBillingClinics(superAdminId: string) {
+  const now = new Date();
+  const rows = [
+    {
+      inviteCode: "PADMACAR",
+      name: "Padma Care Chamber",
+      phone: "+8801711000201",
+      address: "Dhanmondi, Dhaka",
+      ownerName: "Dr. Farzana Akter",
+      email: "farzana.akter@clinicalos.demo",
+      bmdc: "A-72001",
+      planId: "plan-starter-seed",
+      planName: "Starter",
+      priceBdt: 1499,
+      status: "ACTIVE" as const,
+      periodStart: new Date(now.getTime() - 10 * 24 * 60 * 60 * 1000),
+      periodEnd: new Date(now.getTime() + 20 * 24 * 60 * 60 * 1000),
+      payment: { tranId: "COSDEMOPADMA01", status: "PAID" as const, invoice: "INV-DEMO-PADMA" },
+    },
+    {
+      inviteCode: "SURMADIA",
+      name: "Surma Diagnostic Centre",
+      phone: "+8801711000202",
+      address: "Zindabazar, Sylhet",
+      ownerName: "Dr. Mahmudul Hasan",
+      email: "mahmudul.hasan@clinicalos.demo",
+      bmdc: "A-72002",
+      planId: "plan-pro-seed",
+      planName: "Pro",
+      priceBdt: 3499,
+      status: "PAST_DUE" as const,
+      periodStart: new Date(now.getTime() - 40 * 24 * 60 * 60 * 1000),
+      periodEnd: new Date(now.getTime() - 10 * 24 * 60 * 60 * 1000),
+      // A PAID row is reconciled back to ACTIVE when the subscriptions list loads.
+      payment: { tranId: "COSDEMOSURMA01", status: "EXPIRED" as const, invoice: null },
+    },
+    {
+      inviteCode: "MEGHNAFM",
+      name: "Meghna Family Clinic",
+      phone: "+8801711000203",
+      address: "Kandirpar, Cumilla",
+      ownerName: "Dr. Rahima Begum",
+      email: "rahima.begum@clinicalos.demo",
+      bmdc: "A-72003",
+      planId: "plan-starter-seed",
+      planName: "Starter",
+      priceBdt: 1499,
+      status: "PENDING" as const,
+      periodStart: null,
+      periodEnd: null,
+      payment: { tranId: "COSDEMOMEGHNA1", status: "PENDING" as const, invoice: null },
+    },
+    {
+      inviteCode: "KARNAFUL",
+      name: "Karnaphuli Mothers Clinic",
+      phone: "+8801711000204",
+      address: "Agrabad, Chattogram",
+      ownerName: "Dr. Nusrat Jahan",
+      email: "nusrat.jahan@clinicalos.demo",
+      bmdc: "A-72004",
+      planId: "plan-plus-seed",
+      planName: "Clinic Plus",
+      priceBdt: 6999,
+      status: "CANCELLED" as const,
+      periodStart: new Date(now.getTime() - 50 * 24 * 60 * 60 * 1000),
+      periodEnd: new Date(now.getTime() - 20 * 24 * 60 * 60 * 1000),
+      payment: { tranId: "COSDEMOKARNA01", status: "CANCELLED" as const, invoice: null },
+    },
+    {
+      inviteCode: "BURIGANG",
+      name: "Buriganga Chest Clinic",
+      phone: "+8801711000205",
+      address: "Lalbagh, Dhaka",
+      ownerName: "Dr. Tanvir Ahmed",
+      email: "tanvir.ahmed@clinicalos.demo",
+      bmdc: "A-72005",
+      planId: "plan-free-seed",
+      planName: "Free",
+      priceBdt: 0,
+      status: "ACTIVE" as const,
+      periodStart: now,
+      periodEnd: null,
+      payment: null,
+    },
+    {
+      inviteCode: "JAMUNAEY",
+      name: "Jamuna Eye Care",
+      phone: "+8801711000206",
+      address: "Sherpur Road, Bogura",
+      ownerName: "Dr. Sharmin Sultana",
+      email: "sharmin.sultana@clinicalos.demo",
+      bmdc: "A-72006",
+      planId: "plan-pro-seed",
+      planName: "Pro",
+      priceBdt: 3499,
+      status: "PENDING" as const,
+      periodStart: null,
+      periodEnd: null,
+      payment: { tranId: "COSDEMOJAMUNA1", status: "REVIEW" as const, invoice: null },
+    },
+    {
+      inviteCode: "TEESTAKD",
+      name: "Teesta Children Clinic",
+      phone: "+8801711000207",
+      address: "Jahaj Company Mor, Rangpur",
+      ownerName: "Dr. Imtiaz Karim",
+      email: "imtiaz.karim@clinicalos.demo",
+      bmdc: "A-72007",
+      planId: "plan-starter-seed",
+      planName: "Starter",
+      priceBdt: 1499,
+      status: "ACTIVE" as const,
+      periodStart: new Date(now.getTime() - 5 * 24 * 60 * 60 * 1000),
+      periodEnd: new Date(now.getTime() + 25 * 24 * 60 * 60 * 1000),
+      payment: { tranId: "COSDEMOTEESTA1", status: "PAID" as const, invoice: "INV-DEMO-TEESTA" },
+    },
+  ];
+
+  for (const row of rows) {
+    const owner = await upsertUser({
+      email: row.email,
+      phone: row.phone,
+      fullName: row.ownerName,
+      role: Role.DOCTOR,
+      password: "Doctor123!",
+      bmdcNumber: row.bmdc,
+      specialty: "general",
+    });
+    let clinic = await prisma.clinic.findUnique({ where: { inviteCode: row.inviteCode } });
+    if (!clinic) {
+      clinic = await prisma.clinic.create({
+        data: {
+          name: row.name,
+          phone: row.phone,
+          address: row.address,
+          inviteCode: row.inviteCode,
+          ownerUserId: owner.id,
+        },
+      });
+    } else {
+      clinic = await prisma.clinic.update({
+        where: { id: clinic.id },
+        data: { name: row.name, phone: row.phone, address: row.address, ownerUserId: owner.id },
+      });
+    }
+    await prisma.user.update({ where: { id: owner.id }, data: { clinicId: clinic.id } });
+    const chamber = await prisma.chamber.findFirst({
+      where: { users: { some: { userId: owner.id } } },
+    });
+    if (!chamber) {
+      const created = await prisma.chamber.create({ data: { name: "Default chamber" } });
+      await prisma.userChamber.create({ data: { userId: owner.id, chamberId: created.id } });
+    }
+
+    let sub = await prisma.subscription.findFirst({
+      where: { clinicId: clinic.id },
+      orderBy: { createdAt: "desc" },
+    });
+    const subData = {
+      planId: row.planId,
+      status: row.status,
+      currentPeriodStart: row.periodStart,
+      currentPeriodEnd: row.periodEnd,
+      paymentNote: "Seed demo clinic",
+      activatedById: row.status === "ACTIVE" || row.status === "PAST_DUE" ? superAdminId : null,
+      activatedAt: row.status === "ACTIVE" || row.status === "PAST_DUE" ? row.periodStart : null,
+    };
+    if (!sub) {
+      sub = await prisma.subscription.create({ data: { clinicId: clinic.id, ...subData } });
+    } else {
+      sub = await prisma.subscription.update({ where: { id: sub.id }, data: subData });
+    }
+
+    if (!row.payment) continue;
+    const paidAt = row.payment.status === "PAID" ? row.periodStart || now : null;
+    const payment = await prisma.billingPayment.upsert({
+      where: { tranId: row.payment.tranId },
+      create: {
+        tranId: row.payment.tranId,
+        clinicId: clinic.id,
+        subscriptionId: sub.id,
+        planId: row.planId,
+        amountBdt: row.priceBdt,
+        status: row.payment.status,
+        paidAt,
+        returnTarget: "store",
+      },
+      update: {
+        clinicId: clinic.id,
+        subscriptionId: sub.id,
+        planId: row.planId,
+        amountBdt: row.priceBdt,
+        status: row.payment.status,
+        paidAt,
+      },
+    });
+    if (row.payment.invoice) {
+      await prisma.billingInvoice.upsert({
+        where: { number: row.payment.invoice },
+        create: {
+          number: row.payment.invoice,
+          clinicId: clinic.id,
+          subscriptionId: sub.id,
+          paymentId: payment.id,
+          planName: row.planName,
+          amountBdt: row.priceBdt,
+          periodStart: row.periodStart,
+          periodEnd: row.periodEnd,
+          paidAt,
+          status: "PAID",
+        },
+        update: {
+          clinicId: clinic.id,
+          subscriptionId: sub.id,
+          paymentId: payment.id,
+          amountBdt: row.priceBdt,
+          paidAt,
+          status: "PAID",
+        },
+      });
+    }
+  }
+}
 
 async function main() {
   // 0 / unset = entire DGDA pack (~50k). Set MEDICINE_SEED_LIMIT=3000 for a smaller demo.
@@ -929,7 +1211,7 @@ async function main() {
   console.log(
     "reason" in presets
       ? `Presets: skipped (${presets.reason})`
-      : `Presets: ${presets.terms} new terms, ${presets.groups} new groups from ${presets.files} files (dataset ${presets.hash})`,
+      : `Presets: ${presets.terms} new terms, ${presets.raised} raised, ${presets.groups} new groups from ${presets.files} files (dataset ${presets.hash})`,
   );
 
   async function ensureSignedRx(opts: {
@@ -1293,6 +1575,23 @@ async function main() {
   }
 
   // Dec 31 client package: Ayesha ↔ Square (spotlight + search bind); Imran unbound.
+  // Spotlights set up in Admin survive a reseed; their images are on disk.
+  const savedControls = ((await prisma.orgSetting.findUnique({ where: { key: "org.controls.v1" } }))?.value ||
+    {}) as Prisma.JsonObject;
+  const keptSpotlights: Prisma.JsonObject = {};
+  if (Array.isArray(savedControls.spotlights) || savedControls.sponsorImageUrl) {
+    for (const [k, val] of Object.entries(savedControls)) {
+      if (k !== "sponsorCompany" && (k.startsWith("sponsor") || k.startsWith("spotlights"))) keptSpotlights[k] = val;
+    }
+  }
+  // The Rx line limit and the blocklist set in Admin survive too: this runs on every API container start.
+  const keptLimits: Prisma.JsonObject = {};
+  for (const k of ["maxRxLines", "searchBlocklist", "searchBlockRules", "featureScopeLocks"]) {
+    if (savedControls[k] != null) keptLimits[k] = savedControls[k];
+  }
+  for (const [k, val] of Object.entries(savedControls)) {
+    if (k.endsWith("Enabled") && typeof val === "boolean") keptLimits[k] = val;
+  }
   await prisma.orgSetting.upsert({
     where: { key: "org.controls.v1" },
     create: {
@@ -1374,7 +1673,9 @@ async function main() {
         sponsorTargetMode: "selected",
         sponsorDoctorIds: [doctor.id],
         sponsorCompany: "Square",
+        ...(keptSpotlights as Prisma.InputJsonObject),
         searchBlocklist: [],
+        ...(keptLimits as Prisma.InputJsonObject),
         pharmaBindEnabled: true,
         pharmaBindBrand: "Amodis",
         pharmaBindGeneric: "Amlodipine",
@@ -1906,6 +2207,33 @@ Numbers are also in Helper → Contacts.`,
 
 
   // —— Billing: plans, demo clinic subscription, desktop release ——
+  const planFree = await prisma.subscriptionPlan.upsert({
+    where: { id: "plan-free-seed" },
+    create: {
+      id: "plan-free-seed",
+      name: "Free",
+      nameBn: "ফ্রি",
+      priceBdt: 0,
+      intervalMonths: 1,
+      features: PLAN_FEATURES_FREE,
+      maxDoctors: null,
+      maxAssistants: null,
+      isActive: true,
+      sortOrder: 0,
+      description: "A tour of Clinical OS. Look around the clinic. Clinical work needs a paid plan.",
+      descriptionBn: "ক্লিনিক্যাল ওএস ঘুরে দেখার প্ল্যান। ক্লিনিকের কাজের জন্য পেইড প্ল্যান লাগবে।",
+      trialDays: 0,
+    },
+    update: {
+      priceBdt: 0,
+      features: PLAN_FEATURES_FREE,
+      maxDoctors: null,
+      maxAssistants: null,
+      isActive: true,
+      description: "A tour of Clinical OS. Look around the clinic. Clinical work needs a paid plan.",
+      descriptionBn: "ক্লিনিক্যাল ওএস ঘুরে দেখার প্ল্যান। ক্লিনিকের কাজের জন্য পেইড প্ল্যান লাগবে।",
+    },
+  });
   const planStarter = await prisma.subscriptionPlan.upsert({
     where: { id: "plan-starter-seed" },
     create: {
@@ -1915,8 +2243,8 @@ Numbers are also in Helper → Contacts.`,
       priceBdt: 1499,
       intervalMonths: 1,
       features: PLAN_FEATURES_STARTER,
-      maxDoctors: 2,
-      maxAssistants: 2,
+      maxDoctors: null,
+      maxAssistants: null,
       isActive: true,
       sortOrder: 10,
       description: "For a single chamber: prescribing, queue, print, and share.",
@@ -1926,6 +2254,8 @@ Numbers are also in Helper → Contacts.`,
     update: {
       priceBdt: 1499,
       features: PLAN_FEATURES_STARTER,
+      maxDoctors: null,
+      maxAssistants: null,
       isActive: true,
       description: "For a single chamber: prescribing, queue, print, and share.",
       descriptionBn: "একটি চেম্বারের জন্য প্রেসক্রিপশন, সিরিয়াল, প্রিন্ট ও শেয়ার।",
@@ -1940,8 +2270,8 @@ Numbers are also in Helper → Contacts.`,
       priceBdt: 3499,
       intervalMonths: 1,
       features: PLAN_FEATURES_PRO,
-      maxDoctors: 8,
-      maxAssistants: 8,
+      maxDoctors: null,
+      maxAssistants: null,
       isActive: true,
       sortOrder: 20,
       description: "Full clinical assist for a growing chamber team.",
@@ -1952,13 +2282,15 @@ Numbers are also in Helper → Contacts.`,
     update: {
       priceBdt: 3499,
       features: PLAN_FEATURES_PRO,
+      maxDoctors: null,
+      maxAssistants: null,
       isActive: true,
       description: "Full clinical assist for a growing chamber team.",
       descriptionBn: "বাড়তে থাকা চেম্বার টিমের জন্য পূর্ণ ক্লিনিক্যাল সহায়তা।",
       badge: "Most popular",
     },
   });
-  await prisma.subscriptionPlan.upsert({
+  const planPlus = await prisma.subscriptionPlan.upsert({
     where: { id: "plan-plus-seed" },
     create: {
       id: "plan-plus-seed",
@@ -1967,20 +2299,22 @@ Numbers are also in Helper → Contacts.`,
       priceBdt: 6999,
       intervalMonths: 1,
       features: PLAN_FEATURES_PLUS,
-      maxDoctors: 25,
-      maxAssistants: 25,
+      maxDoctors: null,
+      maxAssistants: null,
       isActive: true,
       sortOrder: 30,
-      description: "Multi-doctor clinic seats with the full feature set.",
-      descriptionBn: "একাধিক ডাক্তারের ক্লিনিকের জন্য পূর্ণ ফিচার।",
+      description: "The full feature set for a clinic.",
+      descriptionBn: "ক্লিনিকের জন্য পূর্ণ ফিচার।",
       trialDays: 0,
     },
     update: {
       priceBdt: 6999,
       features: PLAN_FEATURES_PLUS,
+      maxDoctors: null,
+      maxAssistants: null,
       isActive: true,
-      description: "Multi-doctor clinic seats with the full feature set.",
-      descriptionBn: "একাধিক ডাক্তারের ক্লিনিকের জন্য পূর্ণ ফিচার।",
+      description: "The full feature set for a clinic.",
+      descriptionBn: "ক্লিনিকের জন্য পূর্ণ ফিচার।",
     },
   });
 
@@ -2027,7 +2361,7 @@ Numbers are also in Helper → Contacts.`,
     await prisma.subscription.create({
       data: {
         clinicId: demoClinic.id,
-        planId: planPro.id,
+        planId: planPlus.id,
         status: "ACTIVE",
         currentPeriodStart: periodStart,
         currentPeriodEnd: periodEnd,
@@ -2037,17 +2371,19 @@ Numbers are also in Helper → Contacts.`,
       },
     });
   } else {
-    // Keep demo clinic-day logins working on re-seed (extend period + pin Pro).
+    // Keep demo clinic-day logins working on re-seed. Clinic Plus leaves room to add a doctor from the store.
     await prisma.subscription.update({
       where: { id: existingSub.id },
       data: {
-        planId: planPro.id,
+        planId: planPlus.id,
         currentPeriodStart: periodStart,
         currentPeriodEnd: periodEnd,
         paymentNote: existingSub.paymentNote || "Seed demo — pre-activated",
       },
     });
   }
+
+  await seedDemoBillingClinics(superAdmin.id);
 
   const downloadUrl =
     process.env.DESKTOP_DOWNLOAD_URL ||
@@ -2090,7 +2426,7 @@ Numbers are also in Helper → Contacts.`,
     assistants: assistants.map((a) => a.fullName),
     pharmacist: pharmacist.email,
     patientUser: patientUser.phone,
-    clinic: { name: demoClinic.name, inviteCode: demoClinic.inviteCode, plan: planPro.name },
+    clinic: { name: demoClinic.name, inviteCode: demoClinic.inviteCode, plan: planPlus.name },
     plans: [planStarter.name, planPro.name, "Clinic Plus"],
     chambers: chambers.map((c) => c.name),
     counts: {

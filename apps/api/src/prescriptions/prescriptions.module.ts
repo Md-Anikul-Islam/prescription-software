@@ -11,8 +11,6 @@ import {
   Req,
   ServiceUnavailableException,
   UseGuards,
-  HttpException,
-  HttpStatus,
 } from "@nestjs/common";
 import { IsArray, IsIn, IsObject, IsOptional, IsString, IsUUID, ValidateNested } from "class-validator";
 import { Type } from "class-transformer";
@@ -26,8 +24,10 @@ import { NotifyModule } from "../notify/notify.module";
 import { NotifyService } from "../notify/notify.service";
 import type { NotifyChannel } from "../notify/notify.types";
 import { clinicDay } from "../appointments/follow-up";
-import { takeToken } from "../common/rate-limit";
+import { MessageRetryService } from "../notify/message-retry.service";
+import { RateLimiter } from "../common/rate-limit";
 import { loadEffectiveOrgControls } from "../org/org.module";
+import { assertFeature, featureOn, lockedSpecialtySection } from "../org/feature-locks";
 import { PrismaService } from "../prisma/prisma.service";
 import { patientWhereFor } from "../patients/patient-access";
 import { maskPhone } from "../common/mask-phone";
@@ -78,7 +78,9 @@ class PrescriptionsController {
   constructor(
     private readonly prisma: PrismaService,
     private readonly notify: NotifyService,
-    private readonly appointments: AppointmentsService
+    private readonly appointments: AppointmentsService,
+    private readonly limits: RateLimiter,
+    private readonly retry: MessageRetryService
   ) {}
 
   /** Timeline / admin overview — filter by patientId when provided.
@@ -174,6 +176,10 @@ class PrescriptionsController {
     if (lines.length > controls.maxRxLines) {
       throw new BadRequestException(`Prescription limited to ${controls.maxRxLines} medicine lines by Super Admin`);
     }
+    const lockedSection = lockedSpecialtySection(content, controls);
+    if (lockedSection) {
+      throw new ServiceUnavailableException(`${lockedSection} is locked by Super Admin or your clinic plan`);
+    }
 
     let rx: Awaited<ReturnType<typeof this.prisma.prescription.create>> & {
       lines: unknown;
@@ -247,7 +253,7 @@ class PrescriptionsController {
     // The follow-up appointment (A-01). The prescription is saved either way.
     let followUp: AppointmentResult = { status: "none" };
     try {
-      followUp = await this.appointments.fromPrescription({
+      if (controls.appointmentsEnabled) followUp = await this.appointments.fromPrescription({
         doctorId: req.user.id,
         patientId: dto.patientId,
         chamberId: dto.chamberId,
@@ -411,6 +417,10 @@ class PrescriptionsController {
         "Prescription sharing is temporarily locked by Super Admin or your clinic plan"
       );
     }
+    const channelPrefEarly = dto.channel || "sms";
+    if ((channelPrefEarly === "whatsapp" || channelPrefEarly === "both") && !featureOn(controls, "whatsapp")) {
+      throw new ServiceUnavailableException("WhatsApp is locked by Super Admin or your clinic plan");
+    }
     const rx = await this.prisma.prescription.findUnique({
       where: { id },
       include: {
@@ -447,7 +457,7 @@ class PrescriptionsController {
 
     const deliveries = await this.notify.sendChannels(channels, { to, body });
 
-    await this.prisma.auditLog.create({
+    const audit = await this.prisma.auditLog.create({
       data: {
         actorId: req.user.id,
         action: "prescription.share",
@@ -461,6 +471,7 @@ class PrescriptionsController {
         },
       },
     });
+    for (const d of deliveries) this.retry.share(audit.id, d);
 
     return {
       prescriptionId: rx.id,
@@ -517,12 +528,8 @@ class PrescriptionsController {
 
   /** Pharmacy verify */
   @Get("verify/:code")
-  async verify(@Param("code") code: string, @Req() req: { ip?: string; headers?: Record<string, unknown> }) {
-    const ip = String(req.ip || req.headers?.["x-forwarded-for"] || "unknown");
-    const gate = takeToken(`rx-verify:${ip}`, 30, 60_000);
-    if (!gate.ok) {
-      throw new HttpException("Too many verify attempts", HttpStatus.TOO_MANY_REQUESTS);
-    }
+  async verify(@Param("code") code: string, @Req() req: { ip?: string }) {
+    await this.limits.enforce(`rx-verify:${req.ip || "unknown"}`, 30, 60_000, "Too many verify attempts");
     const rx = await this.prisma.prescription.findUnique({
       where: { verifyCode: code.toUpperCase() },
       include: {

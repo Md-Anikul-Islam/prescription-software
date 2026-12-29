@@ -4,6 +4,7 @@ import { Role, User } from "@prisma/client";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { Roles } from "../auth/roles.decorator";
 import { RolesGuard } from "../auth/roles.guard";
+import { MessageRetryService } from "./message-retry.service";
 import { NotifyService } from "./notify.service";
 
 class TestNotifyDto {
@@ -41,8 +42,8 @@ class NotifyController {
 }
 
 @Module({
-  providers: [NotifyService],
+  providers: [NotifyService, MessageRetryService],
   controllers: [NotifyController],
-  exports: [NotifyService],
+  exports: [NotifyService, MessageRetryService],
 })
 export class NotifyModule {}

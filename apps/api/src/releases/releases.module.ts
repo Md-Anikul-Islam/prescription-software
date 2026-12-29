@@ -131,12 +131,43 @@ class ReleasesController {
 
   /** Public: store CTA + feed health for ops. */
   @Get("latest")
-  async latest(@Query("platform") platform = "win") {
+  async latest(
+    @Req() req: { protocol?: string; get?: (n: string) => string | undefined; headers?: Record<string, string | string[] | undefined> },
+    @Query("platform") platform = "win"
+  ) {
     const row = await this.prisma.desktopRelease.findFirst({
       where: { platform: platform || "win", isLatest: true },
       orderBy: { publishedAt: "desc" },
     });
     const feed = readFeedStatus();
+    // The registered installer is gone from the feed: offer the one latest.yml points to.
+    if (
+      row &&
+      row.downloadUrl.includes(`${feedPublicPrefix()}/`) &&
+      !feed.files.includes(row.fileName)
+    ) {
+      const exes = feed.files.filter((f) => /\.exe$/i.test(f));
+      const onDisk =
+        (feed.latestYmlVersion && exes.find((f) => f.includes(feed.latestYmlVersion!))) || exes[0];
+      if (onDisk) {
+        const version =
+          feed.latestYmlVersion || onDisk.match(/\d+\.\d+\.\d+/)?.[0] || row.version;
+        return {
+          available: true,
+          id: row.id,
+          version,
+          platform: row.platform,
+          fileName: onDisk,
+          downloadUrl: `${publicApiBase(req)}${feedPublicPrefix()}/${onDisk}`,
+          sha256: null,
+          releaseNotes: null,
+          publishedAt: row.publishedAt,
+          feedUrl: `${feedPublicPrefix()}`,
+          feedReady: feed.hasLatestYml,
+          feedVersion: feed.latestYmlVersion,
+        };
+      }
+    }
     if (!row) {
       return {
         available: false,

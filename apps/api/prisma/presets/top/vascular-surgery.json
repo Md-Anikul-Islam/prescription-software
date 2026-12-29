@@ -1,0 +1,65 @@
+{
+  "format": "clinicalos.presets/1",
+  "specialty": "vascular surgery",
+  "terms": {
+    "cc": [
+      {"label": "Leg pain on walking", "score": 40},
+      {"label": "Leg swelling", "score": 39},
+      {"label": "Dilated veins of leg", "score": 38},
+      {"label": "Non-healing ulcer", "score": 37},
+      {"label": "Black discolouration of toe", "score": 36},
+      {"label": "Cold limb", "score": 35},
+      {"label": "Rest pain", "score": 34},
+      {"label": "AV fistula check-up", "score": 33}
+    ],
+    "oe": [
+      {"label": "Absent dorsalis pedis pulse", "score": 40},
+      {"label": "Varicose veins", "score": 39},
+      {"label": "Dry gangrene", "score": 38},
+      {"label": "ABPI reduced", "score": 37},
+      {"label": "Calf tenderness", "score": 36},
+      {"label": "Cold limb", "score": 35},
+      {"label": "Venous ulcer", "score": 34}
+    ],
+    "dx": [
+      {"label": "Varicose veins", "score": 40},
+      {"label": "Deep vein thrombosis", "score": 39},
+      {"label": "Peripheral arterial disease", "score": 38},
+      {"label": "Buerger's disease", "score": 37},
+      {"label": "Acute limb ischaemia", "score": 36},
+      {"label": "Diabetic foot", "score": 35},
+      {"label": "Venous ulcer", "score": 34},
+      {"label": "Chronic venous insufficiency", "score": 33},
+      {"label": "Gangrene", "score": 32},
+      {"label": "Raynaud's phenomenon", "score": 31}
+    ],
+    "inv": [
+      {"label": "Doppler Study of Lower limb Vessels", "score": 40},
+      {"label": "D-dimer", "score": 39},
+      {"label": "CT angiogram of lower limb", "score": 38},
+      {"label": "ABPI", "score": 37},
+      {"label": "PT with INR", "score": 36},
+      {"label": "CBC", "score": 35},
+      {"label": "S. creatinine", "score": 34},
+      {"label": "RBS", "score": 33},
+      {"label": "Lipid profile", "score": 32}
+    ],
+    "adv": [
+      {"label": "ধূমপান সম্পূর্ণ পরিহার করুন", "score": 40},
+      {"label": "শোবার সময় পা বালিশের উপর উঁচু করে রাখবেন", "score": 39},
+      {"label": "একটানা দাঁড়িয়ে থাকবেন না", "score": 38},
+      {"label": "প্রতিদিন পায়ের যত্ন নেবেন ও পা পরীক্ষা করবেন", "score": 37},
+      {"label": "নিয়মিত হাঁটবেন", "score": 36}
+    ],
+    "plan": [
+      {"label": "Peripheral angiogram", "score": 40},
+      {"label": "Angioplasty", "score": 39},
+      {"label": "Compression stockings", "score": 38},
+      {"label": "Endovenous laser ablation", "score": 37},
+      {"label": "Debridement", "score": 36},
+      {"label": "Dressing", "score": 35},
+      {"label": "Bypass surgery", "score": 34}
+    ]
+  },
+  "groups": []
+}

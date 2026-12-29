@@ -1,6 +1,7 @@
 import { observer } from "mobx-react-lite";
 import { useEffect, useState, type FormEvent } from "react";
 import { resolveDefaultProfile } from "../../print-profiles/api";
+import { onSignal } from "../../lib/realtime";
 import { splitNote } from "../../print-profiles/render";
 import { customItems } from "../sections/customSections";
 import { useEditor } from "../store/context";
@@ -17,14 +18,21 @@ export function useProfileLists(chamberId: string | null | undefined): ProfileLi
   const [lists, setLists] = useState<ProfileList[]>([]);
   useEffect(() => {
     let live = true;
-    void resolveDefaultProfile(chamberId).then((p) => {
-      if (!live) return;
-      const sections = p?.config.body.sections ?? [];
-      const two = p?.config.body.columns === 2;
-      setLists(sections.filter((s) => s.kind === "list" && s.show).map((s) => ({ id: s.id, title: s.title || "Notes", column: two ? s.column : 0 })));
-    });
+    let sequence = 0;
+    const load = () => {
+      const mine = ++sequence;
+      void resolveDefaultProfile(chamberId).then((p) => {
+        if (!live || mine !== sequence) return;
+        const sections = p?.config.body.sections ?? [];
+        const two = p?.config.body.columns === 2;
+        setLists(sections.filter((s) => s.kind === "list" && s.show).map((s) => ({ id: s.id, title: s.title || "Notes", column: two ? s.column : 0 })));
+      });
+    };
+    load();
+    const stop = onSignal(["layout"], load);
     return () => {
       live = false;
+      stop();
     };
   }, [chamberId]);
   return lists;

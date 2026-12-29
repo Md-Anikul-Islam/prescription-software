@@ -3,8 +3,10 @@ import {
   Body,
   Controller,
   Get,
+  Injectable,
   Module,
   NotFoundException,
+  OnModuleInit,
   Param,
   Patch,
   Post,
@@ -27,6 +29,11 @@ import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { Roles } from "../auth/roles.decorator";
 import { RolesGuard } from "../auth/roles.guard";
 import { PrismaService } from "../prisma/prisma.service";
+import { RealtimeService } from "../realtime/realtime.service";
+import { remember } from "../common/shared-cache";
+import { clinicPlanChanged, planKeys, planSeconds } from "./clinic-plan";
+import { ensurePlanCatalog } from "./plan-catalog";
+import { PaymentRetryService } from "./payment-retry.service";
 import { BillingCheckoutController } from "./billing-checkout.controller";
 import { BillingCheckoutService } from "./billing-checkout.service";
 import {
@@ -42,18 +49,9 @@ class PlanDto {
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) priceBdt?: number;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) intervalMonths?: number;
   @IsOptional() @IsObject() features?: PlanFeatures;
-  @IsOptional()
-  @ValidateIf((_, v) => v !== null)
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  maxDoctors?: number | null;
-  @IsOptional()
-  @ValidateIf((_, v) => v !== null)
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  maxAssistants?: number | null;
+  /** Accepted from older admin builds and ignored. Plans no longer limit seats. */
+  @IsOptional() @ValidateIf((_, v) => v !== null) @Type(() => Number) @IsInt() @Min(1) maxDoctors?: number | null;
+  @IsOptional() @ValidateIf((_, v) => v !== null) @Type(() => Number) @IsInt() @Min(1) maxAssistants?: number | null;
   @IsOptional() @IsBoolean() isActive?: boolean;
   @IsOptional() @Type(() => Number) @IsInt() sortOrder?: number;
   @IsOptional() @ValidateIf((_, v) => v !== null) @IsString() description?: string | null;
@@ -68,6 +66,7 @@ class CreatePlanDto {
   @Type(() => Number) @IsInt() @Min(0) priceBdt!: number;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) intervalMonths?: number;
   @IsOptional() @IsObject() features?: PlanFeatures;
+  /** Accepted from older admin builds and ignored. Plans no longer limit seats. */
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) maxDoctors?: number;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) maxAssistants?: number;
   @IsOptional() @IsBoolean() isActive?: boolean;
@@ -91,8 +90,6 @@ function publicPlan(row: {
   currency: string;
   intervalMonths: number;
   features: unknown;
-  maxDoctors: number | null;
-  maxAssistants: number | null;
   sortOrder: number;
   description?: string | null;
   descriptionBn?: string | null;
@@ -107,8 +104,6 @@ function publicPlan(row: {
     currency: row.currency,
     intervalMonths: row.intervalMonths,
     features: asPlanFeatures(row.features),
-    maxDoctors: row.maxDoctors,
-    maxAssistants: row.maxAssistants,
     sortOrder: row.sortOrder,
     description: row.description ?? null,
     descriptionBn: row.descriptionBn ?? null,
@@ -122,17 +117,25 @@ function publicPlan(row: {
 class BillingController {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly checkout: BillingCheckoutService
+    private readonly checkout: BillingCheckoutService,
+    private readonly realtime: RealtimeService
   ) {}
 
   /** Public catalog of active plans. */
   @Get("plans")
   async listPublicPlans() {
-    const rows = await this.prisma.subscriptionPlan.findMany({
-      where: { isActive: true },
-      orderBy: [{ sortOrder: "asc" }, { priceBdt: "asc" }],
-    });
-    return rows.map(publicPlan);
+    return remember(
+      "billing:public-plans",
+      () => 300,
+      async () => {
+        const rows = await this.prisma.subscriptionPlan.findMany({
+          where: { isActive: true },
+          orderBy: [{ sortOrder: "asc" }, { priceBdt: "asc" }],
+        });
+        return rows.map(publicPlan);
+      },
+      { db: this.prisma, domains: ["billing"] },
+    );
   }
 
   @Get("plans/all")
@@ -157,8 +160,8 @@ class BillingController {
         priceBdt: dto.priceBdt,
         intervalMonths: dto.intervalMonths || 1,
         features,
-        maxDoctors: dto.maxDoctors ?? null,
-        maxAssistants: dto.maxAssistants ?? null,
+        maxDoctors: null,
+        maxAssistants: null,
         isActive: dto.isActive !== false,
         sortOrder: dto.sortOrder ?? 100,
         description: dto.description?.trim() || null,
@@ -186,8 +189,8 @@ class BillingController {
         ...(dto.features !== undefined
           ? { features: asPlanFeatures(dto.features, asPlanFeatures(existing.features)) }
           : {}),
-        ...(dto.maxDoctors !== undefined ? { maxDoctors: dto.maxDoctors } : {}),
-        ...(dto.maxAssistants !== undefined ? { maxAssistants: dto.maxAssistants } : {}),
+        maxDoctors: null,
+        maxAssistants: null,
         ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
         ...(dto.sortOrder !== undefined ? { sortOrder: dto.sortOrder } : {}),
         ...(dto.description !== undefined ? { description: dto.description?.trim() || null } : {}),
@@ -196,6 +199,8 @@ class BillingController {
         ...(dto.trialDays !== undefined ? { trialDays: dto.trialDays } : {}),
       },
     });
+    const using = await this.prisma.subscription.findMany({ where: { planId: id }, select: { clinicId: true }, distinct: ["clinicId"] });
+    if (using.length) await clinicPlanChanged(this.realtime, ...using.map((u) => u.clinicId));
     return { ...publicPlan(row), isActive: row.isActive };
   }
 
@@ -278,6 +283,7 @@ class BillingController {
         },
       });
     });
+    await clinicPlanChanged(this.realtime, sub.clinicId);
     await this.prisma.auditLog.create({
       data: {
         actorId: req.user.id,
@@ -301,6 +307,7 @@ class BillingController {
       data: { status: SubscriptionStatus.CANCELLED },
       include: { clinic: true, plan: true },
     });
+    await clinicPlanChanged(this.realtime, sub.clinicId);
     await this.prisma.auditLog.create({
       data: {
         actorId: req.user.id,
@@ -338,6 +345,14 @@ export async function getActiveClinicSubscription(
   clinicId: string | null | undefined
 ) {
   if (!clinicId) return null;
+  return remember(planKeys.active(clinicId), planSeconds, () => loadActivePlan(prisma, clinicId), {
+    db: prisma,
+    domains: ["billing"],
+    valid: (sub) => sub.currentPeriodEnd == null || sub.currentPeriodEnd.getTime() > Date.now(),
+  });
+}
+
+async function loadActivePlan(prisma: PrismaService, clinicId: string) {
   await expireEndedSubscriptions(prisma, clinicId);
   const now = new Date();
   return prisma.subscription.findFirst({
@@ -359,6 +374,26 @@ export async function getClinicSubscriptionForLogin(
   clinicId: string | null | undefined
 ) {
   if (!clinicId) return null;
+  return remember(
+    planKeys.login(clinicId),
+    (sub) =>
+      sub.status === SubscriptionStatus.PENDING || sub.status === SubscriptionStatus.PAST_DUE
+        ? 300
+        : planSeconds(sub),
+    () => loadLoginPlan(prisma, clinicId),
+    {
+      db: prisma,
+      domains: ["billing"],
+      valid: (sub) =>
+        sub.status === SubscriptionStatus.PENDING ||
+        sub.status === SubscriptionStatus.PAST_DUE ||
+        sub.currentPeriodEnd == null ||
+        sub.currentPeriodEnd.getTime() > Date.now(),
+    },
+  );
+}
+
+async function loadLoginPlan(prisma: PrismaService, clinicId: string) {
   await expireEndedSubscriptions(prisma, clinicId);
   const now = new Date();
   // Store signup creates PENDING first — still allow doctor login to open their profile.
@@ -435,9 +470,18 @@ export async function assertClinicSubscriptionAllowsLogin(
   }
 }
 
+@Injectable()
+class PlanCatalogBootstrap implements OnModuleInit {
+  constructor(private readonly prisma: PrismaService) {}
+
+  onModuleInit() {
+    return ensurePlanCatalog(this.prisma);
+  }
+}
+
 @Module({
   controllers: [BillingController, BillingCheckoutController],
-  providers: [BillingCheckoutService],
+  providers: [BillingCheckoutService, PaymentRetryService, PlanCatalogBootstrap],
   exports: [BillingCheckoutService],
 })
 export class BillingModule {}

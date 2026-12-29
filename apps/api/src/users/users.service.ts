@@ -8,6 +8,7 @@ import {
 import { Prisma, Role, User } from "@prisma/client";
 import * as bcrypt from "bcryptjs";
 import { clinicChamberWhere } from "../common/clinic-scope";
+import { SessionsService } from "../auth/sessions.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { CreateUserDto, UpdateUserDto } from "./dto/create-user.dto";
 import { ListUsersDto } from "./dto/list-users.dto";
@@ -33,7 +34,10 @@ const userSelect = {
 
 @Injectable()
 export class UsersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly sessions: SessionsService,
+  ) {}
 
   private async actorChamberIds(actorId: string): Promise<string[]> {
     const rows = await this.prisma.userChamber.findMany({
@@ -106,38 +110,6 @@ export class UsersService {
     });
     if (found.length !== chamberIds.length) {
       throw new BadRequestException("One or more chamberIds are invalid");
-    }
-  }
-
-  private async assertDoctorPlanCap(clinicId: string) {
-    const sub = await this.prisma.subscription.findFirst({
-      where: { clinicId, status: "ACTIVE" },
-      include: { plan: true },
-      orderBy: { updatedAt: "desc" },
-    });
-    const max = sub?.plan?.maxDoctors;
-    if (max == null) return;
-    const n = await this.prisma.user.count({
-      where: { clinicId, role: Role.DOCTOR, isActive: true },
-    });
-    if (n >= max) {
-      throw new BadRequestException(`Plan allows at most ${max} doctors`);
-    }
-  }
-
-  private async assertAssistantPlanCap(clinicId: string) {
-    const sub = await this.prisma.subscription.findFirst({
-      where: { clinicId, status: "ACTIVE" },
-      include: { plan: true },
-      orderBy: { updatedAt: "desc" },
-    });
-    const max = sub?.plan?.maxAssistants;
-    if (max == null) return;
-    const n = await this.prisma.user.count({
-      where: { clinicId, role: Role.ASSISTANT, isActive: true },
-    });
-    if (n >= max) {
-      throw new BadRequestException(`Plan allows at most ${max} assistants`);
     }
   }
 
@@ -334,17 +306,13 @@ export class UsersService {
       if (dto.role !== Role.ASSISTANT) {
         throw new ForbiddenException("Doctors may only create assistants");
       }
-      await this.assertAssistantPlanCap(clinicId);
     } else if (actor.role === Role.ADMIN && actor.clinicId) {
       clinicId = actor.clinicId;
       if (dto.role !== Role.DOCTOR && dto.role !== Role.ASSISTANT) {
         throw new ForbiddenException("Clinic admin can only create doctors and assistants");
       }
-      if (dto.role === Role.DOCTOR) await this.assertDoctorPlanCap(clinicId);
-      if (dto.role === Role.ASSISTANT) await this.assertAssistantPlanCap(clinicId);
     } else if (dto.role === Role.ASSISTANT && actor.clinicId) {
       clinicId = actor.clinicId;
-      await this.assertAssistantPlanCap(clinicId);
     }
 
     const passwordHash = dto.password ? await bcrypt.hash(dto.password, 10) : null;
@@ -430,15 +398,6 @@ export class UsersService {
       if (dto.role != null && dto.role !== Role.ASSISTANT) {
         throw new ForbiddenException("Doctors cannot change assistant role");
       }
-    }
-
-    if (
-      actor.role === Role.DOCTOR &&
-      dto.isActive === true &&
-      !existing.isActive &&
-      existing.clinicId
-    ) {
-      await this.assertAssistantPlanCap(existing.clinicId);
     }
 
     const passwordHash = dto.password ? await bcrypt.hash(dto.password, 10) : undefined;
@@ -543,6 +502,8 @@ export class UsersService {
     } catch (err) {
       this.mapUniqueConflict(err);
     }
+    // A new password or a lock signs the person out on every device.
+    if (passwordHash || dto.isActive === false) await this.sessions.closeAll(id);
 
     const { passwordHash: _, ...safe } = user;
     const chambers = await this.prisma.userChamber.findMany({

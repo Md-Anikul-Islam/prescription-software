@@ -1,0 +1,81 @@
+{
+  "format": "clinicalos.presets/1",
+  "specialty": "neuromedicine",
+  "terms": {
+    "cc": [
+      {"label": "Headache", "score": 40},
+      {"label": "Weakness of one side of body", "score": 39},
+      {"label": "Convulsion", "score": 38},
+      {"label": "Vertigo", "score": 37},
+      {"label": "Tremor", "score": 36},
+      {"label": "Numbness of limbs", "score": 35},
+      {"label": "Slurring of speech", "score": 34},
+      {"label": "Facial deviation", "score": 33},
+      {"label": "Forgetfulness", "score": 32},
+      {"label": "Gait disturbance", "score": 31},
+      {"label": "Neck pain radiating to arm", "score": 30}
+    ],
+    "oe": [
+      {"label": "Hemiparesis", "score": 40},
+      {"label": "Facial palsy (LMN)", "score": 39},
+      {"label": "Extensor plantar response", "score": 38},
+      {"label": "Brisk reflexes", "score": 37},
+      {"label": "Resting tremor", "score": 36},
+      {"label": "Cogwheel rigidity", "score": 35},
+      {"label": "Cerebellar signs", "score": 34},
+      {"label": "Neck rigidity", "score": 33},
+      {"label": "Sensory loss (glove and stocking)", "score": 32}
+    ],
+    "dx": [
+      {"label": "Migraine", "score": 40},
+      {"label": "Tension type headache", "score": 39},
+      {"label": "Ischaemic stroke", "score": 38},
+      {"label": "Haemorrhagic stroke", "score": 37},
+      {"label": "Epilepsy", "score": 36},
+      {"label": "Parkinson's disease", "score": 35},
+      {"label": "Bell's palsy", "score": 34},
+      {"label": "Peripheral neuropathy", "score": 33},
+      {"label": "Guillain-Barre syndrome", "score": 32},
+      {"label": "Dementia", "score": 31},
+      {"label": "Trigeminal neuralgia", "score": 30},
+      {"label": "Cervical radiculopathy", "score": 29}
+    ],
+    "inv": [
+      {"label": "CT scan of brain", "score": 40},
+      {"label": "MRI of brain", "score": 39},
+      {"label": "EEG", "score": 38},
+      {"label": "NCS & EMG", "score": 37},
+      {"label": "MRI of cervical spine", "score": 36},
+      {"label": "CSF study", "score": 35},
+      {"label": "Vitamin B 12", "score": 34},
+      {"label": "Lipid profile", "score": 33},
+      {"label": "RBS", "score": 32},
+      {"label": "S. Electrolyte", "score": 31},
+      {"label": "Carotid Doppler", "score": 30}
+    ],
+    "adv": [
+      {"label": "খিঁচুনির ওষুধ একদিনও বাদ দেবেন না", "score": 40},
+      {"label": "পর্যাপ্ত ঘুমাবেন, রাত জাগবেন না", "score": 39},
+      {"label": "আগুন, পানি ও উঁচু জায়গা থেকে সাবধান থাকবেন", "score": 38},
+      {"label": "গাড়ি বা মোটরসাইকেল চালাবেন না", "score": 37},
+      {"label": "নিয়মিত ফিজিওথেরাপি করবেন", "score": 36}
+    ],
+    "physio": [
+      {"label": "Range of motion exercise", "score": 40},
+      {"label": "Gait training", "score": 39},
+      {"label": "Balance training", "score": 38},
+      {"label": "Muscle strengthening exercise", "score": 37},
+      {"label": "Stretching exercise", "score": 36},
+      {"label": "Postural correction", "score": 35}
+    ],
+    "plan": [
+      {"label": "Physiotherapy", "score": 40},
+      {"label": "Speech therapy", "score": 39},
+      {"label": "Lumbar puncture", "score": 38},
+      {"label": "Nerve block", "score": 37},
+      {"label": "Refer to neurosurgeon", "score": 36},
+      {"label": "Headache diary", "score": 35}
+    ]
+  },
+  "groups": []
+}

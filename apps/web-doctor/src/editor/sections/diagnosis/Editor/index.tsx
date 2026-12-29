@@ -1,4 +1,5 @@
 import { observer } from "mobx-react-lite";
+import { useCatalog } from "../../../../catalog/catalog";
 import type { DxItem } from "../../../content";
 import type { TermSection } from "../../../../catalog/search";
 import { useLocale } from "../../../../lib/i18n";
@@ -24,7 +25,8 @@ const STATUS = fixedOptions([
 export const DiagnosisEditor = observer(function DiagnosisEditor(props: SectionEditorProps) {
   const { doc, ui } = props;
   const { locale } = useLocale();
-  const side = showsSide(ui, doc.content.dx);
+  const { index } = useCatalog();
+  const side = showsSide(ui, doc.content.dx) || doc.content.dx.some((x) => index?.detailsFor("dx", x.label)?.sided);
   return (
     <div className="rxe-panel-stack">
       <AddBox

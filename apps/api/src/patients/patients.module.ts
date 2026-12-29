@@ -23,6 +23,7 @@ import { RolesGuard } from "../auth/roles.guard";
 import { assertChamberAccess } from "../common/clinic-scope";
 import { loadEffectiveOrgControls } from "../org/org.module";
 import { PrismaService } from "../prisma/prisma.service";
+import { RealtimeService } from "../realtime/realtime.service";
 import { patientWhereFor } from "./patient-access";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -84,7 +85,10 @@ class UpdatePatientDto {
 @Controller("patients")
 @UseGuards(JwtAuthGuard, RolesGuard)
 class PatientsController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly realtime: RealtimeService,
+  ) {}
 
   @Get()
   @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.DOCTOR, Role.ASSISTANT)
@@ -416,7 +420,7 @@ class PatientsController {
         ownerDoctorId = link?.userId;
       }
     }
-    return this.prisma.patient.create({
+    const patient = await this.prisma.patient.create({
       data: {
         ...fields,
         referredBy: tidyList(fields.referredBy),
@@ -424,6 +428,8 @@ class PatientsController {
         ownerDoctorId,
       },
     });
+    void this.realtime.patientChanged(patient.id, true);
+    return patient;
   }
 
   @Patch(":id")
@@ -462,7 +468,7 @@ class PatientsController {
       throw new ForbiddenException("Assistants cannot edit clinical chart fields");
     }
 
-    return this.prisma.patient.update({
+    const patient = await this.prisma.patient.update({
       where: { id },
       data: {
         ...(dto.name !== undefined ? { name: dto.name } : {}),
@@ -481,6 +487,8 @@ class PatientsController {
         ...(dto.chamberId !== undefined ? { chamberId: dto.chamberId } : {}),
       },
     });
+    void this.realtime.patientChanged(patient.id);
+    return patient;
   }
 }
 

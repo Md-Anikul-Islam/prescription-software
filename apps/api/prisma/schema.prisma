@@ -106,10 +106,35 @@ model User {
   visitFeeDayCloses      ChamberDayClose[]   @relation("DayCloseDoctor")
   visitFeeDayClosesMade  ChamberDayClose[]   @relation("DayCloseActor")
   visitFeeInvoiceSeq     VisitFeeInvoiceSeq?
+  sessions               Session[]
 
   @@index([role])
   @@index([clinicId])
   @@map("users")
+}
+
+/// One signed-in device. Only hashes of its refresh token are kept.
+model Session {
+  id           String    @id @default(uuid())
+  userId       String    @map("user_id")
+  /// doctor | assistant | admin; null = an app version from before sessions
+  app          String?
+  deviceName   String?   @map("device_name")
+  tokenHash    String?   @map("token_hash")
+  /// The token before, accepted until the device shows it received the new one
+  previousHash String?   @map("previous_hash")
+  rotation     Int       @default(0)
+  confirmed    Boolean   @default(false)
+  rotatedAt    DateTime  @default(now()) @map("rotated_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  lastUsedAt   DateTime  @default(now()) @map("last_used_at")
+  expiresAt    DateTime  @map("expires_at")
+  revokedAt    DateTime? @map("revoked_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
 }
 
 /// Tenant for per-clinic monthly subscription (covers all staff).
@@ -143,7 +168,9 @@ model SubscriptionPlan {
   intervalMonths Int      @default(1) @map("interval_months")
   /// Feature flags: helper, helperDiagnose, library, dictation, anatomy3d, medicineSearch, …
   features       Json
+  /// Unused. Plans no longer limit doctors; null means no cap.
   maxDoctors     Int?     @map("max_doctors")
+  /// Unused. Plans no longer limit assistants; null means no cap.
   maxAssistants  Int?     @map("max_assistants")
   /// Short catalog blurb shown on the store and clinic billing page.
   description    String?
@@ -312,12 +339,13 @@ model Chamber {
   visitFeeDayCloses  ChamberDayClose[]
   homePatients       Patient[]
   queuePause         QueuePause?
+  assistantPresence  AssistantPresence?
 
   @@map("chambers")
 }
 
 /// Print profile for a chamber (FEATURE_PLAN §9.3): page, header, patient strip,
-/// body and footer. `doctorId` null = chamber default (admin, later).
+/// body and footer. `doctorId` null = the chamber default, set by an admin.
 model PrintProfile {
   id        String   @id @default(uuid())
   chamberId String   @map("chamber_id")
@@ -633,6 +661,19 @@ model QueueSetup {
 }
 
 /// An announcement on the waiting-room screen that pauses visits (one per chamber).
+/// Set by the doctor for one day: is the chamber's assistant at the desk?
+model AssistantPresence {
+  chamberId String   @id @map("chamber_id")
+  /// Clinic day, YYYY-MM-DD. On any other day the assistant counts as present.
+  date      String
+  present   Boolean
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  chamber Chamber @relation(fields: [chamberId], references: [id], onDelete: Cascade)
+
+  @@map("assistant_presence")
+}
+
 model QueuePause {
   chamberId String    @id @map("chamber_id")
   text      String
@@ -958,4 +999,12 @@ model AnatomyStructure {
   @@index([system])
   @@index([tree])
   @@map("anatomy_structures")
+}
+
+/// Maintained by PostgreSQL triggers. Redis cache entries are valid only for the matching revision.
+model CacheRevision {
+  domain   String @id
+  revision String
+
+  @@map("cache_revisions")
 }

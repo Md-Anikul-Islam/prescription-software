@@ -73,6 +73,9 @@ export type PlanItem = {
   nextPlan?: string;
   nextDate?: string;
 };
+export type PhysioItem = { termId?: string; label: string; region?: string; side?: Side; dose?: string; frequency?: string; duration?: Dur; note?: string };
+/** A food in its meal; `meal` is a key of `MEALS`. */
+export type DietItem = { termId?: string; label: string; labelBn?: string; meal: string; time?: string; amount?: string; unit?: string; note?: string };
 export type AdvItem = { termId?: string; label: string; labelBn?: string; note?: string };
 export type FuContent = { date?: string; days?: number; texts: string[] };
 export type CustomItem = { label: string; note?: string };
@@ -87,6 +90,8 @@ export type RxContentV2 = {
   dx: DxItem[];
   rx: RxLine[];
   plan: PlanItem[];
+  physio: PhysioItem[];
+  diet: DietItem[];
   adv: AdvItem[];
   fu: FuContent | null;
   groupsApplied: string[];
@@ -112,6 +117,9 @@ const VITALS: VitalKey[] = ["height", "weight", "bmi", "bp", "pulse", "temp", "s
 const DOSE_SOURCES: DoseSource[] = ["brand", "generic", "standard", "group", "manual"];
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const SIDES = ["L", "R", "B"] as const;
+const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
+/** Meals of the diet chart, in the order of the day (the doctor app's sections/dietChart/model.ts). */
+const MEALS: Record<string, string> = { early: "Early morning", breakfast: "Breakfast", midmorning: "Mid-morning", lunch: "Lunch", afternoon: "Afternoon", dinner: "Dinner", bedtime: "Bedtime" };
 const TOOTH = /^(?:UR|UL|LR|LL)[1-8A-E]$/;
 
 // ---------------------------------------------------------------------------
@@ -347,6 +355,39 @@ export function parseContentV2(raw: unknown): RxContentV2 {
       } as PlanItem);
     }),
   );
+  const physio = labelled(
+    list(c.physio).map((v) => {
+      const o = obj(v);
+      if (!o) return null;
+      return compact({
+        termId: str(o.termId, 80),
+        label: str(o.label) ?? "",
+        region: str(o.region, 120),
+        side: oneOf(o.side, SIDES),
+        dose: str(o.dose, 120),
+        frequency: str(o.frequency, 120),
+        duration: dur(o.duration),
+        note: str(o.note, MAX_NOTE),
+      } as PhysioItem);
+    }),
+  );
+  const diet = labelled(
+    list(c.diet).map((v) => {
+      const o = obj(v);
+      if (!o) return null;
+      const time = str(o.time, 5);
+      return compact({
+        termId: str(o.termId, 80),
+        label: str(o.label) ?? "",
+        labelBn: str(o.labelBn),
+        meal: oneOf(o.meal, Object.keys(MEALS)) ?? "breakfast",
+        time: time && CLOCK.test(time) ? time : undefined,
+        amount: str(o.amount, 40),
+        unit: str(o.unit, 40),
+        note: str(o.note, MAX_NOTE),
+      } as DietItem);
+    }),
+  );
   const adv = labelled(
     list(c.adv).map((v) => {
       const o = obj(v);
@@ -378,6 +419,8 @@ export function parseContentV2(raw: unknown): RxContentV2 {
     dx,
     rx,
     plan,
+    physio,
+    diet,
     adv,
     fu,
     groupsApplied: list(c.groupsApplied, 50).map((g) => str(g, 80)).filter((g): g is string => !!g),
@@ -479,13 +522,25 @@ export function toLegacy(c: RxContentV2, today: string): LegacyFields {
     const next = [p.nextPlan, p.nextDate && dmy(p.nextDate)].filter(Boolean).join(", ");
     return withNote(text, [p.note, next && `Next: ${next}`].filter(Boolean).join("; "));
   });
+  const physio = c.physio.map((p) => {
+    const how = [[p.region, p.side && `(${SIDE_WORD[p.side]})`].filter(Boolean).join(" "), p.dose, p.frequency, p.duration && durWords(p.duration)].filter(Boolean).join(", ");
+    return withNote(`Physiotherapy: ${p.label}${how ? `: ${how}` : ""}`, p.note);
+  });
+  // One line a meal: "Breakfast (08:00): Ruti 2 piece; Boiled egg 1 piece".
+  const diet = (bn: boolean) =>
+    Object.entries(MEALS).flatMap(([key, name]) => {
+      const foods = c.diet.filter((d) => d.meal === key);
+      if (!foods.length) return [];
+      const time = foods.find((d) => d.time)?.time;
+      return [`${name}${time ? ` (${time})` : ""}: ${foods.map((d) => withNote([(bn && d.labelBn) || d.label, d.amount, d.unit].filter(Boolean).join(" "), d.note)).join("; ")}`];
+    });
   const fuTexts = c.fu?.texts ?? [];
   const followUpDate = c.fu?.date ?? (c.fu?.days ? addDays(today, c.fu.days) : "");
   return {
     chiefComplaint: cc.join("\n"),
     diagnosis: dx.join("\n"),
-    advice: [...plan, ...c.adv.map((a) => withNote(a.label, a.note))].join("\n"),
-    adviceBn: [...plan, ...c.adv.map((a) => withNote(a.labelBn || a.label, a.note)), ...fuTexts].join("\n"),
+    advice: [...physio, ...diet(false), ...plan, ...c.adv.map((a) => withNote(a.label, a.note))].join("\n"),
+    adviceBn: [...physio, ...diet(true), ...plan, ...c.adv.map((a) => withNote(a.labelBn || a.label, a.note)), ...fuTexts].join("\n"),
     followUpDate,
     lines: c.rx.map((l) =>
       compact({

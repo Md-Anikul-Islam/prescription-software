@@ -1,5 +1,6 @@
 import { observer } from "mobx-react-lite";
 import type { InvItem } from "../../../content";
+import { useCatalog } from "../../../../catalog/catalog";
 import type { TermSection } from "../../../../catalog/search";
 import { useToast } from "../../../../lib/toast";
 import { invToHistory, defaultInvTicks } from "../../history/transfer";
@@ -13,7 +14,7 @@ import { TeethPicker } from "../../specialties/dentistry/TeethPicker";
 import { SidePicker, showsSide } from "../../specialties/SidePicker";
 import type { SectionEditorProps } from "../../types";
 import { formatInvestigation } from "../format";
-import { newInvestigation } from "../model";
+import { newInvestigation, reportPatch } from "../model";
 import { INV_COMMON } from "../suggestions";
 
 /** Catalogue sections suggested here (presets from the platform admin). */
@@ -33,7 +34,8 @@ const FLAGS = fixedOptions([
 /** Investigation: advise tests, or write a report the patient brought (result, date, flag). */
 export const InvestigationEditor = observer(function InvestigationEditor(props: SectionEditorProps) {
   const { doc, ui } = props;
-  const side = showsSide(ui, doc.content.inv);
+  const { index } = useCatalog();
+  const side = showsSide(ui, doc.content.inv) || doc.content.inv.some((x) => index?.detailsFor("inv", x.label)?.sided);
   const { toast } = useToast();
   const ticks = new Set(defaultInvTicks(doc.content.inv));
   /** Moves tests to History → Investigation (a report the patient brought from before). */
@@ -68,6 +70,7 @@ export const InvestigationEditor = observer(function InvestigationEditor(props: 
         row={(i) => {
           const item = doc.content.inv[i];
           const set = (patch: Partial<InvItem>) => doc.updateItem("inv", i, patch);
+          const preset = index?.detailsFor("inv", item.label);
           return {
             label: item.label,
             fields: (
@@ -75,8 +78,8 @@ export const InvestigationEditor = observer(function InvestigationEditor(props: 
                 <PickInput label="Type" required value={item.mode} options={MODES} onPick={(v) => set(v === "report" ? { mode: "report", date: item.date ?? todayIso() } : { mode: "advised" })} />
                 {item.mode === "report" && (
                   <>
-                    <NoteInput compact width={84} label="Result" placeholder="Result" value={item.value} onSave={(value) => set({ value: value || undefined })} />
-                    <NoteInput compact width={70} label="Unit" placeholder="Unit" value={item.unit} onSave={(unit) => set({ unit: unit || undefined })} />
+                    <NoteInput compact width={84} label="Result" placeholder="Result" value={item.value} onSave={(value) => set(reportPatch(item, { value }, preset))} />
+                    <NoteInput compact width={70} label="Unit" placeholder={preset?.unit || "Unit"} value={item.unit} onSave={(unit) => set(reportPatch(item, { unit }, preset))} />
                     <DateCell label="Report date" value={item.date} onChange={(date) => set({ date })} />
                     <PickInput label="Flag" width={84} value={item.flag} options={FLAGS} onPick={(v) => set({ flag: (v || undefined) as InvItem["flag"] })} />
                   </>

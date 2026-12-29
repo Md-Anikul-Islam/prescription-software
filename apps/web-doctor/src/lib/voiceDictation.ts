@@ -65,7 +65,7 @@ export function pickBestAlternative(
     const transcript = String(alt?.transcript || "").trim();
     if (!transcript) continue;
     const confidence =
-      typeof alt.confidence === "number" && Number.isFinite(alt.confidence)
+      typeof alt.confidence === "number" && Number.isFinite(alt.confidence) && alt.confidence > 0
         ? alt.confidence
         : 0.72; // Chromium often omits confidence — treat as usable mid-high
     const score = confidence + clinicalBonus(transcript) - i * 0.01; // slight preference for earlier alts if tied
@@ -84,14 +84,15 @@ const EN_FIXES: Array<[RegExp, string]> = [
   // Brand / generic mishears (BD chamber)
   // Seclo — engines often hear "cyclo" / "sicklo" for BD pronunciation
   [
-    /\b(?:cyclo|sicklo|seeklo|siclo|seklo|ceklo|sucklo|siklo|syclo|see\s*clo|sea\s*clo|c\s*clo|psycho|circle|cycloo?|seclo)\b/gi,
+    /\b(?:cyclo|sicklo|seeklo|siclo|seklo|ceklo|sucklo|siklo|syclo|see\s*clo|sea\s*clo|c\s*clo|cycloo?|seclo)\b/gi,
     "Seclo",
   ],
   // Fexo — Whisper often writes faxo / fekso / pexo
   [
-    /\b(?:fexo|faxo|fekso|fexxo|fexso|fexco|pexo|phexo|fex\s*o|fax\s*o|fex\s*oh|f\s*exo|fexofenadin(?:e)?|faxofenadin(?:e)?)\b/gi,
+    /\b(?:fexo|faxo|fekso|fexxo|fexso|fexco|pexo|phexo|fex\s*o|fax\s*o|fex\s*oh|f\s*exo)\b/gi,
     "Fexo",
   ],
+  [/\bf[ae]xofenadin(?:e)?\b/gi, "Fexofenadine"],
   [/\b(?:napa|napper|napha|knapper|nepa|nappa|napaa)\b/gi, "Napa"],
   [/\b(?:amodis|a\s*modest|amodas|amodes|amodous|amodees)\b/gi, "Amodis"],
   [/\b(?:losec|lowsec|lossek)\b/gi, "Losec"],
@@ -102,7 +103,8 @@ const EN_FIXES: Array<[RegExp, string]> = [
   [/\b(?:filmet|filmate|film\s*et)\b/gi, "Filmet"],
   [/\b(?:ciprocin|ciprocin|siprocin)\b/gi, "Ciprocin"],
   [/\b(?:azithrocin|azithrocyn|azithro\s*cin)\b/gi, "Azithrocin"],
-  [/\b(?:montair|monas)\b/gi, "Montair"],
+  [/\bmontair\b/gi, "Montair"],
+  [/\bmonas\b/gi, "Monas"],
   [/\bmetaformin\b/gi, "Metformin"],
   [/\bmetforman\b/gi, "Metformin"],
   [/\bmet\s*formin\b/gi, "Metformin"],
@@ -117,11 +119,11 @@ const EN_FIXES: Array<[RegExp, string]> = [
   [/\bdiclofenack?\b/gi, "Diclofenac"],
   [/\bazithro(?:mycin)?\b/gi, "Azithromycin"],
   [/\bcipro(?:floxacin)?\b/gi, "Ciprofloxacin"],
-  [/\blevo(?:floxacin)?\b/gi, "Levofloxacin"],
+  [/\blevofloxacin\b/gi, "Levofloxacin"],
   [/\bamlodipin(?:e)?\b/gi, "Amlodipine"],
   [/\blosartan\b/gi, "Losartan"],
-  [/\batorva(?:statin)?\b/gi, "Atorvastatin"],
-  [/\brosuva(?:statin)?\b/gi, "Rosuvastatin"],
+  [/\batorvastatin\b/gi, "Atorvastatin"],
+  [/\brosuvastatin\b/gi, "Rosuvastatin"],
   [/\bmont[ei]lukast\b/gi, "Montelukast"],
   [/\bsalbutam[oa]l\b/gi, "Salbutamol"],
   [/\bprednis[oa]lone\b/gi, "Prednisolone"],
@@ -139,8 +141,10 @@ const EN_FIXES: Array<[RegExp, string]> = [
   [/\bblood\s*pressure\b/gi, "blood pressure"],
   [/\bhigh\s*b\.?\s*p\.?\b/gi, "hypertension"],
   [/\blow\s*b\.?\s*p\.?\b/gi, "hypotension"],
-  [/\bdiabet(?:es|ic)?\b/gi, "diabetes"],
-  [/\bhypertens(?:ion|ive)?\b/gi, "hypertension"],
+  [/\bdiabetes\b/gi, "diabetes"],
+  [/\bdiabetic\b/gi, "diabetic"],
+  [/\bhypertension\b/gi, "hypertension"],
+  [/\bhypertensive\b/gi, "hypertensive"],
   [/\basthma\b/gi, "asthma"],
   [/\burti\b/gi, "URTI"],
   [/\buri\b/gi, "URI"],
@@ -163,7 +167,6 @@ const EN_FIXES: Array<[RegExp, string]> = [
   [/\babdominal\s*pain\b/gi, "abdominal pain"],
   [/\bshort(?:ness)?\s*of\s*breath\b/gi, "shortness of breath"],
   // Dosing / advice spoken fragments
-  [/\bone\s*zero\b/gi, "10"],
   [/\btwice\s*(a|per)?\s*day\b/gi, "twice daily"],
   [/\bthrice\s*(a|per)?\s*day\b/gi, "three times daily"],
   [/\bonce\s*(a|per)?\s*day\b/gi, "once daily"],
@@ -226,8 +229,9 @@ export function teachNameFix(heard: string, wanted: string): void {
 function applyCustomNameFixes(text: string): string {
   let t = text;
   for (const [heard, wanted] of loadCustomNameFixes()) {
-    const re = new RegExp(`\\b${heard.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "gi");
-    t = t.replace(re, wanted);
+    const esc = heard.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const re = new RegExp(`(?<![\\p{L}\\p{M}\\p{N}])${esc}(?![\\p{L}\\p{M}\\p{N}])`, "giu");
+    t = t.replace(re, () => wanted);
   }
   return t;
 }
@@ -243,7 +247,7 @@ const BN_FIXES: Array<[RegExp, string]> = [
   [/খাবারের আগে|খাবার আগে/g, "খাবারের আগে"],
   [/দিনে দুইবার|দিনে দুবার/g, "দিনে দুইবার"],
   [/দিনে তিনবার/g, "দিনে তিনবার"],
-  [/পর্যাপ্ত পানি|অনেক পানি/g, "পর্যাপ্ত পানি পান করুন"],
+  [/পর্যাপ্ত পানি|অনেক পানি/g, "পর্যাপ্ত পানি"],
   [/বিশ্রাম নিন|বিশ্রাম করুন/g, "বিশ্রাম নিন"],
 ];
 
@@ -259,13 +263,13 @@ export function repairClinicalTranscript(
   let t = transcript.trim();
   if (!t) return t;
   // Collapse stutter / duplicate words from interim merges: "pain pain" → "pain"
-  t = t.replace(/\b(\w+)(?:\s+\1\b)+/gi, "$1");
+  t = t.replace(/\b([A-Za-z]+)(?:\s+\1\b)+/gi, "$1");
   // Bangla-ish duplicate tokens (spaced)
-  t = t.replace(/([\u0980-\u09FF]+)(?:\s+\1)+/g, "$1");
-  // Whisper syllable loops without spaces: নেনেনেনে… → নেনে
-  t = t.replace(/(.)\1{2,}/gu, "$1$1");
+  t = t.replace(/([\u0980-\u09E5]+)(?:\s+\1)+/g, "$1");
+  // Whisper syllable loops without spaces: নেনেনেনে… → নেনে (digits such as 1000 stay intact)
+  t = t.replace(/([^\d\u09E6-\u09EF])\1{2,}/gu, "$1$1");
   for (const n of [4, 3, 2]) {
-    const re = new RegExp(`(.{${n}})\\1{2,}`, "gu");
+    const re = new RegExp(`([^\\d\\u09E6-\\u09EF]{${n}})\\1{2,}`, "gu");
     t = t.replace(re, "$1");
   }
   t = t.replace(/\s{2,}/g, " ").trim();
@@ -278,9 +282,9 @@ export function repairClinicalTranscript(
 
 export function normalizeSexTranscript(transcript: string): "male" | "female" | "others" | null {
   const t = transcript.toLowerCase().trim();
-  if (/\b(female|woman|girl|মহিলা|নারী|মেয়ে|mehela)\b/.test(t) || /^f$/.test(t)) return "female";
+  if (/\b(female|woman|girl|mehela)\b/.test(t) || /মহিলা|নারী|মেয়ে|মেয়ে/.test(t) || /^f$/.test(t)) return "female";
   if (
-    (/\b(male|man|boy|পুরুষ|purush)\b/.test(t) || /^m$/.test(t)) &&
+    (/\b(male|man|boy|purush)\b/.test(t) || /পুরুষ|ছেলে/.test(t) || /^m$/.test(t)) &&
     !/\bfemale\b/.test(t)
   ) {
     return "male";

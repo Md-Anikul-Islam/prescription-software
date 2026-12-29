@@ -10,6 +10,8 @@ export type SslcommerzConfig = {
   storePasswd: string;
   initUrl: string;
   validateUrl: string;
+  /** Looks a payment up by our own transaction ID. */
+  queryUrl: string;
 };
 
 export function sslcommerzConfig(env: NodeJS.ProcessEnv = process.env): SslcommerzConfig {
@@ -26,6 +28,7 @@ export function sslcommerzConfig(env: NodeJS.ProcessEnv = process.env): Sslcomme
     validateUrl: sandbox
       ? "https://sandbox.sslcommerz.com/validator/api/validationserverAPI.php"
       : "https://securepay.sslcommerz.com/validator/api/validationserverAPI.php",
+    queryUrl: `https://${sandbox ? "sandbox" : "securepay"}.sslcommerz.com/validator/api/merchantTransIDvalidationAPI.php`,
   };
 }
 

@@ -1,0 +1,71 @@
+{
+  "format": "clinicalos.presets/1",
+  "specialty": "cardiology",
+  "terms": {
+    "cc": [
+      {"label": "Chest pain", "score": 40},
+      {"label": "Breathlessness", "score": 39},
+      {"label": "Palpitation", "score": 38},
+      {"label": "Shortness of breath on exertion", "score": 37},
+      {"label": "Leg swelling", "score": 36},
+      {"label": "Syncope", "score": 35},
+      {"label": "Dizziness", "score": 34},
+      {"label": "Orthopnoea", "score": 33},
+      {"label": "Easy Fatigueability", "score": 32},
+      {"label": "Raised blood pressure", "score": 31}
+    ],
+    "oe": [
+      {"label": "Raised JVP", "score": 40},
+      {"label": "Ankle oedema", "score": 39},
+      {"label": "Heart murmur", "score": 38},
+      {"label": "Irregular pulse", "score": 37},
+      {"label": "Basal crepitations", "score": 36},
+      {"label": "Displaced apex beat", "score": 35},
+      {"label": "S3 gallop", "score": 34}
+    ],
+    "dx": [
+      {"label": "Hypertension", "score": 40},
+      {"label": "Ischaemic heart disease", "score": 39},
+      {"label": "Stable angina", "score": 38},
+      {"label": "Unstable angina", "score": 37},
+      {"label": "NSTEMI", "score": 36},
+      {"label": "STEMI", "score": 35},
+      {"label": "Heart failure", "score": 34},
+      {"label": "Atrial fibrillation", "score": 33},
+      {"label": "Valvular heart disease", "score": 32},
+      {"label": "Dyslipidaemia", "score": 31},
+      {"label": "Dilated cardiomyopathy", "score": 30},
+      {"label": "Supraventricular tachycardia", "score": 29}
+    ],
+    "inv": [
+      {"label": "ECG", "score": 40},
+      {"label": "Echo Cardiogram - 2D", "score": 39},
+      {"label": "Troponin I", "score": 38},
+      {"label": "Lipid profile", "score": 37},
+      {"label": "CXR P/A view", "score": 36},
+      {"label": "ETT", "score": 35},
+      {"label": "Holter monitoring 24 hours", "score": 34},
+      {"label": "NT Pro BNP", "score": 33},
+      {"label": "Coronary angiogram", "score": 32},
+      {"label": "S. creatinine", "score": 31},
+      {"label": "S. Electrolyte", "score": 30}
+    ],
+    "adv": [
+      {"label": "লবণ কম খাবেন", "score": 40},
+      {"label": "চর্বিযুক্ত খাবার পরিহার করুন", "score": 39},
+      {"label": "ধূমপান পরিহার করুন", "score": 38},
+      {"label": "প্রতিদিন রক্তচাপ মেপে লিখে রাখবেন", "score": 37},
+      {"label": "বুকে ব্যথা হলে দ্রুত হাসপাতালে যাবেন", "score": 36}
+    ],
+    "plan": [
+      {"label": "Coronary angiogram", "score": 40},
+      {"label": "PCI", "score": 39},
+      {"label": "CABG", "score": 38},
+      {"label": "Pacemaker implantation", "score": 37},
+      {"label": "Refer to cardiac surgeon", "score": 36},
+      {"label": "Admit to CCU", "score": 35},
+      {"label": "BP chart at home", "score": 34}
+    ]
+  },
+  "groups": []
+}

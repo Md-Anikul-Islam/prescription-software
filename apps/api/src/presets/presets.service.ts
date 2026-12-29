@@ -3,8 +3,13 @@ import { Prisma, type User } from "@prisma/client";
 import { randomUUID } from "node:crypto";
 import { gzipSync } from "node:zlib";
 import { PrismaService } from "../prisma/prisma.service";
+import { cacheKey, remember } from "../common/shared-cache";
+import { assertDoseRule, doseRuleProblem, overwriteDoseRule, patchDoseRule, readDoseRule, type DoseRule, type DoseRuleInput } from "./dose-rules";
+import { cleanGroupItems } from "./group-items";
+import { csvChanges, mergeTermMeta, parseTermsCsv, termCsvKey, termsToCsv, type TermCsvRow } from "./term-csv";
 import {
   clampScore,
+  isGroupSection,
   isPack,
   isSection,
   labelKey,
@@ -15,6 +20,7 @@ import {
   SECTION_LABELS,
   SECTIONS,
   targetFromPath,
+  type GroupItem,
   type FileTarget,
   type ParsedGroup,
   type ParsedTerm,
@@ -48,22 +54,7 @@ export type ImportReport = {
   skipped: { source: string; reason: string }[];
 };
 
-export type GroupItem = { label: string; labelBn?: string };
-
-export type DoseRule = {
-  id: string;
-  generic: string;
-  genericKey: string;
-  form: string;
-  strength: string;
-  dose: string;
-  duration: string;
-  meal: string;
-  route: string;
-  note: string;
-  isActive: boolean;
-  updatedAt: string;
-};
+export type { GroupItem };
 
 export type VitalDef = {
   key: string;
@@ -90,15 +81,16 @@ export type ClinicalSettings = {
 const DOSE_RULES_KEY = "clinical.dose_rules.v1";
 const CLINICAL_SETTINGS_KEY = "clinical.settings.v1";
 
+/** The same grid and chips the doctor app shows before any settings arrive. */
 const DEFAULT_VITALS: VitalDef[] = [
+  { key: "height", label: "Height", unit: "cm", placeholder: "", enabled: true },
+  { key: "weight", label: "Weight", unit: "kg", placeholder: "", enabled: true },
   { key: "bp", label: "BP", unit: "mmHg", placeholder: "120/80", enabled: true },
-  { key: "pulse", label: "Pulse", unit: "bpm", placeholder: "72", enabled: true },
-  { key: "temp", label: "Temp", unit: "°F", placeholder: "98.6", enabled: true },
-  { key: "spo2", label: "SpO2", unit: "%", placeholder: "98", enabled: true },
-  { key: "weight", label: "Weight", unit: "kg", placeholder: "65", enabled: true },
-  { key: "height", label: "Height", unit: "cm", placeholder: "168", enabled: true },
-  { key: "rr", label: "Resp. rate", unit: "/min", placeholder: "16", enabled: true },
-  { key: "rbs", label: "RBS", unit: "mmol/L", placeholder: "6.2", enabled: false },
+  { key: "pulse", label: "Pulse", unit: "/min", placeholder: "", enabled: true },
+  { key: "temp", label: "Temp", unit: "°F", placeholder: "", enabled: true },
+  { key: "spo2", label: "SpO₂", unit: "%", placeholder: "", enabled: true },
+  { key: "rr", label: "Resp. rate", unit: "/min", placeholder: "", enabled: true },
+  { key: "rbs", label: "RBS", unit: "mmol/L", placeholder: "", enabled: true },
 ];
 
 const DEFAULT_RANKING_WEIGHTS: RankingWeights = {
@@ -108,17 +100,21 @@ const DEFAULT_RANKING_WEIGHTS: RankingWeights = {
   prefixMatch: 15,
 };
 
-const DEFAULT_FOLLOW_UP_DAYS = [3, 5, 7, 10, 14, 21, 30, 60, 90];
+const DEFAULT_FOLLOW_UP_DAYS = [7, 14, 30, 90];
+const CSV_LIMIT = 50000;
 
-function cleanGroupItems(items: GroupItem[]): GroupItem[] {
-  const out: GroupItem[] = [];
-  for (const it of items) {
-    const label = String(it?.label ?? "").trim();
-    if (!label) continue;
-    const labelBn = String(it?.labelBn ?? "").trim();
-    out.push(labelBn ? { label, labelBn } : { label });
+const metaJson = (m: Record<string, unknown> | null) => (m ? (m as Prisma.InputJsonObject) : Prisma.JsonNull);
+
+function termDetails(meta: unknown): Record<string, unknown> {
+  if (meta == null) return {};
+  if (typeof meta !== "object" || Array.isArray(meta)) throw new BadRequestException("Term details must be an object");
+  const d = meta as Record<string, unknown>;
+  const low = String(d.refLow ?? "").trim();
+  const high = String(d.refHigh ?? "").trim();
+  if ((low || high) && (!low || !high || !Number.isFinite(Number(low)) || !Number.isFinite(Number(high)) || Number(low) > Number(high))) {
+    throw new BadRequestException("Reference range needs a low and a high number, low first");
   }
-  return out;
+  return d;
 }
 
 function doseRuleKey(generic: string, form: string, strength: string): string {
@@ -270,7 +266,11 @@ export class PresetsService {
   // Admin list / edit
   // ---------------------------------------------------------------------------
 
-  async summary() {
+  summary() {
+    return remember("presets:summary", () => 300, () => this.loadSummary(), { db: this.prisma, domains: ["presets"] });
+  }
+
+  private async loadSummary() {
     const rows = await this.prisma.clinicalTerm.groupBy({
       by: ["section", "specialty", "isActive"],
       _count: { _all: true },
@@ -321,10 +321,14 @@ export class PresetsService {
     return { items: items.map(jsonRev), total, page, take, pageCount: Math.max(1, Math.ceil(total / take)) };
   }
 
-  async createTerm(user: User, b: { section: string; specialty?: string; label: string; labelBn?: string; code?: string; subType?: string; score?: number }) {
+  async createTerm(
+    user: User,
+    b: { section: string; specialty?: string; label: string; labelBn?: string; code?: string; subType?: string; score?: number; meta?: unknown },
+  ) {
     if (!isSection(b.section)) throw new BadRequestException(`Unknown section "${b.section}"`);
     const label = b.label.trim().replace(/\s+/g, " ");
     if (!label) throw new BadRequestException("Label is required");
+    const meta = b.meta === undefined ? null : mergeTermMeta(null, termDetails(b.meta));
     try {
       const row = await this.prisma.clinicalTerm.create({
         data: {
@@ -337,6 +341,7 @@ export class PresetsService {
           subType: b.subType?.trim() || null,
           score: clampScore(b.score),
           source: "admin",
+          ...(meta ? { meta: metaJson(meta) } : {}),
         },
       });
       this.termsPack = null;
@@ -348,7 +353,20 @@ export class PresetsService {
     }
   }
 
-  async updateTerm(user: User, id: string, b: { label?: string; labelBn?: string | null; code?: string | null; score?: number; isActive?: boolean }) {
+  async updateTerm(
+    user: User,
+    id: string,
+    b: {
+      label?: string;
+      labelBn?: string | null;
+      code?: string | null;
+      subType?: string | null;
+      specialty?: string;
+      score?: number;
+      isActive?: boolean;
+      meta?: unknown;
+    },
+  ) {
     const prev = await this.prisma.clinicalTerm.findUnique({ where: { id } });
     if (!prev) throw new NotFoundException("Term not found");
     const data: Prisma.ClinicalTermUpdateInput = {};
@@ -360,8 +378,11 @@ export class PresetsService {
     }
     if (b.labelBn !== undefined) data.labelBn = b.labelBn?.trim() || null;
     if (b.code !== undefined) data.code = b.code?.trim() || null;
+    if (b.subType !== undefined) data.subType = b.subType?.trim() || null;
+    if (b.specialty != null) data.specialty = normSpecialty(b.specialty);
     if (b.score != null) data.score = clampScore(b.score);
     if (b.isActive != null) data.isActive = b.isActive;
+    if (b.meta !== undefined) data.meta = metaJson(mergeTermMeta(prev.meta, termDetails(b.meta)));
     try {
       const row = await this.prisma.clinicalTerm.update({ where: { id }, data });
       this.termsPack = null;
@@ -385,26 +406,163 @@ export class PresetsService {
     return { count: res.count };
   }
 
+  /** CSV of the terms matching the same filters as the Terms table (no page cap). */
+  async exportTermsCsv(q: { section?: string; specialty?: string; q?: string; active?: string; subType?: string }) {
+    const where: Prisma.ClinicalTermWhereInput = {};
+    if (q.section) where.section = q.section;
+    if (q.specialty != null && q.specialty !== "*") where.specialty = normSpecialty(q.specialty);
+    if (q.subType) where.subType = q.subType;
+    if (q.active === "active") where.isActive = true;
+    if (q.active === "inactive") where.isActive = false;
+    const text = (q.q ?? "").trim();
+    if (text) {
+      where.OR = [
+        { label: { contains: text, mode: "insensitive" } },
+        { labelBn: { contains: text, mode: "insensitive" } },
+        { code: { contains: text, mode: "insensitive" } },
+      ];
+    }
+    const total = await this.prisma.clinicalTerm.count({ where });
+    if (total > CSV_LIMIT) throw new BadRequestException(`${total} terms match. Filter by section or specialty to export at most ${CSV_LIMIT}.`);
+    const rows = await this.prisma.clinicalTerm.findMany({ where, orderBy: [{ section: "asc" }, { specialty: "asc" }, { labelKey: "asc" }] });
+    return { csv: termsToCsv(rows), count: rows.length };
+  }
+
+  /** Adds new terms and updates the columns the file has. Nothing is deleted. */
+  async importTermsCsv(user: User, csv: string, dryRun = false) {
+    const parsed = parseTermsCsv(csv);
+    const errors = [...parsed.errors];
+    if (!parsed.rows.length && errors.length) throw new BadRequestException(errors[0]);
+    if (parsed.rows.length > CSV_LIMIT) throw new BadRequestException(`Import at most ${CSV_LIMIT} rows at a time`);
+    const buckets = new Map<string, TermCsvRow[]>();
+    for (const row of parsed.rows) {
+      try {
+        termDetails(row.details);
+      } catch (e) {
+        errors.push(`Row ${row.row}: ${(e as Error).message}`);
+        continue;
+      }
+      const k = `${row.section}|${row.specialty}`;
+      (buckets.get(k) ?? buckets.set(k, []).get(k)!).push(row);
+    }
+    const fresh: Prisma.ClinicalTermCreateManyInput[] = [];
+    const changes: { id: string; data: Prisma.ClinicalTermUpdateInput }[] = [];
+    let unchanged = 0;
+    for (const list of buckets.values()) {
+      const { section, specialty } = list[0];
+      for (let i = 0; i < list.length; i += CHUNK) {
+        const part = list.slice(i, i + CHUNK);
+        const found = await this.prisma.clinicalTerm.findMany({ where: { section, specialty, labelKey: { in: part.map((r) => labelKey(r.label)) } } });
+        const byKey = new Map(found.map((f) => [f.labelKey, f]));
+        for (const row of part) {
+          const prev = byKey.get(labelKey(row.label));
+          if (!prev) {
+            const meta = mergeTermMeta(null, row.details);
+            fresh.push({
+              section,
+              specialty,
+              label: row.label,
+              labelKey: labelKey(row.label),
+              labelBn: row.labelBn || null,
+              code: row.code || null,
+              subType: row.subType || null,
+              score: row.score ?? 0,
+              isActive: row.isActive ?? true,
+              meta: metaJson(meta),
+              source: "csv",
+            });
+            continue;
+          }
+          const { meta, ...rest } = csvChanges(prev, row);
+          const data: Prisma.ClinicalTermUpdateInput = { ...rest, ...(meta !== undefined ? { meta: metaJson(meta) } : {}) };
+          if (Object.keys(data).length) changes.push({ id: prev.id, data });
+          else unchanged++;
+        }
+      }
+    }
+    if (!dryRun) {
+      for (let i = 0; i < fresh.length; i += CHUNK) await this.prisma.clinicalTerm.createMany({ data: fresh.slice(i, i + CHUNK), skipDuplicates: true });
+      for (let i = 0; i < changes.length; i += 200) {
+        await this.prisma.$transaction(changes.slice(i, i + 200).map((c) => this.prisma.clinicalTerm.update({ where: { id: c.id }, data: c.data })));
+      }
+      this.termsPack = null;
+      await this.audit(user, "presets.term.csv", null, { created: fresh.length, updated: changes.length, unchanged, errors: errors.length, keys: parsed.rows.slice(0, 3).map(termCsvKey) });
+    }
+    return { dryRun, created: fresh.length, updated: changes.length, unchanged, errors: errors.slice(0, 100), errorCount: errors.length, total: parsed.rows.length };
+  }
+
+  /** Group lines with each medicine taken from the catalogue, so the doctor's safety checks know its generic. */
+  private async groupItems(raw: GroupItem[], section: string): Promise<GroupItem[]> {
+    const items = cleanGroupItems(raw, section);
+    const out: GroupItem[] = [];
+    for (const it of items) {
+      if (it.kind !== "med") {
+        out.push(it);
+        continue;
+      }
+      const select = { id: true, brand: true, generic: true, form: true, strength: true } as const;
+      let med = it.medicineId ? await this.prisma.medicine.findUnique({ where: { id: it.medicineId }, select }) : null;
+      if (!med) {
+        const same = await this.prisma.medicine.findMany({
+          where: {
+            isActive: true,
+            brand: { equals: it.brand, mode: "insensitive" },
+            ...(it.strength ? { strength: { equals: it.strength, mode: "insensitive" } } : {}),
+            ...(it.form ? { form: { equals: it.form, mode: "insensitive" } } : {}),
+          },
+          select,
+          orderBy: [{ boostScore: "desc" }, { searchRank: "asc" }, { id: "asc" }],
+          take: 20,
+        });
+        // The catalogue repeats some products; copies of one generic are the same medicine.
+        const generic = (it.generic || same[0]?.generic || "").trim().toLowerCase();
+        const copies = same.filter((m) => (m.generic || "").trim().toLowerCase() === generic);
+        const one = new Set(copies.map((m) => `${(m.form || "").toLowerCase()}|${(m.strength || "").toLowerCase()}`)).size === 1;
+        if (!one || (!it.generic && copies.length !== same.length)) throw new BadRequestException(`"${it.brand}": pick the medicine from the medicine search.`);
+        med = copies[0];
+      }
+      const { medicineId: _i, generic: _g, form: _f, strength: _s, ...rest } = it;
+      out.push({
+        ...rest,
+        label: med.brand,
+        brand: med.brand,
+        medicineId: med.id,
+        ...(med.generic ? { generic: med.generic } : {}),
+        ...(med.form ? { form: med.form } : {}),
+        ...(med.strength ? { strength: med.strength } : {}),
+      });
+    }
+    return out;
+  }
+
   async listGroups(q: { section?: string; specialty?: string }) {
-    const rows = await this.prisma.presetGroup.findMany({
-      where: {
-        ...(q.section ? { section: q.section } : {}),
-        ...(q.specialty !== undefined && q.specialty !== "*" ? { specialty: normSpecialty(q.specialty) } : {}),
+    const specialty = q.specialty !== undefined && q.specialty !== "*" ? normSpecialty(q.specialty) : undefined;
+    return remember(
+      cacheKey("presets:groups", { section: q.section || null, specialty: specialty ?? null }),
+      () => 300,
+      async () => {
+        const rows = await this.prisma.presetGroup.findMany({
+          where: {
+            ...(q.section ? { section: q.section } : {}),
+            ...(specialty !== undefined ? { specialty } : {}),
+          },
+          orderBy: [{ score: "desc" }, { nameKey: "asc" }],
+          take: 500,
+        });
+        return rows.map(jsonRev);
       },
-      orderBy: [{ score: "desc" }, { nameKey: "asc" }],
-      take: 500,
-    });
-    return rows.map(jsonRev);
+      { db: this.prisma, domains: ["presets"] },
+    );
   }
 
   async createGroup(
     user: User,
     b: { section: string; specialty?: string; name: string; items: GroupItem[]; score?: number },
   ) {
-    if (!isSection(b.section)) throw new BadRequestException(`Unknown section "${b.section}"`);
+    if (!isGroupSection(b.section)) throw new BadRequestException(`Unknown section "${b.section}"`);
     const name = b.name.trim();
     if (!name) throw new BadRequestException("Group name is required");
-    const items = cleanGroupItems(b.items ?? []);
+    const items = await this.groupItems(b.items ?? [], b.section);
     if (!items.length) throw new BadRequestException("Add at least one item to the group");
     const specialty = normSpecialty(b.specialty);
     const nameKey = labelKey(name);
@@ -436,7 +594,7 @@ export class PresetsService {
   ) {
     const data: Prisma.PresetGroupUpdateInput = {};
     if (b.section !== undefined) {
-      if (!isSection(b.section)) throw new BadRequestException(`Unknown section "${b.section}"`);
+      if (!isGroupSection(b.section)) throw new BadRequestException(`Unknown section "${b.section}"`);
       data.section = b.section;
     }
     if (b.specialty !== undefined) data.specialty = normSpecialty(b.specialty);
@@ -446,10 +604,17 @@ export class PresetsService {
       data.name = b.name.trim();
       data.nameKey = labelKey(b.name);
     }
-    if (b.items !== undefined) {
-      const items = cleanGroupItems(b.items);
-      if (!items.length) throw new BadRequestException("Group must have at least one item");
-      data.items = items as unknown as Prisma.InputJsonValue;
+    if (b.items !== undefined || b.section !== undefined) {
+      const prev = await this.prisma.presetGroup.findUnique({ where: { id }, select: { section: true, items: true } });
+      if (!prev) throw new NotFoundException("Group not found");
+      const section = b.section ?? prev.section;
+      // Lines moved to another section must fit it.
+      if (b.items !== undefined || section !== prev.section) {
+        const raw = b.items ?? (Array.isArray(prev.items) ? (prev.items as unknown as GroupItem[]) : []);
+        const items = await this.groupItems(raw, section);
+        if (!items.length) throw new BadRequestException("Group must have at least one item");
+        data.items = items as unknown as Prisma.InputJsonValue;
+      }
     }
     const row = await this.prisma.presetGroup.update({ where: { id }, data }).catch(() => {
       throw new NotFoundException("Group not found");
@@ -469,20 +634,7 @@ export class PresetsService {
     if (!Array.isArray(raw)) return [];
     return (raw as unknown[])
       .filter((x): x is Record<string, unknown> => !!x && typeof x === "object")
-      .map((x) => ({
-        id: String(x.id || randomUUID()),
-        generic: String(x.generic || "").trim(),
-        genericKey: labelKey(String(x.generic || "")),
-        form: String(x.form || "").trim(),
-        strength: String(x.strength || "").trim(),
-        dose: String(x.dose || "").trim(),
-        duration: String(x.duration || "").trim(),
-        meal: String(x.meal || "").trim(),
-        route: String(x.route || "").trim(),
-        note: String(x.note || "").trim(),
-        isActive: x.isActive !== false,
-        updatedAt: String(x.updatedAt || new Date().toISOString()),
-      }))
+      .map((x) => readDoseRule(x, randomUUID))
       .filter((x) => !!x.generic);
   }
 
@@ -507,7 +659,7 @@ export class PresetsService {
           r.form.toLowerCase().includes(needle) ||
           r.strength.toLowerCase().includes(needle) ||
           r.dose.toLowerCase().includes(needle) ||
-          r.note.toLowerCase().includes(needle)
+          [r.note, r.childNote, r.renalNote, r.pregnancyNote].some((n) => n.toLowerCase().includes(needle))
         );
       })
       .sort((a, b) => a.genericKey.localeCompare(b.genericKey) || a.form.localeCompare(b.form) || a.strength.localeCompare(b.strength));
@@ -520,68 +672,36 @@ export class PresetsService {
   }
 
   async activeDoseRules(): Promise<DoseRule[]> {
-    const all = await this.loadDoseRules();
-    return all.filter((r) => r.isActive);
+    // Writes use loadDoseRules() directly from PostgreSQL.
+    return remember(
+      "settings:active-dose-rules",
+      () => 300,
+      async () => (await this.loadDoseRules()).filter((r) => r.isActive),
+      { db: this.prisma, domains: ["settings"] },
+    );
   }
 
-  async createDoseRule(
-    user: User,
-    b: { generic: string; form?: string; strength?: string; dose: string; duration?: string; meal?: string; route?: string; note?: string },
-  ) {
-    const generic = b.generic.trim();
-    const dose = b.dose.trim();
-    if (!generic) throw new BadRequestException("Generic name is required");
-    if (!dose) throw new BadRequestException("Standard dose is required");
-    const form = String(b.form ?? "").trim();
-    const strength = String(b.strength ?? "").trim();
+  async createDoseRule(user: User, b: DoseRuleInput) {
+    const rule = readDoseRule({ ...b, isActive: true }, randomUUID);
+    assertDoseRule(rule);
+    const { generic, form, strength, dose } = rule;
     const rules = await this.loadDoseRules();
     const key = doseRuleKey(generic, form, strength);
     if (rules.some((r) => doseRuleKey(r.generic, r.form, r.strength) === key)) {
       throw new ConflictException(`Dose rule for "${generic}${form ? ` (${form})` : ""}${strength ? ` ${strength}` : ""}" already exists`);
     }
-    const rule: DoseRule = {
-      id: randomUUID(),
-      generic,
-      genericKey: labelKey(generic),
-      form,
-      strength,
-      dose,
-      duration: String(b.duration ?? "").trim(),
-      meal: String(b.meal ?? "").trim(),
-      route: String(b.route ?? "").trim(),
-      note: String(b.note ?? "").trim(),
-      isActive: true,
-      updatedAt: new Date().toISOString(),
-    };
     rules.push(rule);
     await this.saveDoseRules(rules);
-    await this.audit(user, "presets.dose_rule.create", rule.id, { generic, form, strength, dose });
+    await this.audit(user, "presets.dose_rule.create", rule.id, { ...b, generic, form, strength, dose });
     return rule;
   }
 
-  async updateDoseRule(
-    user: User,
-    id: string,
-    b: { generic?: string; form?: string; strength?: string; dose?: string; duration?: string; meal?: string; route?: string; note?: string; isActive?: boolean },
-  ) {
+  async updateDoseRule(user: User, id: string, b: DoseRuleInput) {
     const rules = await this.loadDoseRules();
     const idx = rules.findIndex((r) => r.id === id);
     if (idx < 0) throw new NotFoundException("Dose rule not found");
-    const cur = rules[idx];
-    const next: DoseRule = {
-      ...cur,
-      generic: b.generic !== undefined ? b.generic.trim() || cur.generic : cur.generic,
-      form: b.form !== undefined ? b.form.trim() : cur.form,
-      strength: b.strength !== undefined ? b.strength.trim() : cur.strength,
-      dose: b.dose !== undefined ? b.dose.trim() || cur.dose : cur.dose,
-      duration: b.duration !== undefined ? b.duration.trim() : cur.duration,
-      meal: b.meal !== undefined ? b.meal.trim() : cur.meal,
-      route: b.route !== undefined ? b.route.trim() : cur.route,
-      note: b.note !== undefined ? b.note.trim() : cur.note,
-      isActive: b.isActive !== undefined ? b.isActive : cur.isActive,
-      updatedAt: new Date().toISOString(),
-    };
-    next.genericKey = labelKey(next.generic);
+    const next = patchDoseRule(rules[idx], b, new Date().toISOString());
+    assertDoseRule(next);
     rules[idx] = next;
     await this.saveDoseRules(rules);
     await this.audit(user, "presets.dose_rule.update", id, b);
@@ -597,67 +717,50 @@ export class PresetsService {
     return { deleted: true };
   }
 
-  async importDoseRules(
-    user: User,
-    rows: Array<{ generic: string; form?: string; strength?: string; dose: string; duration?: string; meal?: string; route?: string; note?: string }>,
-    overwrite = false,
-  ) {
+  async importDoseRules(user: User, rows: DoseRuleInput[], overwrite = false) {
     if (!Array.isArray(rows) || !rows.length) throw new BadRequestException("Provide at least one dose rule");
     const rules = await this.loadDoseRules();
-    const byKey = new Map(rules.map((r) => [doseRuleKey(r.generic, r.form, r.strength), r]));
+    const at = new Map(rules.map((r, i) => [doseRuleKey(r.generic, r.form, r.strength), i]));
     let created = 0;
     let updated = 0;
     let unchanged = 0;
+    /** Rows not saved, and why, so a dose is never dropped silently. */
+    const skipped: { row: number; generic: string; reason: string }[] = [];
     const now = new Date().toISOString();
-    for (const r of rows) {
-      const generic = String(r?.generic ?? "").trim();
-      const dose = String(r?.dose ?? "").trim();
-      if (!generic || !dose) continue;
-      const form = String(r?.form ?? "").trim();
-      const strength = String(r?.strength ?? "").trim();
-      const key = doseRuleKey(generic, form, strength);
-      const existing = byKey.get(key);
-      if (!existing) {
-        const added: DoseRule = {
-          id: randomUUID(),
-          generic,
-          genericKey: labelKey(generic),
-          form,
-          strength,
-          dose,
-          duration: String(r?.duration ?? "").trim(),
-          meal: String(r?.meal ?? "").trim(),
-          route: String(r?.route ?? "").trim(),
-          note: String(r?.note ?? "").trim(),
-          isActive: true,
-          updatedAt: now,
-        };
-        rules.push(added);
-        byKey.set(key, added);
-        created++;
-      } else if (overwrite) {
-        existing.dose = dose;
-        existing.duration = String(r?.duration ?? "").trim();
-        existing.meal = String(r?.meal ?? "").trim();
-        existing.route = String(r?.route ?? "").trim();
-        existing.note = String(r?.note ?? "").trim();
-        existing.updatedAt = now;
-        updated++;
-      } else {
+    rows.forEach((row, i) => {
+      const fresh = readDoseRule({ ...row, isActive: true, updatedAt: now }, randomUUID);
+      const key = doseRuleKey(fresh.generic, fresh.form, fresh.strength);
+      const idx = at.get(key);
+      if (idx !== undefined && !overwrite) {
         unchanged++;
+        return;
       }
-    }
+      const next = idx === undefined ? fresh : overwriteDoseRule(rules[idx], row, now);
+      const problem = doseRuleProblem(next);
+      if (problem) {
+        skipped.push({ row: i + 1, generic: fresh.generic, reason: problem });
+      } else if (idx === undefined) {
+        at.set(key, rules.push(next) - 1);
+        created++;
+      } else {
+        rules[idx] = next;
+        updated++;
+      }
+    });
     await this.saveDoseRules(rules);
-    await this.audit(user, "presets.dose_rule.import", null, { created, updated, unchanged, overwrite });
-    return { created, updated, unchanged, total: rules.length };
+    await this.audit(user, "presets.dose_rule.import", null, { created, updated, unchanged, skipped: skipped.length, overwrite });
+    return { created, updated, unchanged, skipped, total: rules.length };
   }
 
   // ---------------------------------------------------------------------------
   // Clinical settings (follow-up days, vitals list, ranking weights)
   // ---------------------------------------------------------------------------
 
-  async getClinicalSettings(): Promise<ClinicalSettings> {
-    const row = await this.prisma.orgSetting.findUnique({ where: { key: CLINICAL_SETTINGS_KEY } });
+  async getClinicalSettings(fresh = false): Promise<ClinicalSettings> {
+    const load = () => this.prisma.orgSetting.findUnique({ where: { key: CLINICAL_SETTINGS_KEY } });
+    const row = fresh
+      ? await load()
+      : await remember("settings:clinical", () => 300, load, { db: this.prisma, domains: ["settings"] });
     const raw = (row?.value && typeof row.value === "object" ? row.value : {}) as Partial<ClinicalSettings>;
     const followUpDays =
       Array.isArray(raw.followUpDays) && raw.followUpDays.length
@@ -694,7 +797,7 @@ export class PresetsService {
     user: User,
     b: { followUpDays?: number[]; vitals?: VitalDef[]; rankingWeights?: Partial<RankingWeights> },
   ): Promise<ClinicalSettings> {
-    const cur = await this.getClinicalSettings();
+    const cur = await this.getClinicalSettings(true);
     const followUpDays =
       b.followUpDays !== undefined
         ? [...new Set(b.followUpDays.map((n) => Math.floor(Number(n))).filter((n) => Number.isFinite(n) && n >= 1 && n <= 365))].sort((a, b) => a - b)
@@ -714,6 +817,9 @@ export class PresetsService {
             .filter((v) => !!v.key && !!v.label)
         : cur.vitals;
     if (!vitals.length) throw new BadRequestException("Provide at least one vital");
+    if (b.vitals !== undefined && !vitals.some((v) => v.enabled && DEFAULT_VITALS.some((d) => d.key === v.key))) {
+      throw new BadRequestException("Turn on at least one vital");
+    }
 
     const rankingWeights: RankingWeights = {
       doctorPersonal: clampScore(b.rankingWeights?.doctorPersonal ?? cur.rankingWeights.doctorPersonal),

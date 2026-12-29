@@ -1,0 +1,74 @@
+{
+  "format": "clinicalos.presets/1",
+  "specialty": "neurosurgery",
+  "terms": {
+    "cc": [
+      {"label": "Low back pain radiating to leg", "score": 40},
+      {"label": "Neck pain radiating to arm", "score": 39},
+      {"label": "Headache", "score": 38},
+      {"label": "Head injury", "score": 37},
+      {"label": "Convulsion", "score": 36},
+      {"label": "Weakness of limbs", "score": 35},
+      {"label": "Vomiting", "score": 34},
+      {"label": "Gait disturbance", "score": 33},
+      {"label": "Loss of consciousness", "score": 32}
+    ],
+    "oe": [
+      {"label": "GCS 15/15", "score": 40},
+      {"label": "SLR positive", "score": 39},
+      {"label": "Reduced power of lower limb", "score": 38},
+      {"label": "Sensory deficit", "score": 37},
+      {"label": "Extensor plantar response", "score": 36},
+      {"label": "Pupils equal and reacting", "score": 35},
+      {"label": "Papilloedema", "score": 34}
+    ],
+    "dx": [
+      {"label": "PLID L4/5", "score": 40},
+      {"label": "PLID L5/S1", "score": 39},
+      {"label": "Cervical disc prolapse", "score": 38},
+      {"label": "Head injury", "score": 37},
+      {"label": "Extradural haematoma", "score": 36},
+      {"label": "Chronic subdural haematoma", "score": 35},
+      {"label": "Brain tumour", "score": 34},
+      {"label": "Hydrocephalus", "score": 33},
+      {"label": "Lumbar canal stenosis", "score": 32},
+      {"label": "Subarachnoid haemorrhage", "score": 31},
+      {"label": "Spinal cord compression", "score": 30}
+    ],
+    "inv": [
+      {"label": "CT scan of brain", "score": 40},
+      {"label": "MRI of brain with contrast", "score": 39},
+      {"label": "MRI of L/S Spine", "score": 38},
+      {"label": "MRI of cervical spine", "score": 37},
+      {"label": "X-ray lumbosacral spine B/V", "score": 36},
+      {"label": "X-ray cervical spine B/V", "score": 35},
+      {"label": "NCS & EMG", "score": 34},
+      {"label": "CT angiogram of brain", "score": 33}
+    ],
+    "adv": [
+      {"label": "সামনে ঝুঁকে ভারি জিনিস তুলবেন না", "score": 40},
+      {"label": "শক্ত বিছানায় ঘুমাবেন", "score": 39},
+      {"label": "বমি, অতিরিক্ত ঘুম বা খিঁচুনি হলে দ্রুত হাসপাতালে আসবেন", "score": 38},
+      {"label": "কোমরের বেল্ট ব্যবহার করবেন", "score": 37},
+      {"label": "নিচু জায়গায় বসবেন না", "score": 36}
+    ],
+    "physio": [
+      {"label": "Back extension exercise", "score": 40},
+      {"label": "Core strengthening exercise", "score": 39},
+      {"label": "Neck isometric exercise", "score": 38},
+      {"label": "Lumbar traction", "score": 37},
+      {"label": "Cervical traction", "score": 36},
+      {"label": "Postural correction", "score": 35},
+      {"label": "Hot compression", "score": 34}
+    ],
+    "plan": [
+      {"label": "Craniotomy", "score": 40},
+      {"label": "Discectomy", "score": 39},
+      {"label": "Laminectomy", "score": 38},
+      {"label": "VP shunt", "score": 37},
+      {"label": "Burr hole drainage", "score": 36},
+      {"label": "Conservative treatment", "score": 35}
+    ]
+  },
+  "groups": []
+}

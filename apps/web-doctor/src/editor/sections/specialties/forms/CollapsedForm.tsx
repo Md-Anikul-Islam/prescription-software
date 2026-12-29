@@ -239,6 +239,7 @@ const Drugs = observer(function Drugs({ block, title, sheet, cell, set }: { bloc
       {filled.length < max ? (
         <DrugSearch
           bare
+          prescribing
           label={`Search a medicine for ${title.toLowerCase()}`}
           placeholder="Type a medicine (brand or generic) and press Enter"
           added={names}

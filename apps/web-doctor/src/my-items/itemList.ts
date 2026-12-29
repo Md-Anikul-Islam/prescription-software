@@ -30,6 +30,7 @@ const TERM_SECTIONS = [
   { key: "dx", label: "Diagnosis" },
   { key: "adv", label: "Advice" },
   { key: "plan", label: "Plan" },
+  { key: "diet", label: "Diet chart" },
   { key: "fu", label: "Follow-up" },
   { key: "rxnote", label: "Rx remarks" },
 ];

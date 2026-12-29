@@ -10,8 +10,10 @@ import {
   pharmaBindsForDoctor,
   type PharmaBind,
 } from "../org/org.module";
+import { makeBlocker } from "../org/blocklist";
 import { scoreNow } from "../doctor-items/item-score";
 import { PrismaService } from "../prisma/prisma.service";
+import { cacheKey, remember } from "../common/shared-cache";
 import {
   BulkRankingDto,
   DoctorPrefsDto,
@@ -113,10 +115,8 @@ export class MedicinesService {
 
     const limit = Math.min(query.limit ?? 40, 100);
     const q = (query.q || "").trim();
-    const blocked = controls.searchBlocklist.some(
-      (term) => term && q.toLowerCase().includes(term.toLowerCase())
-    );
-    if (blocked) {
+    const blocker = makeBlocker(controls.searchBlockRules);
+    if (blocker.blocksQuery(q)) {
       return [];
     }
 
@@ -128,24 +128,34 @@ export class MedicinesService {
 
     const binds = doctorId ? pharmaBindsForDoctor(controls, doctorId) : [];
 
-    const take = Math.min(Math.max(limit * 5, 40), 200);
-    const rows = await this.prisma.medicine.findMany({
-      where,
-      orderBy: [{ boostScore: "desc" }, { searchRank: "asc" }, { brand: "asc" }],
-      take,
-    });
-    // Exact brand hits must not fall out of the take window when many prefixes share the letters.
-    const exactBrand = q
-      ? await this.prisma.medicine.findMany({
-          where: {
-            isActive: true,
-            ...(query.system ? { system: query.system } : {}),
-            brand: { equals: q, mode: "insensitive" },
-          },
-          orderBy: [{ boostScore: "desc" }, { searchRank: "asc" }, { form: "asc" }],
-          take: Math.min(limit, 40),
-        })
-      : [];
+    const take = Math.min(Math.max(limit * 5, 40), 200) * (blocker.active ? 3 : 1);
+    // Shared catalogue rows only. Access checks, doctor preferences and pharma
+    // binds are applied for each caller below.
+    const { rows, exactBrand } = await remember(
+      cacheKey("medicines:search", { q, system: query.system || null, limit, take }),
+      () => 300,
+      async () => {
+        const found = await this.prisma.medicine.findMany({
+          where,
+          orderBy: [{ boostScore: "desc" }, { searchRank: "asc" }, { brand: "asc" }],
+          take,
+        });
+        // Exact brand hits must not fall out of the take window when many prefixes share the letters.
+        const exact = q
+          ? await this.prisma.medicine.findMany({
+              where: {
+                isActive: true,
+                ...(query.system ? { system: query.system } : {}),
+                brand: { equals: q, mode: "insensitive" },
+              },
+              orderBy: [{ boostScore: "desc" }, { searchRank: "asc" }, { form: "asc" }],
+              take: Math.min(limit, 40),
+            })
+          : [];
+        return { rows: found, exactBrand: exact };
+      },
+      { db: this.prisma, domains: ["medicines"] },
+    );
 
     // Active binds = typed query relates to that product (never activate from incidental row generics).
     const activeBinds = binds.filter(
@@ -224,14 +234,7 @@ export class MedicinesService {
     for (const m of [...pinnedRows.filter(isSponsored), ...exactBrand, ...ownRows, ...rows]) byId.set(m.id, m);
     let filtered = [...byId.values()];
 
-    if (controls.searchBlocklist.length) {
-      filtered = filtered.filter((m) => {
-        const hay = `${m.brand} ${m.generic} ${m.company || ""}`.toLowerCase();
-        return !controls.searchBlocklist.some(
-          (term) => term && hay.includes(term.toLowerCase())
-        );
-      });
-    }
+    if (blocker.active) filtered = filtered.filter((m) => !blocker.blocks(m));
 
     const matchTier = (brand: string | null, generic: string | null) => {
       const b = norm(brand);
@@ -470,17 +473,48 @@ export class MedicinesService {
   }
 
   stats() {
-    return this.prisma.medicine.groupBy({
-      by: ["system"],
-      _count: { _all: true },
-    });
+    return remember(
+      "medicines:stats",
+      () => 300,
+      () =>
+        this.prisma.medicine.groupBy({
+          by: ["system"],
+          _count: { _all: true },
+        }),
+      { db: this.prisma, domains: ["medicines"] },
+    );
   }
 
   /**
    * Distinct catalog values for Admin comboboxes (brand / generic / company).
    * Optional cross-filters keep the three fields consistent with real DGDA rows.
    */
-  async facets(
+  facets(
+    field: "brand" | "generic" | "company",
+    opts: {
+      q?: string;
+      brand?: string;
+      generic?: string;
+      company?: string;
+      take?: number;
+    } = {}
+  ): Promise<string[]> {
+    return remember(
+      cacheKey("medicines:facets", {
+        field,
+        q: (opts.q || "").trim(),
+        brand: (opts.brand || "").trim(),
+        generic: (opts.generic || "").trim(),
+        company: (opts.company || "").trim(),
+        take: Math.min(Math.max(opts.take ?? 30, 1), 60),
+      }),
+      () => 300,
+      () => this.loadFacets(field, opts),
+      { db: this.prisma, domains: ["medicines"] },
+    );
+  }
+
+  private async loadFacets(
     field: "brand" | "generic" | "company",
     opts: {
       q?: string;

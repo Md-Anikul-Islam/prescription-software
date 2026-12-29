@@ -4,29 +4,32 @@ import {
   Injectable,
   UnauthorizedException,
 } from "@nestjs/common";
-import { JwtService } from "@nestjs/jwt";
 import { Prisma, Role, SubscriptionStatus } from "@prisma/client";
 import * as bcrypt from "bcryptjs";
 import {
   assertClinicSubscriptionAllowsLogin,
   getActiveClinicSubscription,
 } from "../billing/billing.module";
-import { inviteCode } from "../billing/plan-features";
+import { ensurePlanCatalog } from "../billing/plan-catalog";
+import { DEFAULT_CHAMBER_NAME, FREE_PLAN_ID, inviteCode } from "../billing/plan-features";
 import { hashCheckoutToken, newCheckoutToken } from "../billing/sslcommerz";
+import { RateLimiter } from "../common/rate-limit";
 import { PrismaService } from "../prisma/prisma.service";
 import { BmdcService } from "./bmdc.service";
 import { LoginDto } from "./dto/login.dto";
 import { RegisterClinicDto, RegisterStaffDto } from "./dto/register.dto";
 import { UpdateMeDto } from "./dto/update-me.dto";
 import { OtpService } from "./otp.service";
+import { SessionsService } from "./sessions.service";
 
 @Injectable()
 export class AuthService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly jwt: JwtService,
+    private readonly sessions: SessionsService,
     private readonly otp: OtpService,
-    private readonly bmdc: BmdcService
+    private readonly bmdc: BmdcService,
+    private readonly limits: RateLimiter
   ) {}
 
   requestOtp(phone: string, emailHint?: string) {
@@ -34,7 +37,7 @@ export class AuthService {
   }
 
   listOtpLogs(
-    opts: { take?: number; page?: number; phone?: string; q?: string },
+    opts: { take?: number; page?: number; phone?: string; q?: string; status?: string },
     actor?: { role: string; clinicId: string | null },
   ) {
     return this.otp.listLogs(opts, actor);
@@ -62,7 +65,7 @@ export class AuthService {
     return this.bmdc.verify(bmdc, expected);
   }
 
-  async login(dto: LoginDto) {
+  async login(dto: LoginDto, device: { userAgent?: string; replaces?: string } = {}) {
     const phoneNormalized = dto.phone ? this.otp.normalizePhone(dto.phone) : undefined;
 
     // OTP is bound to the account phone. Looking up by email OR phone let a
@@ -94,7 +97,7 @@ export class AuthService {
 
     if (dto.otp) {
       const phoneForOtp = user.phone || phoneNormalized || dto.phone || "";
-      if (!this.otp.verify(phoneForOtp, dto.otp)) {
+      if (!(await this.otp.verify(phoneForOtp, dto.otp))) {
         throw new UnauthorizedException("Invalid or expired OTP");
       }
 
@@ -121,9 +124,13 @@ export class AuthService {
         }
       }
     } else if (dto.password) {
+      // Keyed by account, so writing the phone another way does not give more tries.
+      const tries = `login:user:${user.id}`;
+      await this.limits.enforce(tries, 10, 15 * 60_000, "Too many wrong passwords");
       if (!user.passwordHash || !(await bcrypt.compare(dto.password, user.passwordHash))) {
         throw new UnauthorizedException("Invalid credentials");
       }
+      await this.limits.clear(tries);
       // Trusted-PC password unlock still binds BMDC when the client sends it.
       if (user.role === Role.DOCTOR) {
         const bmdcInput = dto.bmdc || user.bmdcNumber || "";
@@ -146,13 +153,8 @@ export class AuthService {
       throw new UnauthorizedException(msg);
     }
 
-    const accessToken = await this.jwt.signAsync({
-      sub: user.id,
-      role: user.role,
-    });
-
     return {
-      accessToken,
+      ...(await this.sessions.open(user, { app: dto.app, ...device })),
       user: {
         id: user.id,
         email: user.email,
@@ -168,10 +170,20 @@ export class AuthService {
   }
 
   async registerClinic(dto: RegisterClinicDto) {
+    const ownerRole = dto.ownerRole === "ADMIN" ? Role.ADMIN : Role.DOCTOR;
+    await ensurePlanCatalog(this.prisma);
+    const requestedPlanId = (dto.planId || "").trim();
+    const planId = requestedPlanId || (ownerRole === Role.DOCTOR ? FREE_PLAN_ID : "");
     const plan = await this.prisma.subscriptionPlan.findFirst({
-      where: { id: dto.planId, isActive: true },
+      where: { id: planId, isActive: true },
     });
-    if (!plan) throw new BadRequestException("Invalid or inactive plan");
+    if (!plan) {
+      throw new BadRequestException(
+        !requestedPlanId && ownerRole === Role.DOCTOR
+          ? "Free plan is not available"
+          : "Invalid or inactive plan"
+      );
+    }
 
     const phone = this.otp.normalizePhone(dto.ownerPhone);
     if (!phone) throw new BadRequestException("Valid owner mobile required");
@@ -186,7 +198,6 @@ export class AuthService {
     });
     if (existing) throw new BadRequestException("Phone or email already registered");
 
-    const ownerRole = dto.ownerRole === "ADMIN" ? Role.ADMIN : Role.DOCTOR;
     if (ownerRole === Role.DOCTOR) {
       const bmdc = (dto.bmdc || "").trim();
       if (!bmdc) throw new BadRequestException("BMDC number required for doctor owners");
@@ -198,9 +209,10 @@ export class AuthService {
     const checkoutToken = newCheckoutToken();
     const checkoutTokenHash = hashCheckoutToken(checkoutToken);
     const checkoutTokenExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
-    const trialDays = Math.max(0, plan.trialDays || 0);
-    const trialStart = trialDays > 0 ? new Date() : null;
-    const trialEnd = trialStart ? new Date(trialStart.getTime() + trialDays * 24 * 60 * 60 * 1000) : null;
+    const freePlan = plan.priceBdt === 0;
+    const trialDays = freePlan ? 0 : Math.max(0, plan.trialDays || 0);
+    const trialStart = freePlan || trialDays > 0 ? new Date() : null;
+    const trialEnd = !freePlan && trialStart ? new Date(trialStart.getTime() + trialDays * 24 * 60 * 60 * 1000) : null;
     let code = "";
     for (let i = 0; i < 8; i += 1) {
       code = inviteCode();
@@ -243,7 +255,7 @@ export class AuthService {
       });
       if (ownerRole === Role.DOCTOR) {
         const chamber = await tx.chamber.create({
-          data: { name: dto.clinicName.trim() },
+          data: { name: DEFAULT_CHAMBER_NAME },
         });
         await tx.userChamber.create({
           data: { userId: owner.id, chamberId: chamber.id },
@@ -253,13 +265,17 @@ export class AuthService {
         data: {
           clinicId: clinic.id,
           planId: plan.id,
-          status: trialDays > 0 ? SubscriptionStatus.ACTIVE : SubscriptionStatus.PENDING,
+          status: freePlan || trialDays > 0 ? SubscriptionStatus.ACTIVE : SubscriptionStatus.PENDING,
           currentPeriodStart: trialStart,
           currentPeriodEnd: trialEnd,
           activatedAt: trialStart,
           paymentNote:
             dto.paymentNote?.trim() ||
-            (trialDays > 0 ? `${trialDays}-day trial — pay before it ends to keep the clinic active` : null),
+            (freePlan
+              ? "Free plan"
+              : trialDays > 0
+                ? `${trialDays}-day trial — pay before it ends to keep the clinic active`
+                : null),
           checkoutTokenHash,
           checkoutTokenExpiresAt,
         },
@@ -286,8 +302,9 @@ export class AuthService {
     return {
       ok: true,
       status: result.subscription.status,
-      message:
-        trialDays > 0
+      message: freePlan
+        ? "Clinic registered on the Free plan. This plan is a tour: you can look around, and clinical work needs a paid plan. Sign in on the doctor app with your phone + BMDC."
+        : trialDays > 0
           ? `Clinic registered on a ${trialDays}-day trial. Pay with SSLCommerz before the trial ends to keep the plan active.`
           : "Clinic registered — your doctor profile is ready. Pay with SSLCommerz to activate the plan, or sign in on the doctor app with your phone + BMDC.",
       clinic: {
@@ -348,24 +365,6 @@ export class AuthService {
       if (!check.ok) throw new BadRequestException(check.reason || "Invalid BMDC");
     }
 
-    const plan = active.plan;
-    if (role === Role.DOCTOR && plan.maxDoctors != null) {
-      const n = await this.prisma.user.count({
-        where: { clinicId: clinic.id, role: Role.DOCTOR, isActive: true },
-      });
-      if (n >= plan.maxDoctors) {
-        throw new BadRequestException(`Plan allows at most ${plan.maxDoctors} doctors`);
-      }
-    }
-    if (role === Role.ASSISTANT && plan.maxAssistants != null) {
-      const n = await this.prisma.user.count({
-        where: { clinicId: clinic.id, role: Role.ASSISTANT, isActive: true },
-      });
-      if (n >= plan.maxAssistants) {
-        throw new BadRequestException(`Plan allows at most ${plan.maxAssistants} assistants`);
-      }
-    }
-
     const passwordHash = await bcrypt.hash(dto.password, 10);
     let user;
     try {
@@ -398,7 +397,7 @@ export class AuthService {
     });
     if (!chamber) {
       chamber = await this.prisma.chamber.create({
-        data: { name: clinic.name },
+        data: { name: DEFAULT_CHAMBER_NAME },
         select: { id: true },
       });
     }

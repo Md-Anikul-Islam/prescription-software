@@ -1,0 +1,67 @@
+{
+  "format": "clinicalos.presets/1",
+  "specialty": "gastroenterology",
+  "terms": {
+    "cc": [
+      {"label": "Upper abdominal pain", "score": 40},
+      {"label": "Heart burn", "score": 39},
+      {"label": "Bloating", "score": 38},
+      {"label": "Vomiting", "score": 37},
+      {"label": "Constipation", "score": 36},
+      {"label": "Loose motion", "score": 35},
+      {"label": "Difficulty in swallowing", "score": 34},
+      {"label": "Black stool", "score": 33},
+      {"label": "Blood in stool", "score": 32},
+      {"label": "Loss of appetite", "score": 31},
+      {"label": "Altered bowel habit", "score": 30}
+    ],
+    "oe": [
+      {"label": "Epigastric tenderness", "score": 40},
+      {"label": "Abdominal distension", "score": 39},
+      {"label": "Pallor", "score": 38},
+      {"label": "Jaundice", "score": 37},
+      {"label": "Hepatomegaly", "score": 36},
+      {"label": "Ascites", "score": 35},
+      {"label": "Abdominal lump", "score": 34}
+    ],
+    "dx": [
+      {"label": "Functional dyspepsia", "score": 40},
+      {"label": "GERD", "score": 39},
+      {"label": "Peptic ulcer disease", "score": 38},
+      {"label": "Gastritis", "score": 37},
+      {"label": "Irritable bowel syndrome", "score": 36},
+      {"label": "Chronic constipation", "score": 35},
+      {"label": "Ulcerative colitis", "score": 34},
+      {"label": "Crohn's disease", "score": 33},
+      {"label": "Acute pancreatitis", "score": 32},
+      {"label": "Intestinal TB", "score": 31},
+      {"label": "Haemorrhoids", "score": 30}
+    ],
+    "inv": [
+      {"label": "Endoscopy of upper GIT", "score": 40},
+      {"label": "Colonoscopy", "score": 39},
+      {"label": "USG - Whole Abdomen", "score": 38},
+      {"label": "H. pylori stool antigen", "score": 37},
+      {"label": "Stool R/M/E", "score": 36},
+      {"label": "Fecal Calprotectin", "score": 35},
+      {"label": "S. lipase", "score": 34},
+      {"label": "LFT", "score": 33},
+      {"label": "CBC", "score": 32}
+    ],
+    "adv": [
+      {"label": "ঝাল, ভাজা ও তৈলাক্ত খাবার পরিহার করুন", "score": 40},
+      {"label": "একবারে বেশি না খেয়ে অল্প অল্প করে বারবার খাবেন", "score": 39},
+      {"label": "খাবার পরপরই শুয়ে পড়বেন না", "score": 38},
+      {"label": "ব্যথার ওষুধ নিজে থেকে খাবেন না", "score": 37},
+      {"label": "বাইরের খাবার পরিহার করুন", "score": 36}
+    ],
+    "plan": [
+      {"label": "Endoscopy", "score": 40},
+      {"label": "Colonoscopy with biopsy", "score": 39},
+      {"label": "ERCP", "score": 38},
+      {"label": "Refer to surgeon", "score": 37},
+      {"label": "Refer to nutritionist", "score": 36}
+    ]
+  },
+  "groups": []
+}

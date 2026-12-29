@@ -74,6 +74,22 @@ async function idbLoad(): Promise<{ list: DoctorItem[]; rev: number }> {
 
 type ServerPage = { rev: number; hasMore: boolean; items: DoctorItem[] };
 
+let pullAgain: Promise<void> | null = null;
+
+/** Pulls again after the current pull, so a change received during it is not missed. */
+export function pullItemsAfterChange(): Promise<void> {
+  if (!pulling) return pullItems();
+  if (!pullAgain) {
+    pullAgain = pulling
+      .catch(() => undefined)
+      .then(() => {
+        pullAgain = null;
+        return pullItems();
+      });
+  }
+  return pullAgain;
+}
+
 export function pullItems(): Promise<void> {
   if (!doctorId) return Promise.resolve();
   if (pulling) return pulling;

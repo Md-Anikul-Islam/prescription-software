@@ -1,12 +1,12 @@
 import { makeAutoObservable, toJS } from "mobx";
 import { applyGroup, removeGroup, type GroupContent, type GroupSection } from "../../groups/apply";
-import { emptyContent, type FuContent, type OeFinding, type RxContentV2 } from "../content";
+import { emptyContent, upgradeContent, type FuContent, type OeFinding, type RxContentV2 } from "../content";
 import { CORE_SECTIONS, getModule, type SectionKey, type VitalKey } from "../sections";
 import { VITALS_LINE_INDEX } from "../sections/onExamination/model";
 import { blockAt, formAtLine } from "../sections/specialties/forms";
 
 /** Sections whose items are a plain list in content (O/E edits its findings). */
-export type ListKey = Exclude<SectionKey, "fu">;
+export type ListKey = Exclude<SectionKey, "fu" | "glass">;
 
 /** The item type of a section list. */
 export type ItemOf<K extends ListKey> = K extends "oe" ? OeFinding : RxContentV2[K] extends (infer T)[] ? T : never;
@@ -24,7 +24,7 @@ export class RxDocument {
   lastApply: LastApply | null = null;
 
   constructor(initial?: RxContentV2) {
-    this.content = initial ? structuredClone(toJS(initial)) : emptyContent();
+    this.content = initial ? upgradeContent(structuredClone(toJS(initial))) : emptyContent();
     makeAutoObservable(this, {}, { autoBind: true });
   }
 
@@ -56,7 +56,9 @@ export class RxDocument {
         ? l.findIndex((x) => same(x.brand, it.brand) && same(x.strength, it.strength))
         : key === "hx"
           ? l.findIndex((x) => same(x.label, it.label) && (x as { subType?: string }).subType === (item as { subType?: string }).subType)
-          : l.findIndex((x) => same(x.label, it.label));
+          : key === "diet"
+            ? l.findIndex((x) => same(x.label, it.label) && (x as { meal?: string }).meal === (item as { meal?: string }).meal)
+            : l.findIndex((x) => same(x.label, it.label));
     if (dup >= 0) return dup;
     l.push(it);
     return l.length - 1;
@@ -77,7 +79,7 @@ export class RxDocument {
     if (form) blockAt(form, index)?.fields.forEach((f) => this.setSpecialtyField(form.id, f.id, ""));
     else if (key === "fu") this.content.fu = null;
     else if (key === "oe" && index === VITALS_LINE_INDEX) this.content.oe.vitals = {};
-    else this.removeItem(key, index);
+    else if (key !== "glass") this.removeItem(key, index);
   }
 
   /** Moves an item up (-1) or down (+1) in its section. */
@@ -139,7 +141,7 @@ export class RxDocument {
   }
 
   replace(content: RxContentV2) {
-    this.content = structuredClone(toJS(content));
+    this.content = upgradeContent(structuredClone(toJS(content)));
     this.lastApply = null;
   }
 

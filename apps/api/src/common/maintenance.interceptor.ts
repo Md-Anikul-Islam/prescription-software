@@ -21,7 +21,8 @@ function isExemptPath(url: string): boolean {
     path.startsWith("/ready") ||
     path.startsWith("/prescriptions/share") ||
     path.startsWith("/prescriptions/verify") ||
-    path === "/org/public"
+    path === "/org/public" ||
+    path === "/org/sponsor/login"
   );
 }
 

@@ -7,6 +7,7 @@ import {
 } from "@nestjs/common";
 import { Role, User } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
+import { RedisService } from "../redis/redis.service";
 import { loadDgdaRows, type DgdaMedicineRow } from "./dgda-loader";
 import {
   DGDA_OFFICIAL_EXPORT_URL,
@@ -39,7 +40,10 @@ export class DgdaSyncService implements OnModuleInit, OnModuleDestroy {
   private running = false;
   private timer: ReturnType<typeof setInterval> | null = null;
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly redis: RedisService,
+  ) {}
 
   onModuleInit() {
     const enabled =
@@ -286,6 +290,8 @@ export class DgdaSyncService implements OnModuleInit, OnModuleDestroy {
 
   private async runScheduled() {
     if (this.running) return;
+    // With several API servers, one of them does it.
+    if (!(await this.redis.claim("dgda-sync", 30 * 60_000))) return;
     try {
       const admin = await this.prisma.user.findFirst({
         where: { role: Role.SUPER_ADMIN, isActive: true },

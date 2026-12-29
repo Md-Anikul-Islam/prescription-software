@@ -1,12 +1,13 @@
 import { useMemo } from "react";
 import * as api from "../../api/client";
 import type { Patient, Prescription, QueueRow } from "../../api/types";
+import { allowedContent, allowedLines, leftOutText, rxLimitProblem } from "../../catalog/blocklist";
 import { deleteDraft, getDraft, putDraft } from "../../doctorData/drafts";
 import { useAuth } from "../../lib/auth";
 import { doctorDoesOwnIntake, refreshChamberDeskStatus } from "../../lib/chamberAssistantPref";
 import { getDialog } from "../../lib/dialog";
 import { useLocale } from "../../lib/i18n";
-import { getOrgPublicCached } from "../../lib/orgControls";
+import { getOrgPublicCached, loadOrgPublic } from "../../lib/orgControls";
 import { localRxForPatient, markLocalRxSuperseded, upsertLocalRx } from "../../lib/ehr";
 import { useToast } from "../../lib/toast";
 import { resolveDefaultProfile } from "../../print-profiles/api";
@@ -90,7 +91,11 @@ export function useVisitActions() {
       }
     };
 
-    const replaceKeepingVitals = (content: RxContentV2) => {
+    const said = (text: string, dropped: string[]) => toast(dropped.length ? `${text}. ${leftOutText(dropped)}`.replace("..", ".") : text, dropped.length ? "err" : "ok");
+
+    const copyPast = (past: RxContentV2, text: string) => {
+      const { content, dropped } = allowedContent(past);
+      said(text, dropped);
       const vitals = { ...doc.content.oe.vitals };
       doc.replace(content);
       for (const [k, v] of Object.entries(vitals)) if (v) doc.setVital(k as never, v);
@@ -133,10 +138,7 @@ export function useVisitActions() {
       }
       const repeat = copying ? visit.repeat!.content : null;
       visit.startFrom(null);
-      if (repeat) {
-        replaceKeepingVitals(repeat);
-        toast("Prescription copied. Change what you need.", "ok");
-      }
+      if (repeat) copyPast(repeat, "Prescription copied. Change what you need.");
       visit.close();
       void loadPast(p.id);
       // Opening a waiting patient brings them into the room: the queue shows them as "Now seeing"
@@ -171,9 +173,8 @@ export function useVisitActions() {
     const repeatLast = () => {
       const last = visit.lastVisit;
       if (!last) return;
-      replaceKeepingVitals(contentFromPast(last));
+      copyPast(contentFromPast(last), "Last visit copied. Change what you need.");
       visit.offerDraft(null);
-      toast("Last visit copied. Change what you need.", "ok");
     };
 
     /**
@@ -266,14 +267,39 @@ export function useVisitActions() {
         return null;
       }
       if (isSavedNow()) return visit.saved;
+      // Checked here for online and offline saves alike. Covers a draft or open pad written before a block.
+      const limitProblem = () => {
+        const { dropped } = allowedLines(doc.content.rx);
+        if (dropped.length) return `Blocked by the administrator: ${dropped.join(", ")}. Remove or replace to save.`;
+        const features = getOrgPublicCached().features;
+        const c = doc.content;
+        if (features.eyeGlass === false && c.specialty?.["eye-glass"]) return "Eye glass is locked by the administrator. Remove it to save.";
+        const dentalWriting =
+          !!c.specialty?.["dental-chart"] ||
+          [c.cc, c.oe.findings, c.dx, c.plan].some((rows) => rows?.some((row) => "teeth" in row && Array.isArray(row.teeth) && row.teeth.length));
+        if (features.dentalChart === false && dentalWriting) return "Dental chart is locked by the administrator. Remove it to save.";
+        if (features.dietChart === false && (c.diet?.length || c.specialty?.["diet-goals"])) return "Diet chart is locked by the administrator. Remove it to save.";
+        if (features.physiotherapy === false && c.physio?.length) return "Physiotherapy is locked by the administrator. Remove it to save.";
+        return rxLimitProblem(doc.content.rx);
+      };
       visit.setBusy("save");
       try {
+        if (limitProblem()) {
+          // The limits may have been relaxed meanwhile.
+          if (navigator.onLine !== false) await loadOrgPublic().catch(() => undefined);
+          const problem = limitProblem();
+          if (problem) {
+            toast(problem, "err");
+            ui.open("rx", "list");
+            return null;
+          }
+        }
         const alerts = rxAlerts(visit.patient, doc.content);
         const stop = blocking(alerts);
         if (stop.length) {
           const { treatment } = stop[0];
           toast(`${stop[0].message}. Remove the medicine or give a reason in ${treatment ? "Oncology treatment" : "Rx"}.`, "err");
-          if (treatment) ui.open("plan", "exam", treatment.line);
+          if (treatment) ui.open("plan", "form:oncology-treatment", treatment.line);
           else ui.open("rx", "list");
           return null;
         }
@@ -452,9 +478,10 @@ export function useVisitActions() {
     const restoreDraft = () => {
       const d = visit.draftOffer;
       if (!d) return;
-      doc.replace(d.content);
+      const { content, dropped } = allowedContent(d.content);
+      doc.replace(content);
       visit.offerDraft(null);
-      toast("Unsaved prescription restored", "ok");
+      said("Unsaved prescription restored", dropped);
     };
 
     const discardDraft = () => {

@@ -45,12 +45,14 @@ export const SCORE_SECTIONS: { key: string; label: string; kind: "term" | "med" 
   { key: "dx", label: "Diagnosis", kind: "term" },
   { key: "med", label: "Medicines", kind: "med" },
   { key: "plan", label: "Treatment plan", kind: "term" },
+  { key: "plan.physio", label: "Physiotherapy", kind: "term" },
+  { key: "diet", label: "Diet chart", kind: "term" },
   { key: "adv", label: "Advice", kind: "term" },
   { key: "fu", label: "Follow-up", kind: "term" },
 ];
 
 /** Catalogue (ClinicalTerm.section) behind each editor list, for "add an item". */
-const CATALOG_SECTION: Record<string, string> = { cc: "cc", oe: "oe", inv: "inv", dx: "dx", plan: "plan", adv: "adv", fu: "fu" };
+const CATALOG_SECTION: Record<string, string> = { cc: "cc", oe: "oe", inv: "inv", dx: "dx", plan: "plan", "plan.physio": "physio", diet: "diet", adv: "adv", fu: "fu" };
 
 export const termLabelKey = (s: string) => s.normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase();
 

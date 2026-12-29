@@ -10,7 +10,7 @@
 const DB_NAME = "clinicalos-catalog";
 const DB_VERSION = 1;
 
-export type PackName = "terms" | "medicines";
+export type PackName = "terms" | "medicines" | "doseRules";
 
 export type PackMeta = {
   name: PackName;

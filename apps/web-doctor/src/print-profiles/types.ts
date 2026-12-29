@@ -222,11 +222,14 @@ export type PrintProfileConfig = {
   patient: PatientConfig;
   body: BodyConfig;
   footer: BandConfig;
+  /** Signature image kept in this profile (set up by an admin). Wins over the one on the doctor's computer. */
+  signature?: string;
 };
 
 export type PrintProfile = {
   id: string;
   chamberId: string;
+  /** null: set by an admin for the whole chamber. */
   doctorId: string | null;
   name: string;
   isDefault: boolean;

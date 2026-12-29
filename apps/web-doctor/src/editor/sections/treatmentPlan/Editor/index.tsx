@@ -1,9 +1,7 @@
 import { observer } from "mobx-react-lite";
-import { useState } from "react";
 import type { TermSection } from "../../../../catalog/search";
 import type { PlanItem } from "../../../content";
 import { AddBox } from "../../shared/AddBox";
-import { Chips } from "../../shared/Chips";
 import { ItemRows, type ItemRow } from "../../shared/ItemRows";
 import { parseDur } from "../../shared/durations";
 import { NoteInput } from "../../shared/NoteInput";
@@ -13,51 +11,30 @@ import type { EditorUi } from "../../../store/EditorUi";
 import type { SectionEditorProps } from "../../types";
 import { formatTreatmentPlan } from "../format";
 import { newPlanItem } from "../model";
-import { PHYSIO_COMMON, PHYSIO_DURATIONS, PLAN_COMMON } from "../suggestions";
+import { PHYSIO_DURATIONS } from "../../physiotherapy/suggestions";
+import { PLAN_COMMON } from "../suggestions";
 
 /** Catalogue sections suggested here (presets from the platform admin). */
 const ALL = { sections: ["plan", "physio"] as TermSection[] };
 const PLAN = { sections: ["plan"] as TermSection[] };
-const PHYSIO = { sections: ["physio"] as TermSection[] };
-
-const KINDS: { value: "plan" | "physio"; label: string }[] = [
-  { value: "plan", label: "Plan" },
-  { value: "physio", label: "Physiotherapy" },
-];
 
 /**
- * Treatment plan: physiotherapy, diet chart, referral… with a note. Dentists
- * add teeth and a date; orthopaedic doctors list physiotherapy apart, with how
- * long, and write the next plan and its date.
+ * Treatment plan: referral, procedure, next steps… with a note. Dentists add
+ * teeth and a date; orthopaedic doctors a date, the next plan and its date.
+ * Physiotherapy has its own section; where that is hidden, its names are
+ * suggested here too.
  */
 export const TreatmentPlanEditor = observer(function TreatmentPlanEditor(props: SectionEditorProps) {
   const { doc, ui } = props;
-  const i = ui.active?.itemIndex;
-  const item = i != null && i >= 0 ? doc.content.plan[i] : undefined;
-  const ortho = ui.specialty === "ortho";
-  const [picked, setKind] = useState<"plan" | "physio">("plan");
-  const kind = !ortho ? "plan" : item ? (item.kind ?? "plan") : picked;
-  const physio = kind === "physio";
   return (
     <div className="rxe-panel-stack">
-      {ortho && (
-        <Chips
-          options={KINDS}
-          value={kind}
-          onPick={(k) => {
-            setKind(k ?? kind);
-            ui.open("plan", "list");
-          }}
-        />
-      )}
       <AddBox
-        key={kind}
-        recentKey={physio ? "plan.physio" : "plan"}
+        recentKey="plan"
         added={doc.content.plan.map((x) => x.label)}
-        catalog={physio ? PHYSIO : ortho ? PLAN : ALL}
-        common={physio ? PHYSIO_COMMON : PLAN_COMMON}
-        placeholder={physio ? "Type a physiotherapy, e.g. short wave diathermy, and press Enter" : "Type a plan item, e.g. physiotherapy, and press Enter"}
-        onAdd={(s) => ui.open("plan", "list", doc.addItem("plan", { ...newPlanItem(s.label), ...(physio ? { kind } : {}) }))}
+        catalog={ui.isHidden("physio") ? ALL : PLAN}
+        common={PLAN_COMMON}
+        placeholder="Type a plan item, e.g. refer to surgeon, and press Enter"
+        onAdd={(s) => ui.open("plan", "list", doc.addItem("plan", newPlanItem(s.label)))}
       />
       <ItemRows {...props} format={formatTreatmentPlan} listKey="plan" row={(at) => planRow(ui, doc.content.plan[at], (patch) => doc.updateItem("plan", at, patch))} />
     </div>
@@ -65,6 +42,7 @@ export const TreatmentPlanEditor = observer(function TreatmentPlanEditor(props: 
 });
 
 function planRow(ui: EditorUi, item: PlanItem, set: (p: Partial<PlanItem>) => void): ItemRow {
+  // Written before physiotherapy had its own section.
   const physio = item.kind === "physio";
   const showDate = !ui.forGroup && !physio && (ui.specialty === "ortho" || ui.specialty === "dental" || !!item.date);
   const showNext = !physio && (ui.specialty === "ortho" || !!item.nextPlan || !!item.nextDate);

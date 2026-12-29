@@ -1,3 +1,7 @@
+import { startUpdates } from "../../shared/updates.mjs";
+
+startUpdates("store");
+
 /** Read at call time — Electron injects CLINICAL_OS_API_URL after first paint. */
 function apiBase() {
   if (typeof window !== "undefined" && window.CLINICAL_OS_API_URL) {
@@ -25,6 +29,20 @@ const FEATURE_LABELS = {
   share: "Share Rx",
   print: "Print",
   syncPush: "Cloud sync push",
+  appointments: "Appointments",
+  printProfiles: "Print profiles",
+  assistants: "Assistants",
+  chambers: "Chambers",
+  doctorItems: "Templates, groups, My items",
+  eyeGlass: "Eye glass",
+  dentalChart: "Dental chart",
+  dietChart: "Diet chart",
+  physiotherapy: "Physiotherapy",
+  whatsapp: "WhatsApp",
+  queueScreen: "Queue display",
+  visitFees: "Visit fees",
+  assistantPresence: "Assistant presence",
+  dayClose: "Day close",
 };
 
 function setMsg(el, text, kind) {
@@ -110,6 +128,31 @@ async function loadRelease() {
   }
 }
 
+let catalogPlans = [];
+
+function fillPlanSelect() {
+  const select = document.getElementById("plan-select");
+  if (!select) return;
+  const role = document.querySelector('#register-clinic [name="ownerRole"]')?.value;
+  const isDoctor = role === "DOCTOR";
+  if (!catalogPlans.length) {
+    select.innerHTML = `<option value="">No plans available</option>`;
+    select.disabled = true;
+    return;
+  }
+  const empty = isDoctor ? `<option value="">No plan — Free tour</option>` : "";
+  select.innerHTML =
+    empty +
+    catalogPlans
+      .map(
+        (p) =>
+          `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} — ৳${p.priceBdt}/${p.intervalMonths || 1} mo</option>`
+      )
+      .join("");
+  select.disabled = false;
+  select.required = !isDoctor;
+}
+
 async function loadPlans() {
   const grid = document.getElementById("plans-grid");
   const select = document.getElementById("plan-select");
@@ -117,7 +160,8 @@ async function loadPlans() {
   select.innerHTML = `<option value="">Loading plans…</option>`;
   try {
     const plans = await api("/billing/plans");
-    if (!plans.length) {
+    catalogPlans = Array.isArray(plans) ? plans : [];
+    if (!catalogPlans.length) {
       grid.innerHTML = `<p class="muted">No active plans yet — Super Admin will publish pricing soon.</p>`;
       select.innerHTML = `<option value="">No plans available</option>`;
       return;
@@ -132,20 +176,13 @@ async function loadPlans() {
           <span>/ ${p.intervalMonths || 1} mo</span>
         </div>
         <p class="plan-meta">${escapeHtml(p.description || "Clinic subscription")}</p>
-        <p class="plan-meta">${p.maxDoctors ? `${p.maxDoctors} doctors` : "Unlimited doctors"} · ${
-          p.maxAssistants ? `${p.maxAssistants} assistants` : "Unlimited assistants"
-        }${p.trialDays ? ` · ${p.trialDays}-day trial` : ""}</p>
+        ${p.trialDays ? `<p class="plan-meta">${p.trialDays}-day trial</p>` : ""}
         <ul class="plan-feats">${featureList(p.features)}</ul>
       </article>`
       )
       .join("");
-    select.innerHTML = plans
-      .map(
-        (p) =>
-          `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} — ৳${p.priceBdt}/${p.intervalMonths || 1} mo</option>`
-      )
-      .join("");
-    select.disabled = false;
+    fillPlanSelect();
+    toggleBmdc();
   } catch (err) {
     grid.innerHTML = `<p class="form-msg err">Failed to load plans: ${escapeHtml(err.message)}</p>`;
     select.innerHTML = `<option value="">Plans unavailable — retry later</option>`;
@@ -163,6 +200,11 @@ function toggleBmdc() {
     input.disabled = !isDoctor;
     if (!isDoctor) input.value = "";
   }
+  const planField = document.getElementById("plan-field");
+  const freeNote = document.getElementById("free-plan-note");
+  if (planField) planField.hidden = false;
+  if (freeNote) freeNote.hidden = !isDoctor;
+  fillPlanSelect();
 }
 
 function toggleStaffBmdc() {
@@ -188,8 +230,9 @@ document.getElementById("register-clinic")?.addEventListener("submit", async (e)
   const form = e.target;
   const msg = document.getElementById("register-msg");
   const fd = new FormData(form);
+  const ownerRole = String(fd.get("ownerRole") || "DOCTOR");
   const planId = String(fd.get("planId") || "").trim();
-  if (!planId) {
+  if (ownerRole !== "DOCTOR" && !planId) {
     setMsg(msg, "Select a plan (wait for catalog to load if needed).", "err");
     return;
   }
@@ -201,9 +244,9 @@ document.getElementById("register-clinic")?.addEventListener("submit", async (e)
     ownerPhone: String(fd.get("ownerPhone") || "").trim(),
     ownerEmail: String(fd.get("ownerEmail") || "").trim() || undefined,
     password: String(fd.get("password") || ""),
-    ownerRole: String(fd.get("ownerRole") || "DOCTOR"),
+    ownerRole,
     bmdc: String(fd.get("bmdc") || "").trim() || undefined,
-    planId,
+    planId: planId || undefined,
     paymentNote: String(fd.get("paymentNote") || "").trim() || undefined,
   };
   setMsg(msg, "Submitting…");
@@ -212,17 +255,19 @@ document.getElementById("register-clinic")?.addEventListener("submit", async (e)
       method: "POST",
       body: JSON.stringify(payload),
     });
-    const checkout = {
-      subscriptionId: res.subscription?.id,
-      checkoutToken: res.subscription?.checkoutToken,
-      planId,
-    };
-    sessionStorage.setItem("cos.store.checkout", JSON.stringify(checkout));
+    const paid = Number(res.subscription?.plan?.priceBdt || 0) > 0;
     setMsg(
       msg,
       `${res.message} Invite code: ${res.clinic?.inviteCode}. Plan: ${res.subscription?.plan?.name} (৳${res.subscription?.plan?.priceBdt}).`,
       "ok"
     );
+    if (!paid) return;
+    const checkout = {
+      subscriptionId: res.subscription?.id,
+      checkoutToken: res.subscription?.checkoutToken,
+      planId: res.subscription?.plan?.id || planId,
+    };
+    sessionStorage.setItem("cos.store.checkout", JSON.stringify(checkout));
     const payBtn = document.getElementById("pay-now");
     if (payBtn) payBtn.hidden = false;
     await startCheckout(checkout);
@@ -300,6 +345,19 @@ document.getElementById("pay-now")?.addEventListener("click", async () => {
   } catch (err) {
     setMsg(msg, err.message, "err");
   }
+});
+
+window.addEventListener("cos:content-changed", (event) => {
+  const changed = event.detail?.changed || [];
+  if (!changed.some((d) => ["api", "org", "billing"].includes(d))) return;
+  const select = document.getElementById("plan-select");
+  const selected = select?.value || "";
+  void loadRelease();
+  void loadPlans().then(() => {
+    if (select && selected && [...select.options].some((o) => o.value === selected)) {
+      select.value = selected;
+    }
+  });
 });
 
 showPayReturn();

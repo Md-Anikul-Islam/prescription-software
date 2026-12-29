@@ -11,6 +11,17 @@ import {
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  // Ends live streams and closes connections on a deploy.
+  app.enableShutdownHooks();
+  // Browsers and proxies must not reuse API data. Routes that intentionally
+  // cache public files replace this header themselves.
+  app.use((_req: unknown, res: { setHeader(name: string, value: string): void }, next: () => void) => {
+    res.setHeader("Cache-Control", "no-store");
+    next();
+  });
+  // Proxies in front of the API (nginx = 1). Rate limits use req.ip, so a wrong number
+  // either blocks everyone together or lets callers invent their address.
+  app.set("trust proxy", Number(process.env.TRUST_PROXY_HOPS ?? 1));
   // Print profiles carry header/footer images as data URLs (capped at 3 MB in the service).
   app.useBodyParser("json", { limit: "4mb" });
   // SSLCommerz success / fail / cancel / IPN posts application/x-www-form-urlencoded.
@@ -50,6 +61,13 @@ async function bootstrap() {
   });
 
   if ((process.env.NODE_ENV || "").toLowerCase() === "production") {
+    if (origins.includes("*")) {
+      // eslint-disable-next-line no-console
+      console.warn("CORS_ORIGINS is not set or is *: any website may call the API. List the addresses of your apps.");
+    }
+    if (!process.env.REDIS_URL?.trim()) {
+      throw new Error("REDIS_URL must be set in production (login codes, limits and live updates)");
+    }
     const bmdc = (process.env.BMDC_VERIFY_MODE || "format").toLowerCase();
     if (bmdc === "demo") {
       throw new Error("BMDC_VERIFY_MODE=demo is not allowed in production");

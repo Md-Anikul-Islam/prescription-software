@@ -3,6 +3,7 @@ import { closeDay, getDesk, reopenDay, type DeskSnapshot } from "./api";
 import { useAuth } from "../lib/auth";
 import { useDialog } from "../lib/dialog";
 import { useToast } from "../lib/toast";
+import { getOrgPublicCached } from "../lib/orgControls";
 import "./accounts.css";
 
 function money(n: number) {
@@ -78,6 +79,10 @@ export function ChamberDayCloseControl({
   const total = desk?.totals.feeTotalBdt ?? 0;
 
   const onClose = async () => {
+    if (getOrgPublicCached().features.dayClose === false) {
+      toast("Day close is locked by the administrator", "err");
+      return;
+    }
     if (!chamberId || closed) return;
     const ok = await dialog.confirm(
       `Close today's till for this chamber? Total ${money(total)} will be stored in Accounts.`,
@@ -98,6 +103,10 @@ export function ChamberDayCloseControl({
   };
 
   const onReopen = async () => {
+    if (getOrgPublicCached().features.dayClose === false) {
+      toast("Day close is locked by the administrator", "err");
+      return;
+    }
     if (!chamberId) return;
     const ok = await dialog.confirm("Reopen today’s chamber day so visit fees can be collected again?", {
       title: "Reopen chamber day",
@@ -133,6 +142,9 @@ export function ChamberDayCloseControl({
           </span>
         </div>
       ) : null}
+      {getOrgPublicCached().features.dayClose === false ? (
+        <p className="muted">Day close is locked by the administrator.</p>
+      ) : (
       <div className="accounts-dayclose-actions">
         {closed ? (
           <button type="button" className="accounts-close-day is-reopen" disabled={busy} onClick={() => void onReopen()}>
@@ -156,6 +168,7 @@ export function ChamberDayCloseControl({
           </button>
         ) : null}
       </div>
+      )}
       {showInfo && infoOpen ? (
         <div className="accounts-info-pop" id={infoId} role="dialog" aria-label={INFO_TITLE}>
           <strong>{INFO_TITLE}</strong>

@@ -11,7 +11,6 @@ import {
   dictateOnceLocal,
   localDictateStatus,
   localDictateStop,
-  polishMedicineSearchLocal,
   probeLocalStt,
 } from "../lib/localStt";
 import {
@@ -25,6 +24,7 @@ import {
   type SpeechRec,
 } from "../lib/voiceDictation";
 import { useToast } from "../lib/toast";
+import { alertVoiceOffline, isVoiceNetworkError, requireVoiceOnline } from "../lib/voiceOnline";
 
 export type SttFieldMode = "clinical" | "name" | "intake" | "chrome" | "drug";
 
@@ -32,7 +32,7 @@ type Props = {
   mode?: DictationMode;
   /**
    * Voice engine:
-   * - drug → English medicine search uses Whisper + Ollama; Bangla uses Chrome/Edge
+   * - drug → medicine search always uses Whisper + Ollama
    * - every other mode (clinical, name, intake, chrome, default) → Chrome/Edge for EN and BN
    */
   sttMode?: SttFieldMode;
@@ -49,7 +49,7 @@ function lightTranscriptRepair(transcript: string): string {
   if (!t) return t;
   t = t.replace(/\b(\w+)(?:\s+\1\b)+/gi, "$1");
   t = t.replace(/([\u0980-\u09FF]+)(?:\s+\1)+/g, "$1");
-  t = t.replace(/(.)\1{2,}/gu, "$1$1");
+  t = t.replace(/([^\d\u09E6-\u09EF])\1{2,}/gu, "$1$1");
   return t.replace(/\s{2,}/g, " ").trim();
 }
 
@@ -100,12 +100,12 @@ export function DictationMic({
   const sttModeRef = useRef(sttMode);
   const statusTimer = useRef<number | null>(null);
   const usingLocalHttp = useRef(false);
+  const usingDesktop = useRef(false);
   const startingRef = useRef(false);
-  const [localSttOk, setLocalSttOk] = useState(false);
+  const selfRef = useRef({});
   // Electron IPC, medicine Whisper sidecar (same PC), or Chrome/Edge Web Speech.
   const medicineWhisper = sttMode === "drug";
-  const supported =
-    hasDesktopDictate() || (medicineWhisper && localSttOk) || !!getSpeechRecognition();
+  const supported = hasDesktopDictate() || medicineWhisper || !!getSpeechRecognition();
   const allowed = getOrgPublicCached().features.dictation;
 
   useEffect(() => {
@@ -123,25 +123,6 @@ export function DictationMic({
   useEffect(() => {
     if (preferLang) setLang(preferLang);
   }, [preferLang]);
-  useEffect(() => {
-    if (isElectronShell() || sttMode !== "drug") {
-      setLocalSttOk(false);
-      return;
-    }
-    let cancelled = false;
-    void probeLocalStt().then((ok) => {
-      if (!cancelled) setLocalSttOk(ok);
-    });
-    const id = window.setInterval(() => {
-      void probeLocalStt(true).then((ok) => {
-        if (!cancelled) setLocalSttOk(ok);
-      });
-    }, 30_000);
-    return () => {
-      cancelled = true;
-      window.clearInterval(id);
-    };
-  }, [sttMode]);
 
   function clearStatusPoll() {
     if (statusTimer.current != null) {
@@ -159,9 +140,10 @@ export function DictationMic({
           const st = preferLocalHttp
             ? await localDictateStatus()
             : await window.clinicalOSDesktop?.dictateStatus?.();
-          if (!st?.ok) return;
+          if (!st?.ok || statusTimer.current == null) return;
           if (st.phase === "hearing" || st.speech) setLivePhase("Hearing");
           else if (st.phase === "transcribing") setLivePhase("Transcribing");
+          else if (st.phase === "interpreting") setLivePhase("Matching");
           else if (st.phase === "listening") setLivePhase("Listening");
         } catch {
           /* ignore */
@@ -172,31 +154,36 @@ export function DictationMic({
 
   function hardStop() {
     stopRequested.current = true;
-    // Only medicine Whisper sessions talk to the sidecar. Chrome/Edge fields must not.
-    if (sttModeRef.current === "drug") {
+    // Only the Mic that owns a running capture may end it.
+    if (usingDesktop.current) {
       try {
         void window.clinicalOSDesktop?.dictateStop?.();
       } catch {
         /* ignore */
       }
+      return;
     }
     if (usingLocalHttp.current) {
       void localDictateStop();
-      usingLocalHttp.current = false;
+      return;
     }
+    const rec = recRef.current;
+    recRef.current = null;
     try {
-      recRef.current?.abort?.();
-      recRef.current?.stop();
+      rec?.abort?.();
+      rec?.stop();
     } catch {
       /* ignore */
     }
-    recRef.current = null;
     clearStatusPoll();
     setListening(false);
   }
 
   useEffect(() => {
-    const onGlobalStop = () => hardStop();
+    const onGlobalStop = (e: Event) => {
+      if ((e as CustomEvent).detail === selfRef.current) return;
+      hardStop();
+    };
     window.addEventListener("cos:stop-dictation", onGlobalStop);
     return () => {
       window.removeEventListener("cos:stop-dictation", onGlobalStop);
@@ -210,6 +197,11 @@ export function DictationMic({
   function cycleLang(e: MouseEvent) {
     e.preventDefault();
     e.stopPropagation();
+    if (medicineWhisper) {
+      toast("Medicine voice uses English brand and generic names", "ok");
+      return;
+    }
+    if (listening) hardStop();
     const next = toggleDictationLang(lang);
     setLang(next);
     if (!preferLang) saveDictationLang(next);
@@ -221,10 +213,17 @@ export function DictationMic({
     );
   }
 
-  function applyFinalUtterance(raw: string, confidence: number) {
+  function applyFinalUtterance(raw: string, confidence: number): boolean {
+    if (sttModeRef.current === "drug") {
+      // Already interpreted by Ollama against the formulary; a new search replaces the old one.
+      const next = raw.trim();
+      onTranscript(next);
+      valueRef.current = next;
+      return true;
+    }
     if (confidence < MIN_SPEECH_CONFIDENCE) {
       toast("Unclear speech — please repeat a bit slower", "err");
-      return;
+      return false;
     }
     const skipDrugRepair =
       sttModeRef.current === "intake" || sttModeRef.current === "name";
@@ -235,19 +234,20 @@ export function DictationMic({
       const merged = mergeDictationChunk(valueRef.current, repaired);
       onTranscript(merged);
       valueRef.current = merged;
-      return;
+      return true;
     }
     const next = formatDictationValue(repaired, modeRef.current, valueRef.current);
     if (next == null) {
       toast("Could not understand that — try again", "err");
-      return;
+      return false;
     }
     onTranscript(next);
     valueRef.current = next;
+    return true;
   }
 
   function usesMedicineWhisper(): boolean {
-    return sttModeRef.current === "drug" && !langRef.current.toLowerCase().startsWith("bn");
+    return sttModeRef.current === "drug";
   }
 
   async function startDesktopNativeDictation() {
@@ -268,16 +268,18 @@ export function DictationMic({
           : "Listening (Chrome/Edge · English) — speak, then pause",
       "ok"
     );
+    usingDesktop.current = true;
     try {
       const result = await dictate({
-        lang: langRef.current,
-        seconds: medicine ? 8 : 7,
+        lang: medicine ? "en-US" : langRef.current,
+        seconds: medicine ? 8 : 10,
         // Desktop gate: only mode=drug may enter Whisper. Everything else is Chrome/Edge.
         mode: medicine ? "drug" : "chrome",
       });
       if (stopRequested.current && !result?.transcript?.trim()) return true;
       if (!result?.ok || !result.transcript?.trim()) {
-        toast(result?.error || "No speech heard — click Mic and speak again", "err");
+        if (!medicine && isVoiceNetworkError(result?.error)) alertVoiceOffline();
+        else toast(result?.error || "No speech heard — click Mic and speak again", "err");
         return true;
       }
       const engine = String(result.engine || "");
@@ -286,7 +288,9 @@ export function DictationMic({
       const viaSapi = engine.includes("sapi");
       const viaOllama = engine.includes("ollama");
       // Local Whisper / Chrome BN are high-confidence; skip harsh gate.
-      applyFinalUtterance(result.transcript, viaLocal || viaChrome ? 0.95 : viaSapi ? 0.85 : 0.92);
+      if (!applyFinalUtterance(result.transcript, viaLocal || viaChrome ? 0.95 : viaSapi ? 0.85 : 0.92)) {
+        return true;
+      }
       toast(
         viaChrome
           ? wantBn
@@ -295,7 +299,7 @@ export function DictationMic({
           : viaLocal
             ? viaOllama
               ? "Dictation captured (Whisper + Ollama)"
-              : "Dictation captured (local Whisper)"
+              : "Dictation captured (Whisper · Ollama unavailable)"
             : viaSapi
               ? "Dictation captured (Windows offline)"
               : "Dictation captured",
@@ -304,6 +308,7 @@ export function DictationMic({
     } catch (ex) {
       toast(ex instanceof Error ? ex.message : "Desktop dictation failed", "err");
     } finally {
+      usingDesktop.current = false;
       clearStatusPoll();
       setListening(false);
       recRef.current = null;
@@ -313,13 +318,14 @@ export function DictationMic({
 
   /** Web medicine search only. Every other field uses Chrome/Edge Web Speech. */
   async function startLocalHttpDictation() {
-    if (!usesMedicineWhisper()) return false;
     const up = await probeLocalStt(true);
     if (!up) {
-      setLocalSttOk(false);
-      return false;
+      toast(
+        "Medicine voice needs local Whisper on this PC — open the Clinical OS desktop app or run scripts/start-local-stt.ps1",
+        "err"
+      );
+      return;
     }
-    setLocalSttOk(true);
     usingLocalHttp.current = true;
     stopRequested.current = false;
     fatalError.current = false;
@@ -327,51 +333,37 @@ export function DictationMic({
     startStatusPoll(true);
     toast("Listening (Whisper · medicine) — say the brand clearly, then pause", "ok");
     try {
-      const result = await dictateOnceLocal({
-        lang: langRef.current,
-        seconds: 8,
-        mode: "clinical",
-      });
-      if (stopRequested.current && !result?.transcript?.trim()) return true;
+      const result = await dictateOnceLocal({ lang: "en", seconds: 8, mode: "drug" });
+      if (stopRequested.current && !result?.transcript?.trim()) return;
       if (!result?.ok || !result.transcript?.trim()) {
-        const err = result?.error || "No speech heard — click Mic and speak again";
-        // Mic/device failure → fall through to browser Web Speech.
-        if (
-          result?.fallback ||
-          /microphone|device\s*-?\d+|querying device|record failed|audio.?capture/i.test(err)
-        ) {
-          return false;
-        }
-        toast(err, "err");
-        return true;
+        toast(result?.error || "No speech heard — click Mic and speak again", "err");
+        return;
       }
-      const polished = await polishMedicineSearchLocal(result.transcript);
-      applyFinalUtterance(polished.text, 0.95);
+      applyFinalUtterance(result.transcript, 0.95);
       toast(
-        polished.polished
+        result.engine.includes("ollama")
           ? "Dictation captured (Whisper + Ollama)"
-          : "Dictation captured (local Whisper)",
+          : "Dictation captured (Whisper · Ollama unavailable)",
         "ok"
       );
     } catch (ex) {
-      const msg = ex instanceof Error ? ex.message : "Local Whisper dictation failed";
-      if (/microphone|device\s*-?\d+|querying device|record failed|audio.?capture/i.test(msg)) {
-        return false;
-      }
-      toast(msg, "err");
+      toast(ex instanceof Error ? ex.message : "Local Whisper dictation failed", "err");
     } finally {
       usingLocalHttp.current = false;
       clearStatusPoll();
       setListening(false);
       recRef.current = null;
     }
-    return true;
   }
 
   async function startRecognition() {
     if (startingRef.current || listening) return;
     startingRef.current = true;
+    // One Mic at a time: end any other field that is still listening.
+    window.dispatchEvent(new CustomEvent("cos:stop-dictation", { detail: selfRef.current }));
     try {
+      // Medicine voice runs on this PC; every other Mic needs the internet.
+      if (!usesMedicineWhisper() && !(await requireVoiceOnline())) return;
       await startRecognitionInner();
     } finally {
       startingRef.current = false;
@@ -393,15 +385,16 @@ export function DictationMic({
       return;
     }
 
-    // Browser medicine search on the same PC: Whisper sidecar, then Ollama polish.
-    if (usesMedicineWhisper() && (await startLocalHttpDictation())) return;
+    // Browser medicine search on the same PC: Whisper sidecar with Ollama interpretation.
+    if (usesMedicineWhisper()) {
+      await startLocalHttpDictation();
+      return;
+    }
 
     const SR = getSpeechRecognition();
     if (!SR) {
       toast(
-        usesMedicineWhisper()
-          ? "Medicine voice needs local Whisper (Desktop or start-local-stt.ps1) or Chrome/Edge"
-          : "Voice dictation needs Chrome or Edge (Web Speech). Open this panel in Chrome/Edge, or use the Clinical OS desktop app",
+        "Voice dictation needs Chrome or Edge (Web Speech). Open this panel in Chrome/Edge, or use the Clinical OS desktop app",
         "err"
       );
       return;
@@ -427,6 +420,7 @@ export function DictationMic({
     rec.maxAlternatives = 5;
 
     rec.onresult = (ev) => {
+      if (recRef.current !== rec) return;
       for (let i = ev.resultIndex; i < ev.results.length; i++) {
         const row = ev.results[i];
         if (!row?.isFinal) continue;
@@ -437,6 +431,7 @@ export function DictationMic({
     };
 
     rec.onerror = (ev) => {
+      if (recRef.current !== rec) return;
       const code = String(ev?.error || "");
       if (code === "aborted") return;
       if (FATAL_SPEECH_ERRORS.has(code) || code === "not-allowed") {
@@ -455,10 +450,7 @@ export function DictationMic({
           "err"
         );
       } else if (code === "network") {
-        toast(
-          "Chrome speech needs network — use Clinical OS desktop for offline Windows dictation, or check your connection",
-          "err"
-        );
+        alertVoiceOffline();
       } else if (code) {
         toast("Dictation error — click Mic to stop, then try again", "err");
         // Unknown errors: stop the restart loop to avoid toast storms.
@@ -469,10 +461,13 @@ export function DictationMic({
     };
 
     rec.onnomatch = () => {
+      if (recRef.current !== rec) return;
       toast("Didn't catch that — please repeat", "err");
     };
 
     rec.onend = () => {
+      // A late end event from an earlier session must not touch the current one.
+      if (recRef.current !== rec) return;
       if (!stopRequested.current && !fatalError.current) {
         try {
           rec.start();
@@ -513,7 +508,7 @@ export function DictationMic({
     void startRecognition();
   }
 
-  const langTag = dictationLangLabel(lang);
+  const langTag = dictationLangLabel(medicineWhisper ? "en-US" : lang);
   const listeningLabel = livePhase || "Listening";
 
   if (!supported) {
@@ -537,11 +532,11 @@ export function DictationMic({
       aria-label={label || "Dictate into this field"}
       title={
         listening
-          ? medicineWhisper && (hasDesktopDictate() || localSttOk) && lang !== "bn-BD"
+          ? medicineWhisper
             ? `${listeningLabel} (Whisper · medicine)… click Mic to finish`
             : "Listening (Chrome/Edge)… click to stop"
           : medicineWhisper
-            ? `Medicine voice (${lang}) — Whisper + Ollama · Shift+click EN/BN`
+            ? "Medicine voice — Whisper + Ollama"
             : `Dictate (${lang}) — Chrome/Edge · Shift+click EN/BN`
       }
       onClick={(e) => {

@@ -1,3 +1,4 @@
+import { onSignal, poll } from "../../lib/realtime";
 import { observer } from "mobx-react-lite";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import * as api from "../../api/client";
@@ -170,6 +171,7 @@ function ChamberIntakePrefs({
               className={`rxe-chip${present !== false ? " is-on" : ""}`}
               aria-pressed={present !== false}
               onClick={() => {
+                if (getOrgPublicCached().features.assistantPresence === false) return;
                 void setAssistantPresentToday(chamberId, true).then(() => onChange());
               }}
             >
@@ -180,6 +182,7 @@ function ChamberIntakePrefs({
               className={`rxe-chip${present === false ? " is-on" : ""}`}
               aria-pressed={present === false}
               onClick={() => {
+                if (getOrgPublicCached().features.assistantPresence === false) return;
                 void setAssistantPresentToday(chamberId, false).then(() => onChange());
               }}
             >
@@ -270,13 +273,13 @@ function FindPatient({ solo, onNew }: { solo: boolean; onNew: () => void }) {
         });
     };
     pull();
-    const t = window.setInterval(pull, 8_000);
+    const stops = [poll(pull, { live: 30_000, offline: 8_000 }), onSignal(["queue"], pull)];
     const onFocus = () => pull();
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onFocus);
     return () => {
       live = false;
-      window.clearInterval(t);
+      stops.forEach((stop) => stop());
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onFocus);
     };

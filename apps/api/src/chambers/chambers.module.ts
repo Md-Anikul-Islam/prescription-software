@@ -34,28 +34,14 @@ import { RolesGuard } from "../auth/roles.guard";
 import { assertChamberAccess as assertClinicChamberAccess, clinicChamberWhere } from "../common/clinic-scope";
 import { clinicDay } from "../appointments/follow-up";
 import { PrismaService } from "../prisma/prisma.service";
-
-/** Per-chamber calendar-day: is the assigned assistant at the desk? */
-const ASSISTANT_PRESENCE_KEY = "clinic.assistantPresence.v1";
-
-type PresenceStore = Record<string, { date: string; present: boolean }>;
+import { assertFeature } from "../org/feature-locks";
+import { loadEffectiveOrgControls } from "../org/org.module";
+import { RealtimeService } from "../realtime/realtime.service";
 
 type AssignedAssistant = { id: string; fullName: string };
 
 function todayKey(now = new Date()): string {
   return clinicDay(now);
-}
-
-function asPresenceStore(raw: unknown): PresenceStore {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
-  const out: PresenceStore = {};
-  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
-    if (!v || typeof v !== "object" || Array.isArray(v)) continue;
-    const row = v as { date?: unknown; present?: unknown };
-    if (typeof row.date !== "string" || typeof row.present !== "boolean") continue;
-    out[k] = { date: row.date, present: row.present };
-  }
-  return out;
 }
 
 class ListChambersDto {
@@ -184,31 +170,22 @@ function asGeoPatch(dto: {
 @Controller("chambers")
 @UseGuards(JwtAuthGuard, RolesGuard)
 class ChambersController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly realtime: RealtimeService,
+  ) {}
 
   private async assertChamberAccess(user: User, chamberId: string) {
     await assertClinicChamberAccess(this.prisma, user, chamberId);
   }
 
-  private async loadPresenceStore(): Promise<PresenceStore> {
-    const row = await this.prisma.orgSetting.findUnique({
-      where: { key: ASSISTANT_PRESENCE_KEY },
+  /** Chambers whose assistant is marked absent today. Present is the default. */
+  private async absentToday(chamberIds: string[]): Promise<Set<string>> {
+    const rows = await this.prisma.assistantPresence.findMany({
+      where: { chamberId: { in: chamberIds }, date: todayKey(), present: false },
+      select: { chamberId: true },
     });
-    return asPresenceStore(row?.value);
-  }
-
-  private async savePresenceStore(store: PresenceStore): Promise<void> {
-    await this.prisma.orgSetting.upsert({
-      where: { key: ASSISTANT_PRESENCE_KEY },
-      create: { key: ASSISTANT_PRESENCE_KEY, value: store },
-      update: { value: store },
-    });
-  }
-
-  private presentTodayFromStore(store: PresenceStore, chamberId: string): boolean {
-    const row = store[chamberId];
-    if (!row || row.date !== todayKey()) return true; // default present when unset today
-    return row.present;
+    return new Set(rows.map((r) => r.chamberId));
   }
 
   private async assistantsByChamber(
@@ -249,24 +226,67 @@ class ChambersController {
         hasAssistant: boolean;
         assistantPresentToday: boolean;
         assistantPresenceDate: string;
+        doctors: { id: string; fullName: string }[];
+        clinics: { id: string; name: string }[];
       }
     >
   > {
     const ids = chambers.map((c) => c.id);
-    const [hasSet, store] = await Promise.all([
+    const [hasSet, absent, staff] = await Promise.all([
       this.chambersWithAssistants(ids),
-      this.loadPresenceStore(),
+      this.absentToday(ids),
+      this.staffByChamber(ids),
     ]);
     const date = todayKey();
     return chambers.map((c) => {
       const hasAssistant = hasSet.has(c.id);
+      const assigned = staff.get(c.id) || { doctors: [], clinics: [] };
       return {
         ...c,
         hasAssistant,
-        assistantPresentToday: hasAssistant ? this.presentTodayFromStore(store, c.id) : false,
+        assistantPresentToday: hasAssistant && !absent.has(c.id),
         assistantPresenceDate: date,
+        doctors: assigned.doctors,
+        clinics: assigned.clinics,
       };
     });
+  }
+
+  /** Doctors and clinics linked to each chamber, so the admin list can tell identical names apart. */
+  private async staffByChamber(chamberIds: string[]) {
+    const map = new Map<
+      string,
+      { doctors: { id: string; fullName: string }[]; clinics: { id: string; name: string }[] }
+    >();
+    if (!chamberIds.length) return map;
+    const links = await this.prisma.userChamber.findMany({
+      where: { chamberId: { in: chamberIds } },
+      select: {
+        chamberId: true,
+        user: {
+          select: {
+            id: true,
+            fullName: true,
+            role: true,
+            clinic: { select: { id: true, name: true } },
+          },
+        },
+      },
+      orderBy: { user: { fullName: "asc" } },
+    });
+    for (const link of links) {
+      const row = map.get(link.chamberId) || { doctors: [], clinics: [] };
+      const name = String(link.user.fullName || "").trim();
+      if (link.user.role === Role.DOCTOR && name && !row.doctors.some((d) => d.id === link.user.id)) {
+        row.doctors.push({ id: link.user.id, fullName: name });
+      }
+      const clinic = link.user.clinic;
+      if (clinic && !row.clinics.some((c) => c.id === clinic.id)) {
+        row.clinics.push({ id: clinic.id, name: clinic.name });
+      }
+      map.set(link.chamberId, row);
+    }
+    return map;
   }
 
   @Get()
@@ -314,6 +334,8 @@ class ChambersController {
             { name: { contains: q, mode: "insensitive" } },
             { address: { contains: q, mode: "insensitive" } },
             { phone: { contains: q, mode: "insensitive" } },
+            { users: { some: { user: { fullName: { contains: q, mode: "insensitive" } } } } },
+            { users: { some: { user: { clinic: { name: { contains: q, mode: "insensitive" } } } } } },
           ],
         }
       : {};
@@ -341,6 +363,43 @@ class ChambersController {
       take,
       pageCount: Math.max(1, Math.ceil(total / take)),
     };
+  }
+
+  /** Clinic name for the signed-in doctor. The doctor can rename it. */
+  @Get("clinic-name")
+  @Roles(Role.DOCTOR, Role.ADMIN)
+  async clinicName(@Req() req: { user: User }) {
+    if (!req.user.clinicId) throw new BadRequestException("No clinic on this account");
+    const clinic = await this.prisma.clinic.findUnique({
+      where: { id: req.user.clinicId },
+      select: { id: true, name: true },
+    });
+    if (!clinic) throw new NotFoundException("Clinic not found");
+    return clinic;
+  }
+
+  @Patch("clinic-name")
+  @Roles(Role.DOCTOR, Role.ADMIN)
+  async renameClinic(@Req() req: { user: User }, @Body() body: { name?: string }) {
+    if (!req.user.clinicId) throw new BadRequestException("No clinic on this account");
+    const name = String(body?.name || "").trim();
+    if (!name) throw new BadRequestException("Clinic name is required");
+    if (name.length > 120) throw new BadRequestException("Clinic name is too long");
+    const clinic = await this.prisma.clinic.update({
+      where: { id: req.user.clinicId },
+      data: { name },
+      select: { id: true, name: true },
+    });
+    await this.prisma.auditLog.create({
+      data: {
+        actorId: req.user.id,
+        action: "clinic.rename",
+        entityType: "Clinic",
+        entityId: clinic.id,
+        meta: { name: clinic.name },
+      },
+    });
+    return clinic;
   }
 
   /**
@@ -382,6 +441,11 @@ class ChambersController {
     @Req() req: { user: User },
     @Body() body: { chamberId?: string; present?: boolean }
   ) {
+    assertFeature(
+      await loadEffectiveOrgControls(this.prisma, req.user),
+      "assistantPresence",
+      "Assistant presence is locked by Super Admin or your clinic plan",
+    );
     const id = String(body?.chamberId || "").trim();
     if (!/^[0-9a-f-]{36}$/i.test(id)) {
       throw new BadRequestException("chamberId is required");
@@ -395,9 +459,9 @@ class ChambersController {
       throw new NotFoundException("Chamber not found");
     }
     const date = todayKey();
-    const store = await this.loadPresenceStore();
-    store[id] = { date, present: body.present };
-    await this.savePresenceStore(store);
+    const { present } = body;
+    await this.prisma.assistantPresence.upsert({ where: { chamberId: id }, create: { chamberId: id, date, present }, update: { date, present } });
+    this.realtime.queueChanged(id);
     await this.prisma.auditLog.create({
       data: {
         actorId: req.user.id,
@@ -422,6 +486,9 @@ class ChambersController {
   @Post()
   @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.DOCTOR)
   async create(@Req() req: { user: User }, @Body() dto: CreateChamberDto) {
+    if (req.user.role === Role.DOCTOR) {
+      assertFeature(await loadEffectiveOrgControls(this.prisma, req.user), "chambers", "Chamber management is locked by Super Admin or your clinic plan");
+    }
     const { latitude, longitude, geoRadiusM, ...rest } = dto;
     if (req.user.role === Role.DOCTOR && !req.user.clinicId) {
       throw new ForbiddenException("Doctor must belong to a clinic to add chambers");
@@ -462,6 +529,7 @@ class ChambersController {
     @Body() dto: UpdateChamberDto
   ) {
     if (req.user.role === Role.DOCTOR) {
+      assertFeature(await loadEffectiveOrgControls(this.prisma, req.user), "chambers", "Chamber management is locked by Super Admin or your clinic plan");
       const link = await this.prisma.userChamber.findFirst({
         where: { userId: req.user.id, chamberId: id },
       });
@@ -495,6 +563,7 @@ class ChambersController {
     if (!existing) throw new NotFoundException("Chamber not found");
 
     if (req.user.role === Role.DOCTOR) {
+      assertFeature(await loadEffectiveOrgControls(this.prisma, req.user), "chambers", "Chamber management is locked by Super Admin or your clinic plan");
       const link = await this.prisma.userChamber.findFirst({
         where: { userId: req.user.id, chamberId: id },
       });

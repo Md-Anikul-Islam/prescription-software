@@ -7,6 +7,8 @@ import type { Dur } from "../../content";
 
 export type Tone = "danger" | "warn" | "ok" | "muted";
 
+export type LineTable = { heads: string[]; rows: string[][] };
+
 export type PadLine = {
   /** Index of the item in its section list; clicking the line opens it. */
   index: number;
@@ -16,6 +18,8 @@ export type PadLine = {
   /** Secondary line: the Bangla sig for Rx, the note elsewhere. */
   sub?: { text: string; kind: "sig" | "note" | "meta" | "med" }[];
   aside?: { text: string; tone: Tone };
+  /** The line as a small table (glasses); `text` says the same in words. */
+  table?: LineTable;
 };
 
 export type PadGroup = { label?: string; lines: PadLine[] };

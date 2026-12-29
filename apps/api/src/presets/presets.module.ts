@@ -1,7 +1,7 @@
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, Module, Param, Patch, Post, Put, Query, Req, Res, UseGuards } from "@nestjs/common";
 import { Role, type User } from "@prisma/client";
 import { Type } from "class-transformer";
-import { Allow, ArrayMaxSize, IsArray, IsBoolean, IsInt, IsNotEmpty, IsOptional, IsString, Max, MaxLength, Min, ValidateNested } from "class-validator";
+import { Allow, ArrayMaxSize, IsArray, IsBoolean, IsInt, IsNotEmpty, IsNumber, IsOptional, IsString, Max, MaxLength, Min, ValidateNested } from "class-validator";
 import type { Request, Response } from "express";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { Roles } from "../auth/roles.decorator";
@@ -31,14 +31,23 @@ class CreateTermDto {
   @IsOptional() @IsString() @MaxLength(40) code?: string;
   @IsOptional() @IsString() @MaxLength(120) subType?: string;
   @IsOptional() @IsInt() @Min(0) @Max(100) score?: number;
+  @Allow() meta?: Record<string, unknown>;
 }
 
 class UpdateTermDto {
   @IsOptional() @IsString() @MaxLength(500) label?: string;
   @IsOptional() @IsString() @MaxLength(500) labelBn?: string | null;
   @IsOptional() @IsString() @MaxLength(40) code?: string | null;
+  @IsOptional() @IsString() @MaxLength(120) subType?: string | null;
+  @IsOptional() @IsString() @MaxLength(80) specialty?: string;
   @IsOptional() @IsInt() @Min(0) @Max(100) score?: number;
   @IsOptional() @IsBoolean() isActive?: boolean;
+  @Allow() meta?: Record<string, unknown> | null;
+}
+
+class ImportTermsCsvDto {
+  @IsString() @IsNotEmpty() csv!: string;
+  @IsOptional() @IsBoolean() dryRun?: boolean;
 }
 
 class BulkUpdateDto {
@@ -50,6 +59,15 @@ class BulkUpdateDto {
 class GroupItemDto {
   @IsString() @IsNotEmpty() @MaxLength(500) label!: string;
   @IsOptional() @IsString() @MaxLength(500) labelBn?: string;
+  @IsOptional() @IsString() @MaxLength(20) kind?: string;
+  @IsOptional() @IsString() @MaxLength(20) section?: string;
+  @IsOptional() @IsString() @MaxLength(80) medicineId?: string;
+  @IsOptional() @IsString() @MaxLength(500) brand?: string;
+  @IsOptional() @IsString() @MaxLength(2000) generic?: string;
+  @IsOptional() @IsString() @MaxLength(200) form?: string;
+  @IsOptional() @IsString() @MaxLength(500) strength?: string;
+  @IsOptional() @IsString() @MaxLength(120) dose?: string;
+  @IsOptional() @IsString() @MaxLength(40) duration?: string;
 }
 
 class CreateGroupDto {
@@ -69,18 +87,30 @@ class UpdateGroupDto {
   @IsOptional() @IsBoolean() isActive?: boolean;
 }
 
-class CreateDoseRuleDto {
+/** Child, kidney and pregnancy advice on a dose rule (dose-rules.ts). Null clears a number. */
+class DoseRuleGuideDto {
+  @IsOptional() @IsNumber() @Min(0.0001) @Max(100) childMgPerKg?: number | null;
+  @IsOptional() @IsInt() @Min(1) @Max(4) childTimes?: number | null;
+  @IsOptional() @IsNumber() @Min(0.0001) @Max(100000) childMaxMg?: number | null;
+  @IsOptional() @IsString() @MaxLength(500) childNote?: string;
+  @IsOptional() @IsNumber() @Min(1) @Max(150) renalEgfrBelow?: number | null;
+  @IsOptional() @IsString() @MaxLength(500) renalNote?: string;
+  @IsOptional() @IsString() @MaxLength(500) pregnancyNote?: string;
+}
+
+class CreateDoseRuleDto extends DoseRuleGuideDto {
   @IsString() @IsNotEmpty() @MaxLength(200) generic!: string;
   @IsOptional() @IsString() @MaxLength(80) form?: string;
   @IsOptional() @IsString() @MaxLength(80) strength?: string;
-  @IsString() @IsNotEmpty() @MaxLength(120) dose!: string;
+  /** Standard dose; may be left out when the rule has other advice. */
+  @IsOptional() @IsString() @MaxLength(120) dose?: string;
   @IsOptional() @IsString() @MaxLength(120) duration?: string;
   @IsOptional() @IsString() @MaxLength(120) meal?: string;
   @IsOptional() @IsString() @MaxLength(80) route?: string;
   @IsOptional() @IsString() @MaxLength(500) note?: string;
 }
 
-class UpdateDoseRuleDto {
+class UpdateDoseRuleDto extends DoseRuleGuideDto {
   @IsOptional() @IsString() @MaxLength(200) generic?: string;
   @IsOptional() @IsString() @MaxLength(80) form?: string;
   @IsOptional() @IsString() @MaxLength(80) strength?: string;
@@ -154,6 +184,25 @@ class AdminPresetsController {
     @Query("sort") sort?: string,
   ) {
     return this.presets.listTerms({ section, specialty, q, active, subType, page: Number(page), take: Number(take), sort });
+  }
+
+  @Get("terms/export")
+  exportTerms(
+    @Req() req: { user: User },
+    @Query("section") section?: string,
+    @Query("specialty") specialty?: string,
+    @Query("q") q?: string,
+    @Query("active") active?: string,
+    @Query("subType") subType?: string,
+  ) {
+    this.assertPlatform(req.user);
+    return this.presets.exportTermsCsv({ section, specialty, q, active, subType });
+  }
+
+  @Post("terms/import-csv")
+  importCsv(@Req() req: { user: User }, @Body() dto: ImportTermsCsvDto) {
+    this.assertPlatform(req.user);
+    return this.presets.importTermsCsv(req.user, dto.csv, !!dto.dryRun);
   }
 
   @Post("terms")

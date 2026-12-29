@@ -1,10 +1,13 @@
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { searchMedicines } from "../../../../api/client";
+import { BLOCKED_TEXT, catalogBlocker, isBlocked } from "../../../../catalog/blocklist";
 import { useCatalog } from "../../../../catalog/catalog";
 import { listUsage } from "../../../../catalog/medicineDb";
 import { withOwnMedicines } from "../../../../catalog/ownMedicines";
 import { getOrgPublicCached, getOrgPublicVersion, subscribeOrgPublic } from "../../../../lib/orgControls";
+import { FloatList } from "../../shared/FloatList";
 import { PickMark } from "../../shared/PickMark";
+import { focusSelected, readTyped, useSelectOnClick } from "../../shared/searchBox";
 import { formLabel } from "../../medicine/format";
 import { normalizeForm } from "../../medicine/model";
 
@@ -29,12 +32,14 @@ export function drugItemLabel(m: DrugPick): string {
  * History → Drug: the medicine catalogue, as in the Medicine section (DigitalRx
  * D/H). Online it asks the API, so pharma-bind order is kept; offline, the
  * local catalogue. With an empty box: the doctor's most used medicines. Enter
- * adds the highlighted medicine, or the text as typed.
+ * adds the highlighted medicine, or the text as typed; the search stays, selected.
  */
-export function DrugSearch({ onAdd, added, bare = false, label = "Search a medicine the patient takes", placeholder = "Type a medicine the patient takes (brand or generic), e.g. amlodipine" }: {
+export function DrugSearch({ onAdd, added, bare = false, prescribing = false, label = "Search a medicine the patient takes", placeholder = "Type a medicine the patient takes (brand or generic), e.g. amlodipine" }: {
   onAdd: (m: DrugPick) => void;
   /** Labels already in the drug history: their suggestions show ticked. */
   added: string[];
+  /** The medicine is prescribed, so a blocked name cannot be typed either. History keeps it: what a patient takes must be recordable. */
+  prescribing?: boolean;
   /** The search box alone, without the doctor's most used medicines. */
   bare?: boolean;
   label?: string;
@@ -47,9 +52,13 @@ export function DrugSearch({ onAdd, added, bare = false, label = "Search a medic
   const [server, setServer] = useState<DrugPick[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [cursor, setCursor] = useState(0);
-  /** The empty box was clicked: most used, then suggested medicines show as a list. */
+  /** The list shows: matches while typing; most used, then suggested when the empty box is clicked. */
   const [open, setOpen] = useState(false);
+  /** The text is left over from the last pick: the next typing replaces it. */
+  const [done, setDone] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  const field = useRef<HTMLDivElement>(null);
+  const selectOnClick = useSelectOnClick(input);
   const listId = useId();
   const q = query.trim();
   const addedKeys = new Set(added.map((l) => l.trim().toLowerCase()));
@@ -74,7 +83,7 @@ export function DrugSearch({ onAdd, added, bare = false, label = "Search a medic
 
   const hits = useMemo<DrugPick[]>(() => {
     if (q.length < 2) return [];
-    const rows = server ?? (local && !loading ? index!.searchMedicines(q, LIMIT, getOrgPublicCached().searchBlocklist, getOrgPublicCached().pharmaBinds) : []);
+    const rows = server ?? (local && !loading ? index!.searchMedicines(q, LIMIT, catalogBlocker(), getOrgPublicCached().pharmaBinds) : []);
     const seen = new Set<string>();
     return withOwnMedicines<DrugPick>(rows, q).filter((m) => {
       const k = `${m.brand}|${normalizeForm(m.form)}|${m.strength}`.toLowerCase();
@@ -86,37 +95,34 @@ export function DrugSearch({ onAdd, added, bare = false, label = "Search a medic
 
   // Most used, then the platform's suggested medicines.
   const top = useMemo<DrugPick[]>(() => {
-    if (q || bare) return [];
+    if (bare) return [];
     const seen = new Set<string>();
-    return [...listUsage(), ...(local ? index!.topMedicines(OPEN_LIMIT) : [])]
+    return [...listUsage(), ...(local ? index!.topMedicines(OPEN_LIMIT, catalogBlocker()) : [])]
       .filter((m) => {
         const k = `${m.brand}|${normalizeForm(m.form)}|${m.strength}`.toLowerCase();
-        if (seen.has(k)) return false;
+        if (seen.has(k) || isBlocked(m)) return false;
         seen.add(k);
         return true;
       })
       .slice(0, OPEN_LIMIT);
-  }, [q, bare, local, index]);
+  }, [bare, local, index, orgTick]);
   const quick = listUsage().length ? top.slice(0, QUICK) : [];
 
+  const typedBlocked = prescribing && !!q && isBlocked({ brand: q });
   const options: Array<DrugPick & { typed?: boolean }> = q
-    ? [...hits, { brand: q, generic: "", strength: "", form: "", typed: true }]
-    : open
-      ? top
-      : [];
+    ? [...hits, ...(typedBlocked ? [] : [{ brand: q, generic: "", strength: "", form: "", typed: true }])]
+    : top;
   const at = Math.min(cursor, Math.max(0, options.length - 1));
 
   const add = (m: DrugPick) => {
-    if (!m.brand.trim()) return;
+    if (!m.brand.trim() || (prescribing && isBlocked(m))) return;
     onAdd(m);
-    setQuery("");
-    setCursor(0);
-    setOpen(false);
-    input.current?.focus();
+    setDone(true);
+    focusSelected(input);
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "ArrowDown" && !q && !open) {
+    if (e.key === "ArrowDown" && !open) {
       e.preventDefault();
       setOpen(true);
       setCursor(0);
@@ -128,8 +134,9 @@ export function DrugSearch({ onAdd, added, bare = false, label = "Search a medic
       setCursor((at - 1 + options.length) % options.length);
     } else if (e.key === "Enter") {
       e.preventDefault();
-      if (options[at]) add(options[at]);
-    } else if (e.key === "Escape" && (query || open)) {
+      if (!open) setOpen(!!q);
+      else if (options[at]) add(options[at]);
+    } else if (e.key === "Escape" && (open || (query && !done))) {
       e.stopPropagation();
       e.nativeEvent.stopImmediatePropagation();
       setQuery("");
@@ -139,7 +146,7 @@ export function DrugSearch({ onAdd, added, bare = false, label = "Search a medic
 
   return (
     <div className="rxe-addbox">
-      <div className="rxe-addbox-field">
+      <div ref={field} className="rxe-addbox-field">
         <span className="rxe-addbox-plus" aria-hidden="true">
           +
         </span>
@@ -149,31 +156,34 @@ export function DrugSearch({ onAdd, added, bare = false, label = "Search a medic
           value={query}
           autoFocus={!bare}
           role="combobox"
-          aria-expanded={options.length > 0}
+          aria-expanded={open && options.length > 0}
           aria-controls={listId}
           aria-autocomplete="list"
           aria-label={label}
           placeholder={placeholder}
+          {...selectOnClick}
           onClick={() => setOpen(true)}
           onBlur={() => setOpen(false)}
           onChange={(e) => {
-            setQuery(e.target.value);
+            setQuery(readTyped(e));
+            setDone(false);
+            setOpen(true);
             setCursor(0);
           }}
           onKeyDown={onKeyDown}
         />
         {loading && <span className="rxe-muted rxe-addbox-status">Searching…</span>}
       </div>
+      {typedBlocked && <p className="rxe-muted">{BLOCKED_TEXT}</p>}
       {q.length === 1 && <p className="rxe-muted">Type at least 2 letters.</p>}
-      {options.length > 0 && (
-        <ul id={listId} className="rxe-suggest is-meds" role="listbox">
+      {open && options.length > 0 && (
+        <FloatList anchor={field} id={listId} className="is-search is-meds">
           {options.map((o, i) => (
             <li
               key={o.typed ? `typed:${o.brand}` : `${o.id ?? ""}|${o.brand}|${o.form}|${o.strength}`}
               role="option"
               aria-selected={i === at}
               className={`${i === at ? "is-on" : ""}${!o.typed && isAdded(o) ? " is-added" : ""}`}
-              onMouseDown={(e) => e.preventDefault()}
               onMouseEnter={() => setCursor(i)}
               onClick={() => add(o)}
             >
@@ -193,9 +203,9 @@ export function DrugSearch({ onAdd, added, bare = false, label = "Search a medic
               )}
             </li>
           ))}
-        </ul>
+        </FloatList>
       )}
-      {!q && !open && quick.length > 0 && (
+      {quick.length > 0 && (
         <div className="rxe-quick">
           <span className="rxe-quick-label">Your most used, then suggested</span>
           <div className="rxe-chips">

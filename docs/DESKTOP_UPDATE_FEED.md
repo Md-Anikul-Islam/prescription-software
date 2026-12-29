@@ -2,7 +2,7 @@
 
 Doctor desktop apps auto-update from a **generic HTTP feed hosted by the Clinical OS API**.
 
-Feed URL (default): `{PUBLIC_API_URL or CLINICAL_OS_API_URL}/updates/desktop`
+Feed URL (default): `{CLINICAL_OS_API_URL}/updates/desktop`
 
 ## What is implemented
 
@@ -11,7 +11,7 @@ Feed URL (default): `{PUBLIC_API_URL or CLINICAL_OS_API_URL}/updates/desktop`
 - Feed resolution order:
   1. `CLINICAL_OS_UPDATE_URL` (optional CDN override)
   2. `{CLINICAL_OS_API_URL}/updates/desktop`
-  3. baked `build.publish.url` in `apps/desktop/package.json` (`http://127.0.0.1:3001/updates/desktop`)
+  3. `http://127.0.0.1:3001/updates/desktop` (the app always sets the feed itself, so `build.publish.url` in `apps/desktop/package.json` is not read)
 - API serves files from `apps/api/uploads/desktop-updates/` at **`GET /updates/desktop/*`**
 - Super Admin can upload installer + `latest.yml` in Admin → **Releases** (`POST /releases/publish-feed`)
 - CLI: `scripts/publish-desktop-update.ps1` builds, copies artifacts, optionally registers the store release
@@ -40,7 +40,7 @@ Artifacts required on the feed:
 1. Set `PUBLIC_API_URL` to the HTTPS API doctors reach (used when writing download URLs).
 2. Ensure API process can write `uploads/desktop-updates` (or set `DESKTOP_UPDATE_DIR`).
 3. Docker Compose already mounts `./apps/api/uploads` into the API container.
-4. Ship doctors an installer built against that same API (first install). Later updates pull automatically when online and apply on quit (or toast click / Help → Check for updates).
+4. Set `CLINICAL_OS_API_URL` on each clinic PC to that API (the installer has no built-in server address). Later updates pull automatically when online and apply on quit (or toast click / Help → Check for updates).
 
 ## Verify
 

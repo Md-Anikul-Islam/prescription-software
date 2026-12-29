@@ -22,10 +22,15 @@ export const SECTION_FOLDERS: Record<string, string> = {
   advices: "adv",
   followup_remarks: "fu",
   medicine_remarks: "rxnote",
+  diet_chart: "diet",
 };
 
-export const SECTIONS = ["cc", "hx", "oe", "inv", "dx", "plan", "physio", "adv", "fu", "rxnote", "sheet"] as const;
+export const SECTIONS = ["cc", "hx", "oe", "inv", "dx", "plan", "physio", "diet", "adv", "fu", "rxnote", "sheet"] as const;
 export type PresetSection = (typeof SECTIONS)[number];
+
+/** Term sections plus medicine groups and whole-prescription templates. */
+export const GROUP_SECTIONS = [...SECTIONS, "rx", "all"] as const;
+export type GroupSection = (typeof GROUP_SECTIONS)[number];
 
 export const SECTION_LABELS: Record<PresetSection, string> = {
   cc: "Chief complaint",
@@ -35,6 +40,7 @@ export const SECTION_LABELS: Record<PresetSection, string> = {
   dx: "Diagnosis",
   plan: "Treatment plan",
   physio: "Physiotherapy",
+  diet: "Diet chart",
   adv: "Advice",
   fu: "Follow-up remarks",
   rxnote: "Medicine remarks",
@@ -68,6 +74,21 @@ export type ParsedGroup = {
   source?: string;
 };
 
+/** One line in a preset group. Extra fields are kept so medicine groups and templates survive a save. */
+export type GroupItem = {
+  label: string;
+  labelBn?: string;
+  kind?: string;
+  section?: string;
+  medicineId?: string;
+  brand?: string;
+  generic?: string;
+  form?: string;
+  strength?: string;
+  dose?: string;
+  duration?: string;
+};
+
 export type FileTarget =
   | { kind: "terms"; specialty: string; section: PresetSection; subType?: string }
   | { kind: "groups"; specialty: string; section: PresetSection }
@@ -97,6 +118,10 @@ export function clampScore(v: unknown): number {
 
 export function isSection(v: unknown): v is PresetSection {
   return typeof v === "string" && (SECTIONS as readonly string[]).includes(v);
+}
+
+export function isGroupSection(v: unknown): v is GroupSection {
+  return typeof v === "string" && (GROUP_SECTIONS as readonly string[]).includes(v);
 }
 
 /** Where a file belongs, from its path (anything after a `preset/` folder). */
@@ -295,12 +320,16 @@ export function parsePack(data: PresetPack, source?: string): ParseResult {
 }
 
 /** Joins results from many files; a label seen in two files of the same section + specialty keeps the higher score. */
+/** Rows typed while testing DigitalRx ("Demo Phy 1", "টেস্ট 22222"): never presets. */
+export const isTestRow = (label: string) => /^(pnscns|demo( .*)?|test investigation \d+|টেস্ট .*\d+|.* demo \d+)$/i.test(label.trim());
+
 export function mergeResults(results: ParseResult[]): ParseResult {
   const terms = new Map<string, ParsedTerm>();
   const groups = new Map<string, ParsedGroup>();
   const skipped: ParseResult["skipped"] = [];
   for (const r of results) {
     for (const t of r.terms) {
+      if (isTestRow(t.label)) continue;
       const k = `${t.section}|${t.specialty}|${t.labelKey}`;
       const prev = terms.get(k);
       if (!prev || t.score > prev.score) terms.set(k, t);

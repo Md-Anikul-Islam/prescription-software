@@ -12,13 +12,33 @@ class AuditController {
 
   @Get()
   @Roles(Role.SUPER_ADMIN, Role.ADMIN)
-  async list(@Req() req: { user: User }, @Query("take") take?: string, @Query("page") page?: string) {
+  async list(
+    @Req() req: { user: User },
+    @Query("take") take?: string,
+    @Query("page") page?: string,
+    @Query("q") q?: string
+  ) {
     const takeN = Math.min(Math.max(Number(take) || 25, 1), 100);
     const pageN = Math.max(1, Number(page) || 1);
     const skip = (pageN - 1) * takeN;
-    const where: Prisma.AuditLogWhereInput =
+    const query = String(q || "").trim();
+    const clinicWhere: Prisma.AuditLogWhereInput =
       req.user.role === Role.ADMIN && req.user.clinicId
         ? { actor: { clinicId: req.user.clinicId } }
+        : {};
+    const searchWhere: Prisma.AuditLogWhereInput = query
+      ? {
+          OR: [
+            { action: { contains: query, mode: "insensitive" } },
+            { entityType: { contains: query, mode: "insensitive" } },
+            { entityId: { contains: query, mode: "insensitive" } },
+            { actor: { fullName: { contains: query, mode: "insensitive" } } },
+          ],
+        }
+      : {};
+    const where: Prisma.AuditLogWhereInput =
+      Object.keys(clinicWhere).length || Object.keys(searchWhere).length
+        ? { AND: [clinicWhere, searchWhere] }
         : {};
     const [total, items] = await this.prisma.$transaction([
       this.prisma.auditLog.count({ where }),

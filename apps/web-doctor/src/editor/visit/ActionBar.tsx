@@ -3,6 +3,7 @@ import { contentForGroup } from "../../groups/apply";
 import { useEditor } from "../store/context";
 import { blocking, rxAlerts } from "../safety/rxSafety";
 import { useVisitActions } from "./actions";
+import { getOrgPublicCached } from "../../lib/orgControls";
 
 /**
  * Sticky bar at the bottom: save state on the left, Undo right after a group
@@ -38,7 +39,7 @@ export const ActionBar = observer(function ActionBar() {
         </span>
       )}
       {stops.length > 0 && (
-        <button type="button" className="rxe-link rxe-actionbar-alert" onClick={() => (stops[0].treatment ? ui.open("plan", "exam", stops[0].treatment.line) : ui.open("rx", "list"))}>
+        <button type="button" className="rxe-link rxe-actionbar-alert" onClick={() => (stops[0].treatment ? ui.open("plan", "form:oncology-treatment", stops[0].treatment.line) : ui.open("rx", "list"))}>
           {stops.length} safety alert{stops.length > 1 ? "s" : ""} in {stops[0].treatment ? "Oncology treatment" : "Rx"}
         </button>
       )}
@@ -46,6 +47,7 @@ export const ActionBar = observer(function ActionBar() {
       <button type="button" className="rxe-btn" onClick={() => visit.open("preview")} aria-keyshortcuts="Control+P">
         Print preview
       </button>
+      {getOrgPublicCached().features.doctorItems !== false ? (
       <button
         type="button"
         className="rxe-btn"
@@ -55,6 +57,7 @@ export const ActionBar = observer(function ActionBar() {
       >
         Save as template
       </button>
+      ) : null}
       <button type="button" className="rxe-btn" onClick={() => visit.open("sms")}>
         Send SMS
       </button>

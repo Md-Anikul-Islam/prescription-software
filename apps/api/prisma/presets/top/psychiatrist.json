@@ -1,0 +1,76 @@
+{
+  "format": "clinicalos.presets/1",
+  "specialty": "psychiatrist",
+  "terms": {
+    "cc": [
+      {"label": "Low mood", "score": 40},
+      {"label": "Sleeplessness", "score": 39},
+      {"label": "Anxiety", "score": 38},
+      {"label": "Loss of interest", "score": 37},
+      {"label": "Suspiciousness", "score": 36},
+      {"label": "Hearing voices", "score": 35},
+      {"label": "Repeated thoughts", "score": 34},
+      {"label": "Anger outbursts", "score": 33},
+      {"label": "Palpitation", "score": 32},
+      {"label": "Poor concentration", "score": 31},
+      {"label": "Drug dependence", "score": 30},
+      {"label": "Suicidal thoughts", "score": 29}
+    ],
+    "oe": [
+      {"label": "Depressed mood", "score": 40},
+      {"label": "Anxious", "score": 39},
+      {"label": "Restless", "score": 38},
+      {"label": "Poor eye contact", "score": 37},
+      {"label": "Speech reduced", "score": 36},
+      {"label": "Auditory hallucination", "score": 35},
+      {"label": "Delusion of persecution", "score": 34},
+      {"label": "Insight absent", "score": 33},
+      {"label": "Oriented", "score": 32}
+    ],
+    "dx": [
+      {"label": "Major depressive disorder", "score": 40},
+      {"label": "Generalized anxiety disorder", "score": 39},
+      {"label": "Panic disorder", "score": 38},
+      {"label": "Obsessive compulsive disorder", "score": 37},
+      {"label": "Schizophrenia", "score": 36},
+      {"label": "Bipolar disorder", "score": 35},
+      {"label": "Insomnia", "score": 34},
+      {"label": "Somatic symptom disorder", "score": 33},
+      {"label": "Substance use disorder", "score": 32},
+      {"label": "Conversion disorder", "score": 31},
+      {"label": "ADHD", "score": 30},
+      {"label": "Dementia", "score": 29}
+    ],
+    "inv": [
+      {"label": "S. TSH", "score": 40},
+      {"label": "CBC", "score": 39},
+      {"label": "S. Electrolyte", "score": 38},
+      {"label": "RBS", "score": 37},
+      {"label": "SGPT", "score": 36},
+      {"label": "S. creatinine", "score": 35},
+      {"label": "ECG", "score": 34},
+      {"label": "S. lithium level", "score": 33},
+      {"label": "Urine for drug screening (dope test)", "score": 32},
+      {"label": "Prolactin", "score": 31},
+      {"label": "MRI of brain", "score": 30},
+      {"label": "Lipid profile", "score": 29}
+    ],
+    "adv": [
+      {"label": "ওষুধ নিজে থেকে বন্ধ করবেন না", "score": 40},
+      {"label": "নিয়মিত সময়ে ঘুমাবেন", "score": 39},
+      {"label": "রোগীকে একা রাখবেন না", "score": 38},
+      {"label": "মাদক ও ধূমপান পরিহার করুন", "score": 37},
+      {"label": "নিয়মিত হাঁটা ও ব্যায়াম করবেন", "score": 36},
+      {"label": "নিজের ক্ষতি করার চিন্তা এলে সাথে সাথে হাসপাতালে আসবেন", "score": 35}
+    ],
+    "plan": [
+      {"label": "Psychotherapy", "score": 40},
+      {"label": "Cognitive behavioural therapy", "score": 39},
+      {"label": "Family counselling", "score": 38},
+      {"label": "Sleep hygiene", "score": 37},
+      {"label": "Admit to hospital", "score": 36},
+      {"label": "ECT", "score": 35}
+    ]
+  },
+  "groups": []
+}

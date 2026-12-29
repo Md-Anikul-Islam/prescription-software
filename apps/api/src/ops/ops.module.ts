@@ -5,13 +5,21 @@ import { Roles } from "../auth/roles.decorator";
 import { RolesGuard } from "../auth/roles.guard";
 import { clinicDay } from "../appointments/follow-up";
 import { conflictScopeFor } from "../common/conflict-scope";
+import { isPlatformOperator } from "../common/clinic-scope";
+import { MessageRetryService } from "../notify/message-retry.service";
+import { NotifyModule } from "../notify/notify.module";
 import { PrismaService } from "../prisma/prisma.service";
+import { RedisService } from "../redis/redis.service";
 
 @Controller("ops")
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(Role.SUPER_ADMIN, Role.ADMIN)
 class OpsController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly retry: MessageRetryService,
+    private readonly redis: RedisService,
+  ) {}
 
   @Get("summary")
   async summary(@Req() req: { user: User }) {
@@ -61,6 +69,9 @@ class OpsController {
     return {
       status: dbOk ? "ok" : "degraded",
       db: dbOk,
+      redis: this.redis.state(),
+      // Of all clinics, so not for a clinic's own admin.
+      failedMessages: isPlatformOperator(req.user) ? await this.retry.failed() : undefined,
       ts: new Date().toISOString(),
       production,
       counts: {
@@ -84,5 +95,5 @@ class OpsController {
   }
 }
 
-@Module({ controllers: [OpsController] })
+@Module({ imports: [NotifyModule], controllers: [OpsController] })
 export class OpsModule {}

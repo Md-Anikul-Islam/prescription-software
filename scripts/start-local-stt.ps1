@@ -25,6 +25,10 @@ function Resolve-Python {
   if ($env:CLINICAL_OS_STT_PYTHON -and (Test-Path $env:CLINICAL_OS_STT_PYTHON)) {
     return @{ Exe = $env:CLINICAL_OS_STT_PYTHON; Args = @() }
   }
+  $bundled = Join-Path $Root "apps\desktop\runtime\python\python.exe"
+  if (-not $Install -and (Test-Path $bundled)) {
+    return @{ Exe = $bundled; Args = @() }
+  }
   $pyLauncher = Get-Command py -ErrorAction SilentlyContinue
   if ($pyLauncher) {
     foreach ($ver in @("3.12", "3.11", "3.10")) {
@@ -63,6 +67,11 @@ if ($Install) {
 $env:CLINICAL_OS_STT_MODEL = $Model
 $env:CLINICAL_OS_STT_PORT = "$Port"
 $env:CLINICAL_OS_STT_HOST = "127.0.0.1"
+$whisperCache = Join-Path $Root "apps\desktop\runtime\models\whisper"
+if (-not $env:HF_HOME -and (Test-Path $whisperCache)) {
+  $env:HF_HOME = $whisperCache
+  $env:HUGGINGFACE_HUB_CACHE = Join-Path $whisperCache "hub"
+}
 
 if ($Warmup) {
   Write-Host "Starting server and warming model (first run downloads weights)…"
@@ -70,17 +79,21 @@ if ($Warmup) {
   $proc = Start-Process -FilePath $Py -ArgumentList $argList -WorkingDirectory $Sidecar -PassThru -WindowStyle Hidden
   Start-Sleep -Seconds 2
   $ok = $false
-  for ($i = 0; $i -lt 90; $i++) {
-    try {
-      $h = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/health" -TimeoutSec 2
-      if ($h.ok) {
-        Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:$Port/warmup" -TimeoutSec 600 | Out-Null
-        $ok = $true
-        break
-      }
-    } catch {
-      Start-Sleep -Seconds 2
+  $ports = @($Port)
+  if ($Port -eq 8765) { $ports += 18765 }
+  for ($i = 0; $i -lt 90 -and -not $ok; $i++) {
+    foreach ($p in $ports) {
+      try {
+        $h = Invoke-RestMethod -Uri "http://127.0.0.1:$p/health" -TimeoutSec 2
+        if ($h.ok -and $h.engine -eq "faster-whisper") {
+          Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:$p/warmup" -TimeoutSec 600 | Out-Null
+          $Port = $p
+          $ok = $true
+          break
+        }
+      } catch {}
     }
+    if (-not $ok) { Start-Sleep -Seconds 2 }
   }
   if (-not $ok) {
     try { Stop-Process -Id $proc.Id -Force } catch {}

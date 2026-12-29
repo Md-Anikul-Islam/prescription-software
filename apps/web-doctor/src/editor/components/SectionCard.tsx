@@ -3,9 +3,10 @@ import { useRef } from "react";
 import { formatSection, VITALS_LINE_INDEX, type PadLine } from "../format";
 import { getSection, type SectionKey } from "../sections";
 import { TeethText } from "../sections/specialties/dentistry/TeethText";
-import { formAtLine } from "../sections/specialties/forms";
+import type { LineTable } from "../sections/shared/padFormat";
 import { useEditor } from "../store/context";
 import { RxLinePopover } from "./RxLinePopover";
+import { tabOfLine } from "./tabs";
 
 /**
  * One pad section (FEATURE_PLAN §3.1): title, count, shortcut, the + button,
@@ -31,14 +32,16 @@ export const SectionCard = observer(function SectionCard({ sectionKey }: { secti
           {def.title}
           {count > 0 && <span className="rxe-count">{count}</span>}
         </h2>
-        <span className="rxe-shortcut" aria-hidden="true">
-          Alt {def.shortcut}
-        </span>
+        {def.shortcut && (
+          <span className="rxe-shortcut" aria-hidden="true">
+            Alt {def.shortcut}
+          </span>
+        )}
         <button
           type="button"
           className="rxe-plus"
-          aria-keyshortcuts={`Alt+${def.shortcut}`}
-          title={`Add to ${def.title} (Alt ${def.shortcut})`}
+          aria-keyshortcuts={def.shortcut ? `Alt+${def.shortcut}` : undefined}
+          title={`Add to ${def.title}${def.shortcut ? ` (Alt ${def.shortcut})` : ""}`}
           onClick={() => ui.open(sectionKey, "list")}
         >
           <span aria-hidden="true">+</span>
@@ -63,7 +66,7 @@ export const SectionCard = observer(function SectionCard({ sectionKey }: { secti
                   line={line}
                   highlighted={ui.isHighlighted(sectionKey, line.index)}
                   // A medicine opens in place, under its line (DigitalRx); other sections open their panel.
-                  onOpen={() => (sectionKey === "rx" && line.index >= 0 ? ui.openRxLine(line.index) : ui.open(sectionKey, sectionKey !== "hx" && formAtLine(sectionKey, line.index) ? "exam" : "list", line.index))}
+                  onOpen={() => (sectionKey === "rx" && line.index >= 0 ? ui.openRxLine(line.index) : ui.open(sectionKey, tabOfLine(sectionKey, line.index, doc.content), line.index))}
                   inPlace={sectionKey === "rx" && ui.rxLine === line.index}
                   onRemove={() => {
                     doc.removePadLine(sectionKey, line.index);
@@ -114,7 +117,7 @@ function PadLineButton({
     >
       {line.num != null && <span className="rxe-line-num">{line.num}</span>}
       <span className="rxe-line-main">
-        <span className={`rxe-line-text${line.num ? " is-strong" : ""}`}><TeethText text={line.text} /></span>
+        {line.table ? <PowerTable table={line.table} /> : <span className={`rxe-line-text${line.num ? " is-strong" : ""}`}><TeethText text={line.text} /></span>}
         {line.sub?.map((s, i) => (
           <span key={i} className={`rxe-line-sub is-${s.kind}`} lang={s.kind === "sig" ? "bn" : undefined}>
             {s.text}
@@ -128,5 +131,14 @@ function PadLineButton({
     </button>
     {inPlace && <RxLinePopover anchor={ref} index={line.index} />}
     </div>
+  );
+}
+
+/** A line that reads as a table (glasses). It sits in a button, so it is spans, not a real table; the words are read out. */
+function PowerTable({ table }: { table: LineTable }) {
+  return (
+    <span className="rxe-line-table" style={{ gridTemplateColumns: `auto repeat(${table.heads.length - 1}, 1fr)` }}>
+      {[table.heads, ...table.rows].flatMap((r, i) => r.map((cell, j) => <span key={`${i}.${j}`} className={i === 0 || j === 0 ? "is-head" : ""}>{cell}</span>))}
+    </span>
   );
 }

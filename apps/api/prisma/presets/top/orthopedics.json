@@ -1,0 +1,90 @@
+{
+  "format": "clinicalos.presets/1",
+  "specialty": "orthopedics",
+  "terms": {
+    "cc": [
+      {"label": "Knee pain", "score": 40},
+      {"label": "Low back pain", "score": 39},
+      {"label": "Neck pain", "score": 38},
+      {"label": "Shoulder pain", "score": 37},
+      {"label": "Joint swelling", "score": 36},
+      {"label": "Injury after fall", "score": 35},
+      {"label": "Pain on movement", "score": 34},
+      {"label": "Morning stiffness", "score": 33},
+      {"label": "Heel pain", "score": 32},
+      {"label": "Difficulty in walking", "score": 31}
+    ],
+    "oe": [
+      {"label": "Tenderness", "score": 40},
+      {"label": "Restricted range of motion", "score": 39},
+      {"label": "Swelling", "score": 38},
+      {"label": "Crepitus", "score": 37},
+      {"label": "SLR positive", "score": 36},
+      {"label": "Deformity", "score": 35},
+      {"label": "Joint effusion", "score": 34},
+      {"label": "Distal neurovascular status intact", "score": 33}
+    ],
+    "dx": [
+      {"label": "Osteoarthritis of knee", "score": 40},
+      {"label": "Low back pain", "score": 39},
+      {"label": "PLID L4/5", "score": 38},
+      {"label": "Frozen shoulder", "score": 37},
+      {"label": "Cervical spondylosis", "score": 36},
+      {"label": "Lumbar spondylosis", "score": 35},
+      {"label": "Plantar fasciitis", "score": 34},
+      {"label": "Fracture of distal radius", "score": 33},
+      {"label": "Ankle sprain", "score": 32},
+      {"label": "Tennis elbow", "score": 31},
+      {"label": "Osteoporosis", "score": 30},
+      {"label": "Meniscal Injury", "score": 29}
+    ],
+    "inv": [
+      {"label": "X-Ray Knee B/V", "score": 40},
+      {"label": "X-ray lumbosacral spine B/V", "score": 39},
+      {"label": "X-ray cervical spine B/V", "score": 38},
+      {"label": "X-ray shoulder joint A/P view", "score": 37},
+      {"label": "MRI Knee Joint", "score": 36},
+      {"label": "MRI of L/S Spine", "score": 35},
+      {"label": "BMD (DEXA)", "score": 34},
+      {"label": "S. uric acid", "score": 33},
+      {"label": "ESR", "score": 32},
+      {"label": "CRP", "score": 31},
+      {"label": "Vit D (25-OH)", "score": 30},
+      {"label": "S. calcium", "score": 29}
+    ],
+    "adv": [
+      {"label": "ভারি জিনিস তুলবেন না", "score": 40},
+      {"label": "হাঁটু ভাঁজ করে বা নিচু হয়ে বসবেন না", "score": 39},
+      {"label": "হাই কমোড ব্যবহার করবেন", "score": 38},
+      {"label": "গরম সেঁক দেবেন", "score": 37},
+      {"label": "নিয়মিত ব্যায়াম করুন", "score": 36},
+      {"label": "ওজন নিয়ন্ত্রণে রাখবেন", "score": 35}
+    ],
+    "physio": [
+      {"label": "Quadriceps exercise", "score": 40},
+      {"label": "Short wave diathermy", "score": 39},
+      {"label": "Ultrasound therapy", "score": 38},
+      {"label": "Range of motion exercise", "score": 37},
+      {"label": "Hamstring stretching", "score": 36},
+      {"label": "Straight leg raising", "score": 35},
+      {"label": "Back extension exercise", "score": 34},
+      {"label": "Pendulum exercise", "score": 33},
+      {"label": "Hot compression", "score": 32},
+      {"label": "Cold compression", "score": 31},
+      {"label": "Lumbar traction", "score": 30},
+      {"label": "Cervical traction", "score": 29}
+    ],
+    "plan": [
+      {"label": "Plaster cast", "score": 40},
+      {"label": "Plaster slab", "score": 39},
+      {"label": "Closed reduction", "score": 38},
+      {"label": "ORIF", "score": 37},
+      {"label": "Intra-articular injection", "score": 36},
+      {"label": "Physiotherapy", "score": 35},
+      {"label": "Knee replacement", "score": 34},
+      {"label": "Arthroscopy", "score": 33},
+      {"label": "Plaster removal", "score": 32}
+    ]
+  },
+  "groups": []
+}

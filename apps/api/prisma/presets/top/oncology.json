@@ -1,0 +1,71 @@
+{
+  "format": "clinicalos.presets/1",
+  "specialty": "oncology",
+  "terms": {
+    "cc": [
+      {"label": "Lump", "score": 40},
+      {"label": "Weight loss", "score": 39},
+      {"label": "Loss of appetite", "score": 38},
+      {"label": "Pain", "score": 37},
+      {"label": "Breast lump", "score": 36},
+      {"label": "Difficulty in swallowing", "score": 35},
+      {"label": "Persistent cough", "score": 34},
+      {"label": "Blood in stool", "score": 33},
+      {"label": "Abnormal bleeding", "score": 32},
+      {"label": "Follow-up after chemotherapy", "score": 31}
+    ],
+    "oe": [
+      {"label": "Pallor", "score": 40},
+      {"label": "Cachexia", "score": 39},
+      {"label": "Lymphadenopathy", "score": 38},
+      {"label": "Hepatomegaly", "score": 37},
+      {"label": "Palpable mass", "score": 36},
+      {"label": "ECOG performance status 1", "score": 35},
+      {"label": "Oral mucositis", "score": 34}
+    ],
+    "dx": [
+      {"label": "Carcinoma of breast", "score": 40},
+      {"label": "Carcinoma of lung", "score": 39},
+      {"label": "Carcinoma of cervix", "score": 38},
+      {"label": "Carcinoma of stomach", "score": 37},
+      {"label": "Colorectal carcinoma", "score": 36},
+      {"label": "Ca Oesophagus", "score": 35},
+      {"label": "Oral cavity carcinoma", "score": 34},
+      {"label": "Hepatocellular carcinoma", "score": 33},
+      {"label": "Lymphoma", "score": 32},
+      {"label": "Febrile neutropenia", "score": 31},
+      {"label": "Metastatic disease", "score": 30}
+    ],
+    "inv": [
+      {"label": "CBC", "score": 40},
+      {"label": "S. creatinine", "score": 39},
+      {"label": "LFT", "score": 38},
+      {"label": "Histopathology", "score": 37},
+      {"label": "FNAC", "score": 36},
+      {"label": "Immunohistochemistry", "score": 35},
+      {"label": "CT scan of chest with contrast", "score": 34},
+      {"label": "CT scan of whole abdomen with contrast", "score": 33},
+      {"label": "PET-CT scan", "score": 32},
+      {"label": "Bone scan", "score": 31},
+      {"label": "CEA", "score": 30},
+      {"label": "CA 125", "score": 29},
+      {"label": "Echo Cardiogram - 2D", "score": 28}
+    ],
+    "adv": [
+      {"label": "জ্বর ১০০.৪° ফারেনহাইট বা তার বেশি হলে দ্রুত হাসপাতালে আসবেন", "score": 40},
+      {"label": "বেশি করে পানি পান করুন", "score": 39},
+      {"label": "কাঁচা বা আধাসিদ্ধ খাবার খাবেন না", "score": 38},
+      {"label": "ভিড় এড়িয়ে চলুন ও মাস্ক ব্যবহার করুন", "score": 37},
+      {"label": "মুখের যত্ন নেবেন, নরম ব্রাশ ব্যবহার করবেন", "score": 36}
+    ],
+    "plan": [
+      {"label": "Chemotherapy", "score": 40},
+      {"label": "Radiotherapy", "score": 39},
+      {"label": "Neoadjuvant Chemotherapy", "score": 38},
+      {"label": "Surgical resection", "score": 37},
+      {"label": "Palliative care", "score": 36},
+      {"label": "Port insertion", "score": 35}
+    ]
+  },
+  "groups": []
+}

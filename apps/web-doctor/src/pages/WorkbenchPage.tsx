@@ -1,3 +1,4 @@
+import { onSignal, poll } from "../lib/realtime";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import * as api from "../api/client";
 import type { MedicineHit, Patient, QueueRow, RxLineDraft } from "../api/types";
@@ -286,12 +287,12 @@ export function WorkbenchPage() {
       void refreshQueue({ quiet: true });
       void refreshChamberDeskStatus(chamberId);
     };
-    const t = window.setInterval(tick, 8_000);
+    const stops = [poll(tick, { live: 30_000, offline: 8_000 }), onSignal(["queue"], tick)];
     const onFocus = () => tick();
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onFocus);
     return () => {
-      window.clearInterval(t);
+      stops.forEach((stop) => stop());
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onFocus);
     };
@@ -535,7 +536,7 @@ export function WorkbenchPage() {
     patientName?: string | null;
   }) {
     const prefsFlow = loadVisitFlowPrefs();
-    if (prefsFlow.autoWhatsApp && share.url && getOrgPublicCached().features.share) {
+    if (prefsFlow.autoWhatsApp && share.url && getOrgPublicCached().features.share && getOrgPublicCached().features.whatsapp !== false) {
       const hasPhone = !!String(share.patientPhone || "").trim();
       if (hasPhone) {
         const wa = buildWhatsAppShareUrl({
@@ -2294,7 +2295,7 @@ export function WorkbenchPage() {
                 {tr("shareOpenLink")}
               </button>
             ) : null}
-            {lastShare?.url && getOrgPublicCached().features.share ? (
+            {lastShare?.url && getOrgPublicCached().features.share && getOrgPublicCached().features.whatsapp !== false ? (
               <button
                 className="btn btn-secondary"
                 type="button"

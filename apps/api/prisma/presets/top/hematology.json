@@ -1,0 +1,69 @@
+{
+  "format": "clinicalos.presets/1",
+  "specialty": "hematology",
+  "terms": {
+    "cc": [
+      {"label": "Weakness", "score": 40},
+      {"label": "Easy bruising", "score": 39},
+      {"label": "Gum bleeding", "score": 38},
+      {"label": "Prolonged fever", "score": 37},
+      {"label": "Bone pain", "score": 36},
+      {"label": "Repeated infection", "score": 35},
+      {"label": "Heavy menstrual bleeding", "score": 34},
+      {"label": "Neck swelling", "score": 33},
+      {"label": "Weight loss", "score": 32}
+    ],
+    "oe": [
+      {"label": "Pallor", "score": 40},
+      {"label": "Purpura", "score": 39},
+      {"label": "Lymphadenopathy", "score": 38},
+      {"label": "Splenomegaly", "score": 37},
+      {"label": "Hepatomegaly", "score": 36},
+      {"label": "Jaundice", "score": 35},
+      {"label": "Bony tenderness", "score": 34},
+      {"label": "Koilonychia", "score": 33}
+    ],
+    "dx": [
+      {"label": "Iron deficiency anaemia", "score": 40},
+      {"label": "Beta thalassaemia trait", "score": 39},
+      {"label": "Hb E beta thalassaemia", "score": 38},
+      {"label": "Aplastic anaemia", "score": 37},
+      {"label": "Immune thrombocytopenia", "score": 36},
+      {"label": "Acute myeloid leukaemia", "score": 35},
+      {"label": "Acute lymphoblastic leukaemia", "score": 34},
+      {"label": "Chronic myeloid leukaemia", "score": 33},
+      {"label": "Lymphoma", "score": 32},
+      {"label": "Multiple myeloma", "score": 31},
+      {"label": "Haemophilia A", "score": 30},
+      {"label": "Vitamin B12 deficiency", "score": 29}
+    ],
+    "inv": [
+      {"label": "CBC", "score": 40},
+      {"label": "PBF", "score": 39},
+      {"label": "Reticulocyte count", "score": 38},
+      {"label": "S. ferritin", "score": 37},
+      {"label": "Iron profile", "score": 36},
+      {"label": "Hb electrophoresis", "score": 35},
+      {"label": "Bone marrow study", "score": 34},
+      {"label": "BT & CT", "score": 33},
+      {"label": "PT with INR", "score": 32},
+      {"label": "S. LDH", "score": 31},
+      {"label": "Coomb's Test", "score": 30}
+    ],
+    "adv": [
+      {"label": "আয়রনযুক্ত খাবার (শাক, কলিজা, ডিম) খাবেন", "score": 40},
+      {"label": "ব্যথার ওষুধ (অ্যাসপিরিন জাতীয়) খাবেন না", "score": 39},
+      {"label": "আঘাত এড়িয়ে চলুন", "score": 38},
+      {"label": "জ্বর হলে দ্রুত যোগাযোগ করবেন", "score": 37},
+      {"label": "নরম ব্রাশ ব্যবহার করবেন", "score": 36}
+    ],
+    "plan": [
+      {"label": "Blood transfusion", "score": 40},
+      {"label": "Bone marrow examination", "score": 39},
+      {"label": "Iron infusion", "score": 38},
+      {"label": "Chemotherapy", "score": 37},
+      {"label": "Refer for bone marrow transplant", "score": 36}
+    ]
+  },
+  "groups": []
+}

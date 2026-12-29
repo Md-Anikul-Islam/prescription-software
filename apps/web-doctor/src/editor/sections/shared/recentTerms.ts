@@ -15,6 +15,8 @@ export type Suggestion = {
   labelBn?: string;
   /** Small grey text in the list, such as an ICD-10 code. */
   hint?: string;
+  /** Other names the admin gave a preset; searched, not shown. */
+  synonyms?: string[];
 };
 
 /** This doctor's terms for a section ("cc", "hx.medical"…), best first. */

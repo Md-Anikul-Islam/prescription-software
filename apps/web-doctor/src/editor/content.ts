@@ -118,6 +118,34 @@ export type PlanItem = {
   nextDate?: string;
 };
 
+/** A physiotherapy: what, where, how much, how often and for how long (sections/physiotherapy). */
+export type PhysioItem = {
+  termId?: string;
+  label: string;
+  region?: string;
+  side?: Side;
+  /** One session: "15 min", "10 reps x 3 sets". */
+  dose?: string;
+  frequency?: string;
+  duration?: Dur;
+  note?: string;
+};
+
+/** A food of the diet chart, in its meal (sections/dietChart). */
+export type DietItem = {
+  termId?: string;
+  label: string;
+  labelBn?: string;
+  /** A meal key of `MEALS`. */
+  meal: string;
+  /** "08:00"; the same for every food of the meal. */
+  time?: string;
+  amount?: string;
+  /** A unit key of `DIET_UNITS`, or typed text. */
+  unit?: string;
+  note?: string;
+};
+
 export type AdvItem = { termId?: string; label: string; labelBn?: string; note?: string };
 
 export type FuContent = { date?: string; days?: number; texts: string[] };
@@ -137,6 +165,8 @@ export type RxContentV2 = {
   dx: DxItem[];
   rx: RxLine[];
   plan: PlanItem[];
+  physio: PhysioItem[];
+  diet: DietItem[];
   adv: AdvItem[];
   fu: FuContent | null;
   /** Group ids applied on this prescription, for usage and analytics. */
@@ -157,8 +187,35 @@ export function emptyContent(): RxContentV2 {
     dx: [],
     rx: [],
     plan: [],
+    physio: [],
+    diet: [],
     adv: [],
     fu: null,
     groupsApplied: [],
   };
+}
+
+/** Glasses were a heading of the eye examination first: old field id → field of the "eye-glass" sheet. */
+const GLASS_MOVED: Record<string, readonly string[]> = {
+  sphR: ["sphR"], sphL: ["sphL"], cylR: ["cylR"], cylL: ["cylL"], axisR: ["axisR"], axisL: ["axisL"],
+  gvaR: ["vaR"], gvaL: ["vaL"], add: ["addR", "addL"], pd: ["pd"], lensType: ["lensType"], glassesNote: ["remarks"],
+};
+
+/**
+ * Content saved by an earlier version, in today's shape. Changes `c` (a plain
+ * copy) and returns it: the lists added since, and glasses in their own sheet.
+ */
+export function upgradeContent(c: RxContentV2): RxContentV2 {
+  c.physio ??= [];
+  c.diet ??= [];
+  const exam = c.specialty?.["eye-exam"];
+  if (!exam) return c;
+  for (const [from, to] of Object.entries(GLASS_MOVED)) {
+    if (exam[from] === undefined) continue;
+    const glass = (c.specialty!["eye-glass"] ??= {});
+    for (const id of to) glass[id] ??= exam[from];
+    delete exam[from];
+  }
+  if (!Object.keys(exam).length) delete c.specialty!["eye-exam"];
+  return c;
 }

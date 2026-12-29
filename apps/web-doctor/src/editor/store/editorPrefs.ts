@@ -9,10 +9,16 @@
 
 import { getItem, putItem } from "../../doctorData/items";
 
-import { isSectionKey, normalizeScreenLayout, type ScreenLayout, type SectionKey } from "../sections";
+import { isSectionKey, normalizeScreenLayout, type HxSubType, type ScreenLayout, type SectionKey } from "../sections";
+import type { EditorSpecialty } from "../sections/specialties/doctorSpecialty";
 
-/** "exam" is the specialty form's tab: On examination, Treatment plan and Diagnosis. */
-export type EditorTab = "list" | "groups" | "exam";
+/**
+ * A tab of the section panel (components/tabs.ts lists what each section has):
+ * the section itself, its groups, a specialty form, a history type, or the
+ * tooth chart of Chief complaint.
+ */
+export type EditorTab = "list" | "groups" | "teeth" | `form:${string}` | `hx:${HxSubType}`;
+const TAB = /^(?:list|groups|teeth|(?:form|hx):[a-z-]{1,40})$/;
 
 export type EditorPrefs = {
   version: 1;
@@ -22,22 +28,22 @@ export type EditorPrefs = {
 
 const KEY_PREFIX = "cos.editor.prefs.";
 
-export function normalizePrefs(raw: unknown): EditorPrefs {
+export function normalizePrefs(raw: unknown, specialty: EditorSpecialty | null = null): EditorPrefs {
   const r = (raw && typeof raw === "object" ? raw : {}) as Partial<EditorPrefs>;
   const lastTab: EditorPrefs["lastTab"] = {};
   for (const [k, v] of Object.entries(r.lastTab ?? {})) {
-    if (isSectionKey(k) && (v === "list" || v === "groups" || (v === "exam" && (k === "oe" || k === "plan" || k === "dx")))) lastTab[k] = v;
+    if (isSectionKey(k) && typeof v === "string" && TAB.test(v)) lastTab[k] = v;
   }
-  return { version: 1, layout: normalizeScreenLayout(r.layout), lastTab };
+  return { version: 1, layout: normalizeScreenLayout(r.layout, specialty), lastTab };
 }
 
-export function loadPrefs(doctorId: string): EditorPrefs {
+export function loadPrefs(doctorId: string, specialty: EditorSpecialty | null = null): EditorPrefs {
   const synced = getItem("prefs", "editor")?.data;
-  if (synced) return normalizePrefs(synced);
+  if (synced) return normalizePrefs(synced, specialty);
   try {
-    return normalizePrefs(JSON.parse(localStorage.getItem(KEY_PREFIX + doctorId) || "null"));
+    return normalizePrefs(JSON.parse(localStorage.getItem(KEY_PREFIX + doctorId) || "null"), specialty);
   } catch {
-    return normalizePrefs(null);
+    return normalizePrefs(null, specialty);
   }
 }
 

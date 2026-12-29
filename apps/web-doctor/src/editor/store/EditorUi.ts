@@ -8,6 +8,7 @@ import {
 } from "../sections";
 import { editorSpecialty, type EditorSpecialty } from "../sections/specialties/doctorSpecialty";
 import type { EditorPrefs, EditorTab } from "./editorPrefs";
+import { getOrgPublicCached } from "../../lib/orgControls";
 
 export type ActiveSection = {
   section: SectionKey;
@@ -76,7 +77,7 @@ export class EditorUi {
     this.active = null;
   }
 
-  /** Switches the open section between its List and Groups tabs. */
+  /** Switches the open section to another of its tabs. */
   setTab(tab: EditorTab) {
     if (!this.active) return;
     this.lastTab[this.active.section] = tab;
@@ -94,6 +95,11 @@ export class EditorUi {
 
   // --- layout drawer ----------------------------------------------------------
 
+  applyPrefs(prefs: EditorPrefs) {
+    this.layout = prefs.layout;
+    this.lastTab = prefs.lastTab;
+  }
+
   setLayoutOpen(open: boolean) {
     this.layoutOpen = open;
     if (open) {
@@ -107,6 +113,10 @@ export class EditorUi {
   }
 
   isHidden(key: SectionKey): boolean {
+    const features = getOrgPublicCached().features;
+    if (key === "glass" && features.eyeGlass === false) return true;
+    if (key === "diet" && features.dietChart === false) return true;
+    if (key === "physio" && features.physiotherapy === false) return true;
     return this.layout.hidden.includes(key);
   }
 
@@ -138,12 +148,16 @@ export class EditorUi {
   }
 
   resetLayout() {
-    this.layout = defaultScreenLayout();
+    this.layout = defaultScreenLayout(this.specialty);
   }
 
-  /** Visible sections per rendered column. One-column mode shows left then right. */
-  get columns(): SectionKey[][] {
-    const visible = (list: SectionKey[]) => list.filter((k) => !this.layout.hidden.includes(k));
+  /**
+   * Visible sections per rendered column. One-column mode shows left then
+   * right. Glasses, physiotherapy or a diet chart written by a colleague shows
+   * even where the doctor does not use that section: it prints.
+   */
+  columns(written: (key: SectionKey) => boolean): SectionKey[][] {
+    const visible = (list: SectionKey[]) => list.filter((k) => !this.layout.hidden.includes(k) || (!!getSection(k).specialties && written(k)));
     const left = visible(this.layout.left);
     const right = visible(this.layout.right);
     return this.layout.columns === 1 ? [[...left, ...right]] : [left, right];

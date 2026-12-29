@@ -8,7 +8,7 @@ import { LayoutDrawer } from "./components/LayoutDrawer";
 import { Pad } from "./components/Pad";
 import { SectionPanel } from "./components/SectionPanel";
 import { getSection, sectionByShortcut } from "./sections";
-import { tabForms } from "./sections/specialties/forms";
+import { sectionTabs } from "./components/tabs";
 import { EditorProvider, useEditor } from "./store/context";
 import { ActionBar } from "./visit/ActionBar";
 import { DraftBanner } from "./visit/DraftBanner";
@@ -77,12 +77,13 @@ const EditorScreen = observer(function EditorScreen() {
       </header>
       <DraftBanner />
       {chamberId ? <ChamberDayCloseControl chamberId={chamberId} showInfo compact /> : null}
-      <div className="rxe-spotlight">
-        <PharmaSpotlight variant="editor" />
-      </div>
 
       <div className="rxe-stage">
         <Pad chamberId={chamberId} />
+        {/* Right after the pad, so the Rx is reached without scrolling past an ad. */}
+        <div className="rxe-spotlight">
+          <PharmaSpotlight variant="editor" />
+        </div>
         <SectionPanel />
         <LayoutDrawer />
       </div>
@@ -134,10 +135,22 @@ function useEditorKeys() {
           ui.open(def.key);
           return;
         }
-        // Alt+E: the specialty form (examination, oncology treatment, staging).
-        if (ui.active && e.code === "KeyE" && tabForms(ui.active.section, ui.specialty, doc.content).length) {
+        // Alt+M: the Mic next to the focused field, else the open section's Mic.
+        if (e.code === "KeyM") {
+          const focused = document.activeElement as HTMLElement | null;
+          const near = focused?.closest(".rxe-addbox-field, .rxe-addbox, .field")?.querySelector<HTMLButtonElement>(".voice-mic");
+          const mic = near ?? focused?.parentElement?.querySelector<HTMLButtonElement>(".voice-mic") ?? document.querySelector<HTMLButtonElement>(".voice-mic");
+          if (mic && !mic.disabled) {
+            e.preventDefault();
+            mic.click();
+            return;
+          }
+        }
+        // Alt+E: the specialty's first tab (examination, eye history, dental chart…).
+        const own = ui.active && e.code === "KeyE" && sectionTabs(ui.active.section, ui.specialty, doc.content).find((t) => t.form ?? t.id === "teeth");
+        if (own) {
           e.preventDefault();
-          ui.setTab("exam");
+          ui.setTab(own.id);
           return;
         }
         // Alt+L / Alt+G: the open section's own tab and its groups.

@@ -11,17 +11,20 @@ import { advice } from "./advice";
 import { chiefComplaint } from "./chiefComplaint";
 import { createCustomSection, isCustomKey, type CustomSectionDef, type CustomSectionModule } from "./customSections";
 import { diagnosis } from "./diagnosis";
+import { dietChart } from "./dietChart";
+import { eyeGlass } from "./eyeGlass";
 import { followUp } from "./followUp";
 import { history } from "./history";
 import { investigation } from "./investigation";
 import { medicine } from "./medicine";
 import { onExamination } from "./onExamination";
+import { physiotherapy } from "./physiotherapy";
 import { fieldsOf } from "./shared/fields";
 import { getSpecialtySection, isSpecialtyKey, type SpecialtySectionModule } from "./specialties";
 import { treatmentPlan } from "./treatmentPlan";
 import type { CoreSectionModule, FieldDef, OptionalSectionKey, SectionDef, SectionKey, SectionModule, TermSection } from "./types";
 
-/** Core sections in default pad order (Alt+1…9). */
+/** Built-in sections in default pad order. */
 export const CORE_SECTIONS: readonly CoreSectionModule[] = [
   chiefComplaint,
   history,
@@ -29,6 +32,9 @@ export const CORE_SECTIONS: readonly CoreSectionModule[] = [
   investigation,
   diagnosis,
   medicine,
+  eyeGlass,
+  physiotherapy,
+  dietChart,
   treatmentPlan,
   advice,
   followUp,
@@ -45,7 +51,7 @@ export const OPTIONAL_SECTIONS = [
 export const SECTION_KEYS: readonly SectionKey[] = SECTIONS.map((s) => s.key);
 
 const BY_KEY = new Map<SectionKey, CoreSectionModule>(CORE_SECTIONS.map((m) => [m.def.key, m]));
-const BY_SHORTCUT = new Map<number, SectionDef>(SECTIONS.map((s) => [s.shortcut, s]));
+const BY_SHORTCUT = new Map<number, SectionDef>(SECTIONS.flatMap((s) => (s.shortcut ? [[s.shortcut, s] as const] : [])));
 const BY_TERM_SECTION = new Map<TermSection, SectionDef>(
   SECTIONS.filter((s) => s.termSection).map((s) => [s.termSection as TermSection, s]),
 );

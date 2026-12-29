@@ -40,26 +40,7 @@ const glaucoma = [
 ];
 /** Eyes whose pressure is above the target, for the doctor to see at once. */
 const overTarget = (s: SpecialtySheet) => (["R", "L"] as const).filter((e) => num(s, `iop${e}`) > num(s, `targetIop${e}`));
-const glasses = [row("sph", "SPH", ["Plano"], { unit: "D", placeholder: "-1.25" }), row("cyl", "CYL", [], { unit: "D", placeholder: "-0.50" }), row("axis", "Axis", [], { kind: "number", unit: "°" }), row("gva", "V/A", ACUITY)];
-
-/** "1.5" → "+1.50 D", "-2" → "-2.00 D"; "Plano" and other words stay as typed. */
-export function dioptre(raw: string): string {
-  const n = Number(raw.replace(/\s|d$/gi, "").replace("−", "-"));
-  return !raw ? "" : Number.isFinite(n) ? `${n > 0 ? "+" : ""}${n.toFixed(2)} D` : raw;
-}
-
-export function glassesText(s: SpecialtySheet): string {
-  const eye = (side: "R" | "L") => {
-    const [sph, cyl, axis, va] = ["sph", "cyl", "axis", "gva"].map((k) => val(s, k + side));
-    const t = join([sph && `SPH ${dioptre(sph)}`, cyl && `CYL ${dioptre(cyl)}`, axis && `axis ${axis}°`, va && `V/A ${va}`]);
-    return t && `${side} ${t}`;
-  };
-  const add = val(s, "add");
-  const pd = val(s, "pd");
-  return named("Glasses", join([eye("R"), eye("L"), add && `add ${dioptre(add)}`, pd && `PD ${pd} mm`, val(s, "lensType"), val(s, "glassesNote")], "; "));
-}
-
-/** Eye examination and glasses (DigitalRx's Ocular Examination tab and Eye Glass section). */
+/** Eye examination (DigitalRx's Ocular Examination tab). Glasses have their own section: glass.ts. */
 export const eyeExam: SpecialtyForm = {
   id: "eye-exam",
   title: "Eye exam",
@@ -88,19 +69,6 @@ export const eyeExam: SpecialtyForm = {
           overTarget(s).length > 0 && `IOP is above target: ${overTarget(s).map((e) => `${e} ${val(s, `iop${e}`)} mmHg`).join(", ")}.`,
           (["R", "L"] as const).some((e) => num(s, `cdr${e}`) > 1) && "The cup:disc ratio goes from 0 to 1.",
         ], " "),
-    },
-    {
-      id: "glasses",
-      title: "Glasses",
-      sides: EYES,
-      fields: [
-        ...sided(glasses),
-        { id: "add", label: "Add", kind: "pick", options: ["+1.00", "+1.25", "+1.50", "+1.75", "+2.00", "+2.25", "+2.50", "+2.75", "+3.00"] },
-        { id: "pd", label: "PD", kind: "number", unit: "mm" },
-        { id: "lensType", label: "Lens type", kind: "pick", options: ["Single vision", "Bifocal", "Progressive", "Photochromic", "Anti-reflective"] },
-        { id: "glassesNote", label: "Remarks", kind: "text" },
-      ],
-      text: glassesText,
     },
   ],
 };

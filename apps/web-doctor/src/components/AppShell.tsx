@@ -1,6 +1,9 @@
+import { connectRealtime, onSignal, poll } from "../lib/realtime";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useEffect, useState, type ReactNode } from "react";
-import { startCatalog } from "../catalog/catalog";
+import { refreshCatalogAfterChange, startCatalog } from "../catalog/catalog";
+import { pullItemsAfterChange } from "../doctorData/items";
+import { hydratePadLayoutFromServer } from "../lib/padLayout";
 import { startGroups } from "../groups/store";
 import { startItems } from "../doctorData/items";
 import { useAuth } from "../lib/auth";
@@ -61,6 +64,18 @@ export function AppShell() {
   // The doctor's own groups and templates, offline first.
   const doctorId = session?.doctor?.id;
   useEffect(() => {
+    if (!doctorId) return;
+    void hydratePadLayoutFromServer();
+    const stops = [
+      onSignal(["catalog"], () => void refreshCatalogAfterChange()),
+      onSignal(["layout"], () => {
+        void pullItemsAfterChange();
+        void hydratePadLayoutFromServer();
+      }),
+    ];
+    return () => stops.forEach((stop) => stop());
+  }, [doctorId]);
+  useEffect(() => {
     if (doctorId) {
       void startGroups(doctorId);
       void startItems(doctorId);
@@ -97,7 +112,7 @@ export function AppShell() {
     pull();
     void hydratePrefsFromServer();
     // Super Admin can flip spotlight / banners / locks while the desktop stays open.
-    const timer = window.setInterval(pull, 2000);
+    const stops = [poll(pull, { live: 60_000, offline: 15_000 }), onSignal(["org"], pull)];
     const onFocus = () => pull();
     const onVis = () => {
       if (document.visibilityState === "visible") pull();
@@ -106,7 +121,7 @@ export function AppShell() {
     document.addEventListener("visibilitychange", onVis);
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
+      stops.forEach((stop) => stop());
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVis);
     };
@@ -115,6 +130,8 @@ export function AppShell() {
   // Here, not on the queue page: calls are read aloud whatever page is open.
   const chamberId = session?.activeChamberId || session?.chambers[0]?.id || null;
   useEffect(() => watchQueue(chamberId), [chamberId]);
+  const userId = session?.doctor.id;
+  useEffect(() => (userId ? connectRealtime(chamberId) : undefined), [userId, chamberId]);
 
   if (!session) return null;
 
@@ -174,29 +191,39 @@ export function AppShell() {
           <NavLink to="/queue" className={({ isActive }) => (isActive ? "active" : "")}>
             {tr("navQueue")}
           </NavLink>
-          <NavLink to="/appointments" className={({ isActive }) => (isActive ? "active" : "")}>
-            {tr("navAppointments")}
-          </NavLink>
+          {org.tourMode || org.features.appointments !== false ? (
+            <NavLink to="/appointments" className={({ isActive }) => (isActive ? "active" : "")}>
+              {tr("navAppointments")}
+            </NavLink>
+          ) : null}
           <NavLink to="/patients" className={({ isActive }) => (isActive ? "active" : "")}>
             {tr("navPatients")}
           </NavLink>
-          {org.features.library ? (
+          {org.tourMode || org.features.library ? (
             <NavLink to="/library" className={({ isActive }) => (isActive ? "active" : "")}>
               {tr("navLibrary")}
             </NavLink>
           ) : null}
-          <NavLink to="/print-profiles" className={({ isActive }) => (isActive ? "active" : "")}>
-            {tr("navPrintProfiles")}
-          </NavLink>
-          <NavLink to="/assistants" className={({ isActive }) => (isActive ? "active" : "")}>
-            {tr("navAssistants")}
-          </NavLink>
-          <NavLink to="/chambers" className={({ isActive }) => (isActive ? "active" : "")}>
-            {tr("navChambers")}
-          </NavLink>
-          <NavLink to="/accounts" className={({ isActive }) => (isActive ? "active" : "")}>
-            {tr("navAccounts")}
-          </NavLink>
+          {org.tourMode || org.features.printProfiles !== false ? (
+            <NavLink to="/print-profiles" className={({ isActive }) => (isActive ? "active" : "")}>
+              {tr("navPrintProfiles")}
+            </NavLink>
+          ) : null}
+          {org.tourMode || org.features.assistants !== false ? (
+            <NavLink to="/assistants" className={({ isActive }) => (isActive ? "active" : "")}>
+              {tr("navAssistants")}
+            </NavLink>
+          ) : null}
+          {org.tourMode || org.features.chambers !== false ? (
+            <NavLink to="/chambers" className={({ isActive }) => (isActive ? "active" : "")}>
+              {tr("navChambers")}
+            </NavLink>
+          ) : null}
+          {org.tourMode || org.features.visitFees !== false ? (
+            <NavLink to="/accounts" className={({ isActive }) => (isActive ? "active" : "")}>
+              {tr("navAccounts")}
+            </NavLink>
+          ) : null}
         </nav>
         <div className="hdr-tools">
           <QueueMenu />

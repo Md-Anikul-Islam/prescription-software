@@ -1,0 +1,68 @@
+{
+  "format": "clinicalos.presets/1",
+  "specialty": "diabetology",
+  "terms": {
+    "cc": [
+      {"label": "Increased thirst", "score": 40},
+      {"label": "Frequent urination", "score": 39},
+      {"label": "Weight loss", "score": 38},
+      {"label": "Weakness", "score": 37},
+      {"label": "Tingling of feet", "score": 36},
+      {"label": "Burning sensation of feet", "score": 35},
+      {"label": "Blurred vision", "score": 34},
+      {"label": "Delayed wound healing", "score": 33},
+      {"label": "Foot ulcer", "score": 32},
+      {"label": "Excessive hunger", "score": 31}
+    ],
+    "oe": [
+      {"label": "Loss of protective sensation (monofilament)", "score": 40},
+      {"label": "Absent dorsalis pedis pulse", "score": 39},
+      {"label": "Foot ulcer", "score": 38},
+      {"label": "Dry cracked feet", "score": 37},
+      {"label": "Acanthosis nigricans", "score": 36},
+      {"label": "Reduced ankle reflex", "score": 35}
+    ],
+    "dx": [
+      {"label": "Type 2 diabetes mellitus", "score": 40},
+      {"label": "Type 1 diabetes mellitus", "score": 39},
+      {"label": "Gestational diabetes mellitus", "score": 38},
+      {"label": "Prediabetes", "score": 37},
+      {"label": "Diabetic neuropathy", "score": 36},
+      {"label": "Diabetic nephropathy", "score": 35},
+      {"label": "Diabetic retinopathy", "score": 34},
+      {"label": "Diabetic foot", "score": 33},
+      {"label": "Hypoglycaemia", "score": 32},
+      {"label": "Obesity", "score": 31},
+      {"label": "Dyslipidaemia", "score": 30}
+    ],
+    "inv": [
+      {"label": "FBS", "score": 40},
+      {"label": "2 hours after breakfast", "score": 39},
+      {"label": "HbA1c", "score": 38},
+      {"label": "RBS", "score": 37},
+      {"label": "S. creatinine", "score": 36},
+      {"label": "Albumin creatinine ratio", "score": 35},
+      {"label": "Lipid profile", "score": 34},
+      {"label": "SGPT", "score": 33},
+      {"label": "OGTT", "score": 32},
+      {"label": "Fundus examination", "score": 31},
+      {"label": "ECG", "score": 30}
+    ],
+    "adv": [
+      {"label": "মিষ্টি, চিনি ও কোমল পানীয় পরিহার করুন", "score": 40},
+      {"label": "প্রতিদিন অন্তত ৩০ মিনিট হাঁটবেন", "score": 39},
+      {"label": "প্রতিদিন পায়ের যত্ন নেবেন ও পা পরীক্ষা করবেন", "score": 38},
+      {"label": "খালি পায়ে হাঁটবেন না", "score": 37},
+      {"label": "শরীর কাঁপলে বা ঘাম হলে সাথে সাথে চিনি বা মিষ্টি খাবেন", "score": 36},
+      {"label": "নিয়মিত ডায়াবেটিস মেপে লিখে রাখবেন", "score": 35}
+    ],
+    "plan": [
+      {"label": "Blood sugar chart", "score": 40},
+      {"label": "Insulin technique training", "score": 39},
+      {"label": "Foot care", "score": 38},
+      {"label": "Refer to ophthalmologist", "score": 37},
+      {"label": "Refer to nutritionist", "score": 36}
+    ]
+  },
+  "groups": []
+}
