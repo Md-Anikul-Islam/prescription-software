@@ -20,7 +20,7 @@ import { normalizeForm, rxLineFromPick } from "../model";
 type RecentMed = { id?: string; brand: string; generic: string; strength: string; form: string };
 type Hit = RecentMed & { company?: string; priceBdt?: number | null; sponsored?: boolean };
 type Generic = { generic: string; brands: number };
-type Option = { hit?: Hit; typed?: string; generic?: Generic; recent?: RecentMed & { used?: number } };
+type Option = { hit?: Hit; typed?: string; generic?: Generic; recent?: RecentMed & { used?: number; sponsored?: boolean } };
 
 /** Page sizes for "Load more". */
 const QUICK_PAGE = 12;
@@ -157,12 +157,15 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
   }, [q, local, searchAllowed, brandSearch, limit, orgTick]);
 
   const quickAll = useMemo(() => {
-    const used = listUsage().map((u) => ({ ...u, used: u.count }));
+    const { pharmaBinds, searchBlocklist } = getOrgPublicCached();
+    // Sponsored medicines keep the first places, whatever the doctor's own scores are.
+    const sponsored = local ? index!.sponsoredMedicines(pharmaBinds, searchBlocklist).map((m) => ({ ...m, used: 0 })) : [];
+    const used = listUsage().map((u) => ({ ...u, used: u.count, sponsored: false }));
     const boosted = local ? index!.topMedicines(QUICK_MAX).map((m) => ({ ...m, used: 0 })) : [];
     const seen = new Set<string>();
     const chipKey = (m: { brand: string; strength: string; form: string }) =>
       `${m.brand}|${normalizeForm(m.form)}|${m.strength}`.toLowerCase();
-    return [...used, ...boosted]
+    return [...sponsored, ...used, ...boosted]
       .filter((m) => {
         const k = chipKey(m);
         if (seen.has(k)) return false;
@@ -170,7 +173,7 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
         return true;
       })
       .slice(0, QUICK_MAX);
-  }, [local, index, usageTick]);
+  }, [local, index, usageTick, orgTick]);
 
   // Generic mode, nothing picked: generics matching the box (all of them when empty).
   const generics = useMemo<Generic[]>(
@@ -183,12 +186,12 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
     if (!genericMode || !picked) return [];
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
     return index!
-      .medicinesForGeneric(picked.generic, MATCH_MAX_LOCAL)
+      .medicinesForGeneric(picked.generic, MATCH_MAX_LOCAL, getOrgPublicCached().pharmaBinds)
       .filter((m) => {
         const hay = `${m.brand} ${formLabel(normalizeForm(m.form))} ${m.form} ${m.strength} ${m.company}`.toLowerCase();
         return words.every((w) => hay.includes(w));
       });
-  }, [genericMode, picked, index, q]);
+  }, [genericMode, picked, index, q, orgTick]);
 
   let options: Option[] = [];
   let more = false;
@@ -442,6 +445,7 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
                 <PickMark added={isAdded(m)} />
                 <span>
                   {medName(m)} {m.strength}
+                  {m.sponsored && <small className="rxe-sponsored">Sponsored</small>}
                 </span>
               </button>
             ))}

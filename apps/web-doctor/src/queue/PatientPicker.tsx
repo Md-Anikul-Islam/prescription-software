@@ -1,14 +1,17 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { createPatient, searchPatients } from "../api/client";
+import { createPatient, getPatientByCode, searchPatients } from "../api/client";
 import type { Patient } from "../api/types";
 import { patientFacts } from "../editor/visit/pastVisit";
 import { useAuth } from "../lib/auth";
+import { isPatientBarcode, patientCode } from "../patients/patientCode";
 import { ReferrerInput, rememberReferrers } from "../patients/ReferrerInput";
+import { ScanButton } from "../scan/ScanButton";
 
 /** Finds a patient or registers one, for a serial or an appointment. */
 export function PatientPicker({
   chamberId,
   action,
+  onScan,
   onRegistered,
   submitText,
   requireContact,
@@ -16,6 +19,8 @@ export function PatientPicker({
   chamberId: string;
   /** The button (or note) beside a found patient. */
   action: (p: Patient) => ReactNode;
+  /** A scanned prescription: takes its patient without choosing from the list. */
+  onScan: (p: Patient) => void;
   onRegistered: (p: Patient) => void | Promise<void>;
   submitText: string;
   /** Mobile number and age are needed too (booking an appointment). */
@@ -122,10 +127,22 @@ export function PatientPicker({
     );
   }
 
+  // A USB scanner types the code and presses Enter.
+  const submitCode = (e: FormEvent) => {
+    e.preventDefault();
+    if (!isPatientBarcode(q)) return;
+    getPatientByCode(q)
+      .then(onScan)
+      .catch((ex) => setError(ex instanceof Error ? ex.message : "Could not find this patient"));
+  };
+
   const digits = /^[+\d\s-]+$/.test(q.trim());
   return (
     <>
-      <input className="q-input" type="search" autoFocus value={q} placeholder="Search by name or mobile number" aria-label="Search patients" onChange={(e) => setQ(e.target.value)} />
+      <form className="scan-search" role="search" onSubmit={submitCode}>
+        <input className="q-input" type="search" autoFocus value={q} placeholder="Name, mobile or patient ID" aria-label="Search patients" onChange={(e) => setQ(e.target.value)} />
+        <ScanButton onPatient={onScan} />
+      </form>
       {error && (
         <p className="q-error" role="alert">
           {error}
@@ -136,7 +153,7 @@ export function PatientPicker({
           <li key={p.id}>
             <span className="q-who">
               <strong>{p.name}</strong>
-              <small>{[patientFacts(p), p.phone].filter(Boolean).join(" · ")}</small>
+              <small>{[patientCode(p.patientNo), patientFacts(p), p.phone].filter(Boolean).join(" · ")}</small>
             </span>
             {action(p)}
           </li>

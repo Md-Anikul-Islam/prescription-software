@@ -24,6 +24,7 @@ export const NoteInput = observer(function NoteInput({
   suggest,
   compact = false,
   width,
+  tint,
 }: {
   value: string | undefined;
   onSave: (v: string) => void;
@@ -34,6 +35,8 @@ export const NoteInput = observer(function NoteInput({
   compact?: boolean;
   /** Fixed width in a row; without it the box takes the room left. */
   width?: number;
+  /** The note's highlight colour. */
+  tint?: string;
 }) {
   const [text, setText] = useState(value ?? "");
   const [open, setOpen] = useState(false);
@@ -81,6 +84,7 @@ export const NoteInput = observer(function NoteInput({
         className={`rxe-input${compact && value ? " is-set" : ""}`}
         aria-label={compact ? (suggest ? `${label} for ${suggest.item}` : label) : undefined}
         {...(compact && suggest ? { rows: 1 } : {})}
+        style={tint ? { backgroundColor: tint } : undefined}
         value={text}
         placeholder={placeholder}
         autoComplete="off"

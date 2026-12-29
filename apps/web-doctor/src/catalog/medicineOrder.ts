@@ -21,8 +21,10 @@ export function isBoundProduct(m: Med, bind: Bind): boolean {
   if (!bb && !bg) return false;
   if (bb && b !== bb && !b.startsWith(`${bb} `)) return false;
   if (bg && g && !g.includes(bg) && !bg.includes(g)) return false;
-  // A bind by generic only: the company says whose product it is.
-  if (!bb && norm(bind.company) && !norm(m.company).includes(norm(bind.company))) return false;
+  // The sponsor's own product: another company's brand of the same name is not it.
+  const bc = norm(bind.company);
+  const c = norm(m.company);
+  if (bc && (c || !bb) && !c.includes(bc)) return false;
   return bb ? true : !!g;
 }
 
@@ -40,6 +42,17 @@ export function activeBinds(binds: Bind[], query: string, brandHits: Med[]): Bin
     const bg = norm(bind.generic);
     return matches(norm(bind.brand), q) || matches(bg, q) || (!!bg && brandHits.some((m) => norm(m.generic).includes(bg)));
   });
+}
+
+/**
+ * The sponsored products to suggest in an empty box: one of each bind in turn,
+ * then their next form or strength, at most `each` of one bind.
+ */
+export function sponsoredFirst<T extends Med>(list: T[], binds: Bind[], each = 3): T[] {
+  const byBind = binds.map((b) => list.filter((m) => isBoundProduct(m, b)).slice(0, each));
+  const out = new Set<T>();
+  for (let i = 0; i < each; i++) for (const own of byBind) if (own[i]) out.add(own[i]);
+  return [...out];
 }
 
 export function orderMedicines<T extends Med>(list: T[], query: string, by: { sponsored: (m: T) => boolean; own: (m: T) => number }): T[] {

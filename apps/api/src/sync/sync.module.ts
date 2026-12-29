@@ -25,7 +25,7 @@ import { assertChamberAccess } from "../common/clinic-scope";
 import { conflictScopeFor } from "../common/conflict-scope";
 import { clinicDay } from "../appointments/follow-up";
 import { visitDateFromClient } from "../common/visit-date";
-import { patientWhereFor } from "../patients/patient-access";
+import { patientAccess, patientWhereFor } from "../patients/patient-access";
 import { callNextIfAutomatic, lockQueue } from "../queue/queue-flow";
 import { loadEffectiveOrgControls } from "../org/org.module";
 import { PrismaService } from "../prisma/prisma.service";
@@ -343,6 +343,7 @@ class SyncController {
     // Assistants must not pull the whole patient table — scope to chamber doctors / queue.
     let patientWhere: Record<string, unknown> = {
       updatedAt: { gte: sinceDate },
+      deletedAt: null,
     };
     if (doctorId) {
       patientWhere = { ...patientWhere, ownerDoctorId: doctorId };
@@ -414,6 +415,7 @@ class SyncController {
               patient: {
                 select: {
                   id: true,
+                  patientNo: true,
                   name: true,
                   nameBn: true,
                   phone: true,
@@ -569,7 +571,20 @@ class SyncController {
               where: { AND: [{ id }, patientWhereFor(user)] },
               select: { id: true },
             });
-            if (!visible) throw new Error("Patient is outside your access");
+            if (!visible && !existing.deletedAt) throw new Error("Patient is outside your access");
+          }
+          if (existing?.deletedAt) {
+            return {
+              conflict: {
+                opId: op.id,
+                type: op.type,
+                entityType: "Patient",
+                entityId: id,
+                reason: "This patient was deleted",
+                resolution: "server_wins",
+                serverUpdatedAt: existing.updatedAt.toISOString(),
+              },
+            };
           }
           if (existing && existing.updatedAt > this.clientStamp(op, p)) {
             return {
@@ -777,8 +792,9 @@ class SyncController {
             };
           }
         }
+        // Also a patient deleted meanwhile: a prescription written offline is never lost.
         const patient = await this.prisma.patient.findFirst({
-          where: { AND: [{ id: patientId }, patientWhereFor(user)] },
+          where: { AND: [{ id: patientId }, patientAccess(user)] },
         });
         if (!patient) throw new Error(`Unknown patient ${patientId} — sync patient.upsert first`);
         if (p.chamberId) await assertChamberAccess(this.prisma, user, String(p.chamberId));

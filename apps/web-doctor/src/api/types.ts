@@ -46,6 +46,8 @@ export interface DoctorSession {
 
 export interface Patient {
   id: string;
+  /** Permanent number, printed as a barcode (patients/patientCode.ts). Missing on a patient registered offline. */
+  patientNo?: number | null;
   name: string;
   nameBn: string;
   ageYears: number | null;

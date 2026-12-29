@@ -1,17 +1,24 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { getPatientChart, type ChartPrescription, type PatientChart } from "../api/client";
 import { getDraft, type Draft } from "../doctorData/drafts";
 import { contentFromPast, patientFacts, shortDate } from "../editor/visit/pastVisit";
 import { handOff } from "../editor/visit/handoff";
 import { useAuth } from "../lib/auth";
 import { daysUntilFollowUp, followUpLabel } from "../lib/followUps";
-import { PastRxDialog } from "./PastRxDialog";
+import { AttachmentsTab } from "./AttachmentsTab";
+import { CertificatesTab } from "./certificates/CertificatesTab";
+import { patientCode } from "./patientCode";
 import { PatientEditDialog } from "./PatientEditDialog";
-import { dayOf, followUpState, labRows, lastVitals, nextFollowUp, timeline, vitalRows, type Entry, type Filter, type LabRow } from "./timeline";
+import { RxTab } from "./RxTab";
+import { SummaryTab } from "./SummaryTab";
+import { dayOf, labRows, lastVitals, nextFollowUp, timeline, vitalRows, type Entry, type LabRow } from "./timeline";
 import "./patients.css";
 
-/** One patient: who they are on the left, everything that happened on the right, newest first. */
+const TABS = ["prescriptions", "summary", "attachments", "certificates", "labs", "visits"] as const;
+type Tab = (typeof TABS)[number];
+
+/** One patient: who they are on the left, their papers and history in tabs on the right. */
 export function PatientPage() {
   const { id = "" } = useParams();
   // A new patient id starts a fresh page: no old chart, filter or dialog is kept.
@@ -25,8 +32,12 @@ function Chart({ id }: { id: string }) {
   const [chart, setChart] = useState<PatientChart | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [error, setError] = useState("");
-  const [filter, setFilter] = useState<Filter>("all");
-  const [viewing, setViewing] = useState<ChartPrescription | null>(null);
+  // The open tab is in the address, so a reload or a link keeps it.
+  const [params, setParams] = useSearchParams();
+  const location = useLocation();
+  const tab: Tab = TABS.find((t) => t === params.get("tab")) ?? "prescriptions";
+  const [files, setFiles] = useState<number | null>(null);
+  const [certs, setCerts] = useState<number | null>(null);
   const [editing, setEditing] = useState(false);
 
   const load = useCallback(() => {
@@ -41,7 +52,7 @@ function Chart({ id }: { id: string }) {
     void getDraft(doctorId, id).then(setDraft);
   }, [load, doctorId, id]);
 
-  const days = useMemo(() => (chart ? timeline(chart, filter) : []), [chart, filter]);
+  const days = useMemo(() => (chart && (tab === "labs" || tab === "visits") ? timeline(chart, tab === "labs" ? "labs" : "visit") : []), [chart, tab]);
   const labCount = useMemo(() => (chart ? labRows(chart).length : 0), [chart]);
 
   if (!chart) {
@@ -66,7 +77,7 @@ function Chart({ id }: { id: string }) {
   const write = (repeat: ChartPrescription | null) => {
     if (repeat && draft) {
       const keep = window.confirm(
-        "An unsaved prescription for this patient is kept on this computer. Repeat will replace it. Continue?"
+        "An unsaved prescription for this patient is kept on this computer. The follow-up will replace it. Continue?"
       );
       if (!keep) return;
     }
@@ -74,11 +85,13 @@ function Chart({ id }: { id: string }) {
     navigate("/rx-editor");
   };
 
-  const tabs: Array<[Filter, string, number | null]> = [
-    ["all", "All", null],
-    ["rx", "Prescriptions", chart.prescriptions.length],
+  const tabs: Array<[Tab, string, number | null]> = [
+    ["prescriptions", "Prescriptions", chart.prescriptions.length],
+    ["summary", "Summary", null],
+    ["attachments", "Attachments", files],
+    ["certificates", "Certificates", certs],
     ["labs", "Lab results", labCount],
-    ["visit", "Visits", chart.visits.length],
+    ["visits", "Visits", chart.visits.length],
   ];
 
   return (
@@ -91,7 +104,7 @@ function Chart({ id }: { id: string }) {
         <div className="pt-banner-main">
           <h1>{p.name}</h1>
           <p>
-            {[patientFacts(p), p.phone].filter(Boolean).join(" · ") || "No age, sex or mobile recorded"}{" "}
+            {[patientCode(p.patientNo), patientFacts(p), p.phone].filter(Boolean).join(" · ") || "No age, sex or mobile recorded"}{" "}
             {p.chamberId && <span className="chamber-tag">{session?.chambers.find((c) => c.id === p.chamberId)?.name ?? "Another chamber"}</span>}
           </p>
           {(p.referredBy?.length ?? 0) > 0 && <p className="pt-ref">Referred by {p.referredBy!.join(", ")}</p>}
@@ -119,25 +132,28 @@ function Chart({ id }: { id: string }) {
         <section className="pt-card pt-history" aria-label="History">
           <div className="pt-tabs" role="group" aria-label="Show">
             {tabs.map(([key, label, n]) => (
-              <button key={key} type="button" aria-pressed={filter === key} className={filter === key ? "is-on" : ""} onClick={() => setFilter(key)}>
+              <button key={key} type="button" aria-pressed={tab === key} className={tab === key ? "is-on" : ""} onClick={() => setParams({ tab: key }, { replace: true, state: location.state })}>
                 {label}
                 {n != null && <span>{n}</span>}
               </button>
             ))}
           </div>
-          {days.length === 0 && <p className="pt-empty">Nothing recorded yet.</p>}
+          {tab === "prescriptions" && <RxTab chart={chart} doctorId={doctorId} onFollowUp={write} />}
+          {tab === "summary" && <SummaryTab chart={chart} />}
+          {tab === "attachments" && <AttachmentsTab patientId={id} onCount={setFiles} />}
+          {tab === "certificates" && <CertificatesTab chart={chart} doctorId={doctorId} onCount={setCerts} />}
+          {(tab === "labs" || tab === "visits") && days.length === 0 && <p className="pt-empty">Nothing recorded yet.</p>}
           {days.map(({ day, entries }) => (
             <section key={day} className="pt-day">
               <h2>{shortDate(`${day}T00:00:00`)}</h2>
               {entries.map((e) => (
-                <EntryCard key={e.id} entry={e} doctorId={doctorId} onView={setViewing} onRepeat={write} />
+                <EntryCard key={e.id} entry={e} />
               ))}
             </section>
           ))}
         </section>
       </div>
 
-      {viewing && <PastRxDialog rx={viewing} patient={p} onClose={() => setViewing(null)} />}
       {editing && (
         <PatientEditDialog
           patient={p}
@@ -249,24 +265,7 @@ const Items = ({ list }: { list: string[] }) =>
 
 const VISIT_STATUS: Record<string, string> = { waiting: "Waiting", current: "With doctor", done: "Seen", skipped: "Skipped" };
 
-function EntryCard({
-  entry: e,
-  doctorId,
-  onView,
-  onRepeat,
-}: {
-  entry: Entry;
-  doctorId: string;
-  onView: (rx: ChartPrescription) => void;
-  onRepeat: (rx: ChartPrescription) => void;
-}) {
-  if (e.kind === "registered") {
-    return (
-      <div className="pt-entry is-quiet">
-        <span className="pt-kind">Patient registered</span>
-      </div>
-    );
-  }
+function EntryCard({ entry: e }: { entry: Entry }) {
   if (e.kind === "labs") {
     return (
       <div className="pt-entry">
@@ -275,10 +274,10 @@ function EntryCard({
       </div>
     );
   }
-  if (e.kind === "visit") {
-    const v = e.visit;
-    const vitals = vitalRows(v.vitals);
-    return (
+  if (e.kind !== "visit") return null;
+  const v = e.visit;
+  const vitals = vitalRows(v.vitals);
+  return (
       <div className="pt-entry">
         <div className="pt-entry-head">
           <span className="pt-kind is-visit">Visit</span>
@@ -290,53 +289,6 @@ function EntryCard({
         </div>
         {vitals.length > 0 && <p className="pt-muted">{vitals.map((x) => `${x.label} ${x.value}`).join(" · ")}</p>}
       </div>
-    );
-  }
-
-  const { rx, followUp } = e;
-  const mine = rx.doctor.id === doctorId;
-  const today = dayOf(new Date().toISOString());
-  const state = followUp ? followUpState(followUp, today) : null;
-  const plain = /^\d{4}-\d{2}-\d{2}/.test(rx.followUpDate) ? shortDate(`${rx.followUpDate.slice(0, 10)}T00:00:00`) : rx.followUpDate;
-  return (
-    <article className="pt-entry is-rx">
-      <div className="pt-entry-head">
-        <span className="pt-kind is-rx">Prescription</span>
-        <small className="pt-where">{[mine ? "" : rx.doctor.fullName, rx.chamber?.name].filter(Boolean).join(" · ")}</small>
-      </div>
-      <h3>{rx.diagnosis.split("\n").filter(Boolean).join(", ") || rx.chiefComplaint.split("\n").filter(Boolean).join(", ") || "No diagnosis written"}</h3>
-      {rx.lines.length > 0 ? (
-        <ul className="pt-meds">
-          {rx.lines.map((l, i) => (
-            <li key={i}>
-              <span>
-                <strong>{l.brand}</strong> {l.strength}
-              </span>
-              <span className="pt-muted">{[l.dose, l.frequency, l.duration].filter(Boolean).join(" · ")}</span>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="pt-muted">No medicines</p>
-      )}
-      <div className="pt-entry-foot">
-        {followUp && state ? (
-          <span className={state.late ? "pt-late" : ""}>
-            Follow-up {shortDate(`${followUp.date}T00:00:00`)} · {state.text}
-          </span>
-        ) : (
-          plain && <span>Follow-up {plain}</span>
-        )}
-        <button type="button" className="btn btn-secondary btn-sm" onClick={() => onView(rx)}>
-          {mine ? "View and print" : "View"}
-        </button>
-        {mine && (
-          <button type="button" className="btn btn-secondary btn-sm" title="Start a new prescription from this one" onClick={() => onRepeat(rx)}>
-            Repeat
-          </button>
-        )}
-      </div>
-    </article>
   );
 }
 

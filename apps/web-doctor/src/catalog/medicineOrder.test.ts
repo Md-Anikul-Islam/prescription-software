@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { activeBinds, isBoundProduct, orderMedicines } from "./medicineOrder.ts";
+import { activeBinds, isBoundProduct, orderMedicines, sponsoredFirst } from "./medicineOrder.ts";
 
 const bind = { brand: "Amodis", generic: "Amlodipine", company: "Square" };
 const med = (brand: string, generic: string, own = 0) => ({ brand, generic, company: "", own });
@@ -22,6 +22,13 @@ describe("medicine order", () => {
 
   it("offers the doctor's medicine before unused brands that start with the text", () => {
     assert.deepEqual(order([med("Parapyrol", "Paracetamol"), med("Napa", "Paracetamol", 40)], "para"), ["Napa", "Parapyrol"]);
+  });
+
+  it("suggests one product of each sponsor in turn, the sponsor's own only", () => {
+    const seclo = { brand: "Seclo", generic: "Omeprazole", company: "Square" };
+    const list = [med("Amodis", "Amlodipine"), med("Amodis 10", "Amlodipine"), med("Losectil", "Omeprazole"), med("Seclo", "Omeprazole"), { ...med("Seclo", "Omeprazole"), company: "Copycat" }];
+    assert.deepEqual(sponsoredFirst(list, [bind, seclo]).map((m) => m.brand), ["Amodis", "Seclo", "Amodis 10"]);
+    assert.deepEqual(sponsoredFirst(list, []), []);
   });
 
   it("uses a bind only for a related search", () => {

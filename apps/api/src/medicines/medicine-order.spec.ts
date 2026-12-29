@@ -29,5 +29,6 @@ describe("medicine order", () => {
     const byCompany = { brand: "", generic: "Omeprazole", company: "Square" };
     assert.equal(isBoundProduct({ brand: "Seclo", generic: "Omeprazole", company: "Square PLC" }, byCompany), true);
     assert.equal(isBoundProduct({ brand: "Losectil", generic: "Omeprazole", company: "Eskayef" }, byCompany), false);
+    assert.equal(isBoundProduct({ brand: "Amodis", generic: "Amlodipine", company: "Another Pharma" }, bind), false);
   });
 });

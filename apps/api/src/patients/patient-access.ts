@@ -1,7 +1,12 @@
 import { Prisma, Role, User } from "@prisma/client";
 
-/** Prisma filter: patients this caller may search, open, or prescribe for. */
+/** Prisma filter: patients this caller may search, open, or prescribe for. Deleted patients are never among them. */
 export function patientWhereFor(user: User): Prisma.PatientWhereInput {
+  return { AND: [{ deletedAt: null }, patientAccess(user)] };
+}
+
+/** The same patients with the deleted ones, for a prescription written offline before the patient was deleted. */
+export function patientAccess(user: User): Prisma.PatientWhereInput {
   if (user.role === Role.SUPER_ADMIN || (user.role === Role.ADMIN && !user.clinicId)) return {};
 
   if (user.role === Role.ADMIN && user.clinicId) {

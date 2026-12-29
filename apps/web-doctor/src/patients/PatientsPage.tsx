@@ -1,9 +1,13 @@
-import { useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
-import { listMyPatients, type MyPatient } from "../api/client";
+import { useEffect, useState, type FormEvent } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { deletePatient, getPatientByCode, listMyPatients, type MyPatient } from "../api/client";
 import { patientFacts, shortDate } from "../editor/visit/pastVisit";
 import { useAuth } from "../lib/auth";
+import { useDialog } from "../lib/dialog";
 import { useT } from "../lib/i18n";
+import { useToast } from "../lib/toast";
+import { ScanButton } from "../scan/ScanButton";
+import { isPatientBarcode, patientCode } from "./patientCode";
 import { onSignal } from "../lib/realtime";
 import "./patients.css";
 
@@ -12,8 +16,7 @@ const TAKE = 25;
 /** The doctor's own patients, last seen first. The search is kept in the address, so Back returns to it. */
 export function PatientsPage() {
   const tr = useT();
-  const { session } = useAuth();
-  const chamberName = (id: string) => session?.chambers.find((c) => c.id === id)?.name ?? "Another chamber";
+  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [q, setQ] = useState(params.get("q") ?? "");
   const [rows, setRows] = useState<MyPatient[]>([]);
@@ -57,24 +60,64 @@ export function PatientsPage() {
     };
   }, [query, page, attempt]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const { session } = useAuth();
+  const chamberName = (id: string) => session?.chambers.find((c) => c.id === id)?.name ?? "Another chamber";
+  const { confirm } = useDialog();
+  const { toast } = useToast();
+  const [deleting, setDeleting] = useState("");
+
+  const remove = async (p: MyPatient) => {
+    const ok = await confirm(
+      `${p.name} will be removed from the patient list for every doctor who shares this patient, and any upcoming appointments will be cancelled. Prescriptions and payments are kept.`,
+      { title: "Delete patient", confirmText: "Delete", danger: true, focusCancel: true },
+    );
+    if (!ok) return;
+    setDeleting(p.id);
+    try {
+      await deletePatient(p.id);
+      setRows((old) => old.filter((o) => o.id !== p.id));
+      // Later patients moved up one place: read this page again so none is missed.
+      setAttempt((n) => n + 1);
+      toast(`${p.name} deleted`, "ok");
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Could not delete this patient", "err");
+    } finally {
+      setDeleting("");
+    }
+  };
+
+  const open = (id: string) => navigate(`/patients/${id}`, { state: { fromList: true } });
+
+  // A USB scanner types the code and presses Enter.
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!isPatientBarcode(query)) return;
+    getPatientByCode(query)
+      .then((p) => open(p.id))
+      .catch((ex) => setError(ex instanceof Error ? ex.message : "Could not find this patient"));
+  };
+
   return (
-    <div className="pt">
+    <div className="pt pt-list-page">
       <header className="pt-head">
         <h1>
           {tr("navPatients")} {total > 0 && <span className="pt-muted">{total}</span>}
         </h1>
-        <input
-          className="pt-search"
-          type="search"
-          autoFocus
-          value={q}
-          placeholder="Search by name or mobile number"
-          aria-label="Search patients"
-          onChange={(e) => {
-            setQ(e.target.value);
-            setPage(1);
-          }}
-        />
+        <form className="pt-find" role="search" onSubmit={submit}>
+          <input
+            className="pt-search"
+            type="search"
+            autoFocus
+            value={q}
+            placeholder="Name, mobile or patient ID"
+            aria-label="Search patients by name, mobile or patient ID"
+            onChange={(e) => {
+              setQ(e.target.value);
+              setPage(1);
+            }}
+          />
+          <ScanButton onPatient={(p) => open(p.id)} />
+        </form>
       </header>
 
       {error && (
@@ -96,38 +139,55 @@ export function PatientsPage() {
       )}
 
       {rows.length > 0 && (
-        <div className="pt-card pt-table-wrap">
+        <div className="pt-card">
           <table className="pt-table">
             <thead>
               <tr>
                 <th>Patient</th>
+                <th>ID</th>
                 <th>Mobile</th>
-                <th>Last seen</th>
-                <th>Last diagnosis</th>
-                <th className="is-num">Prescriptions</th>
+                <th>Chamber</th>
+                <th>Last visit</th>
                 <th>Follow-up</th>
+                <th aria-label="Delete" />
               </tr>
             </thead>
             <tbody>
-              {rows.map((p) => (
-                <tr key={p.id}>
-                  <td>
-                    <Link to={`/patients/${p.id}`} state={{ fromList: true }} className="pt-name">
-                      {p.name}
-                    </Link>
-                    <small>
-                      {patientFacts(p)} {p.chamberId && <span className="chamber-tag">{chamberName(p.chamberId)}</span>}
-                    </small>
-                    {(p.referredBy?.length ?? 0) > 0 && <small>Referred by {p.referredBy!.join(", ")}</small>}
-                    {p.allergies.length > 0 && <span className="pt-allergy">Allergic to {p.allergies.join(", ")}</span>}
-                  </td>
-                  <td>{p.phone || "—"}</td>
-                  <td>{p.lastSeenAt ? shortDate(p.lastSeenAt) : <span className="pt-muted">Not yet</span>}</td>
-                  <td className="pt-dx">{p.lastDiagnosis.split("\n")[0] || "—"}</td>
-                  <td className="is-num">{p.prescriptionCount}</td>
-                  <td>{p.nextFollowUp ? shortDate(p.nextFollowUp) : "—"}</td>
-                </tr>
-              ))}
+              {rows.map((p) => {
+                const refs = p.referredBy?.join(", ") || "";
+                const dx = p.lastDiagnosis.split("\n")[0];
+                return (
+                  <tr key={p.id}>
+                    <td className="pt-who">
+                      <Link to={`/patients/${p.id}`} state={{ fromList: true }} className="pt-name">
+                        {p.name}
+                      </Link>
+                      <small>{patientFacts(p)}</small>
+                      {p.address && (
+                        <small className="pt-address" title={p.address}>
+                          {p.address}
+                        </small>
+                      )}
+                    </td>
+                    <td className="pt-id">{patientCode(p.patientNo) || "—"}</td>
+                    <td className="pt-phone">{p.phone || <span className="pt-muted">No mobile</span>}</td>
+                    <td className="pt-place">
+                      {p.chamberId ? chamberName(p.chamberId) : <span className="pt-muted">No chamber</span>}
+                      <small title={refs}>Ref: {refs || "—"}</small>
+                    </td>
+                    <td className="pt-last">
+                      {p.lastSeenAt ? shortDate(p.lastSeenAt) : <span className="pt-muted">Not seen yet</span>}
+                      {dx && <small title={dx}>{dx}</small>}
+                    </td>
+                    <td className={`pt-next${p.nextFollowUp ? "" : " is-none"}`}>{p.nextFollowUp ? shortDate(`${p.nextFollowUp}T00:00:00`) : "—"}</td>
+                    <td className="pt-del">
+                      <button type="button" disabled={deleting === p.id} aria-label={`Delete ${p.name}`} title="Delete patient" onClick={() => void remove(p)}>
+                        <TrashIcon />
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -145,3 +205,9 @@ export function PatientsPage() {
     </div>
   );
 }
+
+const TrashIcon = () => (
+  <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M2.5 4.5h11M6 4.5V3h4v1.5M4 4.5l.6 8.5h6.8l.6-8.5M6.7 7v3.8M9.3 7v3.8" />
+  </svg>
+);

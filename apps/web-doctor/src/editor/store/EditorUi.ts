@@ -7,6 +7,7 @@ import {
   type SectionKey,
 } from "../sections";
 import { editorSpecialty, type EditorSpecialty } from "../sections/specialties/doctorSpecialty";
+import { FIRST_MARK, type MarkPart } from "../sections/shared/highlight";
 import type { EditorPrefs, EditorTab } from "./editorPrefs";
 
 export type ActiveSection = {
@@ -20,6 +21,7 @@ export type ActiveSection = {
 export class EditorUi {
   layout: ScreenLayout;
   lastTab: EditorPrefs["lastTab"];
+  marks: EditorPrefs["marks"];
   active: ActiveSection | null = null;
   layoutOpen = false;
   /** Rx line being edited in place on the pad (popover under the line), or null. */
@@ -34,7 +36,19 @@ export class EditorUi {
     this.forGroup = !!opts.forGroup;
     this.layout = prefs.layout;
     this.lastTab = prefs.lastTab;
+    this.marks = prefs.marks;
     makeAutoObservable(this, {}, { autoBind: true });
+  }
+
+  // --- highlight colours ----------------------------------------------------
+
+  /** The colour one click on the marker gives in this section. */
+  markColor(section: SectionKey, part: MarkPart): string {
+    return this.marks[section]?.[part] ?? FIRST_MARK;
+  }
+
+  setMarkColor(section: SectionKey, part: MarkPart, color: string) {
+    this.marks[section] = { ...this.marks[section], [part]: color };
   }
 
   // --- open / close ---------------------------------------------------------
@@ -97,6 +111,7 @@ export class EditorUi {
   applyPrefs(prefs: EditorPrefs) {
     this.layout = prefs.layout;
     this.lastTab = prefs.lastTab;
+    this.marks = prefs.marks;
   }
 
   setLayoutOpen(open: boolean) {
@@ -164,6 +179,6 @@ export class EditorUi {
    * would not look inside it, and a reaction on it would never fire.
    */
   get prefs(): EditorPrefs {
-    return { version: 1, layout: toJS(this.layout), lastTab: toJS(this.lastTab) };
+    return { version: 1, layout: toJS(this.layout), lastTab: toJS(this.lastTab), marks: toJS(this.marks) };
   }
 }

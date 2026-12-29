@@ -205,3 +205,18 @@ describe("toLegacy", () => {
     assert.equal(addDays("2028-02-28", 1), "2028-02-29");
   });
 });
+
+describe("marker colours", () => {
+  it("keeps the name's and the note's colour apart, in every section", () => {
+    const hl = { name: "#FFF176", note: "#bbdefb" };
+    const c = parseContentV2({ schemaVersion: 2, cc: [{ label: "Fever", note: "at night", hl }], rx: [{ brand: "Napa", hl: { name: "#c8e6c9" } }], custom: { x: [{ label: "A", hl }] } });
+    assert.deepEqual(c.cc[0].hl, { name: "#fff176", note: "#bbdefb" });
+    assert.deepEqual(c.rx[0].hl, { name: "#c8e6c9" });
+    assert.deepEqual(c.custom?.x[0].hl, { name: "#fff176", note: "#bbdefb" });
+  });
+
+  it("drops anything that is not a plain colour", () => {
+    const c = parseContentV2({ schemaVersion: 2, cc: [{ label: "Fever", hl: { name: "red;background:url(x)", note: 5 } }, { label: "Cough", hl: "yellow" }] });
+    assert.ok(!("hl" in c.cc[0]) && !("hl" in c.cc[1]));
+  });
+});

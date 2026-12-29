@@ -196,6 +196,7 @@ function mapPatient(p: Record<string, unknown> | null): Patient | null {
   if (!p) return null;
   return {
     id: String(p.id),
+    patientNo: p.patientNo ? Number(p.patientNo) : null,
     name: String(p.name || ""),
     nameBn: String(p.nameBn || ""),
     ageYears: (p.ageYears as number | null) ?? null,
@@ -521,6 +522,11 @@ export async function getPatient(id: string): Promise<Patient | null> {
   return mapPatient(await request<Record<string, unknown>>(`/patients/${id}`));
 }
 
+/** The patient whose barcode was scanned ("P000123"). */
+export async function getPatientByCode(code: string): Promise<Patient> {
+  return mapPatient(await request<Record<string, unknown>>(`/patients/by-code/${encodeURIComponent(code.trim())}`))!;
+}
+
 /** One of the doctor's own patients, for the Patients list. */
 export type MyPatient = Patient & {
   /** Last prescription or serial with this doctor; null when only registered. */
@@ -551,6 +557,9 @@ export async function listMyPatients(
     })),
   };
 }
+
+/** Hides the patient everywhere; prescriptions and payments are kept. */
+export const deletePatient = (id: string) => request(`/patients/${id}`, { method: "DELETE" });
 
 type Named = { id: string; name: string } | null;
 

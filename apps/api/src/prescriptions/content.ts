@@ -23,9 +23,13 @@ export type Side = "L" | "R" | "B";
 /** Selected teeth, quadrant plus number: ["UR6", "LLC"]. */
 export type Teeth = string[];
 
-export type CcItem = { termId?: string; label: string; duration?: Dur; side?: Side; teeth?: Teeth; note?: string };
-export type HxItem = { termId?: string; subType: HxSubType; label: string; fields: Record<string, string>; note?: string };
-export type OeFinding = { termId?: string; label: string; value?: string; teeth?: Teeth; note?: string };
+/** Marker colours (#rrggbb) on an item's name and on its note, each on its own. */
+export type Highlight = { name?: string; note?: string };
+type Marked = { hl?: Highlight };
+
+export type CcItem = { termId?: string; label: string; duration?: Dur; side?: Side; teeth?: Teeth; note?: string } & Marked;
+export type HxItem = { termId?: string; subType: HxSubType; label: string; fields: Record<string, string>; note?: string } & Marked;
+export type OeFinding = { termId?: string; label: string; value?: string; teeth?: Teeth; note?: string } & Marked;
 export type OeContent = { vitals: Partial<Record<VitalKey, string>>; findings: OeFinding[] };
 export type InvItem = {
   termId?: string;
@@ -39,8 +43,8 @@ export type InvItem = {
   side?: Side;
   teeth?: Teeth;
   note?: string;
-};
-export type DxItem = { termId?: string; label: string; code?: string; status: "provisional" | "confirmed"; side?: Side; teeth?: Teeth; note?: string };
+} & Marked;
+export type DxItem = { termId?: string; label: string; code?: string; status: "provisional" | "confirmed"; side?: Side; teeth?: Teeth; note?: string } & Marked;
 export type RxLine = {
   medicineId?: string;
   brand: string;
@@ -59,7 +63,7 @@ export type RxLine = {
   alternates?: RxMed[];
   /** Later dose steps, printed under the first: "এরপর ১+০+১ টি, ৭ দিন". */
   steps?: RxStep[];
-};
+} & Marked;
 export type RxMed = { medicineId?: string; brand: string; generic: string; form: string; strength: string };
 export type RxStep = { joiner: string; med?: RxMed; dose: string; unit: string; timing: string; duration: string; note?: string };
 export type PlanItem = {
@@ -72,13 +76,13 @@ export type PlanItem = {
   note?: string;
   nextPlan?: string;
   nextDate?: string;
-};
-export type PhysioItem = { termId?: string; label: string; region?: string; side?: Side; dose?: string; frequency?: string; duration?: Dur; note?: string };
+} & Marked;
+export type PhysioItem = { termId?: string; label: string; region?: string; side?: Side; dose?: string; frequency?: string; duration?: Dur; note?: string } & Marked;
 /** A food in its meal; `meal` is a key of `MEALS`. */
-export type DietItem = { termId?: string; label: string; labelBn?: string; meal: string; time?: string; amount?: string; unit?: string; note?: string };
-export type AdvItem = { termId?: string; label: string; labelBn?: string; note?: string };
+export type DietItem = { termId?: string; label: string; labelBn?: string; meal: string; time?: string; amount?: string; unit?: string; note?: string } & Marked;
+export type AdvItem = { termId?: string; label: string; labelBn?: string; note?: string } & Marked;
 export type FuContent = { date?: string; days?: number; texts: string[] };
-export type CustomItem = { label: string; note?: string };
+export type CustomItem = { label: string; note?: string } & Marked;
 export type SpecialtySheet = Record<string, string>;
 
 export type RxContentV2 = {
@@ -216,6 +220,15 @@ function rxSteps(v: unknown): RxStep[] | undefined {
   return out.length ? out : undefined;
 }
 
+const HEX = /^#[0-9a-f]{6}$/i;
+/** The item's marker colours: `...hl(o)`. */
+function hl(o: Obj): Marked {
+  const h = obj(o.hl);
+  const color = (v: unknown) => (typeof v === "string" && HEX.test(v) ? v.toLowerCase() : undefined);
+  const out = compact({ name: color(h?.name), note: color(h?.note) });
+  return out.name || out.note ? { hl: out } : {};
+}
+
 const labelled = <T extends { label: string }>(items: (T | null)[]): T[] => items.filter((x): x is T => !!x && !!x.label);
 
 // ---------------------------------------------------------------------------
@@ -239,6 +252,7 @@ export function parseContentV2(raw: unknown): RxContentV2 {
         side: oneOf(o.side, SIDES),
         teeth: teeth(o.teeth),
         note: str(o.note, MAX_NOTE),
+        ...hl(o),
       } as CcItem);
     }),
   );
@@ -253,6 +267,7 @@ export function parseContentV2(raw: unknown): RxContentV2 {
         label: str(o.label) ?? "",
         fields: strMap(o.fields),
         note: str(o.note, MAX_NOTE),
+        ...hl(o),
       } as HxItem);
     }),
   );
@@ -268,7 +283,7 @@ export function parseContentV2(raw: unknown): RxContentV2 {
     list(oeRaw.findings).map((v) => {
       const o = obj(v);
       if (!o) return null;
-      return compact({ termId: str(o.termId, 80), label: str(o.label) ?? "", value: str(o.value), teeth: teeth(o.teeth), note: str(o.note, MAX_NOTE) } as OeFinding);
+      return compact({ termId: str(o.termId, 80), label: str(o.label) ?? "", value: str(o.value), teeth: teeth(o.teeth), note: str(o.note, MAX_NOTE), ...hl(o) } as OeFinding);
     }),
   );
 
@@ -289,6 +304,7 @@ export function parseContentV2(raw: unknown): RxContentV2 {
         side: oneOf(o.side, SIDES),
         teeth: teeth(o.teeth),
         note: str(o.note, MAX_NOTE),
+        ...hl(o),
       } as InvItem);
     }),
   );
@@ -305,6 +321,7 @@ export function parseContentV2(raw: unknown): RxContentV2 {
         side: oneOf(o.side, SIDES),
         teeth: teeth(o.teeth),
         note: str(o.note, MAX_NOTE),
+        ...hl(o),
       } as DxItem);
     }),
   );
@@ -334,6 +351,7 @@ export function parseContentV2(raw: unknown): RxContentV2 {
           return alts.length ? alts : undefined;
         })(),
         steps: rxSteps(o.steps),
+        ...hl(o),
       } as RxLine);
     })
     .filter((x): x is RxLine => !!x);
@@ -352,6 +370,7 @@ export function parseContentV2(raw: unknown): RxContentV2 {
         note: str(o.note, MAX_NOTE),
         nextPlan: str(o.nextPlan, MAX_NOTE),
         nextDate: isoDate(o.nextDate),
+        ...hl(o),
       } as PlanItem);
     }),
   );
@@ -368,6 +387,7 @@ export function parseContentV2(raw: unknown): RxContentV2 {
         frequency: str(o.frequency, 120),
         duration: dur(o.duration),
         note: str(o.note, MAX_NOTE),
+        ...hl(o),
       } as PhysioItem);
     }),
   );
@@ -385,6 +405,7 @@ export function parseContentV2(raw: unknown): RxContentV2 {
         amount: str(o.amount, 40),
         unit: str(o.unit, 40),
         note: str(o.note, MAX_NOTE),
+        ...hl(o),
       } as DietItem);
     }),
   );
@@ -392,7 +413,7 @@ export function parseContentV2(raw: unknown): RxContentV2 {
     list(c.adv).map((v) => {
       const o = obj(v);
       if (!o) return null;
-      return compact({ termId: str(o.termId, 80), label: str(o.label) ?? "", labelBn: str(o.labelBn), note: str(o.note, MAX_NOTE) } as AdvItem);
+      return compact({ termId: str(o.termId, 80), label: str(o.label) ?? "", labelBn: str(o.labelBn), note: str(o.note, MAX_NOTE), ...hl(o) } as AdvItem);
     }),
   );
 
@@ -431,7 +452,7 @@ export function parseContentV2(raw: unknown): RxContentV2 {
     const key = str(id, 60);
     const clean = labelled(list(items).map((v) => {
       const o = obj(v);
-      return o ? compact({ label: str(o.label) ?? "", note: str(o.note, MAX_NOTE) } as CustomItem) : null;
+      return o ? compact({ label: str(o.label) ?? "", note: str(o.note, MAX_NOTE), ...hl(o) } as CustomItem) : null;
     }));
     if (key && clean.length) custom[key] = clean;
   }

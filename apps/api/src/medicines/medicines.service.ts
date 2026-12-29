@@ -10,7 +10,7 @@ import {
   pharmaBindsForDoctor,
   type PharmaBind,
 } from "../org/org.module";
-import { scoreNow } from "../doctor-items/item-score";
+import { placedScore, scoreNow } from "../doctor-items/item-score";
 import { PrismaService } from "../prisma/prisma.service";
 import { cacheKey, remember } from "../common/shared-cache";
 import {
@@ -296,17 +296,18 @@ export class MedicinesService {
    * This doctor's medicines, by catalogue id (or name key), with today's score.
    * An admin pin / boost for this doctor is included (M-05): pin = +1000,
    * boost = 10 per point — the same nudge as the doctor client's ownScore.
+   * The doctor's own order (My items) goes before all of it.
    * Pinned or boosted medicines the doctor has never used are included too.
    */
   private async ownScores(doctorId: string): Promise<Map<string, number>> {
     const items = await this.prisma.doctorItem.findMany({
       where: { doctorId, kind: "med", deletedAt: null, OR: [{ score: { gt: 0 } }, { pinned: true }, { adminAdjust: { not: 0 } }] },
-      select: { key: true, score: true, scoreAt: true, pinned: true, adminAdjust: true },
+      select: { key: true, data: true, score: true, scoreAt: true, pinned: true, adminAdjust: true },
       orderBy: { lastUsedAt: "desc" },
       take: 1000,
     });
     const now = new Date();
-    return new Map(items.map((it) => [it.key, scoreNow(it, now) + (it.pinned ? 1000 : 0) + 10 * it.adminAdjust]));
+    return new Map(items.map((it) => [it.key, placedScore(it.data) || scoreNow(it, now) + (it.pinned ? 1000 : 0) + 10 * it.adminAdjust]));
   }
 
   async getPrefs(doctorId: string, disciplineRaw?: string) {
@@ -491,6 +492,19 @@ export class MedicinesService {
         }),
       { db: this.prisma, domains: ["medicines"] },
     );
+  }
+
+  /** A manufacturer's active brands with their generics, to choose sponsored products from. */
+  async companyProducts(company: string): Promise<{ brand: string; generic: string }[]> {
+    const name = company.trim();
+    if (!name) return [];
+    const rows = await this.prisma.medicine.groupBy({
+      by: ["brand", "generic"],
+      where: { isActive: true, company: { equals: name, mode: "insensitive" }, brand: { not: "" } },
+      orderBy: [{ brand: "asc" }, { generic: "asc" }],
+      take: 3000,
+    });
+    return rows.map(({ brand, generic }) => ({ brand, generic }));
   }
 
   /**

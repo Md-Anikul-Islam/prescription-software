@@ -22,6 +22,7 @@ import { AppointmentsPage } from "./appointments/AppointmentsPage";
 import { QueuePage } from "./queue/QueuePage";
 import { QueueSetupPage } from "./queue/QueueSetupPage";
 import { ScreenPage } from "./queue/ScreenPage";
+import { ReportsPage } from "./reports/ReportsPage";
 import { PrintProfilesPage } from "./print-profiles/pages/PrintProfilesPage";
 
 // The profile editor carries TipTap; load it only when opened.
@@ -78,6 +79,7 @@ export default function App() {
                 <Route path="/profile" element={<ProfilePage />} />
                 <Route path="/my-items" element={<MyItemsPage />} />
                 <Route path="/billing" element={<BillingPage />} />
+                <Route path="/reports" element={<ReportsPage />} />
                 <Route path="/accounts" element={<AccountsPage />} />
                 <Route path="/rx-editor" element={<RxEditorPage />} />
                 <Route path="/print-profiles" element={<PrintProfilesPage />} />

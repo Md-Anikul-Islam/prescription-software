@@ -26,6 +26,8 @@ import {
   type DurUnit,
 } from "../dose";
 import { useItemsVersion } from "../../../../doctorData/items";
+import { withMark } from "../../shared/highlight";
+import { HighlightMark } from "../../shared/HighlightMark";
 import { rankTerms } from "../../shared/rankTerms";
 import { loadRecent, mergeSuggestions } from "../../shared/recentTerms";
 import { joinRemarks, remarkKey, splitRemarks, timingOf } from "../remarks";
@@ -75,8 +77,11 @@ export const MedicineCard = observer(function MedicineCard({
       <div className="rxe-mcard-head">
         <span className="rxe-mcard-num">{index + 1}</span>
         <span className="rxe-mcard-name">
-          <strong>{[formLabel(line.form), line.brand].filter(Boolean).join(" ")}</strong>
-          {line.strength && <span> {line.strength}</span>}
+          <span className={line.hl?.name ? "rxe-hl" : undefined} style={{ background: line.hl?.name }}>
+            <strong>{[formLabel(line.form), line.brand].filter(Boolean).join(" ")}</strong>
+            {line.strength && <span> {line.strength}</span>}
+          </span>
+          <HighlightMark section="rx" part="name" item={line.brand} value={line.hl?.name} onChange={(c) => doc.updateItem("rx", index, { hl: withMark(line.hl, "name", c) })} />
           {line.generic && <small>{line.generic}</small>}
           {/* Either this or that: "Napa / Ace". Click an alternate to make it the main medicine. */}
           {alts.map((a, ai) => (
@@ -146,7 +151,7 @@ export const MedicineCard = observer(function MedicineCard({
         </span>
       </div>
 
-      <SigRow line={line} set={set} />
+      <SigRow line={line} set={set} onMark={(c) => doc.updateItem("rx", index, { hl: withMark(line.hl, "note", c) })} />
       <DoseHint doc={doc} index={index} onMore={() => setMenu("guide")} />
 
       {steps.map((_, si) => (
@@ -165,7 +170,7 @@ export const MedicineCard = observer(function MedicineCard({
 });
 
 /** The sig line in print order: Dose · Unit · For · When & remarks. Shared by the first dose and each later step. An observer, so the unit follows a dose applied from the menu or the dose guide. */
-const SigRow = observer(function SigRow({ line, set }: { line: RxLine; set: (p: Partial<RxLine>) => void }) {
+const SigRow = observer(function SigRow({ line, set, onMark }: { line: RxLine; set: (p: Partial<RxLine>) => void; onMark?: (color: string | undefined) => void }) {
   return (
     <div className="rxe-mcard-sig">
       <DoseField line={line} set={set} />
@@ -182,7 +187,7 @@ const SigRow = observer(function SigRow({ line, set }: { line: RxLine; set: (p: 
         </Field>
       )}
       <DurationField value={line.duration} onChange={(duration) => set({ duration })} />
-      <Field caption="When & remarks" grow>
+      <Field caption="When & remarks" grow extra={onMark && !!line.note?.trim() && <HighlightMark section="rx" part="note" item={line.brand} value={line.hl?.note} onChange={onMark} />}>
         <Remarks line={line} set={set} />
       </Field>
     </div>
@@ -482,7 +487,7 @@ const Remarks = observer(function Remarks({ line, set }: { line: RxLine; set: (p
   }, [open]);
 
   const chip = (key: string, text: string, onRemove: () => void, extra = "", title?: string) => (
-    <span key={key} className={`rxe-remark-chip${extra}`} lang="bn" title={title}>
+    <span key={key} className={`rxe-remark-chip${extra}`} style={extra !== " is-when" && line.hl?.note ? { background: line.hl.note, color: "var(--ink)" } : undefined} lang="bn" title={title}>
       {text}
       <button
         type="button"

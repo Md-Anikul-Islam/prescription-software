@@ -12,6 +12,15 @@ export type Score = { score: number; scoreAt: Date | null };
 const fade = (ms: number) => 0.5 ** (Math.max(0, ms) / DAY_MS / HALF_LIFE_DAYS);
 
 /** What the score is worth at a moment. */
+/**
+ * Medicines the doctor put in their own order (My items; `pos` 0 is first) come
+ * before everything they only used. Same rule in web-doctor itemRules.ts.
+ */
+export const placedScore = (data: unknown): number => {
+  const pos = (data as { pos?: unknown } | null)?.pos;
+  return typeof pos === "number" ? Math.max(1, 1_000_000 - pos) : 0;
+};
+
 export function scoreNow(s: Score, at: Date): number {
   return s.scoreAt ? s.score * fade(at.getTime() - s.scoreAt.getTime()) : 0;
 }

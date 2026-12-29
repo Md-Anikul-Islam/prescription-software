@@ -44,6 +44,7 @@ function normalizeQueueStatus(raw: unknown): QueueStatus {
 
 const PATIENT_QUEUE_SELECT = {
   id: true,
+  patientNo: true,
   name: true,
   nameBn: true,
   phone: true,
@@ -195,7 +196,7 @@ export class QueueService {
           patientId: true,
           time: true,
           visitType: true,
-          patient: { select: { id: true, name: true, nameBn: true, phone: true, ageYears: true, sex: true } },
+          patient: { select: { id: true, patientNo: true, name: true, nameBn: true, phone: true, ageYears: true, sex: true } },
         },
       }),
       this.pauseOf(chamberId),

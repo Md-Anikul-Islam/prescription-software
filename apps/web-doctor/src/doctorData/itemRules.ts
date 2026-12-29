@@ -69,12 +69,33 @@ export function itemHidden(it: Pick<DoctorItem, "useCount" | "lastUsedAt" | "sco
   return !it.pinned && (it.adminAdjust ?? 0) < 0 && itemScore(it, now) <= 0;
 }
 
-/** Best first: admin pins, then score, then most recent use. */
+/** The doctor's own place for a medicine (My items, 0 is first), or null when they never moved it. */
+export const placeOf = (it: Pick<DoctorItem, "data">): number | null => (typeof it.data.pos === "number" ? it.data.pos : null);
+
+/** The score that keeps placed medicines, in their order, above everything only used. Same rule in apps/api item-score.ts. */
+export const placedScore = (it: Pick<DoctorItem, "data">): number => {
+  const pos = placeOf(it);
+  return pos === null ? 0 : Math.max(1, 1_000_000 - pos);
+};
+
+/**
+ * The list after moving one item from `from` to `to`: which items get a new
+ * place. Everything down to the lowest placed item is numbered, so later use
+ * cannot shuffle what the doctor arranged.
+ */
+export function movePlaces<T extends Pick<DoctorItem, "data">>(list: T[], from: number, to: number): { it: T; pos: number }[] {
+  const next = [...list];
+  next.splice(to, 0, ...next.splice(from, 1));
+  const last = next.reduce((n, it, i) => (placeOf(it) !== null ? i : n), Math.max(from, to));
+  return next.slice(0, last + 1).flatMap((it, pos) => (placeOf(it) === pos ? [] : [{ it, pos }]));
+}
+
+/** Best first: the doctor's own order, then admin pins, then score, then most recent use. */
 export function rankItems<T extends DoctorItem>(list: T[], now = Date.now()): T[] {
   return list
     .filter((it) => !itemHidden(it, now))
     .map((it) => ({ it, s: itemScore(it, now) }))
-    .sort((a, b) => Number(!!b.it.pinned) - Number(!!a.it.pinned) || b.s - a.s || (b.it.lastUsedAt ?? "").localeCompare(a.it.lastUsedAt ?? ""))
+    .sort((a, b) => placedScore(b.it) - placedScore(a.it) || Number(!!b.it.pinned) - Number(!!a.it.pinned) || b.s - a.s || (b.it.lastUsedAt ?? "").localeCompare(a.it.lastUsedAt ?? ""))
     .map((x) => x.it);
 }
 

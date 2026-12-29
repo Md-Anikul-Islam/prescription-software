@@ -131,6 +131,20 @@ export type PatientFieldKey =
 
 export type PatientField = { key: PatientFieldKey; label: string; show: boolean };
 
+/** Where the barcode stands in the patient section. */
+export type BarcodePlace = "right" | "left" | "above" | "below";
+
+/** The patient's number as a barcode, scanned to open the patient again. */
+export type BarcodeConfig = BoxStyle & {
+  show: boolean;
+  place: BarcodePlace;
+  width: Len;
+  height: Len;
+  /** The number under the bars. */
+  showText: boolean;
+  text: TextStyle;
+};
+
 export type PatientConfig = {
   enabled: boolean;
   /** "inline": one wrapping line. "grid": `gridColumns` per row. */
@@ -140,6 +154,7 @@ export type PatientConfig = {
   divider: boolean;
   label: TextStyle;
   value: TextStyle;
+  barcode: BarcodeConfig;
 };
 
 /** Sections that print data from the prescription. */

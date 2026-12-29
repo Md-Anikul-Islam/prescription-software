@@ -18,7 +18,7 @@ import { RolesGuard } from "../auth/roles.guard";
 import { patientWhereFor } from "../patients/patient-access";
 import { PrismaService } from "../prisma/prisma.service";
 
-const minePatient = (doctorId: string) => Prisma.sql`(
+const minePatient = (doctorId: string) => Prisma.sql`p.deleted_at IS NULL AND (
   p.owner_doctor_id = ${doctorId}
   OR EXISTS (SELECT 1 FROM prescriptions r WHERE r.patient_id = p.id AND r.doctor_id = ${doctorId})
   OR EXISTS (

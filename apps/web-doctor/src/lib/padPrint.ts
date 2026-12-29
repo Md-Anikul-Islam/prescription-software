@@ -7,6 +7,8 @@ import {
   freqLocaleFromPad,
 } from "./frequency";
 import { loadPadLayoutLocal, type PadLayoutV1 } from "./padLayout";
+import type { Seg } from "../editor/sections/shared/highlight";
+import { patientCode } from "../patients/patientCode";
 import { resolveDefaultProfile } from "../print-profiles/api";
 import { printWithProfile } from "../print-profiles/print";
 import type { ExtraBlock } from "../editor/visit/output";
@@ -26,6 +28,8 @@ type PadCtx = {
   /** Oncology treatment lines; `line` is also in the advice text, for readers without this heading. */
   treatment?: { line: string; head: string; items: string[] }[];
   /** Glasses, physiotherapy and diet chart; `lines` are also in the advice text, for readers without these headings. */
+  /** Printed line → its highlighted stretches. */
+  marks?: Record<string, Seg[]>;
   extras?: ExtraBlock[];
   investigations?: string | string[];
   labs?: Array<{
@@ -214,6 +218,8 @@ export function buildPayload(ctx: PadCtx) {
       diagrams: ctx.diagrams ?? [],
       treatment: ctx.treatment ?? [],
       extras: ctx.extras ?? [],
+      /** Printed line → its highlighted stretches (editor/visit/output.ts). */
+      marks: ctx.marks ?? {},
       custom: ctx.custom ?? {},
       investigations,
       advice: advice || "",
@@ -242,7 +248,9 @@ export function buildPayload(ctx: PadCtx) {
     },
     patient: {
       id: String(patient?.id || ""),
-      displayId: shortPatientDisplayId(patient?.id),
+      /** "P000123": also what the barcode holds. */
+      code: patientCode(Number(patient?.patientNo) || null),
+      displayId: patientCode(Number(patient?.patientNo) || null) || shortPatientDisplayId(patient?.id),
       name: String(patient?.name || ""),
       ageYears: patient?.ageYears,
       sex: String(patient?.sex || ""),
@@ -280,6 +288,8 @@ export function buildPayload(ctx: PadCtx) {
         quantity: "",
         instruction: String(m.instruction || ""),
         instructionBn: String(m.instructionBn || ""),
+        /** Highlight colours of the name and the remarks. */
+        hl: (m.hl ?? {}) as { name?: string; note?: string },
         /** Other brands allowed instead ("Tab. Ace 500 mg"), printed after the name. */
         alternates: Array.isArray(m.alternates) ? (m.alternates as unknown[]).map(String).filter(Boolean) : [],
         /** The joiner the first dose row ends with ("…১৫ দিন, এরপর,"), when later doses follow. */

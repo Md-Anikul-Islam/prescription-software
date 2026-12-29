@@ -114,6 +114,14 @@ export class MedicinesController {
     return this.medicines.stats();
   }
 
+  /** A manufacturer's brands, for binding a sponsor's products together. */
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN)
+  @Get("company-products")
+  companyProducts(@Query("company") company?: string) {
+    return this.medicines.companyProducts(String(company ?? ""));
+  }
+
   /** Catalog facet values for Pharma bind searchable dropdowns. */
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(Role.SUPER_ADMIN, Role.ADMIN)

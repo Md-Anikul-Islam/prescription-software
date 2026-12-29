@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
-import { renderSheet, type SheetData } from "../render";
+import { renderSheet, type CertificateBody, type SheetData } from "../render";
 import type { PrintProfileConfig } from "../types";
 
 const PX_PER_MM = 96 / 25.4;
@@ -16,6 +16,7 @@ export function SheetPreview({
   onSectionClick,
   maxScale = 1,
   asPrinted = false,
+  certificate,
 }: {
   cfg: PrintProfileConfig;
   data: SheetData;
@@ -26,12 +27,14 @@ export function SheetPreview({
   maxScale?: number;
   /** Leave empty sections out instead of showing placeholders. */
   asPrinted?: boolean;
+  /** A certificate on this letterhead, in place of the prescription. */
+  certificate?: CertificateBody;
 }) {
   const wrap = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const sheet = useMemo(
-    () => renderSheet(cfg, data, { preview: true, highlightId: highlightId ?? undefined, noPlaceholders: asPrinted }),
-    [cfg, data, highlightId, asPrinted],
+    () => renderSheet(cfg, data, { preview: true, highlightId: highlightId ?? undefined, noPlaceholders: asPrinted, certificate }),
+    [cfg, data, highlightId, asPrinted, certificate],
   );
 
   useLayoutEffect(() => {
@@ -57,7 +60,7 @@ export function SheetPreview({
     <div className={`pp-preview${onSectionClick ? " is-clickable" : ""}`} ref={wrap}>
       <style>{sheet.css}</style>
       {highlightPart && <style>{partHighlightCss(highlightPart, highlightId)}</style>}
-      <div className="pp-preview-stage" style={{ height: sheet.heightMm * PX_PER_MM * scale + pad }}>
+      <div className="pp-preview-stage" style={{ height: sheet.heightMm * PX_PER_MM * scale + pad, marginLeft: Math.max(0, (width - pad - sheetPx * scale) / 2) }}>
         <div
           className="pp-preview-paper"
           style={{ transform: `scale(${scale})`, width: sheetPx, minHeight: sheet.heightMm * PX_PER_MM }}

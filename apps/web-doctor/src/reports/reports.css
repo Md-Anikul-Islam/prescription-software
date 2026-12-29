@@ -1,0 +1,256 @@
+/* The basic report page. Uses the app tokens from styles/app.css. */
+
+.rp {
+  display: grid;
+  gap: 14px;
+  max-width: 1080px;
+  margin: 0 auto;
+  padding-bottom: 72px;
+}
+
+.rp p {
+  margin: 0;
+}
+
+.rp-muted {
+  color: var(--muted);
+}
+
+.rp-error {
+  color: var(--danger);
+}
+
+.rp-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.rp-head h1 {
+  margin: 0 auto 0 0;
+  font-size: 1.3rem;
+  font-weight: 600;
+}
+
+.rp-head select {
+  height: var(--control-h);
+  max-width: 220px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.rp-units {
+  display: inline-flex;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.rp-units button {
+  height: calc(var(--control-h) - 2px);
+  padding: 0 14px;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.rp-units button + button {
+  border-left: 1px solid var(--line-strong);
+}
+
+.rp-units button.is-on {
+  background: var(--brand);
+  color: #fff;
+  font-weight: 600;
+}
+
+.rp-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  gap: 14px;
+}
+
+.rp-card {
+  min-width: 0;
+  padding: 14px 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.rp-card h2 {
+  margin: 0 0 6px;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.rp-card h2 small {
+  margin-left: 6px;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.rp-now {
+  /* As tall as the readout, so pointing at a bar moves nothing. */
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.rp-now > strong {
+  font-size: 1.9rem;
+  font-weight: 600;
+  line-height: 1.1;
+}
+
+.rp-now small {
+  display: block;
+  color: var(--muted);
+}
+
+.rp-tip {
+  margin-left: auto;
+  color: var(--muted);
+  text-align: right;
+}
+
+.rp-tip b {
+  display: block;
+  color: var(--ink);
+  font-size: 1rem;
+}
+
+.rp-plot {
+  position: relative;
+  margin-top: 14px;
+}
+
+.rp-max {
+  position: absolute;
+  top: -8px;
+  right: 0;
+  padding-left: 6px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+
+.rp-bars {
+  display: flex;
+  height: 96px;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line-strong);
+}
+
+/* The whole column answers the pointer, not only the bar in it. */
+.rp-bars button {
+  display: flex;
+  flex: 1;
+  align-items: flex-end;
+  justify-content: center;
+  min-width: 0;
+  padding: 0 1px;
+  border: 0;
+  background: none;
+  cursor: default;
+}
+
+.rp-bars i {
+  width: 100%;
+  max-width: 24px;
+  border-radius: 4px 4px 0 0;
+  background: #7fb5a5;
+}
+
+.rp-bars .is-now i {
+  background: var(--brand);
+}
+
+.rp-bars .is-at {
+  background: var(--surface-2);
+}
+
+.rp-bars button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.rp-axis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+
+.rp-top {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rp-top li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 32px;
+  align-items: center;
+  gap: 10px;
+}
+
+.rp-top li > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rp-top b {
+  font-weight: 600;
+  text-align: right;
+}
+
+.rp-hbar i {
+  display: block;
+  height: 10px;
+  border-radius: 0 4px 4px 0;
+  background: var(--brand);
+}
+
+.rp-numbers summary {
+  color: var(--brand);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.rp-scroll {
+  margin-top: 10px;
+  overflow-x: auto;
+}
+
+.rp-numbers table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.rp-numbers th,
+.rp-numbers td {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.rp-numbers th:first-child {
+  text-align: left;
+}
+
+.rp-numbers th {
+  font-weight: 600;
+}

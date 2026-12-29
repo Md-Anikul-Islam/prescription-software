@@ -2192,13 +2192,13 @@ async function renderPharmaBind() {
         <input type="hidden" data-rule-id value="${escHtml(rule.id)}" />
         <div class="bind-rule-row">
           <div class="bind-rule-cell">
+            ${catalogComboHtml("company", `company_${index}`, rule.company, t.companyPh)}
+          </div>
+          <div class="bind-rule-cell">
             ${catalogComboHtml("brand", `brand_${index}`, rule.brand, t.brandPh)}
           </div>
           <div class="bind-rule-cell">
             ${catalogComboHtml("generic", `generic_${index}`, rule.generic, t.genericPh)}
-          </div>
-          <div class="bind-rule-cell">
-            ${catalogComboHtml("company", `company_${index}`, rule.company, t.companyPh)}
           </div>
           <div class="bind-rule-cell bind-rule-target">
             <select data-rule-target aria-label="${escHtml(t.target)}">
@@ -2247,6 +2247,26 @@ async function renderPharmaBind() {
           <input name="pharmaBindEnabled" type="checkbox" ${c.pharmaBindEnabled ? "checked" : ""} />
           <span>${escHtml(t.enable)}</span>
         </label>
+        <section class="bind-sponsor" aria-label="${escHtml(t.sponsorTitle)}">
+          <strong>${escHtml(t.sponsorTitle)}</strong>
+          <p class="muted small">${escHtml(t.sponsorHint)}</p>
+          <div class="bind-sponsor-row">
+            ${catalogComboHtml("sponsor-company", "bulkCompany", "", t.companyPh)}
+            <select id="sponsor-target" aria-label="${escHtml(t.target)}">
+              <option value="all">${escHtml(t.targetAll)}</option>
+              <option value="selected">${escHtml(t.targetSelected)}</option>
+            </select>
+          </div>
+          <div id="sponsor-doctors" class="bind-doctors bind-doctors-compact" style="display:none">${doctorSearchPickHtml("sponsorBulkDoctorIds", t.noDoctors, pickCopy)}</div>
+          <div id="sponsor-brands" hidden>
+            <div class="bind-sponsor-tools">
+              <input type="search" id="sponsor-brand-filter" placeholder="${escHtml(t.sponsorFilterPh)}" aria-label="${escHtml(t.sponsorFilterPh)}" autocomplete="off" />
+              <span class="muted small" id="sponsor-count"></span>
+              <button type="button" id="sponsor-add" disabled>${escHtml(t.sponsorAdd.replace("{n}", "0"))}</button>
+            </div>
+            <div id="sponsor-brand-list" class="bind-sponsor-list"></div>
+          </div>
+        </section>
         <div class="bind-filter">
           <label class="field bind-filter-field">
             <span>${escHtml(t.filterProducts || "Find a product")}</span>
@@ -2257,9 +2277,9 @@ async function renderPharmaBind() {
         </div>
         <div class="bind-table" role="table" aria-label="${escHtml(t.stepProduct)}">
           <div class="bind-table-head" role="row">
+            <span>${escHtml(t.colCompany || "Company")}</span>
             <span>${escHtml(t.colBrand || "Brand")}</span>
             <span>${escHtml(t.colGeneric || "Generic")}</span>
-            <span>${escHtml(t.colCompany || "Company")}</span>
             <span>${escHtml(t.colDoctors || "Doctors")}</span>
             <span class="bind-table-head-action" aria-hidden="true"></span>
           </div>
@@ -2516,11 +2536,23 @@ async function renderPharmaBind() {
       brandCombo = mountFacetCombo({
         wrap: card.querySelector('[data-combo="brand"]'),
         field: "brand",
-        getFilters: () => ({}),
+        // A chosen company lists only its own brands.
+        getFilters: () => ({ company: companyCombo.value }),
         initial: draftRules[index]?.brand || "",
-        onPick: () => {
+        onPick: async () => {
           genericCombo.setValue("");
-          companyCombo.setValue("");
+          const card = brandCombo;
+          const one = async (field, filters) => {
+            const raw = await api(`/medicines/facets?${new URLSearchParams({ field, take: "2", ...filters })}`).catch(() => []);
+            return Array.isArray(raw) && raw.length === 1 ? String(raw[0]) : "";
+          };
+          // Only one company or generic is possible: fill it in.
+          const brand = brandCombo.value;
+          if (!companyCombo.value) companyCombo.setValue(await one("company", { brand }));
+          const company = companyCombo.value;
+          const generic = await one("generic", { brand, ...(company ? { company } : {}) });
+          if (card.value !== brand) return;
+          if (!genericCombo.value) genericCombo.setValue(generic);
           syncPreview();
           applyProductFilter();
           scheduleBindSave();
@@ -2529,10 +2561,9 @@ async function renderPharmaBind() {
       genericCombo = mountFacetCombo({
         wrap: card.querySelector('[data-combo="generic"]'),
         field: "generic",
-        getFilters: () => ({ brand: brandCombo.value }),
+        getFilters: () => ({ brand: brandCombo.value, company: companyCombo.value }),
         initial: draftRules[index]?.generic || "",
         onPick: () => {
-          companyCombo.setValue("");
           syncPreview();
           applyProductFilter();
           scheduleBindSave();
@@ -2541,12 +2572,12 @@ async function renderPharmaBind() {
       companyCombo = mountFacetCombo({
         wrap: card.querySelector('[data-combo="company"]'),
         field: "company",
-        getFilters: () => ({
-          brand: brandCombo.value,
-          generic: genericCombo.value,
-        }),
+        getFilters: () => ({}),
         initial: draftRules[index]?.company || "",
         onPick: () => {
+          // Another company's brand is not this sponsor's product.
+          brandCombo.setValue("");
+          genericCombo.setValue("");
           syncPreview();
           applyProductFilter();
           scheduleBindSave();
@@ -2586,7 +2617,104 @@ async function renderPharmaBind() {
     applyProductFilter();
   };
 
+  /** Choose a manufacturer, tick its brands, and bind them all at once. */
+  const mountSponsorPanel = () => {
+    const box = form.querySelector(".bind-sponsor");
+    const listEl = document.getElementById("sponsor-brand-list");
+    const addBtn = document.getElementById("sponsor-add");
+    const filterEl = document.getElementById("sponsor-brand-filter");
+    const targetEl = document.getElementById("sponsor-target");
+    const doctorsEl = document.getElementById("sponsor-doctors");
+    const keyOf = (r) => `${r.brand}|${r.generic}`.toLowerCase();
+    let products = [];
+    let doctors = [];
+    let loading = 0;
+    const picked = new Set();
+
+    const paint = () => {
+      const q = filterEl.value.trim().toLowerCase();
+      const company = combo.value.toLowerCase();
+      collectDraftFromDom();
+      const bound = new Set(draftRules.filter((r) => !r.company || r.company.toLowerCase() === company).map(keyOf));
+      const rows = products.filter((p) => !q || keyOf(p).includes(q));
+      listEl.innerHTML =
+        rows
+          .slice(0, 300)
+          .map((p) => {
+            const k = keyOf(p);
+            const has = bound.has(k);
+            return `<label class="${has ? "is-bound" : ""}"><input type="checkbox" value="${escHtml(k)}" ${has || picked.has(k) ? "checked" : ""} ${has ? "disabled" : ""} />
+              <span><strong>${escHtml(p.brand)}</strong> <small>${escHtml(p.generic)}${has ? ` · ${escHtml(t.sponsorBound)}` : ""}</small></span></label>`;
+          })
+          .join("") || `<p class="muted small">${escHtml(t.filterProductsEmpty)}</p>`;
+      document.getElementById("sponsor-count").textContent = t.filterProductsMeta.replace("{shown}", String(Math.min(rows.length, 300))).replace("{total}", String(products.length));
+      addBtn.textContent = t.sponsorAdd.replace("{n}", String(picked.size));
+      addBtn.disabled = picked.size === 0;
+    };
+
+    const combo = mountFacetCombo({
+      wrap: box.querySelector('[data-combo="sponsor-company"]'),
+      field: "company",
+      getFilters: () => ({}),
+      onPick: async (company) => {
+        const id = ++loading;
+        picked.clear();
+        products = [];
+        document.getElementById("sponsor-brands").hidden = false;
+        paint();
+        try {
+          const rows = await api(`/medicines/company-products?${new URLSearchParams({ company })}`);
+          if (id !== loading) return;
+          products = rows;
+          paint();
+        } catch (err) {
+          if (id === loading) listEl.textContent = err.message || "Could not load the brands";
+        }
+      },
+    });
+    mountDoctorSearchPick(doctorsEl, {
+      selected: [],
+      nameAttr: "sponsorBulkDoctorIds",
+      emptyMsg: t.noDoctors,
+      onChange: (docs) => {
+        doctors = docs || [];
+        rememberDocs(docs);
+      },
+    });
+    targetEl.addEventListener("change", () => (doctorsEl.style.display = targetEl.value === "selected" ? "" : "none"));
+    filterEl.addEventListener("input", paint);
+    listEl.addEventListener("change", (e) => {
+      if (e.target.checked) picked.add(e.target.value);
+      else picked.delete(e.target.value);
+      addBtn.textContent = t.sponsorAdd.replace("{n}", String(picked.size));
+      addBtn.disabled = picked.size === 0;
+    });
+    addBtn.addEventListener("click", () => {
+      const msg = bindMsg();
+      const targetMode = targetEl.value === "selected" ? "selected" : "all";
+      if (targetMode === "selected" && !doctors.length) {
+        if (msg) msg.textContent = t.needDoctors || "Select at least one doctor, or choose All doctors.";
+        return;
+      }
+      collectDraftFromDom();
+      const kept = draftRules.filter((r) => r.brand || r.generic || r.company);
+      const added = products
+        .filter((p) => picked.has(keyOf(p)))
+        .map((p) => ({ ...emptyRule(), brand: p.brand, generic: p.generic, company: combo.value, targetMode, doctorIds: targetMode === "selected" ? doctors.map((d) => d.id) : [] }));
+      if (kept.length + added.length > 300) {
+        if (msg) msg.textContent = t.sponsorTooMany;
+        return;
+      }
+      draftRules = [...kept, ...added];
+      picked.clear();
+      paintRules();
+      paint();
+      scheduleBindSave();
+    });
+  };
+
   paintRules();
+  mountSponsorPanel();
   document.getElementById("pharma-bind-filter")?.addEventListener("input", () => applyProductFilter());
   lastBindSaveKey = JSON.stringify({
     enabled: c.pharmaBindEnabled === true,

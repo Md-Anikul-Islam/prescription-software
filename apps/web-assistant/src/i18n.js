@@ -53,6 +53,7 @@ const STR = {
     bp: "BP",
     pulse: "Pulse",
     assignSerial: "Assign serial",
+    patientFiles: "Reports, scans and old prescriptions of the selected patient:",
     todaysQueue: "Today’s queue",
     queueTip:
       "Patients checked in today for this chamber. Current = with doctor now; Done = finished. Refresh after changes from another desk.",
@@ -125,6 +126,7 @@ const STR = {
     bp: "রক্তচাপ",
     pulse: "নাড়ি",
     assignSerial: "সিরিয়াল দিন",
+    patientFiles: "নির্বাচিত রোগীর রিপোর্ট, স্ক্যান ও পুরোনো প্রেসক্রিপশন:",
     todaysQueue: "আজকের কিউ",
     queueTip:
       "এই চেম্বারে আজ চেক-ইন করা রোগী। Current = ডাক্তারের কাছে; Done = শেষ। অন্য ডেস্ক থেকে পরিবর্তন হলে Refresh করুন।",

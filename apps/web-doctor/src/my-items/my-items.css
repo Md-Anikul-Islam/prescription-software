@@ -129,6 +129,63 @@
   font-size: var(--fs-ui);
 }
 
+.mi-row.is-med {
+  grid-template-columns: 78px minmax(0, 1fr) 64px 92px 28px;
+}
+
+.mi .mi-order {
+  padding: 8px 0;
+  color: var(--muted);
+  font-size: var(--fs-ui);
+}
+
+.mi-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--brand);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mi-moves {
+  display: flex;
+}
+
+.mi-move {
+  width: 26px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.mi-move:hover:not(:disabled) {
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+
+.mi-move:disabled {
+  opacity: 0.25;
+  cursor: default;
+}
+
+.mi-lock {
+  display: grid;
+  place-items: center;
+  width: 78px;
+  color: var(--muted);
+}
+
+.mi-label .mi-sponsored {
+  padding: 0 5px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
 .mi-row.is-note {
   grid-template-columns: minmax(0, 1fr) 28px;
   min-height: 28px;

@@ -19,7 +19,7 @@ import type { PresetGroupItem } from "../groups/apply";
 import { termDetails, type TermDetails } from "./clinicalRules";
 import { ownScore, type MedicineRow } from "./medicineDb";
 import { specialtyMedicines, specialtyTier } from "./specialtyFamily";
-import { activeBinds, isBoundProduct, orderMedicines, type Bind } from "./medicineOrder";
+import { activeBinds, isBoundProduct, orderMedicines, sponsoredFirst, type Bind } from "./medicineOrder";
 
 export type TermSection = "cc" | "hx" | "oe" | "inv" | "dx" | "plan" | "physio" | "diet" | "adv" | "fu" | "rxnote" | "sheet";
 
@@ -280,6 +280,21 @@ export class CatalogIndex {
     return out;
   }
 
+  private sponsors: { binds: Bind[]; list: CatalogMedicine[] } | null = null;
+
+  /** For an empty search box: this doctor's sponsored medicines, which always come first. */
+  sponsoredMedicines(binds: Bind[], blocklist: string[] = []): CatalogMedicine[] {
+    if (!binds.length) return [];
+    if (this.sponsors?.binds !== binds) {
+      const mine = this.meds
+        .filter((m) => binds.some((b) => isBoundProduct(m, b)))
+        .sort((a, b) => b.boost - a.boost || a.rank - b.rank || formOrder(a.form) - formOrder(b.form) || a.b.localeCompare(b.b));
+      this.sponsors = { binds, list: sponsoredFirst(mine, binds).map((m) => ({ ...m, sponsored: true })) };
+    }
+    const blocked = blocklist.map((b) => b.toLowerCase()).filter(Boolean);
+    return this.sponsors.list.filter((m) => !blocked.some((b) => `${m.b} ${m.g} ${m.company.toLowerCase()}`.includes(b)));
+  }
+
   /** For an empty search box: medicines the doctor's field usually writes, then platform-boosted ones (admin score). One chip per brand + form + strength. */
   topMedicines(limit = 25): CatalogMedicine[] {
     const seen = new Set<string>();
@@ -331,14 +346,15 @@ export class CatalogIndex {
     return [...starts, ...has].slice(0, limit);
   }
 
-  /** Every medicine of one generic: this doctor's own by score, then best-ranked (one row per brand + form + strength). */
-  medicinesForGeneric(generic: string, limit = 50): CatalogMedicine[] {
+  /** Every medicine of one generic: sponsored first, then this doctor's own by score, then best-ranked (one row per brand + form + strength). */
+  medicinesForGeneric(generic: string, limit = 50, binds: Bind[] = []): CatalogMedicine[] {
     const g = generic.trim().toLowerCase();
     const seen = new Set<string>();
     return this.meds
       .filter((m) => m.g === g)
+      .map((m) => (binds.some((b) => isBoundProduct(m, b)) ? { ...m, sponsored: true } : m))
       .map((m) => ({ m, own: ownScore(m) }))
-      .sort((x, y) => y.own - x.own || y.m.boost - x.m.boost || x.m.rank - y.m.rank || formOrder(x.m.form) - formOrder(y.m.form) || x.m.b.localeCompare(y.m.b))
+      .sort((x, y) => Number(!!y.m.sponsored) - Number(!!x.m.sponsored) || y.own - x.own || y.m.boost - x.m.boost || x.m.rank - y.m.rank || formOrder(x.m.form) - formOrder(y.m.form) || x.m.b.localeCompare(y.m.b))
       .map((x) => x.m)
       .filter((m) => {
         const k = `${m.b}|${m.form.toLowerCase()}|${m.strength.toLowerCase()}`;

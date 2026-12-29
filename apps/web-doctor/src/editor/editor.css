@@ -4436,3 +4436,165 @@ body:has(.rxe-panel) .helper-dock {
   text-align: left;
   cursor: pointer;
 }
+
+/* --- Highlighter: the pen beside a name and beside its note ----------------- */
+
+.rxe-hl {
+  padding: 0 3px;
+  border-radius: 3px;
+  color: var(--ink);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.rxe-mark {
+  display: inline-flex;
+  flex: none;
+  align-self: flex-start;
+  height: 22px;
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.rxe-row-cells > .rxe-mark {
+  margin-top: 5px;
+}
+
+.rxe-mcard-name .rxe-mark,
+.rxe-field2-cap .rxe-mark {
+  align-self: auto;
+  margin-left: 4px;
+  vertical-align: middle;
+}
+
+.rxe-mark button {
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.rxe-mark-pen {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0 0 3px;
+}
+
+.rxe-mark-ink {
+  position: absolute;
+  right: 4px;
+  bottom: 2px;
+  left: 4px;
+  height: 3px;
+  border-radius: 2px;
+  opacity: 0.75;
+}
+
+.rxe-mark.is-on .rxe-mark-ink {
+  opacity: 1;
+}
+
+.rxe-mark.is-on,
+.rxe-mark:hover {
+  color: var(--ink);
+}
+
+.rxe-mark-more {
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 22px;
+  padding: 0;
+}
+
+.rxe-mark button:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+
+.rxe-mark button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -1px;
+}
+
+.rxe-mark-pop {
+  position: fixed;
+  inset: auto;
+  width: 172px;
+  margin: 0;
+  padding: 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgba(15, 28, 24, 0.18);
+  color: var(--ink);
+  font-size: var(--fs-ui);
+}
+
+.rxe-mark-swatches {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.rxe-mark .rxe-mark-swatches button,
+.rxe-mark .rxe-mark-swatches button:hover {
+  height: 26px;
+  border: 1px solid rgba(0, 0, 0, 0.18);
+  border-radius: var(--radius-sm);
+}
+
+.rxe-mark .rxe-mark-swatches button.is-on {
+  outline: 2px solid var(--brand);
+  outline-offset: 1px;
+}
+
+.rxe-mark .rxe-mark-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 28px;
+  padding: 0 4px;
+  border-radius: var(--radius-sm);
+  text-align: left;
+  text-transform: none;
+  cursor: pointer;
+}
+
+.rxe-mark .rxe-mark-row:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+
+.rxe-mark .rxe-mark-row:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+.rxe-mark .rxe-mark-row.is-default {
+  margin-top: 5px;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  color: var(--brand);
+}
+
+.rxe-mark .rxe-mark-row.is-default:disabled {
+  color: var(--muted);
+}
+
+.rxe-mark-dot {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 1px solid rgba(0, 0, 0, 0.2);
+  border-radius: 3px;
+}
+
+.rxe-mark-dot.is-none {
+  background: linear-gradient(to top right, transparent 46%, var(--danger) 46% 54%, transparent 54%);
+}

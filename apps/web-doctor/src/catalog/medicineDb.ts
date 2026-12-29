@@ -11,7 +11,7 @@
  */
 
 import { getItem, listItems, subscribeItems, type DoctorItem } from "../doctorData/items";
-import { ownItemScore, usageKey } from "../doctorData/itemRules";
+import { ownItemScore, placedScore, usageKey } from "../doctorData/itemRules";
 
 const DB_NAME = "clinicalos-medicines";
 const DB_VERSION = 1;
@@ -207,11 +207,11 @@ export function adminNudge(key: string): number {
   return (it.pinned ? 1000 : 0) + 10 * (it.adminAdjust ?? 0);
 }
 
-/** This doctor's score for a medicine, 0 when they never prescribed it. An admin pin / boost for this doctor is included (M-05). */
+/** This doctor's score for a medicine, 0 when they never prescribed it. The doctor's own order (My items) goes first, then any admin pin / boost (M-05). */
 export function ownScore(m: { id?: string; brand: string; strength: string; form: string }): number {
   const key = usageKey(m);
   const it = getItem("med", key);
-  return it && !it.deleted ? ownItemScore(it) + adminNudge(key) : 0;
+  return it && !it.deleted ? placedScore(it) || ownItemScore(it) + adminNudge(key) : 0;
 }
 
 export function onUsageChange(l: () => void): () => void {

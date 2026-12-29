@@ -7,7 +7,7 @@
 import type { Chamber, DoctorProfile, Patient, QueueRow } from "../../api/types";
 import { buildPayload } from "../../lib/padPrint";
 import type { SheetData } from "../../print-profiles/render";
-import type { RxContentV2, RxLine } from "../content";
+import type { Highlight, RxContentV2, RxLine } from "../content";
 import { formatSection } from "../format";
 import { getSpecialtySection, type SectionKey } from "../sections";
 import { clockBn, dietMeals, dietText, clock } from "../sections/dietChart/format";
@@ -17,10 +17,28 @@ import { entDiagrams, entExam } from "../sections/specialties/ent/exam";
 import { formDiagrams, formSheet, sectionFormLines } from "../sections/specialties/forms";
 import { addDays } from "../sections/followUp/model";
 import { formLabel, medName, rxSigPartsBn, rxStepRowsBn } from "../sections/medicine/format";
+import { markAt, segsOf, type Seg } from "../sections/shared/highlight";
 import { todayIso } from "../sections/shared/padFormat";
 
+/** Printed line → its highlighted stretches. */
+type Marks = Record<string, Seg[]>;
+const addMark = (to: Marks, line: string, hl: Highlight | undefined, name: string, note?: string) => {
+  const segs = hl ? segsOf(line, hl, name, note) : [];
+  if (segs.length) to[line] = segs;
+};
+
+/** The highlights of every list line as it prints: the text fields hold words only, so colours travel beside them. */
+function printMarks(c: RxContentV2, today?: string): Marks {
+  const out: Marks = {};
+  for (const key of ["cc", "hx", "oe", "inv", "dx", "plan"] as const) sectionLines(key, c, today, out);
+  for (const a of c.adv) for (const t of [a.label, a.labelBn || a.label]) addMark(out, noted(t, a.note), a.hl, t, a.note);
+  for (const d of c.diet) addMark(out, noted(dietText(d, true), d.note), d.hl, dietText(d, true), d.note);
+  for (const it of Object.values(c.custom ?? {}).flat()) addMark(out, it.note?.trim() ? `${it.label}, ${it.note.trim()}` : it.label, it.hl, it.label, it.note);
+  return out;
+}
+
 /** One text line per item, as on the pad; a note follows in brackets. Group labels prefix their lines. */
-export function sectionLines(key: SectionKey, c: RxContentV2, today = todayIso()): string[] {
+export function sectionLines(key: SectionKey, c: RxContentV2, today = todayIso(), marks?: Marks): string[] {
   const out: string[] = [];
   for (const g of formatSection(key, c, today)) {
     for (const l of g.lines) {
@@ -29,7 +47,9 @@ export function sectionLines(key: SectionKey, c: RxContentV2, today = todayIso()
       // A therapy's medicines follow it on the same line.
       const meds = key === "plan" ? (l.sub ?? []).filter((s) => s.kind === "med").map((s) => s.text) : [];
       const text = `${l.text}${meds.length ? `: ${meds.join("; ")}` : ""}${aside}${notes.length ? ` (${notes.join("; ")})` : ""}`;
-      out.push(g.label && key === "hx" ? `${g.label}: ${text}` : text);
+      const line = g.label && key === "hx" ? `${g.label}: ${text}` : text;
+      out.push(line);
+      if (marks) addMark(marks, line, markAt(key, c, l.index), l.text, notes.join("; "));
     }
   }
   return out;
@@ -63,7 +83,7 @@ export type ExtraBlock = {
   lines: string[];
   table?: { heads: string[]; rows: string[][] };
   /** Printed under the table: a text and its note. */
-  items: { text: string; note?: string }[];
+  items: { text: string; note?: string; hl?: Highlight }[];
 };
 
 const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
@@ -85,7 +105,7 @@ function extraBlocks(c: RxContentV2, today: string): (ExtraBlock & { en: string[
   }
   if (c.physio.length) {
     const lines = c.physio.map((p) => `Physiotherapy: ${noted(physioText(p), p.note)}`);
-    out.push(block("Physiotherapy", lines, lines, { items: c.physio.map((p) => ({ text: physioText(p), note: p.note })) }));
+    out.push(block("Physiotherapy", lines, lines, { items: c.physio.map((p) => ({ text: physioText(p), note: p.note, hl: p.hl })) }));
   }
   const goals = sectionFormLines("diet", c, today).map((l) => l.text);
   const meals = dietMeals(c);
@@ -211,6 +231,7 @@ export function printData(opts: {
       duration: p.duration,
       instruction: l.note ?? "",
       instructionBn: l.note ?? "",
+      hl: l.hl,
       alternates: (l.alternates ?? []).map(medName),
       ...(() => {
         const { then, rows } = rxStepRowsBn(l);
@@ -226,6 +247,7 @@ export function printData(opts: {
     adviceBn: t.adviceBn,
     extras: extraBlocks(c, opts.today ?? todayIso()).map(({ title, lines, table, items }) => ({ title, lines, table, items })),
     treatment: treatmentPrint(c, opts.today),
+    marks: printMarks(c, opts.today),
     complaint: t.chiefComplaint,
     clinicalHistory: t.history,
     onExamination: t.onExamination,
