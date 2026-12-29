@@ -1,6 +1,6 @@
 # Production deployment to-do list
 
-Last updated: 2026-12-29. Admin modules after Subscriptions: chamber clinic/doctor labels, active login-code filter, library edit, audit search, password form, and sync issue labels.
+Last updated: 2026-12-29. Admin row actions open in a modal: chamber Edit and Print profile, Users Chambers, library Edit, and preset Details.
 
 This is the single source of truth for production deployment tasks. Add tasks whenever a change needs a production action. Move a pending task to **Completed** only after verifying it on the production server, and record the date, deployed commit, and evidence. Never store secrets here.
 
@@ -55,7 +55,7 @@ This change adds no database migration.
 - [ ] Deploy the API, then restart it once so stored plans drop their doctor and assistant caps. Publish the admin, store, and doctor panels. Confirm Admin → Plans has no doctor or assistant limit, the store and Clinic plan pages list features only, and a clinic can add another doctor after the old plan seat count.
 - [ ] Publish the admin panel, then open Admin → Plans → Edit plan and confirm the Store listing checkbox has a caption explaining that it shows or hides the plan in the store.
 - [ ] Publish the admin panel, then open Admin → Super controls → One clinic or one doctor. Search a clinic by name, switch to One doctor, and search a doctor by name. Confirm the feature boxes follow the picked clinic or doctor.
-- [ ] Deploy the API before the admin panel. Open Admin → Chambers and confirm each Default chamber shows its clinic and doctor. Open Login code help and confirm it starts on Active codes. Open Doctor library, search an article, and open Edit without saving. Open Audit and search a person name. Open Users, open Password for a test account and cancel without saving, and open Chambers and cancel without saving. Open Sync conflicts, switch Status to All, and confirm a closed case shows Closed and Reopen.
+- [ ] Deploy the API before the admin panel. Open Admin → Chambers and confirm each Default chamber shows its clinic and doctor. Open Login code help and confirm it starts on Active codes. Open a Default chamber, confirm its clinic and doctor, and open Edit in a modal without saving. Open Print profile and confirm it opens in a modal. Open Doctor library, search an article, and open Edit in a modal without saving. Open Clinical presets → Details and confirm it opens in a modal. Open Audit and search a person name. Open Users, open Password for a test account and cancel without saving, and open Chambers and cancel without saving. Open Sync conflicts, switch Status to All, and confirm a closed case shows Closed and Reopen.
 
 ### Admin-managed print profiles and Super controls autosave
 

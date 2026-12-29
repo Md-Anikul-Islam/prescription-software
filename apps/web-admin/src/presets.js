@@ -39,7 +39,6 @@ const ui = {
   page: 1,
   take: 50,
   tab: "terms",
-  editId: "",
   csvMsg: "",
   groupSection: "",
   groupSpecialty: "*",
@@ -199,6 +198,42 @@ function termEditHtml(esc, t) {
       <button type="button" class="secondary edit-cancel">Cancel</button>
     </div>
   </form>`;
+}
+
+function openTermDetails(ctx, term, opener) {
+  if (!ctx.openModal) return;
+  const modal = ctx.openModal({
+    title: `Details — ${term.label}`,
+    subtitle: "Save updates this term. Cancel leaves it unchanged.",
+    wide: true,
+    bodyHtml: termEditHtml(ctx.escHtml, term),
+  });
+  modal.returnFocus = opener;
+  const form = modal.querySelector(".preset-edit-form");
+  form.querySelector(".edit-cancel").addEventListener("click", () => ctx.closeModal?.());
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const fd = new FormData(form);
+    const saveBtn = form.querySelector('button[type="submit"]');
+    saveBtn.disabled = true;
+    try {
+      await ctx.api(`/admin/presets/terms/${term.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          labelBn: String(fd.get("labelBn") || "").trim() || null,
+          code: String(fd.get("code") || "").trim() || null,
+          subType: String(fd.get("subType") || "").trim() || null,
+          specialty: String(fd.get("specialty") || "").trim(),
+          meta: termMetaFromForm(fd, metaOf(term)),
+        }),
+      });
+      ctx.closeModal?.();
+      await renderTerms(ctx);
+    } catch (err) {
+      alert(err.message);
+      saveBtn.disabled = false;
+    }
+  });
 }
 
 function specialtyOptions(esc, selected) {
@@ -488,14 +523,7 @@ async function renderTerms(ctx) {
                   <button type="button" class="edit secondary" title="Bangla name, code, synonyms and other details">Details</button>
                   <button type="button" class="toggle secondary">${t.isActive ? "Hide" : "Show"}</button>
                 </td>
-              </tr>
-              ${
-                ui.editId === t.id
-                  ? `<tr class="preset-edit" data-edit="${esc(t.id)}"><td colspan="8">
-                ${termEditHtml(esc, t)}
-              </td></tr>`
-                  : ""
-              }`
+              </tr>`
                   )
                   .join("")
               : `<tr><td colspan="8" class="muted">${
@@ -523,7 +551,7 @@ async function renderTerms(ctx) {
     void reload();
   });
   box.querySelector("#preset-reset").addEventListener("click", () => {
-    Object.assign(ui, { q: "", section: "", specialty: "*", subType: "", active: "all", sort: "score", page: 1, editId: "" });
+    Object.assign(ui, { q: "", section: "", specialty: "*", subType: "", active: "all", sort: "score", page: 1 });
     void renderPresets(ctx);
   });
   box.querySelectorAll("[data-page-go]").forEach((b) =>
@@ -611,38 +639,13 @@ async function renderTerms(ctx) {
       })
     );
     tr.querySelector(".edit").addEventListener("click", () => {
-      ui.editId = ui.editId === id ? "" : id;
-      void reload();
+      const term = page.items.find((t) => t.id === id);
+      if (term) openTermDetails(ctx, term, tr.querySelector(".edit"));
     });
     tr.querySelector(".toggle").addEventListener("click", async () => {
       const hiding = !tr.classList.contains("is-locked-row");
       try {
         await patch(id, { isActive: !hiding });
-        await reload();
-      } catch (err) {
-        alert(err.message);
-      }
-    });
-  });
-
-  box.querySelectorAll(".preset-edit-form").forEach((form) => {
-    const id = form.closest("tr").dataset.edit;
-    form.querySelector(".edit-cancel").addEventListener("click", () => {
-      ui.editId = "";
-      void reload();
-    });
-    form.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const fd = new FormData(form);
-      try {
-        await patch(id, {
-          labelBn: String(fd.get("labelBn") || "").trim() || null,
-          code: String(fd.get("code") || "").trim() || null,
-          subType: String(fd.get("subType") || "").trim() || null,
-          specialty: String(fd.get("specialty") || "").trim(),
-          meta: termMetaFromForm(fd, metaOf(page.items.find((t) => t.id === id))),
-        });
-        ui.editId = "";
         await reload();
       } catch (err) {
         alert(err.message);
