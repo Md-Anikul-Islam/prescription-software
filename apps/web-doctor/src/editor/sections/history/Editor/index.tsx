@@ -1,6 +1,7 @@
 import { observer } from "mobx-react-lite";
 import { useState } from "react";
 import type { TermSection } from "../../../../catalog/search";
+import { isBlocked, leftOutText } from "../../../../catalog/blocklist";
 import { useLocale } from "../../../../lib/i18n";
 import { AddBox } from "../../shared/AddBox";
 import { FieldInputs } from "../../shared/FieldInputs";
@@ -61,18 +62,25 @@ export const HistoryEditor = observer(function HistoryEditor(props: SectionEdito
   /** Copies medicines the patient takes to Rx, with their schedule when it is one (1+0+1). */
   const copyToRx = (indexes: number[]) => {
     let added = 0;
+    const dropped: string[] = [];
+    let skipped = 0;
     for (const at of indexes) {
       const d = historyDrug(doc.content.hx[at]);
       const line = rxLineFromPick(d);
+      if (isBlocked(line)) {
+        skipped++;
+        if (!dropped.includes(line.brand)) dropped.push(line.brand);
+        continue;
+      }
       if (parseSlots(d.dose)) Object.assign(line, { dose: d.dose, doseSource: "manual", confirmed: true });
       const before = doc.content.rx.length;
       doc.addItem("rx", line);
       if (doc.content.rx.length > before) added++;
     }
-    const there = indexes.length - added;
+    const there = indexes.length - added - skipped;
     toast(
-      [added ? `Copied ${added} to Rx` : "", there ? `${there} already in Rx` : ""].filter(Boolean).join(" · "),
-      "ok",
+      [added ? `Copied ${added} to Rx` : "", there ? `${there} already in Rx` : "", skipped ? leftOutText(dropped) : ""].filter(Boolean).join(" · "),
+      skipped ? "err" : "ok",
     );
   };
   return (

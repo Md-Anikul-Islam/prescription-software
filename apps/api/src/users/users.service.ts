@@ -113,38 +113,6 @@ export class UsersService {
     }
   }
 
-  private async assertDoctorPlanCap(clinicId: string) {
-    const sub = await this.prisma.subscription.findFirst({
-      where: { clinicId, status: "ACTIVE" },
-      include: { plan: true },
-      orderBy: { updatedAt: "desc" },
-    });
-    const max = sub?.plan?.maxDoctors;
-    if (max == null) return;
-    const n = await this.prisma.user.count({
-      where: { clinicId, role: Role.DOCTOR, isActive: true },
-    });
-    if (n >= max) {
-      throw new BadRequestException(`Plan allows at most ${max} doctors`);
-    }
-  }
-
-  private async assertAssistantPlanCap(clinicId: string) {
-    const sub = await this.prisma.subscription.findFirst({
-      where: { clinicId, status: "ACTIVE" },
-      include: { plan: true },
-      orderBy: { updatedAt: "desc" },
-    });
-    const max = sub?.plan?.maxAssistants;
-    if (max == null) return;
-    const n = await this.prisma.user.count({
-      where: { clinicId, role: Role.ASSISTANT, isActive: true },
-    });
-    if (n >= max) {
-      throw new BadRequestException(`Plan allows at most ${max} assistants`);
-    }
-  }
-
   /** Clear 409 when email/phone already belongs to another user. */
   private async assertContactAvailable(opts: {
     email?: string | null;
@@ -338,17 +306,13 @@ export class UsersService {
       if (dto.role !== Role.ASSISTANT) {
         throw new ForbiddenException("Doctors may only create assistants");
       }
-      await this.assertAssistantPlanCap(clinicId);
     } else if (actor.role === Role.ADMIN && actor.clinicId) {
       clinicId = actor.clinicId;
       if (dto.role !== Role.DOCTOR && dto.role !== Role.ASSISTANT) {
         throw new ForbiddenException("Clinic admin can only create doctors and assistants");
       }
-      if (dto.role === Role.DOCTOR) await this.assertDoctorPlanCap(clinicId);
-      if (dto.role === Role.ASSISTANT) await this.assertAssistantPlanCap(clinicId);
     } else if (dto.role === Role.ASSISTANT && actor.clinicId) {
       clinicId = actor.clinicId;
-      await this.assertAssistantPlanCap(clinicId);
     }
 
     const passwordHash = dto.password ? await bcrypt.hash(dto.password, 10) : null;
@@ -434,15 +398,6 @@ export class UsersService {
       if (dto.role != null && dto.role !== Role.ASSISTANT) {
         throw new ForbiddenException("Doctors cannot change assistant role");
       }
-    }
-
-    if (
-      actor.role === Role.DOCTOR &&
-      dto.isActive === true &&
-      !existing.isActive &&
-      existing.clinicId
-    ) {
-      await this.assertAssistantPlanCap(existing.clinicId);
     }
 
     const passwordHash = dto.password ? await bcrypt.hash(dto.password, 10) : undefined;

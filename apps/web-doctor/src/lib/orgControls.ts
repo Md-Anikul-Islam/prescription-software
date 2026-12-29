@@ -1,4 +1,5 @@
 import { apiBase, authFetch, getSession } from "../api/client";
+import { asBlockRules, type BlockRule } from "../catalog/blockRules";
 import type { Bind } from "../catalog/medicineOrder";
 
 export type OrgSponsor = {
@@ -25,12 +26,31 @@ export type OrgPublic = {
     share: boolean;
     print: boolean;
     syncPush: boolean;
+    appointments: boolean;
+    printProfiles: boolean;
+    assistants: boolean;
+    chambers: boolean;
+    doctorItems: boolean;
+    eyeGlass: boolean;
+    dentalChart: boolean;
+    dietChart: boolean;
+    physiotherapy: boolean;
+    whatsapp: boolean;
+    queueScreen: boolean;
+    visitFees: boolean;
+    assistantPresence: boolean;
+    dayClose: boolean;
   };
+  /** Free plan: screens stay visible, clinical actions stay locked. */
+  tourMode: boolean;
   maintenanceMode: boolean;
   bannerMessage: string;
   maxRxLines: number;
   sponsor: OrgSponsor;
   searchBlocklist: string[];
+  blockRules: BlockRule[];
+  /** Brand names of the catalogue medicines those rules block. */
+  blockedBrands: string[];
   /** This doctor's pharma-bound products, for offline search. */
   pharmaBinds: Bind[];
 };
@@ -59,12 +79,29 @@ const DEFAULTS: OrgPublic = {
     share: true,
     print: true,
     syncPush: true,
+    appointments: true,
+    printProfiles: true,
+    assistants: true,
+    chambers: true,
+    doctorItems: true,
+    eyeGlass: true,
+    dentalChart: true,
+    dietChart: true,
+    physiotherapy: true,
+    whatsapp: true,
+    queueScreen: true,
+    visitFees: true,
+    assistantPresence: true,
+    dayClose: true,
   },
+  tourMode: false,
   maintenanceMode: false,
   bannerMessage: "",
   maxRxLines: 20,
   sponsor: DEFAULT_SPONSOR,
   searchBlocklist: [],
+  blockRules: [],
+  blockedBrands: [],
   pharmaBinds: [],
 };
 
@@ -93,15 +130,58 @@ function storedBinds(): Bind[] {
   }
 }
 
+/** The last Rx limits from the server, so they hold after an offline start. */
+const LIMITS_KEY = "cos.doctor.rxLimits";
+type Limits = Pick<OrgPublic, "maxRxLines" | "searchBlocklist" | "blockRules" | "blockedBrands">;
+
+function asLimits(b: Partial<OrgPublic> & { searchBlockRules?: unknown }): Limits {
+  const blockRules = asBlockRules(b.searchBlockRules ?? b.blockRules, b.searchBlocklist);
+  return {
+    maxRxLines: typeof b.maxRxLines === "number" && b.maxRxLines >= 1 ? Math.min(40, Math.floor(b.maxRxLines)) : DEFAULTS.maxRxLines,
+    searchBlocklist: blockRules.map((r) => r.value),
+    blockRules,
+    blockedBrands: Array.isArray(b.blockedBrands) ? b.blockedBrands.filter((x) => typeof x === "string") : [],
+  };
+}
+
+function keepLimits(limits: Limits, signedIn: boolean): Limits {
+  if (!signedIn && limits.blockRules.length) {
+    // The server lists blocked brands only for signed-in doctors.
+    const kept = storedLimits();
+    if (JSON.stringify(kept.blockRules) === JSON.stringify(limits.blockRules)) limits = { ...limits, blockedBrands: kept.blockedBrands };
+  }
+  try {
+    localStorage.setItem(LIMITS_KEY, JSON.stringify(limits));
+  } catch {
+    /* storage full: kept in memory */
+  }
+  return limits;
+}
+
+function storedLimits(): Limits {
+  try {
+    return asLimits(JSON.parse(localStorage.getItem(LIMITS_KEY) || "{}") ?? {});
+  } catch {
+    return asLimits({});
+  }
+}
+
+/** Before the server answers, or without it. */
+let offline: OrgPublic | null = null;
+const offlineControls = (): OrgPublic => ({ ...DEFAULTS, ...storedLimits(), pharmaBinds: storedBinds() });
+
 let cached: OrgPublic | null = null;
 let orgPublicVersion = 0;
 let requestSequence = 0;
 let appliedSequence = 0;
 let cacheGeneration = 0;
+/** Whose spotlight is in the cache: "" when it was loaded signed out. */
+let cachedFor = "";
+const currentDoctor = () => getSession()?.doctor?.id || "";
 const listeners = new Set<() => void>();
 
 export function getOrgPublicCached(): OrgPublic {
-  return cached || DEFAULTS;
+  return cached || (offline ??= offlineControls());
 }
 
 export function getOrgPublicVersion(): number {
@@ -135,15 +215,17 @@ export function applyOrgBrand(brand: OrgPublic["brand"]) {
 /** Drop in-memory org cache (call on logout / doctor switch). */
 export function clearOrgPublicCache() {
   cached = null;
+  offline = null;
   cacheGeneration += 1;
   appliedSequence = requestSequence;
   notifyOrgPublic();
 }
 
 function asSponsor(raw: unknown): OrgSponsor {
-  const s = (raw && typeof raw === "object" ? raw : {}) as Partial<OrgSponsor>;
+  const s = (raw && typeof raw === "object" ? raw : {}) as Partial<OrgSponsor> & { targetMode?: string };
   return {
-    enabled: s.enabled === true,
+    // Only a spotlight assigned to this doctor: older servers also sent one for everybody.
+    enabled: s.enabled === true && s.targetMode === "selected",
     eyebrow: typeof s.eyebrow === "string" && s.eyebrow.trim() ? s.eyebrow.trim() : DEFAULT_SPONSOR.eyebrow,
     title: typeof s.title === "string" ? s.title.trim() : "",
     caption: typeof s.caption === "string" ? s.caption.trim() : "",
@@ -173,12 +255,14 @@ function orgSignature(o: OrgPublic): string {
     o.maintenanceMode ? "1" : "0",
     o.bannerMessage,
     o.maxRxLines,
+    o.tourMode ? "1" : "0",
     JSON.stringify(o.features),
     o.brand.color,
     o.brand.soft,
     o.brand.hover,
     JSON.stringify(o.pharmaBinds),
-    JSON.stringify(o.searchBlocklist),
+    JSON.stringify(o.blockRules),
+    o.blockedBrands.length,
   ].join("::");
 }
 
@@ -187,6 +271,7 @@ export async function loadOrgPublic(): Promise<OrgPublic> {
   let lastErr: unknown;
   const sequence = ++requestSequence;
   const generation = cacheGeneration;
+  const owner = currentDoctor();
   for (const base of bases) {
     try {
       const res = await authFetch(`${base}/org/public?_=${Date.now()}`, {
@@ -200,9 +285,12 @@ export async function loadOrgPublic(): Promise<OrgPublic> {
         sponsor?: unknown;
       };
       // An older request must not replace a newer answer or restore data after sign-out.
+      if (generation === cacheGeneration && owner !== currentDoctor()) return loadOrgPublic();
       if (generation !== cacheGeneration || sequence < appliedSequence) {
-        return cached || { ...DEFAULTS, pharmaBinds: storedBinds() };
+        return getOrgPublicCached();
       }
+      const switched = owner !== cachedFor;
+      cachedFor = owner;
       appliedSequence = sequence;
       const prevSig = cached ? orgSignature(cached) : "";
       cached = {
@@ -224,19 +312,30 @@ export async function loadOrgPublic(): Promise<OrgPublic> {
           share: body.features?.share !== false,
           print: body.features?.print !== false,
           syncPush: body.features?.syncPush !== false,
+          appointments: body.features?.appointments !== false,
+          printProfiles: body.features?.printProfiles !== false,
+          assistants: body.features?.assistants !== false,
+          chambers: body.features?.chambers !== false,
+          doctorItems: body.features?.doctorItems !== false,
+          eyeGlass: body.features?.eyeGlass !== false,
+          dentalChart: body.features?.dentalChart !== false,
+          dietChart: body.features?.dietChart !== false,
+          physiotherapy: body.features?.physiotherapy !== false,
+          whatsapp: body.features?.whatsapp !== false,
+          queueScreen: body.features?.queueScreen !== false,
+          visitFees: body.features?.visitFees !== false,
+          assistantPresence: body.features?.assistantPresence !== false,
+          dayClose: body.features?.dayClose !== false,
         },
+        tourMode: body.tourMode === true,
         maintenanceMode: body.maintenanceMode === true,
         bannerMessage: typeof body.bannerMessage === "string" ? body.bannerMessage : "",
-        maxRxLines:
-          typeof body.maxRxLines === "number" && body.maxRxLines > 0
-            ? Math.min(40, Math.floor(body.maxRxLines))
-            : DEFAULTS.maxRxLines,
+        ...keepLimits(asLimits(body), !!owner),
         sponsor: asSponsor(body.sponsor),
-        searchBlocklist: Array.isArray(body.searchBlocklist) ? body.searchBlocklist : [],
         pharmaBinds: keepBinds(body.pharmaBinds),
       };
       applyOrgBrand(cached.brand);
-      if (orgSignature(cached) !== prevSig) notifyOrgPublic();
+      if (switched || orgSignature(cached) !== prevSig) notifyOrgPublic();
       return cached;
     } catch (err) {
       lastErr = err;
@@ -245,11 +344,40 @@ export async function loadOrgPublic(): Promise<OrgPublic> {
   // Keep last good cache if we already loaded once; don't wipe locks on a blip.
   if (cached) return cached;
   if (generation !== cacheGeneration || sequence < appliedSequence) {
-    return { ...DEFAULTS, pharmaBinds: storedBinds() };
+    return offlineControls();
   }
   void lastErr;
-  cached = { ...DEFAULTS, pharmaBinds: storedBinds() };
+  cached = offlineControls();
   applyOrgBrand(DEFAULTS.brand);
   notifyOrgPublic();
   return cached;
+}
+
+/** The signed-in doctor's spotlight; never one loaded for someone else or before sign-in. */
+export function getMySponsor(): OrgSponsor {
+  return cached && cachedFor && cachedFor === currentDoctor() ? cached.sponsor : DEFAULT_SPONSOR;
+}
+
+/** Spotlight for the last doctor on this device. Null when the server cannot be reached. */
+export async function loadLoginSponsor(doctorId: string): Promise<OrgSponsor | null> {
+  if (!doctorId) return DEFAULT_SPONSOR;
+  const body = { doctorId: doctorId.slice(0, 64) };
+  for (const base of resolveOrgApiBases()) {
+    try {
+      const res = await fetch(`${base}/org/sponsor/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(4000),
+        cache: "no-store",
+      });
+      // Older servers only had a spotlight for everybody here.
+      if (res.status === 404) return DEFAULT_SPONSOR;
+      if (!res.ok) continue;
+      return asSponsor(((await res.json()) as { sponsor?: unknown }).sponsor);
+    } catch {
+      /* try the next address */
+    }
+  }
+  return null;
 }

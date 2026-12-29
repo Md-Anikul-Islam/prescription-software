@@ -2,8 +2,10 @@ import { startUpdates } from "../../shared/updates.mjs";
 import { controlsCopy, getAdminLang, setAdminLang } from "./controls-i18n.js";
 
 startUpdates("admin");
-import { openChamberPrint } from "./chamber-print.js";
+import { closeChamberPrintEditor, openChamberPrint } from "./chamber-print.js";
 import { renderPresets } from "./presets.js";
+import { blocklistHtml, mountBlocklist } from "./blocklist.js";
+import { mountSpotlights, spotlightSectionHtml, spotlightsOf } from "./spotlights.js";
 import { createSession } from "../../shared/session.mjs";
 
 /** Read at call time — Electron injects CLINICAL_OS_API_URL after first paint. */
@@ -136,6 +138,16 @@ document.querySelectorAll(".lang-btn").forEach((btn) => {
     if (controlsView && !controlsView.hidden && state.user?.role === "SUPER_ADMIN") {
       void renderControls();
     }
+    const pharmaView = document.getElementById("view-pharma");
+    if (pharmaView && !pharmaView.hidden && state.user?.role === "SUPER_ADMIN") {
+      // Let a pending autosave reach the server before the page reloads its values.
+      const rerender = () => {
+        if (pharmaView.hidden) return;
+        if (pharmaView.dataset.bindSaving === "1") window.setTimeout(rerender, 200);
+        else void renderPharmaBind();
+      };
+      rerender();
+    }
   });
 });
 syncLangSwitch();
@@ -164,6 +176,8 @@ refreshSyncBadge();
 setInterval(refreshSyncBadge, 8000);
 
 function signedOut() {
+  flushControls = async () => true;
+  closeChamberPrintEditor();
   session.clear();
   state.user = null;
   resetAdminViews();
@@ -260,13 +274,9 @@ function spotlightImageFieldHtml(controlsCopy, imageUrl) {
     <div class="spotlight-preview${src ? "" : " is-empty"}" data-spotlight-preview>
       ${previewInner}
     </div>
-    ${
-      src
-        ? `<button type="button" class="ghost small" data-spotlight-clear>${escHtml(
-            controlsCopy.imageClear || "Remove image"
-          )}</button>`
-        : ""
-    }
+    <button type="button" class="ghost small" data-spotlight-clear ${src ? "" : "hidden"}>${escHtml(
+      controlsCopy.imageClear || "Remove image"
+    )}</button>
   </div>`;
 }
 
@@ -401,12 +411,17 @@ async function openSpotlightFolderPicker(fileInput, copy) {
   });
 }
 
-function wireSpotlightImageField(root, copy) {
+function wireSpotlightImageField(root, copy, hooks = {}) {
   if (!root) return;
   const fileInput = root.querySelector('input[name="sponsorImageFile"]');
   const browseBtn = root.querySelector("[data-spotlight-browse-folder]");
   const clearBtn = root.querySelector("[data-spotlight-clear]");
   if (!fileInput) return;
+
+  const msgHost = () => {
+    const form = root.closest("form") || root;
+    return hooks.msg?.() || form.querySelector("#pharma-spotlight-msg");
+  };
 
   fileInput.addEventListener("change", () => {
     const file = fileInput.files?.[0];
@@ -414,10 +429,7 @@ function wireSpotlightImageField(root, copy) {
   });
 
   browseBtn?.addEventListener("click", async () => {
-    const form = root.closest("form") || root;
-    const msg =
-      form.querySelector("#pharma-spotlight-msg") ||
-      form.querySelector("#controls-msg");
+    const msg = msgHost();
     try {
       if (msg) msg.textContent = "";
       await openSpotlightFolderPicker(fileInput, copy || {});
@@ -430,12 +442,9 @@ function wireSpotlightImageField(root, copy) {
   });
 
   clearBtn?.addEventListener("click", async () => {
-    const form = root.closest("form") || root;
-    const msg =
-      form.querySelector("#pharma-spotlight-msg") ||
-      form.querySelector("#controls-msg");
+    const msg = msgHost();
     try {
-      await api("/org/controls/sponsor-image", { method: "DELETE" });
+      await hooks.clear();
       if (msg) msg.textContent = copy?.imageCleared || "Spotlight image removed.";
       const preview = root.querySelector("[data-spotlight-preview]");
       if (preview) {
@@ -444,8 +453,9 @@ function wireSpotlightImageField(root, copy) {
           copy?.imageEmpty || "No image uploaded yet — pick a file or browse a folder."
         )}</span>`;
       }
-      clearBtn.remove();
+      clearBtn.hidden = true;
       if (fileInput) fileInput.value = "";
+      hooks.onCleared?.();
     } catch (err) {
       const text = err.message || "Could not remove image";
       if (msg) msg.textContent = text;
@@ -500,14 +510,23 @@ async function bootSession() {
     }
     resetAdminViews();
     showApp(true);
-    try {
-      await renderDashboard();
-    } catch (dashErr) {
-      console.error(dashErr);
-      const el = document.getElementById("view-dashboard");
-      if (el) {
-        el.innerHTML = `<div class="bar"><h2>Dashboard</h2></div>
+    const wanted = String(location.hash || "").replace(/^#/, "");
+    const wantedNav =
+      wanted && wanted !== "dashboard"
+        ? document.querySelector(`aside .nav[data-view="${CSS.escape(wanted)}"]`)
+        : null;
+    if (wantedNav && !wantedNav.hidden) {
+      wantedNav.click();
+    } else {
+      try {
+        await renderDashboard();
+      } catch (dashErr) {
+        console.error(dashErr);
+        const el = document.getElementById("view-dashboard");
+        if (el) {
+          el.innerHTML = `<div class="bar"><h2>Dashboard</h2></div>
           <p class="error">Signed in, but dashboard failed to load: ${dashErr.message || dashErr}</p>`;
+        }
       }
     }
   } catch (err) {
@@ -557,10 +576,18 @@ document.querySelectorAll("aside .nav").forEach((btn) => {
     if (superOnly.includes(view) && state.user?.role !== "SUPER_ADMIN") {
       return;
     }
+    if (document.getElementById("org-controls")) {
+      const saved = await flushControls();
+      if (!saved && !window.confirm(controlsCopy(state.lang).leaveUnsaved)) return;
+      flushControls = async () => true;
+      document.getElementById("view-controls").innerHTML = "";
+    }
     document.querySelectorAll("aside .nav").forEach((b) => b.classList.remove("active"));
     btn.classList.add("active");
     document.querySelectorAll("main .view").forEach((v) => (v.hidden = true));
     document.getElementById(`view-${view}`).hidden = false;
+    const nextHash = `#${view}`;
+    if (location.hash !== nextHash) history.replaceState(null, "", nextHash);
     if (view === "dashboard") await renderDashboard();
     if (view === "pharma") await renderPharmaBind();
     if (view === "controls") await renderControls();
@@ -577,6 +604,14 @@ document.querySelectorAll("aside .nav").forEach((btn) => {
     if (view === "sync") await renderSyncConflicts();
     if (view === "audit") await renderAudit();
   });
+});
+
+window.addEventListener("hashchange", () => {
+  if (!state.user || document.getElementById("app-view")?.hidden) return;
+  const view = String(location.hash || "").replace(/^#/, "") || "dashboard";
+  const nav = document.querySelector(`aside .nav[data-view="${CSS.escape(view)}"]`);
+  if (!nav || nav.hidden || nav.classList.contains("active")) return;
+  nav.click();
 });
 
 // Keep the open admin view current without overwriting unsaved edits.
@@ -599,13 +634,17 @@ document.querySelectorAll("aside .nav").forEach((btn) => {
     if (!state.user || document.getElementById("app-view")?.hidden) return;
     const view = currentView();
     if (!relevant.has(view)) return;
+    // The open print panel reloads its own profiles when the editor closes.
+    if (view === "chambers" && (document.querySelector(".chamber-print-editor") || document.querySelector("#chamber-print:not([hidden])"))) return;
     const root = document.getElementById(`view-${view}`);
     const active = document.activeElement;
     const editing =
       root &&
-      active &&
-      root.contains(active) &&
-      (active.matches("input, textarea, select") || active.isContentEditable);
+      (root.querySelector(".bind-modal:not([hidden])") ||
+        root.dataset.bindSaving === "1" ||
+        (active &&
+          root.contains(active) &&
+          (active.matches("input, textarea, select") || active.isContentEditable)));
     const nav = document.querySelector(`aside .nav[data-view="${view}"]`);
     if (!nav) return;
     if (!dirty.has(view) && !editing) {
@@ -650,6 +689,20 @@ const PLAN_FEATURE_KEYS = [
   "share",
   "print",
   "syncPush",
+  "appointments",
+  "printProfiles",
+  "assistants",
+  "chambers",
+  "doctorItems",
+  "eyeGlass",
+  "dentalChart",
+  "dietChart",
+  "physiotherapy",
+  "whatsapp",
+  "queueScreen",
+  "visitFees",
+  "assistantPresence",
+  "dayClose",
 ];
 
 const PLAN_FEATURE_LABELS = {
@@ -665,7 +718,62 @@ const PLAN_FEATURE_LABELS = {
   share: "Share",
   print: "Print",
   syncPush: "Sync push",
+  appointments: "Appointments",
+  printProfiles: "Print profiles",
+  assistants: "Assistants",
+  chambers: "Chambers",
+  doctorItems: "Templates, groups, My items",
+  eyeGlass: "Eye glass",
+  dentalChart: "Dental chart",
+  dietChart: "Diet chart",
+  physiotherapy: "Physiotherapy",
+  whatsapp: "WhatsApp",
+  queueScreen: "Queue display",
+  visitFees: "Visit fees",
+  assistantPresence: "Assistant presence",
+  dayClose: "Day close",
 };
+
+/** Same switch shown in Doctor features and Clinic ops. */
+const MIRROR_FLAGS = [
+  "patientRegisterEnabled",
+  "queueEnabled",
+  "syncPushEnabled",
+  "appointmentsEnabled",
+  "queueScreenEnabled",
+  "visitFeesEnabled",
+  "assistantPresenceEnabled",
+  "dayCloseEnabled",
+];
+
+const DOCTOR_FLAG_FIELDS = [
+  "helperEnabled",
+  "helperDiagnoseEnabled",
+  "libraryEnabled",
+  "dictationEnabled",
+  "anatomy3dEnabled",
+  "medicineSearchEnabled",
+  "prescriptionSignEnabled",
+  "printEnabled",
+  "shareEnabled",
+  "whatsappEnabled",
+  "printProfilesEnabled",
+  "assistantsEnabled",
+  "chambersEnabled",
+  "doctorItemsEnabled",
+  "eyeGlassEnabled",
+  "dentalChartEnabled",
+  "dietChartEnabled",
+  "physiotherapyEnabled",
+  ...MIRROR_FLAGS,
+];
+
+const CLINIC_OPS_FIELDS = [...MIRROR_FLAGS];
+
+const SCOPE_FLAGS = PLAN_FEATURE_KEYS.map((key) => ({
+  key,
+  field: `${key}Enabled`,
+}));
 
 function featureChecks(prefix, features = {}) {
   return `<div class="feat-grid" data-features="${prefix}">
@@ -704,8 +812,16 @@ function closeAdminModal() {
   document.removeEventListener("keydown", adminModalOnKey);
 }
 
+/** User dismissals wait while a modal is saving (`data-busy`). */
+function dismissAdminModal() {
+  const modal = document.getElementById("admin-modal");
+  if (modal?.dataset.busy === "1") return;
+  closeAdminModal();
+  if (modal?.returnFocus?.isConnected) modal.returnFocus.focus({ preventScroll: true });
+}
+
 function adminModalOnKey(e) {
-  if (e.key === "Escape") closeAdminModal();
+  if (e.key === "Escape") dismissAdminModal();
 }
 
 function openAdminModal({ title, subtitle = "", bodyHtml, wide = false }) {
@@ -728,16 +844,12 @@ function openAdminModal({ title, subtitle = "", bodyHtml, wide = false }) {
       <div class="admin-modal-body">${bodyHtml}</div>
     </div>`;
   modal.addEventListener("click", (e) => {
-    if (e.target === modal || e.target.closest("[data-admin-modal-close]")) closeAdminModal();
+    if (e.target === modal || e.target.closest("[data-admin-modal-close]")) dismissAdminModal();
   });
   document.addEventListener("keydown", adminModalOnKey);
   document.body.appendChild(modal);
   modal.querySelector("input, select, textarea, button")?.focus?.();
   return modal;
-}
-
-function planSeatText(n) {
-  return n == null || n === "" ? "Unlimited" : String(n);
 }
 
 function planFeatureCount(features = {}) {
@@ -751,24 +863,28 @@ function planFormHtml(plan) {
     <div class="form-grid form-grid-4">
       <label><span>Name</span><input name="name" required value="${escapeAttr(p.name || "")}" placeholder="Pro" /></label>
       <label><span>Name (BN)</span><input name="nameBn" value="${escapeAttr(p.nameBn || "")}" placeholder="প্রো" /></label>
-      <label><span>Price (BDT)</span><input name="priceBdt" type="number" min="10" value="${p.priceBdt ?? 1990}" required /></label>
+      <label><span>Price (BDT)</span><input name="priceBdt" type="number" min="0" value="${p.priceBdt ?? 1990}" required /></label>
       <label><span>Interval (months)</span><input name="intervalMonths" type="number" min="1" value="${p.intervalMonths || 1}" /></label>
-      <label><span>Max doctors</span><input name="maxDoctors" type="number" min="1" value="${p.maxDoctors ?? ""}" placeholder="Unlimited" /></label>
-      <label><span>Max assistants</span><input name="maxAssistants" type="number" min="1" value="${p.maxAssistants ?? ""}" placeholder="Unlimited" /></label>
       <label><span>Badge</span><input name="badge" value="${escapeAttr(p.badge || "")}" placeholder="Most popular" /></label>
       <label><span>Trial days</span><input name="trialDays" type="number" min="0" value="${p.trialDays || 0}" /></label>
       ${
         editing
-          ? `<label class="field field-check">
-              <span>Listed in store</span>
-              <span class="field-check-control">
-                <input name="isActive" type="checkbox" ${p.isActive ? "checked" : ""} />
-              </span>
-            </label>`
+          ? ""
           : `<label><span>Sort order</span><input name="sortOrder" type="number" value="${p.sortOrder ?? 100}" /></label>`
       }
       <label class="span-2"><span>Description</span><input name="description" value="${escapeAttr(p.description || "")}" placeholder="Who this plan is for" /></label>
       <label class="span-2"><span>Description (BN)</span><input name="descriptionBn" value="${escapeAttr(p.descriptionBn || "")}" placeholder="ঐচ্ছিক" /></label>
+      ${
+        editing
+          ? `<label class="field field-check plan-store-listing">
+              <span>Store listing</span>
+              <span class="field-check-control">
+                <input name="isActive" type="checkbox" ${p.isActive ? "checked" : ""} />
+                <span class="field-check-caption">Show this plan in the store and on the clinic plan page. Uncheck to hide it from new sign-ups.</span>
+              </span>
+            </label>`
+          : ""
+      }
     </div>
     <div class="feat-block">
       <div class="field-label">Features included</div>
@@ -790,7 +906,7 @@ async function renderPlans() {
       <h2>Subscription plans</h2>
       <button type="button" id="plan-create-open">Create plan</button>
     </div>
-    <p class="lede muted">Catalog prices are in BDT. Seats and feature ticks become clinic entitlements. Checkout uses SSLCommerz.</p>
+    <p class="lede muted">Catalog prices are in BDT. Plans differ by the features they include. Checkout uses SSLCommerz.</p>
     <section class="billing-card-grid">
       ${
         plans.length
@@ -803,7 +919,7 @@ async function renderPlans() {
             ${p.badge ? `<span class="pill ok">${escapeHtml(p.badge)}</span>` : ""}
           </div>
           <p class="plan-tile-price">৳${Number(p.priceBdt).toLocaleString("en-BD")}<span> / ${p.intervalMonths || 1} mo</span></p>
-          <p class="muted small">${planSeatText(p.maxDoctors)} doctors · ${planSeatText(p.maxAssistants)} assistants · ${
+          <p class="muted small">${
             Number(p.trialDays || 0) ? `${p.trialDays} trial day${Number(p.trialDays) === 1 ? "" : "s"}` : "No trial"
           }</p>
           <p class="muted small plan-tile-desc">${escapeHtml(p.description || "No description yet.")}</p>
@@ -843,8 +959,6 @@ async function renderPlans() {
             nameBn: String(fd.get("nameBn") || "").trim() || undefined,
             priceBdt: Number(fd.get("priceBdt")),
             intervalMonths: Number(fd.get("intervalMonths") || 1),
-            maxDoctors: fd.get("maxDoctors") ? Number(fd.get("maxDoctors")) : undefined,
-            maxAssistants: fd.get("maxAssistants") ? Number(fd.get("maxAssistants")) : undefined,
             sortOrder: Number(fd.get("sortOrder") || 100),
             badge: String(fd.get("badge") || "").trim() || undefined,
             trialDays: Number(fd.get("trialDays") || 0),
@@ -892,8 +1006,6 @@ async function renderPlans() {
               nameBn: String(fd.get("nameBn") || "").trim() || null,
               priceBdt: Number(fd.get("priceBdt")),
               intervalMonths: Number(fd.get("intervalMonths") || 1),
-              maxDoctors: fd.get("maxDoctors") ? Number(fd.get("maxDoctors")) : null,
-              maxAssistants: fd.get("maxAssistants") ? Number(fd.get("maxAssistants")) : null,
               isActive: form.querySelector('input[name="isActive"]')?.checked === true,
               badge: String(fd.get("badge") || "").trim() || null,
               trialDays: Number(fd.get("trialDays") || 0),
@@ -952,6 +1064,17 @@ function subscriptionPayHint(sub) {
   return "No completed SSLCommerz payment yet. The clinic activates automatically after gateway payment.";
 }
 
+function subscriptionPeriodText(s) {
+  const start = s.currentPeriodStart ? new Date(s.currentPeriodStart).toLocaleDateString() : "—";
+  const end = s.currentPeriodEnd ? new Date(s.currentPeriodEnd).toLocaleDateString() : "No end date";
+  return `${start} → ${end}`;
+}
+
+function matchesQuery(haystack, q) {
+  if (!q) return true;
+  return haystack.toLowerCase().includes(q);
+}
+
 async function renderSubscriptions() {
   const el = document.getElementById("view-subscriptions");
   if (state.user.role !== "SUPER_ADMIN") {
@@ -960,10 +1083,8 @@ async function renderSubscriptions() {
     return;
   }
   closeAdminModal();
-  const status = el.dataset.filterStatus || "";
-  const q = status ? `?status=${encodeURIComponent(status)}` : "";
   const [rows, gateway, payments] = await Promise.all([
-    api(`/billing/subscriptions${q}`),
+    api("/billing/subscriptions"),
     api("/billing/gateway").catch(() => null),
     api("/billing/payments").catch(() => []),
   ]);
@@ -974,82 +1095,213 @@ async function renderSubscriptions() {
   const paidTotal = (payments || [])
     .filter((p) => p.status === "PAID")
     .reduce((sum, p) => sum + Number(p.amountBdt || 0), 0);
-  const periodText = (s) =>
-    `${s.currentPeriodStart ? new Date(s.currentPeriodStart).toLocaleDateString() : "—"} → ${
-      s.currentPeriodEnd ? new Date(s.currentPeriodEnd).toLocaleDateString() : "—"
-    }`;
+  const planNames = [...new Set(rows.map((s) => s.plan?.name).filter(Boolean))].sort();
+  const filters = {
+    q: el.dataset.subQ || "",
+    status: el.dataset.filterStatus || "",
+    plan: el.dataset.subPlan || "",
+    pay: el.dataset.subPay || "",
+    payQ: el.dataset.payQ || "",
+    payStatus: el.dataset.payStatus || "",
+  };
+
+  const visibleSubs = () => {
+    const q = filters.q.trim().toLowerCase();
+    return rows.filter((s) => {
+      if (filters.status && s.status !== filters.status) return false;
+      if (filters.plan && s.plan?.name !== filters.plan) return false;
+      const payStatus = s.payments?.[0]?.status || "";
+      if (filters.pay === "NONE" && payStatus) return false;
+      if (filters.pay && filters.pay !== "NONE" && payStatus !== filters.pay) return false;
+      const text = [s.clinic?.name, s.clinic?.inviteCode, s.clinic?.phone, s.plan?.name, s.status, payStatus]
+        .filter(Boolean)
+        .join(" ");
+      return matchesQuery(text, q);
+    });
+  };
+
+  const visiblePays = () => {
+    const q = filters.payQ.trim().toLowerCase();
+    return (payments || []).filter((p) => {
+      if (filters.payStatus && p.status !== filters.payStatus) return false;
+      const text = [p.clinic?.name, p.clinic?.inviteCode, p.plan?.name, p.status, p.tranId, p.invoice?.number]
+        .filter(Boolean)
+        .join(" ");
+      return matchesQuery(text, q);
+    });
+  };
+
+  const subRowsHtml = (list) =>
+    list.length
+      ? list
+          .map((s) => {
+            const pay = s.payments?.[0];
+            return `<tr data-sub-id="${escapeAttr(s.id)}">
+              <td><strong>${escapeHtml(s.clinic?.name || "—")}</strong><div class="muted small">${escapeHtml(s.clinic?.inviteCode || "—")}</div></td>
+              <td>${escapeHtml(s.plan?.name || "—")}<div class="muted small">৳${s.plan?.priceBdt ?? "—"}</div></td>
+              <td>${statusPill(s.status)}</td>
+              <td class="small nowrap">${escapeHtml(subscriptionPeriodText(s))}</td>
+              <td>${pay ? statusPill(pay.status) : `<span class="muted small">None</span>`}</td>
+              <td><button type="button" class="secondary sub-open">Open</button></td>
+            </tr>`;
+          })
+          .join("")
+      : `<tr><td colspan="6" class="muted">No subscriptions match these filters.</td></tr>`;
+
+  const payRowsHtml = (list) =>
+    list.length
+      ? list
+          .map(
+            (p) => `<tr data-pay-id="${escapeAttr(p.id)}">
+              <td><strong>${escapeHtml(p.clinic?.name || "—")}</strong></td>
+              <td class="nowrap">৳${Number(p.amountBdt || 0).toLocaleString("en-BD")}</td>
+              <td>${escapeHtml(p.plan?.name || "—")}</td>
+              <td>${statusPill(p.status)}</td>
+              <td class="small">${escapeHtml(p.invoice?.number || "—")}</td>
+              <td class="small">${escapeHtml(p.tranId || "—")}</td>
+              <td><button type="button" class="secondary pay-open">Open</button></td>
+            </tr>`
+          )
+          .join("")
+      : `<tr><td colspan="7" class="muted">No payments match these filters.</td></tr>`;
+
   el.innerHTML = `
     <div class="bar">
       <h2>Clinic subscriptions</h2>
-      <label class="inline"><span>Status</span>
-        <select id="sub-status-filter">
-          <option value="">All</option>
-          ${["PENDING", "ACTIVE", "PAST_DUE", "CANCELLED"]
-            .map((s) => `<option value="${s}" ${status === s ? "selected" : ""}>${s}</option>`)
-            .join("")}
-        </select>
-      </label>
+      <span class="muted small">SSLCommerz ${gateway?.sandbox ? "sandbox" : "live"} · one plan covers the clinic</span>
     </div>
-    <p class="lede muted">SSLCommerz ${gateway?.sandbox ? "sandbox" : "live"} activates a clinic automatically after a validated payment. No Super Admin click is required. One subscription covers all clinic staff.</p>
-    <div class="billing-kpis">
+    <div class="billing-kpis billing-kpis-compact">
       <div class="card"><span class="muted small">Active</span><strong>${counts.ACTIVE || 0}</strong></div>
       <div class="card"><span class="muted small">Pending</span><strong>${counts.PENDING || 0}</strong></div>
       <div class="card"><span class="muted small">Past due</span><strong>${counts.PAST_DUE || 0}</strong></div>
       <div class="card"><span class="muted small">Collected</span><strong>৳${paidTotal.toLocaleString("en-BD")}</strong></div>
     </div>
-    <section class="billing-card-grid">
-      ${
-        rows.length
-          ? rows
-              .map(
-                (s) => `<article class="card sub-tile" data-sub-id="${escapeAttr(s.id)}">
-          <div class="plan-tile-top">
-            <strong>${escapeHtml(s.clinic?.name || "—")}</strong>
-            ${statusPill(s.status)}
-          </div>
-          <p class="plan-tile-price">${escapeHtml(s.plan?.name || "—")}<span> · ৳${s.plan?.priceBdt ?? "—"} / ${s.plan?.intervalMonths || 1} mo</span></p>
-          <p class="muted small">${escapeHtml(periodText(s))}</p>
-          <div class="plan-tile-foot">
-            <span class="muted small">${s.payments?.[0] ? `Payment ${escapeHtml(s.payments[0].status)}` : "No payment yet"}</span>
-            <button type="button" class="secondary sub-open">Open</button>
-          </div>
-        </article>`
-              )
-              .join("")
-          : `<div class="card empty-state"><p class="muted">No subscriptions yet.</p></div>`
-      }
+    <section class="card list-panel billing-list">
+      <form id="sub-filter" class="list-toolbar">
+        <label class="grow"><span>Search</span>
+          <input name="q" type="search" value="${escapeAttr(filters.q)}" placeholder="Clinic, invite, phone, plan" />
+        </label>
+        <label><span>Status</span>
+          <select name="status">
+            <option value="">All</option>
+            ${["PENDING", "ACTIVE", "PAST_DUE", "CANCELLED"]
+              .map((s) => `<option value="${s}" ${filters.status === s ? "selected" : ""}>${s}</option>`)
+              .join("")}
+          </select>
+        </label>
+        <label><span>Plan</span>
+          <select name="plan">
+            <option value="">All plans</option>
+            ${planNames
+              .map((name) => `<option value="${escapeAttr(name)}" ${filters.plan === name ? "selected" : ""}>${escapeHtml(name)}</option>`)
+              .join("")}
+          </select>
+        </label>
+        <label><span>Payment</span>
+          <select name="pay">
+            <option value="">All</option>
+            <option value="NONE" ${filters.pay === "NONE" ? "selected" : ""}>No payment</option>
+            ${["PENDING", "PAID", "REVIEW", "CANCELLED", "FAILED", "EXPIRED"]
+              .map((s) => `<option value="${s}" ${filters.pay === s ? "selected" : ""}>${s}</option>`)
+              .join("")}
+          </select>
+        </label>
+        <div class="panel-actions toolbar-actions">
+          <button type="button" class="secondary" id="sub-filter-reset">Reset</button>
+        </div>
+      </form>
+      <p class="muted small" id="sub-filter-count"></p>
+      <div class="table-wrap">
+        <table class="data-table dense">
+          <thead><tr><th>Clinic</th><th>Plan</th><th>Status</th><th>Period</th><th>Payment</th><th></th></tr></thead>
+          <tbody id="sub-table-body"></tbody>
+        </table>
+      </div>
     </section>
-    <section class="billing-pay-block">
-      <div class="bar tight"><h3>Recent gateway payments</h3></div>
-      <div class="billing-card-grid">
-      ${
-        payments.length
-          ? payments
-              .slice(0, 12)
-              .map(
-                (p) => `<article class="card pay-tile" data-pay-id="${escapeAttr(p.id)}">
-            <div class="plan-tile-top">
-              <strong>${escapeHtml(p.clinic?.name || "—")}</strong>
-              ${statusPill(p.status)}
-            </div>
-            <p class="plan-tile-price">৳${Number(p.amountBdt || 0).toLocaleString("en-BD")}<span> · ${escapeHtml(p.plan?.name || "—")}</span></p>
-            <p class="muted small">${escapeHtml(p.invoice?.number || "No invoice")}</p>
-            <div class="plan-tile-foot">
-              <span class="muted small">${escapeHtml(p.tranId || "—")}</span>
-              <button type="button" class="secondary pay-open">Open</button>
-            </div>
-          </article>`
-              )
-              .join("")
-          : `<div class="card empty-state"><p class="muted">No SSLCommerz payments yet.</p></div>`
-      }
+    <section class="card list-panel billing-list">
+      <div class="bar tight"><h3>Gateway payments</h3></div>
+      <form id="pay-filter" class="list-toolbar">
+        <label class="grow"><span>Search</span>
+          <input name="q" type="search" value="${escapeAttr(filters.payQ)}" placeholder="Clinic, transaction, invoice" />
+        </label>
+        <label><span>Status</span>
+          <select name="status">
+            <option value="">All</option>
+            ${["INITIATED", "PENDING", "PAID", "REVIEW", "FAILED", "CANCELLED", "EXPIRED"]
+              .map((s) => `<option value="${s}" ${filters.payStatus === s ? "selected" : ""}>${s}</option>`)
+              .join("")}
+          </select>
+        </label>
+        <div class="panel-actions toolbar-actions">
+          <button type="button" class="secondary" id="pay-filter-reset">Reset</button>
+        </div>
+      </form>
+      <p class="muted small" id="pay-filter-count"></p>
+      <div class="table-wrap">
+        <table class="data-table dense">
+          <thead><tr><th>Clinic</th><th>Amount</th><th>Plan</th><th>Status</th><th>Invoice</th><th>Transaction</th><th></th></tr></thead>
+          <tbody id="pay-table-body"></tbody>
+        </table>
       </div>
     </section>`;
 
-  document.getElementById("sub-status-filter").addEventListener("change", async (e) => {
-    el.dataset.filterStatus = e.target.value;
-    await renderSubscriptions();
+  const paint = () => {
+    const subs = visibleSubs();
+    const pays = visiblePays();
+    el.querySelector("#sub-table-body").innerHTML = subRowsHtml(subs);
+    el.querySelector("#pay-table-body").innerHTML = payRowsHtml(pays);
+    el.querySelector("#sub-filter-count").textContent = `${subs.length} of ${rows.length} subscriptions`;
+    el.querySelector("#pay-filter-count").textContent = `${pays.length} of ${(payments || []).length} payments`;
+    bindRowActions();
+  };
+
+  const bindRowActions = () => {
+    el.querySelectorAll(".sub-open").forEach((btn) => {
+      btn.addEventListener("click", () => openSub(btn.closest("tr")?.dataset.subId));
+    });
+    el.querySelectorAll(".pay-open").forEach((btn) => {
+      btn.addEventListener("click", () => openPay(btn.closest("tr")?.dataset.payId));
+    });
+  };
+
+  const subForm = el.querySelector("#sub-filter");
+  const payForm = el.querySelector("#pay-filter");
+  const readSubFilters = () => {
+    filters.q = String(subForm.q.value || "");
+    filters.status = String(subForm.status.value || "");
+    filters.plan = String(subForm.plan.value || "");
+    filters.pay = String(subForm.pay.value || "");
+    el.dataset.subQ = filters.q;
+    el.dataset.filterStatus = filters.status;
+    el.dataset.subPlan = filters.plan;
+    el.dataset.subPay = filters.pay;
+    paint();
+  };
+  const readPayFilters = () => {
+    filters.payQ = String(payForm.q.value || "");
+    filters.payStatus = String(payForm.status.value || "");
+    el.dataset.payQ = filters.payQ;
+    el.dataset.payStatus = filters.payStatus;
+    paint();
+  };
+  subForm.addEventListener("input", readSubFilters);
+  subForm.addEventListener("change", readSubFilters);
+  payForm.addEventListener("input", readPayFilters);
+  payForm.addEventListener("change", readPayFilters);
+  el.querySelector("#sub-filter-reset").addEventListener("click", () => {
+    subForm.reset();
+    subForm.q.value = "";
+    subForm.status.value = "";
+    subForm.plan.value = "";
+    subForm.pay.value = "";
+    readSubFilters();
   });
+  el.querySelector("#pay-filter-reset").addEventListener("click", () => {
+    payForm.q.value = "";
+    payForm.status.value = "";
+    readPayFilters();
+  });
+  paint();
 
   const openSub = (id) => {
     const sub = rows.find((s) => s.id === id);
@@ -1062,7 +1314,7 @@ async function renderSubscriptions() {
         <div class="admin-detail-grid">
           <div><span class="field-label">Status</span>${statusPill(sub.status)}</div>
           <div><span class="field-label">Plan</span><strong>${escapeHtml(sub.plan?.name || "—")}</strong><p class="muted small">৳${sub.plan?.priceBdt ?? "—"} / ${sub.plan?.intervalMonths || 1} mo</p></div>
-          <div><span class="field-label">Period</span><p class="small">${escapeHtml(periodText(sub))}</p></div>
+          <div><span class="field-label">Period</span><p class="small">${escapeHtml(subscriptionPeriodText(sub))}</p></div>
           <div><span class="field-label">Invite</span><p><code>${escapeHtml(sub.clinic?.inviteCode || "—")}</code></p></div>
           <div><span class="field-label">Phone</span><p class="small">${escapeHtml(sub.clinic?.phone || "No phone")}</p></div>
           <div><span class="field-label">Payment</span><p class="small">${
@@ -1142,207 +1394,463 @@ async function renderSubscriptions() {
       }
     });
   };
-
-  el.querySelectorAll(".sub-open").forEach((btn) => {
-    btn.addEventListener("click", () => openSub(btn.closest(".sub-tile")?.dataset.subId));
-  });
-  el.querySelectorAll(".pay-open").forEach((btn) => {
-    btn.addEventListener("click", () => openPay(btn.closest(".pay-tile")?.dataset.payId));
-  });
 }
 
-async function renderReleases() {
+/* ---------- Shared "i" help buttons (same look as the Pharma bind one) ---------- */
+let infoSeq = 0;
+
+/** `bodyHtml` is trusted markup. Keep this outside <label> so a click never toggles a field. */
+function infoTipHtml(label, bodyHtml) {
+  const id = `info-tip-${++infoSeq}`;
+  return `<span class="bind-info info-tip" data-info-tip>
+      <button type="button" class="bind-info-btn" aria-expanded="false" aria-controls="${id}" aria-label="${escapeAttr(label)}">i</button>
+      <span id="${id}" class="bind-info-pop" role="note" hidden>${bodyHtml}</span>
+    </span>`;
+}
+
+function openInfoTip() {
+  return document.querySelector('[data-info-tip] > [aria-expanded="true"]');
+}
+
+function closeInfoTip() {
+  const btn = openInfoTip();
+  if (!btn) return null;
+  btn.setAttribute("aria-expanded", "false");
+  btn.nextElementSibling.hidden = true;
+  return btn;
+}
+
+/** Fixed to the viewport, so modal and card edges never clip the text. */
+function placeInfoTip(btn) {
+  const pop = btn.nextElementSibling;
+  const anchor = btn.getBoundingClientRect();
+  const gap = 8;
+  const edge = 12;
+  const vw = document.documentElement.clientWidth;
+  const vh = window.innerHeight;
+  const width = pop.offsetWidth;
+  const height = pop.offsetHeight;
+  const left = Math.max(edge, Math.min(anchor.left, vw - width - edge));
+  let top = anchor.bottom + gap;
+  if (top + height > vh - edge) top = Math.max(edge, anchor.top - gap - height);
+  pop.style.left = `${left}px`;
+  pop.style.top = `${top}px`;
+}
+
+(function wireInfoTips() {
+  document.addEventListener("click", (e) => {
+    const tip = e.target.closest?.("[data-info-tip]");
+    const btn = e.target.closest?.("[data-info-tip] > .bind-info-btn");
+    if (tip && !btn) return;
+    const wasOpen = btn?.getAttribute("aria-expanded") === "true";
+    closeInfoTip();
+    if (!btn || wasOpen) return;
+    e.preventDefault();
+    btn.setAttribute("aria-expanded", "true");
+    btn.nextElementSibling.hidden = false;
+    placeInfoTip(btn);
+  });
+  // Capture on window runs before a modal's own Escape handler.
+  window.addEventListener(
+    "keydown",
+    (e) => {
+      if (e.key !== "Escape") return;
+      const btn = closeInfoTip();
+      if (!btn) return;
+      e.stopImmediatePropagation();
+      btn.focus({ preventScroll: true });
+    },
+    true
+  );
+  const follow = () => {
+    const btn = openInfoTip();
+    if (btn) placeInfoTip(btn);
+  };
+  window.addEventListener("scroll", follow, true);
+  window.addEventListener("resize", follow);
+})();
+
+const RELEASE_HELP = {
+  page: "Upload the Windows build to the update feed so every installed doctor app can update itself. The store’s download button offers the release marked as latest.",
+  feed: "Installed apps check this feed for a newer version. They read <code>latest.yml</code> to find the installer. You can also fill the feed with <code>scripts/publish-desktop-update.ps1</code>.",
+  store: "The store’s Windows download button offers the release marked as latest. If that file is missing from the feed, the store offers the installer that is on the feed.",
+  builds: "The 50 most recent builds, newest first. The <strong>Latest</strong> badge decides which one the store offers. Installed apps always update from the feed.",
+  publish: "Take <code>ClinicalOS-Setup-*.exe</code> and <code>latest.yml</code> from <code>apps/desktop/release/</code> after a build. File names may only use letters, digits, and <code>. _ + -</code>. Up to 600 MB per file.",
+  blockmap: "The <code>.exe.blockmap</code> file from the same build. With it, apps download only the parts of the installer that changed.",
+  version: "Leave empty to use the version in <code>latest.yml</code>. An override changes only this release entry. Installed apps still follow <code>latest.yml</code>. Publishing a version that already exists replaces that entry.",
+  latest: "Tick this to offer the build on the store’s download button. The previous latest release loses its badge.",
+  register: "Use this when the installer is already hosted somewhere else. Only its details are saved here, so installed apps will not update from it automatically.",
+  sha: "An optional checksum saved with the release, so the downloaded file can be checked for damage or tampering.",
+  makeLatest: "Moves the store’s download button to this build. Installed apps keep updating from the feed.",
+};
+
+async function renderReleases(notice = "") {
   const el = document.getElementById("view-releases");
   if (state.user.role !== "SUPER_ADMIN") {
     el.innerHTML = `<div class="bar"><h2>Desktop releases</h2></div>
       <p class="error">Only SUPER_ADMIN can publish installer URLs.</p>`;
     return;
   }
-  const [rows, feed] = await Promise.all([
-    api("/releases"),
-    api("/releases/feed-status").catch(() => null),
-  ]);
+  closeAdminModal();
+  let rows, feed, store;
+  try {
+    [rows, feed, store] = await Promise.all([
+      api("/releases"),
+      api("/releases/feed-status").catch(() => null),
+      api("/releases/latest?platform=win").catch(() => null),
+    ]);
+  } catch (err) {
+    el.innerHTML = `<div class="bar"><h2>Desktop releases</h2></div>
+      <p class="error">${escapeHtml(err.message || "Could not load desktop releases")}</p>`;
+    return;
+  }
   const feedUrl = feed?.feedUrl || "(API)/updates/desktop";
   const feedReady = !!feed?.hasLatestYml;
+  const feedFiles = Array.isArray(feed?.files) ? feed.files : [];
+  const feedPrefix = `${feed?.publicPrefix || "/updates/desktop"}/`;
+  const fileCount = `${feedFiles.length} file${feedFiles.length === 1 ? "" : "s"}`;
+  const feedPill = !feed
+    ? '<span class="pill bad">Unavailable</span>'
+    : feedReady
+      ? '<span class="pill ok">Ready</span>'
+      : '<span class="pill warn">Not set up</span>';
+
+  const marked = rows.find((r) => r.isLatest && (r.platform || "win") === "win") || null;
+  const offered = store ? (store.available ? store : null) : marked;
+  const fellBack = !!(store?.available && marked && store.fileName !== marked.fileName);
+
+  const missingFromFeed = (r) =>
+    !!feed && String(r.downloadUrl || "").includes(feedPrefix) && !feedFiles.includes(r.fileName);
+  const missingPill = '<span class="pill warn">File missing</span>';
+  const latestPill = '<span class="pill ok">Latest</span>';
+  const dateText = (v, full) =>
+    v ? (full ? new Date(v).toLocaleString() : new Date(v).toLocaleDateString()) : "—";
+  const linkHtml = (url) => {
+    const href = safeHttpUrl(url);
+    return href
+      ? `<a href="${escapeAttr(href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(url)}</a>`
+      : `<span class="muted">${escapeHtml(url || "—")}</span>`;
+  };
+
   el.innerHTML = `
-    <div class="bar"><h2>Desktop releases</h2></div>
-    <p class="lede muted">Upload the NSIS build onto the API feed so every packaged doctor app can auto-update. Store download CTA uses the same latest release.</p>
+    <div class="bar">
+      <div class="rel-title"><h2>Desktop releases</h2>${infoTipHtml("About desktop releases", RELEASE_HELP.page)}</div>
+      <div class="rel-actions">
+        <button type="button" class="secondary" id="rel-register-open">Register URL</button>
+        <button type="button" id="rel-publish-open">Publish update</button>
+      </div>
+    </div>
+    <p id="rel-notice" class="rel-notice" role="status" ${notice ? "" : "hidden"}>${escapeHtml(notice)}</p>
 
-    <section class="card billing-panel">
-      <header class="panel-head">
-        <h3>Update feed status</h3>
-        <p class="muted small">${
-          feedReady
-            ? `Ready — v${escapeHtml(feed.latestYmlVersion || "?")} · ${escapeHtml(String(feed.files?.length || 0))} file(s)`
-            : "No latest.yml yet — publish a feed below or run scripts/publish-desktop-update.ps1"
-        }</p>
-      </header>
-      <p class="url-line"><code>${escapeHtml(feedUrl)}</code></p>
+    <section class="rel-summary">
+      <article class="card rel-tile">
+        <div class="rel-title"><span class="field-label">Update feed</span>${infoTipHtml("About the update feed", RELEASE_HELP.feed)}</div>
+        <div class="plan-tile-top">
+          <strong class="plan-tile-price">${feedReady ? `v${escapeHtml(feed.latestYmlVersion || "?")}` : feed ? "No feed yet" : "Unknown"}</strong>
+          ${feedPill}
+        </div>
+        <div class="plan-tile-foot">
+          <span class="muted small">${!feed ? "Could not read the feed status" : feedReady ? `${fileCount} on the server` : "latest.yml is missing"}</span>
+          <button type="button" class="secondary" id="rel-feed-open" aria-label="Open update feed details">Open</button>
+        </div>
+      </article>
+      <article class="card rel-tile">
+        <div class="rel-title"><span class="field-label">Store download</span>${infoTipHtml("About the store download", RELEASE_HELP.store)}</div>
+        <div class="plan-tile-top">
+          <strong class="plan-tile-price">${offered ? `v${escapeHtml(offered.version)}` : "Nothing offered"}</strong>
+          ${
+            fellBack
+              ? '<span class="pill warn">Fallback</span>'
+              : offered
+                ? '<span class="pill ok">Live</span>'
+                : '<span class="pill warn">Off</span>'
+          }
+        </div>
+        <p class="muted small rel-note">${escapeHtml(
+          fellBack
+            ? `v${marked.version} is marked latest, but its file is missing. The store is offering v${offered.version} instead.`
+            : offered?.fileName || "No release is marked as latest"
+        )}</p>
+      </article>
+      <article class="card rel-tile">
+        <div class="rel-title"><span class="field-label">Newest build</span></div>
+        <div class="plan-tile-top">
+          <strong class="plan-tile-price">${rows[0] ? `v${escapeHtml(rows[0].version)}` : "None yet"}</strong>
+        </div>
+        <p class="muted small">${rows[0] ? `Published ${escapeHtml(dateText(rows[0].publishedAt))}` : "Publish an update to get started"}</p>
+      </article>
     </section>
 
-    <section class="card billing-panel">
-      <header class="panel-head">
-        <h3>Publish update feed</h3>
-        <p class="muted small">Upload <code>ClinicalOS-Setup-*.exe</code> + <code>latest.yml</code> from <code>apps/desktop/release/</code>. Optional blockmap for differential updates.</p>
-      </header>
-      <form id="publish-feed" class="stack">
-        <div class="form-grid form-grid-2">
-          <label><span>Installer (.exe)</span><input name="installer" type="file" accept=".exe" required /></label>
-          <label><span>latest.yml</span><input name="latestYml" type="file" accept=".yml,.yaml" required /></label>
-          <label class="span-2"><span>Blockmap (optional)</span><input name="blockmap" type="file" accept=".blockmap" /></label>
-          <label><span>Version override</span><input name="version" placeholder="from latest.yml if empty" /></label>
-          <label class="span-2"><span>Release notes</span><textarea name="releaseNotes" rows="2"></textarea></label>
-          <label class="field field-check">
-            <span>Store download CTA</span>
-            <span class="field-check-control">
-              <input name="isLatest" type="checkbox" checked />
-              <span class="field-check-caption">Mark as latest</span>
-            </span>
-          </label>
-        </div>
-        <div class="panel-actions">
-          <button type="submit">Upload &amp; publish feed</button>
-          <p id="feed-msg" class="muted small" role="status"></p>
-        </div>
-      </form>
-    </section>
-
-    <section class="card billing-panel">
-      <header class="panel-head">
-        <h3>Register URL only</h3>
-        <p class="muted small">If the .exe is already hosted elsewhere, register metadata without uploading.</p>
-      </header>
-      <form id="create-release" class="stack">
-        <div class="form-grid form-grid-2">
-          <label><span>Version</span><input name="version" required placeholder="0.1.0" /></label>
-          <label><span>File name</span><input name="fileName" required placeholder="ClinicalOS-Setup-0.1.0.exe" /></label>
-          <label class="span-2"><span>Download URL</span><input name="downloadUrl" required placeholder="https://…/ClinicalOS-Setup.exe" /></label>
-          <label class="span-2"><span>SHA-256 (optional)</span><input name="sha256" placeholder="hex digest" /></label>
-          <label class="span-2"><span>Release notes</span><textarea name="releaseNotes" rows="3"></textarea></label>
-          <label class="field field-check">
-            <span>Store download CTA</span>
-            <span class="field-check-control">
-              <input name="isLatest" type="checkbox" checked />
-              <span class="field-check-caption">Mark as latest</span>
-            </span>
-          </label>
-        </div>
-        <div class="panel-actions">
-          <button type="submit">Publish release</button>
-          <p id="release-msg" class="muted small" role="status"></p>
-        </div>
-      </form>
-    </section>
-
-    <section class="billing-list">
+    <section class="billing-pay-block">
       <div class="bar tight">
-        <h3>Published builds</h3>
+        <div class="rel-title"><h3>Published builds</h3>${infoTipHtml("About published builds", RELEASE_HELP.builds)}</div>
         <span class="muted small">${rows.length} release${rows.length === 1 ? "" : "s"}</span>
       </div>
+      <div class="billing-card-grid">
       ${
         rows.length
           ? rows
-              .map((r) => {
-                const href = safeHttpUrl(r.downloadUrl);
-                return `<article class="card release-card" data-rel-id="${r.id}">
-          <div class="release-card-main">
-            <div>
-              <div class="sub-card-title">
-                <strong>v${escapeHtml(r.version)}</strong>
-                ${r.isLatest ? '<span class="pill ok">Latest</span>' : ""}
-              </div>
-              <p class="muted small meta-line">${escapeHtml(r.fileName)}</p>
-              <p class="url-line">
+              .map(
+                (r) => `<article class="card rel-tile" data-rel-id="${escapeAttr(r.id)}">
+            <div class="plan-tile-top">
+              <strong class="plan-tile-price">v${escapeHtml(r.version)}</strong>
+              ${r.isLatest ? latestPill : ""}
+              ${missingFromFeed(r) ? missingPill : ""}
+            </div>
+            <p class="small rel-line" title="${escapeAttr(r.fileName)}">${escapeHtml(r.fileName)}</p>
+            <p class="muted small plan-tile-desc">${escapeHtml(r.releaseNotes || "No release notes.")}</p>
+            <div class="plan-tile-foot">
+              <span class="muted small">${escapeHtml(dateText(r.publishedAt))}</span>
+              <span class="rel-card-actions">
                 ${
-                  href
-                    ? `<a href="${escapeAttr(href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(r.downloadUrl)}</a>`
-                    : `<span class="muted">${escapeHtml(r.downloadUrl || "—")}</span>`
+                  fellBack && !r.isLatest && !missingFromFeed(r)
+                    ? `<button type="button" class="rel-make-latest" data-rel-id="${escapeAttr(r.id)}">Use for store</button>`
+                    : ""
                 }
-              </p>
+                <button type="button" class="secondary rel-open" aria-label="Open v${escapeAttr(r.version)}">Open</button>
+              </span>
             </div>
-            <div class="release-card-meta">
-              <span class="field-label">Published</span>
-              <span class="small">${r.publishedAt ? new Date(r.publishedAt).toLocaleString() : "—"}</span>
-              ${
-                r.isLatest
-                  ? ""
-                  : `<button type="button" class="ghost rel-latest">Make latest</button>`
-              }
-            </div>
-          </div>
-        </article>`;
-              })
+          </article>`
+              )
               .join("")
           : `<div class="card empty-state"><p class="muted">No releases published.</p></div>`
       }
+      </div>
     </section>`;
 
-  document.getElementById("publish-feed").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const form = e.target;
-    const msg = document.getElementById("feed-msg");
-    const fd = new FormData();
-    const installer = form.installer?.files?.[0];
-    const latestYml = form.latestYml?.files?.[0];
-    const blockmap = form.blockmap?.files?.[0];
-    if (!installer || !latestYml) {
-      msg.textContent = "Installer and latest.yml are required.";
+  const openModal = (opener, { help, ...opts }) => {
+    const modal = openAdminModal(opts);
+    modal.classList.add("rel-modal");
+    modal.returnFocus = opener;
+    if (help) {
+      const head = modal.querySelector("#admin-modal-title");
+      const wrap = document.createElement("div");
+      wrap.className = "rel-title rel-modal-title";
+      head.replaceWith(wrap);
+      wrap.append(head);
+      wrap.insertAdjacentHTML("beforeend", infoTipHtml(`Help: ${opts.title}`, help));
+    }
+    return modal;
+  };
+
+  const field = (id, label, control, { help = "", wide = false } = {}) => `
+    <div class="field${wide ? " span-2" : ""}">
+      <div class="rel-title">
+        <label class="field-label" for="${id}">${label}</label>
+        ${help ? infoTipHtml(`About ${label}`, help) : ""}
+      </div>
+      ${control}
+    </div>`;
+  const latestCheck = `<span class="rel-title rel-latest-check">
+      <label class="field-check-control"><input name="isLatest" type="checkbox" checked />
+        <span class="field-check-caption">Mark as latest on the store</span></label>
+      ${infoTipHtml("About marking as latest", RELEASE_HELP.latest)}
+    </span>`;
+  const actions = (msgId, buttonHtml) => `
+    <div class="panel-actions">${buttonHtml}<p id="${msgId}" class="muted small rel-msg" role="status"></p></div>`;
+  const detail = (label, html, wide = false) =>
+    `<div class="${wide ? "rel-detail-wide" : ""}"><span class="field-label">${label}</span>${html}</div>`;
+
+  /** One request at a time; the modal stays open until it settles. */
+  const runBusy = async (modal, btn, msg, busyText, request) => {
+    if (modal.dataset.busy === "1") return;
+    const setBusy = (on) => {
+      modal.dataset.busy = on ? "1" : "0";
+      btn.disabled = on;
+      modal.querySelector("[data-admin-modal-close]").disabled = on;
+    };
+    setBusy(true);
+    msg.classList.remove("error");
+    msg.textContent = busyText;
+    let done;
+    try {
+      done = await request();
+    } catch (err) {
+      setBusy(false);
+      msg.classList.add("error");
+      msg.textContent = err.message || "Request failed";
       return;
     }
-    fd.append("installer", installer);
-    fd.append("latestYml", latestYml);
-    if (blockmap) fd.append("blockmap", blockmap);
-    const version = String(form.version?.value || "").trim();
-    if (version) fd.append("version", version);
-    const notes = String(form.releaseNotes?.value || "").trim();
-    if (notes) fd.append("releaseNotes", notes);
-    fd.append("isLatest", form.isLatest?.checked ? "true" : "false");
-    msg.textContent = "Uploading…";
-    try {
-      const res = await apiUpload("/releases/publish-feed", fd);
-      msg.textContent = `Published v${res?.release?.version || "?"} → ${res?.feedUrl || feedUrl}`;
-      await renderReleases();
-    } catch (err) {
-      msg.textContent = err.message || "Upload failed";
-    }
+    setBusy(false);
+    await renderReleases(done);
+    document.getElementById("rel-publish-open")?.focus({ preventScroll: true });
+  };
+
+  const feedBtn = document.getElementById("rel-feed-open");
+  feedBtn.addEventListener("click", () => {
+    openModal(feedBtn, {
+      title: "Update feed",
+      help: RELEASE_HELP.feed,
+      bodyHtml: `
+        <div class="admin-detail-grid">
+          ${detail("Status", feedPill)}
+          ${detail("Version", `<strong>${feedReady ? `v${escapeHtml(feed.latestYmlVersion || "?")}` : "—"}</strong>`)}
+          ${detail("Feed URL", `<p class="small"><code>${escapeHtml(feedUrl)}</code></p>`, true)}
+          ${detail(
+            `Files on the server (${feedFiles.length})`,
+            feedFiles.length
+              ? `<ul class="rel-files small">${feedFiles.map((f) => `<li><code>${escapeHtml(f)}</code></li>`).join("")}</ul>`
+              : `<p class="muted small">${feed ? "No files yet." : "Could not read the feed status."}</p>`,
+            true
+          )}
+        </div>
+        <div class="panel-actions"><button type="button" data-rel-publish>Publish update</button></div>`,
+    })
+      .querySelector("[data-rel-publish]")
+      .addEventListener("click", () => openPublish(feedBtn));
   });
 
-  document.getElementById("create-release").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const fd = new FormData(e.target);
-    const msg = document.getElementById("release-msg");
-    try {
-      await api("/releases", {
-        method: "POST",
-        body: JSON.stringify({
-          version: String(fd.get("version") || "").trim(),
-          fileName: String(fd.get("fileName") || "").trim(),
-          downloadUrl: String(fd.get("downloadUrl") || "").trim(),
-          sha256: String(fd.get("sha256") || "").trim() || undefined,
-          releaseNotes: String(fd.get("releaseNotes") || "").trim() || undefined,
-          platform: "win",
-          isLatest: fd.get("isLatest") === "on",
-        }),
+  const openPublish = (opener) => {
+    const modal = openModal(opener, {
+      title: "Publish update",
+      subtitle: "Upload a Windows build so installed apps update themselves.",
+      help: RELEASE_HELP.publish,
+      wide: true,
+      bodyHtml: `<form id="publish-feed" class="stack">
+        <div class="form-grid form-grid-2">
+          ${field("rel-installer", "Installer (.exe)", '<input id="rel-installer" name="installer" type="file" accept=".exe" required />')}
+          ${field("rel-yml", "latest.yml", '<input id="rel-yml" name="latestYml" type="file" accept=".yml,.yaml" required />')}
+          ${field("rel-blockmap", "Blockmap (optional)", '<input id="rel-blockmap" name="blockmap" type="file" accept=".blockmap" />', { help: RELEASE_HELP.blockmap })}
+          ${field("rel-version", "Version override", '<input id="rel-version" name="version" placeholder="From latest.yml if empty" autocomplete="off" />', { help: RELEASE_HELP.version })}
+          ${field("rel-notes", "Release notes", '<textarea id="rel-notes" name="releaseNotes" rows="3"></textarea>', { wide: true })}
+        </div>
+        ${actions("feed-msg", `<button type="submit">Upload &amp; publish feed</button>${latestCheck}`)}
+      </form>`,
+    });
+    modal.querySelector("#rel-installer").focus();
+    const form = modal.querySelector("#publish-feed");
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const msg = modal.querySelector("#feed-msg");
+      const f = form.elements;
+      const installer = f.installer.files?.[0];
+      const latestYml = f.latestYml.files?.[0];
+      const blockmap = f.blockmap.files?.[0];
+      if (!installer || !latestYml) {
+        msg.classList.add("error");
+        msg.textContent = "Installer and latest.yml are required.";
+        return;
+      }
+      const fd = new FormData();
+      fd.append("installer", installer);
+      fd.append("latestYml", latestYml);
+      if (blockmap) fd.append("blockmap", blockmap);
+      const version = f.version.value.trim();
+      if (version) fd.append("version", version);
+      const notes = f.releaseNotes.value.trim();
+      if (notes) fd.append("releaseNotes", notes);
+      fd.append("isLatest", f.isLatest.checked ? "true" : "false");
+      void runBusy(modal, form.querySelector('[type="submit"]'), msg, "Uploading… keep this window open.", async () => {
+        const res = await apiUpload("/releases/publish-feed", fd);
+        return `Published v${res?.release?.version || "?"} to ${res?.feedUrl || feedUrl}`;
       });
-      msg.textContent = "Release published.";
-      await renderReleases();
-    } catch (err) {
-      msg.textContent = err.message;
-    }
+    });
+  };
+  const publishBtn = document.getElementById("rel-publish-open");
+  publishBtn.addEventListener("click", () => openPublish(publishBtn));
+
+  const registerBtn = document.getElementById("rel-register-open");
+  registerBtn.addEventListener("click", () => {
+    const modal = openModal(registerBtn, {
+      title: "Register URL",
+      subtitle: "List an installer that is already hosted elsewhere.",
+      help: RELEASE_HELP.register,
+      wide: true,
+      bodyHtml: `<form id="create-release" class="stack">
+        <div class="form-grid form-grid-2">
+          ${field("reg-version", "Version", '<input id="reg-version" name="version" required placeholder="0.1.0" autocomplete="off" />')}
+          ${field("reg-file", "File name", '<input id="reg-file" name="fileName" required placeholder="ClinicalOS-Setup-0.1.0.exe" autocomplete="off" />')}
+          ${field("reg-url", "Download URL", '<input id="reg-url" name="downloadUrl" required placeholder="https://…/ClinicalOS-Setup.exe" autocomplete="off" />', { wide: true })}
+          ${field("reg-sha", "SHA-256 (optional)", '<input id="reg-sha" name="sha256" placeholder="Hex digest" autocomplete="off" />', { help: RELEASE_HELP.sha, wide: true })}
+          ${field("reg-notes", "Release notes", '<textarea id="reg-notes" name="releaseNotes" rows="3"></textarea>', { wide: true })}
+        </div>
+        ${actions("release-msg", `<button type="submit">Publish release</button>${latestCheck}`)}
+      </form>`,
+    });
+    modal.querySelector("#reg-version").focus();
+    const form = modal.querySelector("#create-release");
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const fd = new FormData(form);
+      const text = (k) => String(fd.get(k) || "").trim();
+      const version = text("version");
+      void runBusy(modal, form.querySelector('[type="submit"]'), modal.querySelector("#release-msg"), "Publishing…", async () => {
+        await api("/releases", {
+          method: "POST",
+          body: JSON.stringify({
+            version,
+            fileName: text("fileName"),
+            downloadUrl: text("downloadUrl"),
+            sha256: text("sha256") || undefined,
+            releaseNotes: text("releaseNotes") || undefined,
+            platform: "win",
+            isLatest: fd.get("isLatest") === "on",
+          }),
+        });
+        return `Registered v${version}.`;
+      });
+    });
   });
 
-  el.querySelectorAll(".rel-latest").forEach((btn) => {
+  el.querySelectorAll(".rel-make-latest").forEach((btn) => {
     btn.addEventListener("click", async () => {
-      const id = btn.closest(".release-card").dataset.relId;
+      const id = btn.dataset.relId;
+      const row = rows.find((item) => item.id === id);
+      if (!row) return;
+      if (!window.confirm(`Offer v${row.version} as the store download?`)) return;
+      btn.disabled = true;
       try {
         await api(`/releases/${id}`, {
           method: "PATCH",
           body: JSON.stringify({ isLatest: true }),
         });
-        await renderReleases();
+        await renderReleases(`v${row.version} is now the store download.`);
       } catch (err) {
-        alert(err.message);
+        btn.disabled = false;
+        const notice = document.getElementById("rel-notice");
+        if (notice) {
+          notice.hidden = false;
+          notice.textContent = err.message || "Could not update the store download.";
+        }
       }
+    });
+  });
+
+  el.querySelectorAll(".rel-open").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const r = rows.find((row) => row.id === btn.closest(".rel-tile").dataset.relId);
+      if (!r) return;
+      const missing = missingFromFeed(r);
+      const modal = openModal(btn, {
+        title: `Release v${r.version}`,
+        bodyHtml: `
+          <div class="admin-detail-grid">
+            ${detail("Status", `<span class="plan-tile-top">${r.isLatest ? latestPill : '<span class="pill">Listed</span>'}${missing ? missingPill : ""}</span>`)}
+            ${detail("Published", `<p class="small">${escapeHtml(dateText(r.publishedAt, true))}</p>`)}
+            ${detail("File name", `<p class="small">${escapeHtml(r.fileName || "—")}${missing ? '<br /><span class="muted">This file is no longer on the update feed.</span>' : ""}</p>`, true)}
+            ${detail("Download URL", `<p class="small">${linkHtml(r.downloadUrl)}</p>`, true)}
+            ${detail("SHA-256", r.sha256 ? `<p class="small"><code>${escapeHtml(r.sha256)}</code></p>` : '<p class="muted small">Not recorded</p>', true)}
+            ${detail("Release notes", `<p class="small rel-notes${r.releaseNotes ? "" : " muted"}">${escapeHtml(r.releaseNotes || "No release notes.")}</p>`, true)}
+          </div>
+          ${
+            r.isLatest
+              ? ""
+              : actions(
+                  "rel-modal-msg",
+                  `<span class="rel-title"><button type="button" class="rel-latest">Make latest</button>${infoTipHtml("About Make latest", RELEASE_HELP.makeLatest)}</span>`
+                )
+          }`,
+      });
+      const makeLatest = modal.querySelector(".rel-latest");
+      makeLatest?.addEventListener("click", () => {
+        void runBusy(modal, makeLatest, modal.querySelector("#rel-modal-msg"), "Updating…", async () => {
+          await api(`/releases/${r.id}`, {
+            method: "PATCH",
+            body: JSON.stringify({ isLatest: true }),
+          });
+          return `v${r.version} is now marked as latest.`;
+        });
+      });
     });
   });
 }
@@ -1381,8 +1889,9 @@ function asPage(data, fallbackTake = 25) {
 const usersUi = { q: "", role: "", status: "all", page: 1, take: 25 };
 const chambersUi = { q: "", page: 1, take: 25 };
 const medicinesUi = { q: "", filter: "all", page: 1, take: 25 };
-const otpUi = { q: "", page: 1, take: 25 };
-const auditUi = { page: 1, take: 25 };
+const otpUi = { q: "", status: "active", page: 1, take: 25 };
+const libraryUi = { q: "", kind: "", published: "all" };
+const auditUi = { q: "", page: 1, take: 25 };
 const syncUi = { filter: "open", page: 1, take: 25 };
 
 function pagerHtml({ page, pageCount, total, take, idPrefix }) {
@@ -1716,12 +2225,16 @@ function mountDoctorSearchPick(root, opts) {
     }
     list.innerHTML = available
       .slice(0, 20)
-      .map(
-        (d) =>
-          `<li role="option" tabindex="-1" data-id="${escHtml(d.id)}" data-name="${escHtml(
-            labelOf(d)
-          )}">${escHtml(labelOf(d))}</li>`
-      )
+      .map((d) => {
+        const taken = opts.takenBy?.(d.id);
+        const note = taken ? `<span class="doc-pick-note">${escHtml(taken.note)}</span>` : "";
+        if (taken?.blocked) {
+          return `<li role="option" aria-disabled="true" class="doc-pick-taken">${escHtml(labelOf(d))}${note}</li>`;
+        }
+        return `<li role="option" tabindex="-1" data-id="${escHtml(d.id)}" data-name="${escHtml(
+          labelOf(d)
+        )}">${escHtml(labelOf(d))}${note}</li>`;
+      })
       .join("");
     list.hidden = false;
     showAnchoredList(input, list, 220);
@@ -1806,6 +2319,7 @@ function mountDoctorSearchPick(root, opts) {
     }
   });
   list?.addEventListener("mousedown", (e) => {
+    if (e.target.closest(".doc-pick-taken")) e.preventDefault();
     const li = e.target.closest("li[data-id]");
     if (!li) return;
     e.preventDefault();
@@ -2038,7 +2552,6 @@ async function renderPharmaBind() {
       <p class="error">${escHtml(err.message || "Could not load Pharma bind")}</p>`;
     return;
   }
-  const spotMode = c.sponsorTargetMode === "selected" ? "selected" : "all";
   const pickCopy = {
     searchPh: t.searchPh || "Search doctors by name…",
     searchHint:
@@ -2051,7 +2564,7 @@ async function renderPharmaBind() {
   };
 
   const emptyRule = () => ({
-    id: "",
+    id: `bind_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
     brand: "",
     generic: "",
     company: "",
@@ -2059,24 +2572,27 @@ async function renderPharmaBind() {
     doctorIds: [],
   });
 
+  const toRule = (r) => ({
+    id: r.id || "",
+    brand: r.brand || "",
+    generic: r.generic || "",
+    company: r.company || "",
+    targetMode: r.targetMode === "selected" ? "selected" : "all",
+    doctorIds: [...(r.doctorIds || [])],
+  });
+  const toPayload = (r) => {
+    const { id, ...rest } = toRule(r);
+    return { ...(id ? { id } : {}), ...rest };
+  };
+
   /** @type {Array<{id:string,brand:string,generic:string,company:string,targetMode:string,doctorIds:string[]}>} */
-  let draftRules =
-    Array.isArray(c.pharmaBindRules) && c.pharmaBindRules.length
-      ? c.pharmaBindRules.map((r) => ({
-          id: r.id || "",
-          brand: r.brand || "",
-          generic: r.generic || "",
-          company: r.company || "",
-          targetMode: r.targetMode === "selected" ? "selected" : "all",
-          doctorIds: [...(r.doctorIds || [])],
-        }))
-      : [emptyRule()];
+  let rules = Array.isArray(c.pharmaBindRules) ? c.pharmaBindRules.map(toRule) : [];
 
   /** Pre-resolve only already-selected doctors (never dump the full clinic). */
   const seedIds = [
     ...new Set([
-      ...draftRules.flatMap((r) => r.doctorIds || []),
-      ...(c.sponsorDoctorIds || []),
+      ...rules.flatMap((r) => r.doctorIds || []),
+      ...spotlightsOf(c).flatMap((s) => s.doctorIds),
     ]),
   ];
   let doctorById = new Map();
@@ -2087,248 +2603,113 @@ async function renderPharmaBind() {
     doctorById = new Map();
   }
 
-  /** @type {Array<{brand:{value:string,setValue:Function,isPicked:Function},generic:{value:string,setValue:Function,isPicked:Function},company:{value:string,setValue:Function,isPicked:Function}}>} */
-  let ruleCombos = [];
-  let bindSaveTimer = 0;
-  let bindSaveSeq = 0;
-  let lastBindSaveKey = "";
+  const bindHint = t.autoSaveHint || "Changes save automatically — doctor web and desktop pick them up within a few seconds.";
+  const editLabel = t.edit || "Edit";
+  const doneLabel = t.done || "Done";
+  const closeLabel = t.close || "Close";
 
-  const bindMsg = () => document.getElementById("pharma-bind-msg");
+  const targetSelectHtml = (attr, mode) => `<select ${attr}>
+      <option value="all" ${mode === "all" ? "selected" : ""}>${escHtml(t.targetAll)}</option>
+      <option value="selected" ${mode === "selected" ? "selected" : ""}>${escHtml(t.targetSelected)}</option>
+    </select>`;
 
-  const collectCompleteBindRules = () => {
-    const cards = [...form.querySelectorAll(".bind-rule")];
-    /** @type {Array<{id?:string,brand:string,generic:string,company:string,targetMode:string,doctorIds:string[]}>} */
-    const rulesPayload = [];
-    for (let i = 0; i < cards.length; i++) {
-      const card = cards[i];
-      const combos = ruleCombos[i];
-      if (!combos) continue;
-      const brand = combos.brand.value;
-      const generic = combos.generic.value;
-      const company = combos.company.value;
-      if (!brand && !generic && !company) continue;
-      if (!combos.brand.isPicked() || !combos.generic.isPicked()) {
-        return { error: t.pickRequired, rules: null };
-      }
-      if (company && !combos.company.isPicked()) {
-        return { error: t.pickRequired, rules: null };
-      }
-      const modeSel = card.querySelector("[data-rule-target]");
-      const targetMode = modeSel?.value === "selected" ? "selected" : "all";
-      const doctorIds = [...card.querySelectorAll(`input[name="doctorIds_${i}"]`)].map((inp) =>
-        String(inp.value)
-      );
-      if (targetMode === "selected" && !doctorIds.length) {
-        return {
-          error: t.needDoctors || "Select at least one doctor, or choose All doctors.",
-          rules: null,
-        };
-      }
-      const idVal = String(card.querySelector("[data-rule-id]")?.value || "").trim();
-      rulesPayload.push({
-        ...(idVal ? { id: idVal } : {}),
-        brand,
-        generic,
-        company,
-        targetMode,
-        doctorIds,
-      });
-    }
-    return { error: "", rules: rulesPayload };
-  };
-
-  const persistBinds = async () => {
-    const msg = bindMsg();
-    const enabled = form.querySelector('input[name="pharmaBindEnabled"]')?.checked === true;
-    const collected = collectCompleteBindRules();
-    if (collected.error) {
-      if (msg) msg.textContent = collected.error;
-      return;
-    }
-    const rulesPayload = collected.rules || [];
-    if (enabled && !rulesPayload.length) {
-      if (msg) msg.textContent = t.needProduct || "Add at least one product, or turn off product binds.";
-      return;
-    }
-    const saveKey = JSON.stringify({ enabled, rules: rulesPayload });
-    if (saveKey === lastBindSaveKey) return;
-    const seq = ++bindSaveSeq;
-    if (msg) msg.textContent = t.saving || "Saving…";
-    try {
-      const saved = await api("/org/controls", {
-        method: "PUT",
-        body: JSON.stringify({
-          pharmaBindEnabled: enabled,
-          pharmaBindRules: rulesPayload,
-        }),
-      });
-      if (seq !== bindSaveSeq) return;
-      lastBindSaveKey = saveKey;
-      c.pharmaBindEnabled = enabled;
-      c.pharmaBindRules = saved?.pharmaBindRules || rulesPayload;
-      if (msg) {
-        msg.textContent =
-          t.savedLive ||
-          "Saved — doctor web and desktop apply this bind on the next search, without a refresh.";
-      }
-    } catch (err) {
-      if (seq !== bindSaveSeq) return;
-      if (msg) msg.textContent = err.message || "Save failed";
-    }
-  };
-
-  const scheduleBindSave = () => {
-    window.clearTimeout(bindSaveTimer);
-    bindSaveTimer = window.setTimeout(() => void persistBinds(), 280);
-  };
-
-  const ruleCardHtml = (rule, index) => {
-    const mode = rule.targetMode === "selected" ? "selected" : "all";
-    const previewLine = t.previewLine
-      .replace("{q}", rule.generic || rule.brand || "omeprazole")
-      .replace("{brand}", rule.brand || "Seclo");
-    return `
-      <article class="bind-rule" data-rule-index="${index}">
-        <input type="hidden" data-rule-id value="${escHtml(rule.id)}" />
-        <div class="bind-rule-row">
-          <div class="bind-rule-cell">
-            ${catalogComboHtml("brand", `brand_${index}`, rule.brand, t.brandPh)}
+  /** Stays inside its <form>, so fields and dirty tracking keep working while it is hidden. */
+  const bindModalHtml = (id, title, subtitle, bodyHtml, footHtml = "", statusHtml = "") => `
+    <div id="${id}" class="admin-modal bind-modal" role="dialog" aria-modal="true" aria-labelledby="${id}-title" hidden>
+      <div class="admin-modal-sheet is-wide" tabindex="-1">
+        <header class="admin-modal-head">
+          <div>
+            <h3 id="${id}-title">${escHtml(title)}</h3>
+            ${subtitle ? `<p class="muted small">${escHtml(subtitle)}</p>` : ""}
           </div>
-          <div class="bind-rule-cell">
-            ${catalogComboHtml("generic", `generic_${index}`, rule.generic, t.genericPh)}
-          </div>
-          <div class="bind-rule-cell">
-            ${catalogComboHtml("company", `company_${index}`, rule.company, t.companyPh)}
-          </div>
-          <div class="bind-rule-cell bind-rule-target">
-            <select data-rule-target aria-label="${escHtml(t.target)}">
-              <option value="all" ${mode === "all" ? "selected" : ""}>${escHtml(t.targetAll)}</option>
-              <option value="selected" ${mode === "selected" ? "selected" : ""}>${escHtml(t.targetSelected)}</option>
-            </select>
-          </div>
-          <div class="bind-rule-cell bind-rule-actions">
-            <button type="button" class="bind-rule-remove" data-remove-rule aria-label="${escHtml(
-              t.removeRule
-            )}" title="${escHtml(t.removeRule)}" ${
-              draftRules.length <= 1 ? "disabled" : ""
-            }>×</button>
-          </div>
-        </div>
-        <p class="bind-rule-preview muted small" data-rule-preview>${escHtml(previewLine)}</p>
-        <p class="bind-rule-count" data-rule-count></p>
-        <div class="bind-doctors bind-doctors-compact" data-rule-doctors style="${
-          mode === "selected" ? "" : "display:none"
-        }">
-          <span class="field-label">${escHtml(t.doctors)}</span>
-          <p class="muted small bind-doctors-hint">${escHtml(
-            t.doctorsHint || pickCopy.searchHint
-          )}</p>
-          ${doctorSearchPickHtml(`doctorIds_${index}`, t.noDoctors, pickCopy)}
-        </div>
-      </article>`;
-  };
+          <button type="button" class="ghost" data-bind-close>${escHtml(closeLabel)}</button>
+        </header>
+        <div class="bind-modal-body">${bodyHtml}</div>
+        <footer class="bind-modal-foot">
+          ${footHtml}
+          ${statusHtml}
+          <button type="button" data-bind-close>${escHtml(doneLabel)}</button>
+        </footer>
+      </div>
+    </div>`;
 
   el.innerHTML = `
     <section class="bind-hero">
-      <p class="bind-kicker">${escHtml(t.kicker)}</p>
-      <h2>${escHtml(t.title)}</h2>
+      <div class="bind-hero-title">
+        <h2>${escHtml(t.title)}</h2>
+        <p class="bind-kicker">${escHtml(t.kicker)}</p>
+      </div>
       <p class="bind-lede">${escHtml(t.lede)}</p>
     </section>
     <form id="pharma-bind-form" class="bind-shell">
       <div class="bind-panel">
-        <div class="bind-step-row">
-          <div class="bind-step">${escHtml(t.stepProduct)}</div>
-          <div class="bind-info">
-            <button type="button" class="bind-info-btn" id="pharma-catalog-info" aria-expanded="false" aria-controls="pharma-catalog-hint" aria-label="${escHtml(t.catalogHintAria || "Catalog dropdown help")}">i</button>
-            <div id="pharma-catalog-hint" class="bind-info-pop" hidden>${escHtml(t.catalogHint)}</div>
+        <div class="bind-toolbar">
+          <div class="bind-step-row">
+            <div class="bind-step">${escHtml(t.stepProduct)}</div>
+            <div class="bind-info">
+              <button type="button" class="bind-info-btn" id="pharma-catalog-info" aria-expanded="false" aria-controls="pharma-catalog-hint" aria-label="${escHtml(t.catalogHintAria || "Catalog dropdown help")}">i</button>
+              <div id="pharma-catalog-hint" class="bind-info-pop" hidden>${escHtml(t.catalogHint)}</div>
+            </div>
           </div>
-        </div>
-        <label class="bind-switch">
-          <input name="pharmaBindEnabled" type="checkbox" ${c.pharmaBindEnabled ? "checked" : ""} />
-          <span>${escHtml(t.enable)}</span>
-        </label>
-        <div class="bind-filter">
-          <label class="field bind-filter-field">
-            <span>${escHtml(t.filterProducts || "Find a product")}</span>
-            <input type="search" id="pharma-bind-filter" maxlength="80" autocomplete="off" spellcheck="false"
-              placeholder="${escHtml(t.filterProductsPh || "Search brand, generic, company, or doctor…")}" />
+          <label class="bind-switch">
+            <input name="pharmaBindEnabled" type="checkbox" ${c.pharmaBindEnabled ? "checked" : ""} />
+            <span>${escHtml(t.enable)}</span>
           </label>
-          <p class="bind-filter-meta" id="pharma-bind-filter-meta"></p>
+          <input type="search" class="bind-filter-input" id="pharma-bind-filter" maxlength="80" autocomplete="off" spellcheck="false"
+            aria-label="${escHtml(t.filterProducts || "Find a product")}"
+            placeholder="${escHtml(t.filterProductsPh || "Search brand, generic, company, or doctor…")}" />
+          <button type="button" id="pharma-add-rule">+ ${escHtml(t.addRule)}</button>
         </div>
-        <div class="bind-table" role="table" aria-label="${escHtml(t.stepProduct)}">
-          <div class="bind-table-head" role="row">
-            <span>${escHtml(t.colBrand || "Brand")}</span>
-            <span>${escHtml(t.colGeneric || "Generic")}</span>
-            <span>${escHtml(t.colCompany || "Company")}</span>
-            <span>${escHtml(t.colDoctors || "Doctors")}</span>
-            <span class="bind-table-head-action" aria-hidden="true"></span>
-          </div>
-          <div id="pharma-bind-rules" class="bind-rules"></div>
-          <p class="bind-filter-empty" id="pharma-bind-filter-empty" hidden>${escHtml(
-            t.filterProductsEmpty || "No products match this search."
-          )}</p>
-        </div>
-        <button type="button" class="bind-add-rule" id="pharma-add-rule">${escHtml(t.addRule)}</button>
-        <footer class="bind-footer bind-footer-inpanel">
-          <span id="pharma-bind-msg" class="muted small">${escHtml(
-            t.autoSaveHint || "Changes save automatically — doctor web and desktop pick them up within a few seconds."
-          )}</span>
+        <div id="pharma-bind-rules" class="bind-card-grid" role="list" aria-label="${escHtml(t.stepProduct)}"></div>
+        <p class="bind-filter-empty" id="pharma-bind-filter-empty" hidden></p>
+        <footer class="bind-footer">
+          <span id="pharma-bind-msg" class="bind-msg" role="status">${escHtml(bindHint)}</span>
+          <span class="bind-filter-meta" id="pharma-bind-filter-meta"></span>
         </footer>
       </div>
+      ${bindModalHtml(
+        "pharma-rule-modal",
+        "",
+        "",
+        "",
+        `<button type="button" class="bind-remove-btn" data-remove-rule>${escHtml(t.removeRule)}</button>`,
+        `<span class="bind-msg" data-rule-msg role="status"></span>`
+      )}
     </form>
 
-    <form id="pharma-spotlight-form" class="bind-shell" style="margin-top:18px">
-      <div class="bind-panel bind-panel-spotlight">
-        <div class="bind-step">${escHtml(t.stepSpotlight)}</div>
-        <p class="bind-spotlight-lede">${escHtml(t.spotlightLede)}</p>
-        <label class="bind-switch">
-          <input name="sponsorEnabled" type="checkbox" ${c.sponsorEnabled ? "checked" : ""} />
-          <span>${escHtml(t.spotlightEnable)}</span>
-        </label>
-        <div class="bind-filter">
-          <label class="field bind-filter-field">
-            <span>${escHtml(t.filterSpotlight || "Find spotlight assignment")}</span>
-            <input type="search" id="pharma-spotlight-filter" maxlength="80" autocomplete="off" spellcheck="false"
-              placeholder="${escHtml(t.filterSpotlightPh || "Search ad title, caption, or doctor…")}" />
-          </label>
-          <p class="bind-filter-meta" id="pharma-spotlight-filter-meta"></p>
-        </div>
-        <p class="bind-filter-empty" id="pharma-spotlight-filter-empty" hidden>${escHtml(
-          t.filterSpotlightEmpty || "No spotlight matches this search."
-        )}</p>
-        <div class="bind-scroll bind-scroll-spotlight bind-spotlight-body">
-          <div class="bind-fields bind-fields-2">
-            <label class="field"><span>Ad title</span>
-              <input name="sponsorTitle" maxlength="120" value="${escHtml(c.sponsorTitle || "")}" placeholder="Seclo 20 mg" />
-            </label>
-            <label class="field"><span>Caption</span>
-              <input name="sponsorCaption" maxlength="200" value="${escHtml(c.sponsorCaption || "")}" />
-            </label>
-            <label class="field"><span>${escHtml(t.target)}</span>
-              <select name="sponsorTargetMode" id="spotlight-target-mode">
-                <option value="all" ${spotMode === "all" ? "selected" : ""}>${escHtml(t.targetAll)}</option>
-                <option value="selected" ${spotMode === "selected" ? "selected" : ""}>${escHtml(t.targetSelected)}</option>
-              </select>
-            </label>
-          </div>
-          ${spotlightImageFieldHtml(t, c.sponsorImageUrl || "")}
-          <div id="spotlight-doctors" class="bind-doctors" style="${spotMode === "selected" ? "" : "display:none"}">
-            <span class="field-label">${escHtml(t.doctors || "Doctors who see the ad")}</span>
-            <p class="bind-rule-count" id="spotlight-doctor-count"></p>
-            <p class="muted small bind-doctors-hint">${escHtml(pickCopy.searchHint)}</p>
-            ${doctorSearchPickHtml("sponsorDoctorIds", t.noDoctors, pickCopy)}
-          </div>
-        </div>
-        <footer class="bind-footer bind-footer-inpanel">
-          <span id="pharma-spotlight-msg" class="muted small">${escHtml(
-            t.spotlightAutoSaveHint || "Spotlight changes save automatically for the selected doctors."
-          )}</span>
-        </footer>
-      </div>
-    </form>`;
+    ${spotlightSectionHtml({ t, escHtml, infoTipHtml, bindModalHtml }, c)}`;
 
   const form = document.getElementById("pharma-bind-form");
   const rulesHost = document.getElementById("pharma-bind-rules");
+  const ruleModal = document.getElementById("pharma-rule-modal");
+  const spotForm = document.getElementById("pharma-spotlight-form");
+  const spotModal = document.getElementById("pharma-spotlight-modal");
+
+  const setMsg = (nodes, text, isError = false) => {
+    nodes.forEach((node) => {
+      if (!node) return;
+      node.textContent = text;
+      node.classList.toggle("is-error", isError);
+    });
+  };
+  const bindMsg = (text, isError) =>
+    setMsg([form.querySelector("#pharma-bind-msg"), ruleModal.querySelector("[data-rule-msg]")], text, isError);
+
+  // Saves run one after another, so a slower earlier request cannot overwrite a later one.
+  let saveChain = Promise.resolve();
+  let pendingSaves = 0;
+  const markPending = (delta) => {
+    pendingSaves = Math.max(0, pendingSaves + delta);
+    el.dataset.bindSaving = pendingSaves ? "1" : "0";
+  };
+  const queueSave = (run) => {
+    markPending(1);
+    const next = saveChain.then(run);
+    saveChain = next.catch(() => undefined).finally(() => markPending(-1));
+    return next;
+  };
+  el.dataset.bindSaving = "0";
+
   const catalogInfoBtn = document.getElementById("pharma-catalog-info");
   const catalogInfoPop = document.getElementById("pharma-catalog-hint");
   catalogInfoBtn?.addEventListener("click", (e) => {
@@ -2350,8 +2731,115 @@ async function renderPharmaBind() {
     });
   }
 
+  /* ---------- Modal open / close ---------- */
+  let openModal = null;
+  let modalOpener = null;
+  let modalClosed = null;
+  const openListSelector = ".combo-list:not([hidden]), .doc-pick-list:not([hidden]), [data-doc-assigned]:not([hidden])";
+
+  const hideModalLists = (modal) => {
+    modal.querySelectorAll(openListSelector).forEach((list) => {
+      list.hidden = true;
+      clearAnchoredList(list);
+      list.closest(".combo")?.classList.remove("is-open");
+      list.closest(".doc-pick")?.querySelector("[data-doc-toggle]")?.setAttribute("aria-expanded", "false");
+    });
+  };
+
+  const closeModal = () => {
+    if (!openModal) return;
+    const modal = openModal;
+    const opener = modalOpener;
+    const after = modalClosed;
+    openModal = null;
+    modalOpener = null;
+    modalClosed = null;
+    document.removeEventListener("keydown", onModalKey, true);
+    hideModalLists(modal);
+    modal.hidden = true;
+    after?.();
+    const target = typeof opener === "function" ? opener() : opener;
+    target?.focus?.({ preventScroll: true });
+  };
+
+  function onModalKey(e) {
+    if (!openModal?.isConnected) {
+      document.removeEventListener("keydown", onModalKey, true);
+      return;
+    }
+    // The folder picker and its own Escape handling sit above this modal.
+    if (document.getElementById("spotlight-folder-modal")) return;
+    if (e.key === "Escape") {
+      if (openModal.querySelector(openListSelector)) {
+        const ownLists = e.target.matches?.("input") &&
+          e.target.closest(".combo, .doc-pick")?.querySelector(openListSelector);
+        if (ownLists) return; // the field closes its own list
+        e.preventDefault();
+        hideModalLists(openModal);
+        return;
+      }
+      e.preventDefault();
+      closeModal();
+      return;
+    }
+    if (e.key === "Tab") {
+      const items = [...openModal.querySelectorAll("button, input, select")].filter(
+        (n) => !n.disabled && n.type !== "hidden" && n.offsetParent !== null
+      );
+      if (!items.length) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      const active = document.activeElement;
+      if (!openModal.contains(active) || (e.shiftKey && (active === first || active.classList.contains("admin-modal-sheet")))) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
+      } else if (!e.shiftKey && active === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
+  }
+
+  const showModal = (modal, opener, after) => {
+    closeModal();
+    openModal = modal;
+    modalOpener = opener;
+    modalClosed = after;
+    modal.hidden = false;
+    // Focus the sheet: focusing a catalog field would open its list at once.
+    modal.querySelector(".admin-modal-sheet")?.focus({ preventScroll: true });
+    document.addEventListener("keydown", onModalKey, true);
+  };
+
+  [ruleModal, spotModal].forEach((modal) => {
+    let downOnBackdrop = false;
+    modal.addEventListener("mousedown", (e) => {
+      downOnBackdrop = e.target === modal;
+    });
+    modal.addEventListener("click", (e) => {
+      if ((e.target === modal && downOnBackdrop) || e.target.closest("[data-bind-close]")) closeModal();
+    });
+  });
+
+  /* ---------- Shared card helpers ---------- */
   const selectedDocs = (ids) =>
     (ids || []).map((id) => doctorById.get(id) || { id, fullName: `Doctor ${String(id).slice(0, 8)}…` });
+
+  const rememberDocs = (docs) => {
+    (docs || []).forEach((d) => {
+      if (d?.id) doctorById.set(d.id, d);
+    });
+  };
+
+  const docName = (d) => String(d.fullName || d.email || d.phone || "").trim();
+  const doctorNames = (ids) => selectedDocs(ids).map(docName);
+
+  const shortNames = (mode, ids) => {
+    if (mode !== "selected" || !ids.length) return "";
+    const names = doctorNames(ids);
+    const extra = names.length - 2;
+    return names.slice(0, 2).join(", ") + (extra > 0 ? ` +${extra}` : "");
+  };
 
   const filterQuery = (id) =>
     String(document.getElementById(id)?.value || "")
@@ -2364,372 +2852,331 @@ async function renderPharmaBind() {
     return (t.assignedN || "Assigned to {n} doctors").replace("{n}", String(count));
   };
 
-  const doctorNamesOn = (root) =>
-    [...(root?.querySelectorAll(".doc-assigned-name") || [])].map((el) => String(el.textContent || "").trim());
-
   const knownDoctorHit = (q) =>
-    [...doctorById.values()].some((d) =>
-      String(d.fullName || d.email || d.phone || "")
-        .toLowerCase()
-        .includes(q)
-    );
+    [...doctorById.values()].some((d) => docName(d).toLowerCase().includes(q));
 
-  const updateRuleCounts = () => {
-    form.querySelectorAll(".bind-rule").forEach((card) => {
-      const mode = card.querySelector("[data-rule-target]")?.value === "selected" ? "selected" : "all";
-      const count = card.querySelectorAll(".doc-assigned-row").length;
-      const el = card.querySelector("[data-rule-count]");
-      if (el) el.textContent = assignedLabel(mode, count);
-    });
-  };
-
-  const applyProductFilter = () => {
-    const q = filterQuery("pharma-bind-filter");
-    const cards = [...form.querySelectorAll(".bind-rule")];
-    let shown = 0;
-    cards.forEach((card, index) => {
-      const combos = ruleCombos[index];
-      const mode = card.querySelector("[data-rule-target]")?.value === "selected" ? "selected" : "all";
-      const hay = [
-        combos?.brand.value,
-        combos?.generic.value,
-        combos?.company.value,
-        card.querySelector("[data-rule-target]")?.selectedOptions?.[0]?.textContent,
-        assignedLabel(mode, card.querySelectorAll(".doc-assigned-row").length),
-        ...doctorNamesOn(card),
-      ]
-        .join(" ")
-        .toLowerCase();
-      const match = !q || hay.includes(q) || (mode === "all" && knownDoctorHit(q));
-      card.classList.toggle("is-filtered-out", !match);
-      if (match) shown += 1;
-    });
-    const meta = document.getElementById("pharma-bind-filter-meta");
-    if (meta) {
-      meta.textContent = (t.filterProductsMeta || "{shown} of {total} products")
-        .replace("{shown}", String(shown))
-        .replace("{total}", String(cards.length));
-    }
-    const empty = document.getElementById("pharma-bind-filter-empty");
-    if (empty) empty.hidden = shown > 0;
-    updateRuleCounts();
-  };
-
-  const applySpotlightFilter = () => {
-    const q = filterQuery("pharma-spotlight-filter");
-    const body = spotFormSafe()?.querySelector(".bind-spotlight-body");
-    const mode = document.getElementById("spotlight-target-mode")?.value === "selected" ? "selected" : "all";
-    const doctorsHost = document.getElementById("spotlight-doctors");
-    const doctorCount = doctorsHost?.querySelectorAll(".doc-assigned-row").length || 0;
-    const countEl = document.getElementById("spotlight-doctor-count");
-    if (countEl) countEl.textContent = assignedLabel(mode, doctorCount);
+  const matches = (q, fields, mode, ids) => {
+    if (!q) return true;
     const hay = [
-      spotFormSafe()?.querySelector('input[name="sponsorTitle"]')?.value,
-      spotFormSafe()?.querySelector('input[name="sponsorCaption"]')?.value,
-      document.getElementById("spotlight-target-mode")?.selectedOptions?.[0]?.textContent,
-      assignedLabel(mode, doctorCount),
-      ...doctorNamesOn(doctorsHost),
+      ...fields,
+      mode === "selected" ? t.targetSelected : t.targetAll,
+      assignedLabel(mode, ids.length),
+      ...(mode === "selected" ? doctorNames(ids) : []),
     ]
       .join(" ")
       .toLowerCase();
-    const match = !q || hay.includes(q) || (mode === "all" && knownDoctorHit(q));
-    body?.classList.toggle("is-filtered-out", !match);
-    const empty = document.getElementById("pharma-spotlight-filter-empty");
-    if (empty) empty.hidden = match;
-    const meta = document.getElementById("pharma-spotlight-filter-meta");
-    if (meta) {
-      meta.textContent = (t.filterSpotlightMeta || "{shown} of {total} spotlight · {doctors}")
-        .replace("{shown}", match ? "1" : "0")
-        .replace("{total}", "1")
-        .replace("{doctors}", assignedLabel(mode, doctorCount));
-    }
+    return hay.includes(q) || (mode === "all" && knownDoctorHit(q));
   };
 
-  const spotFormSafe = () => document.getElementById("pharma-spotlight-form");
+  const previewLine = (r) =>
+    t.previewLine
+      .replace("{q}", r.generic || r.brand || "omeprazole")
+      .replace("{brand}", r.brand || "Seclo");
 
-  const collectDraftFromDom = () => {
-    const cards = [...form.querySelectorAll(".bind-rule")];
-    if (!cards.length) {
-      draftRules = [emptyRule()];
-      return;
-    }
-    draftRules = cards.map((card, i) => {
-      const combos = ruleCombos[i];
-      const modeSel = card.querySelector("[data-rule-target]");
-      const idInp = card.querySelector("[data-rule-id]");
-      return {
-        id: idInp?.value || "",
-        brand: combos?.brand.value || "",
-        generic: combos?.generic.value || "",
-        company: combos?.company.value || "",
-        targetMode: modeSel?.value === "selected" ? "selected" : "all",
-        doctorIds: [...card.querySelectorAll(`input[name="doctorIds_${i}"]`)].map((inp) =>
-          String(inp.value)
-        ),
-      };
+  /* ---------- Products ---------- */
+  const enabledBox = form.querySelector('input[name="pharmaBindEnabled"]');
+  let bindSaveTimer = 0;
+  let lastBindSaveKey = JSON.stringify({ enabled: c.pharmaBindEnabled === true, rules: rules.map(toPayload) });
+
+  const persistBinds = () =>
+    queueSave(async () => {
+      const enabled = enabledBox.checked === true;
+      const payload = rules.map(toPayload);
+      if (enabled && !payload.length) {
+        enabledBox.checked = false;
+        bindMsg(t.needProduct || "Add at least one product, or turn off product binds.", true);
+        return;
+      }
+      const saveKey = JSON.stringify({ enabled, rules: payload });
+      if (saveKey === lastBindSaveKey) return;
+      bindMsg(t.saving || "Saving…");
+      try {
+        const saved = await api("/org/controls", {
+          method: "PUT",
+          body: JSON.stringify({ pharmaBindEnabled: enabled, pharmaBindRules: payload }),
+        });
+        lastBindSaveKey = saveKey;
+        c.pharmaBindEnabled = enabled;
+        c.pharmaBindRules = saved?.pharmaBindRules || payload;
+        bindMsg(
+          t.savedLive || "Saved — doctor web and desktop apply this bind on the next search, without a refresh."
+        );
+      } catch (err) {
+        bindMsg(err.message || "Save failed", true);
+      }
     });
+
+  const cancelBindTimer = () => {
+    if (!bindSaveTimer) return false;
+    window.clearTimeout(bindSaveTimer);
+    bindSaveTimer = 0;
+    markPending(-1);
+    return true;
   };
-
-  const rememberDocs = (docs) => {
-    (docs || []).forEach((d) => {
-      if (d?.id) doctorById.set(d.id, d);
-    });
+  const scheduleBindSave = () => {
+    cancelBindTimer();
+    markPending(1);
+    bindSaveTimer = window.setTimeout(() => {
+      void persistBinds();
+      cancelBindTimer();
+    }, 280);
   };
+  const flushBindSave = () => (cancelBindTimer() ? persistBinds() : saveChain);
 
-  const mountRuleDoctorPicks = () => {
-    form.querySelectorAll(".bind-rule").forEach((card, index) => {
-      const host = card.querySelector("[data-rule-doctors]");
-      if (!host) return;
-      mountDoctorSearchPick(host, {
-        selected: selectedDocs(draftRules[index]?.doctorIds || []),
-        nameAttr: `doctorIds_${index}`,
-        emptyMsg: t.noDoctors,
-        onChange: (docs) => {
-          rememberDocs(docs);
-          applyProductFilter();
-          scheduleBindSave();
-        },
-      });
-    });
-  };
-
-  const mountRuleCombos = () => {
-    ruleCombos = [];
-    form.querySelectorAll(".bind-rule").forEach((card, index) => {
-      const previewEl = card.querySelector("[data-rule-preview]");
-      /** @type {{ value: string, setValue: Function, isPicked: Function }} */
-      let brandCombo;
-      /** @type {{ value: string, setValue: Function, isPicked: Function }} */
-      let genericCombo;
-      /** @type {{ value: string, setValue: Function, isPicked: Function }} */
-      let companyCombo;
-
-      const syncPreview = () => {
-        if (!previewEl) return;
-        const brand = brandCombo?.value || "Seclo";
-        const q = genericCombo?.value || brand;
-        previewEl.textContent = t.previewLine
-          .replace("{q}", q)
-          .replace("{brand}", brand);
-      };
-
-      brandCombo = mountFacetCombo({
-        wrap: card.querySelector('[data-combo="brand"]'),
-        field: "brand",
-        getFilters: () => ({}),
-        initial: draftRules[index]?.brand || "",
-        onPick: () => {
-          genericCombo.setValue("");
-          companyCombo.setValue("");
-          syncPreview();
-          applyProductFilter();
-          scheduleBindSave();
-        },
-      });
-      genericCombo = mountFacetCombo({
-        wrap: card.querySelector('[data-combo="generic"]'),
-        field: "generic",
-        getFilters: () => ({ brand: brandCombo.value }),
-        initial: draftRules[index]?.generic || "",
-        onPick: () => {
-          companyCombo.setValue("");
-          syncPreview();
-          applyProductFilter();
-          scheduleBindSave();
-        },
-      });
-      companyCombo = mountFacetCombo({
-        wrap: card.querySelector('[data-combo="company"]'),
-        field: "company",
-        getFilters: () => ({
-          brand: brandCombo.value,
-          generic: genericCombo.value,
-        }),
-        initial: draftRules[index]?.company || "",
-        onPick: () => {
-          syncPreview();
-          applyProductFilter();
-          scheduleBindSave();
-        },
-      });
-      ruleCombos.push({ brand: brandCombo, generic: genericCombo, company: companyCombo });
-    });
-
-    mountRuleDoctorPicks();
-    form.querySelectorAll("[data-rule-target]").forEach((sel) => {
-      sel.addEventListener("change", () => {
-        const doctorsEl = sel.closest(".bind-rule")?.querySelector("[data-rule-doctors]");
-        if (doctorsEl) {
-          doctorsEl.style.display = sel.value === "selected" ? "" : "none";
-        }
-        applyProductFilter();
-        scheduleBindSave();
-      });
-    });
-    form.querySelectorAll("[data-remove-rule]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        if (draftRules.length <= 1) return;
-        collectDraftFromDom();
-        const idx = Number(btn.closest(".bind-rule")?.dataset.ruleIndex);
-        if (!Number.isFinite(idx)) return;
-        draftRules.splice(idx, 1);
-        if (!draftRules.length) draftRules = [emptyRule()];
-        paintRules();
-        scheduleBindSave();
-      });
-    });
+  const ruleCardHtml = (r, index) => {
+    const title = r.brand || r.generic || (t.ruleLabel || "Product {n}").replace("{n}", String(index + 1));
+    const names = shortNames(r.targetMode, r.doctorIds);
+    return `
+      <article class="bind-card" role="listitem" data-rule-index="${index}">
+        <div class="bind-card-top">
+          <h3 class="bind-card-title" title="${escHtml(title)}">${escHtml(title)}</h3>
+        </div>
+        <p class="bind-card-sub" title="${escHtml(r.generic)}">${escHtml(r.generic || "—")}</p>
+        <p class="bind-card-meta" title="${escHtml(r.company)}">${escHtml(r.company || t.anyCompany || "Any company")}</p>
+        <p class="bind-rule-preview muted" title="${escHtml(previewLine(r))}">${escHtml(previewLine(r))}</p>
+        <div class="bind-card-foot">
+          <div class="bind-card-audience">
+            <p class="bind-rule-count">${escHtml(assignedLabel(r.targetMode, r.doctorIds.length))}</p>
+            ${names ? `<p class="bind-card-meta" title="${escHtml(doctorNames(r.doctorIds).join(", "))}">${escHtml(names)}</p>` : ""}
+          </div>
+          <button type="button" class="secondary bind-card-edit" data-edit-rule aria-label="${escHtml(`${editLabel}: ${title}`)}">${escHtml(editLabel)}</button>
+        </div>
+      </article>`;
   };
 
   const paintRules = () => {
-    rulesHost.innerHTML = draftRules.map((r, i) => ruleCardHtml(r, i)).join("");
-    mountRuleCombos();
-    applyProductFilter();
+    const q = filterQuery("pharma-bind-filter");
+    const cards = rules
+      .map((r, i) => (matches(q, [r.brand, r.generic, r.company], r.targetMode, r.doctorIds) ? ruleCardHtml(r, i) : ""))
+      .filter(Boolean);
+    rulesHost.innerHTML = cards.join("");
+    rulesHost.hidden = !cards.length;
+    rulesHost.classList.toggle("is-off", !enabledBox.checked);
+    const meta = document.getElementById("pharma-bind-filter-meta");
+    if (meta) {
+      meta.textContent = (t.filterProductsMeta || "{shown} of {total} products")
+        .replace("{shown}", String(cards.length))
+        .replace("{total}", String(rules.length));
+    }
+    const empty = document.getElementById("pharma-bind-filter-empty");
+    if (empty) {
+      empty.hidden = cards.length > 0;
+      empty.textContent = rules.length
+        ? t.filterProductsEmpty || "No products match this search."
+        : t.noProducts || "No products yet. Use Add product to pin the first one.";
+    }
   };
 
-  paintRules();
-  document.getElementById("pharma-bind-filter")?.addEventListener("input", () => applyProductFilter());
-  lastBindSaveKey = JSON.stringify({
-    enabled: c.pharmaBindEnabled === true,
-    rules: (c.pharmaBindRules || []).map((r) => ({
-      ...(r.id ? { id: r.id } : {}),
-      brand: r.brand || "",
-      generic: r.generic || "",
-      company: r.company || "",
-      targetMode: r.targetMode === "selected" ? "selected" : "all",
-      doctorIds: [...(r.doctorIds || [])],
-    })),
-  });
+  /** The product open in the modal: `index` is -1 until a new one is complete. */
+  let editing = null;
+  const removeBtn = ruleModal.querySelector("[data-remove-rule]");
+  const ruleTitle = ruleModal.querySelector("#pharma-rule-modal-title");
 
-  form.querySelector('input[name="pharmaBindEnabled"]')?.addEventListener("change", () => {
+  const ruleProblem = (r) => {
+    if (!r.brand || !r.generic) return t.pickRequired;
+    if (r.targetMode === "selected" && !r.doctorIds.length) {
+      return t.needDoctors || "Select at least one doctor, or choose All doctors.";
+    }
+    return "";
+  };
+
+  const resetRemove = () => {
+    removeBtn.dataset.confirm = "";
+    removeBtn.textContent = t.removeRule;
+    removeBtn.hidden = !editing || editing.index < 0;
+  };
+
+  const applyDraft = () => {
+    if (!editing) return;
+    const { draft } = editing;
+    const previewEl = ruleModal.querySelector("[data-rule-preview]");
+    if (previewEl) previewEl.textContent = previewLine(draft);
+    const problem = ruleProblem(draft);
+    editing.problem = problem;
+    if (problem) {
+      bindMsg(problem, true);
+      return;
+    }
+    if (editing.index < 0) {
+      rules.push(toRule(draft));
+      editing.index = rules.length - 1;
+      resetRemove();
+    } else {
+      rules[editing.index] = toRule(draft);
+    }
+    if (ruleModal.querySelector("[data-rule-msg]").classList.contains("is-error")) bindMsg(bindHint);
+    // Picking from a list fires no input event; mark the view edited like typing does.
+    form.dispatchEvent(new Event("input", { bubbles: true }));
+    paintRules();
     scheduleBindSave();
-  });
+  };
 
+  const fieldHtml = (label, inner) => `<div class="field"><span>${escHtml(label)}</span>${inner}</div>`;
+
+  const openRuleModal = (index) => {
+    const opener = () =>
+      rulesHost.querySelector(`[data-rule-index="${index}"] [data-edit-rule]`) ||
+      document.getElementById("pharma-add-rule");
+    const isNew = index < 0;
+    const draft = isNew ? emptyRule() : toRule(rules[index]);
+    editing = { index, draft, problem: "" };
+    ruleTitle.textContent = isNew
+      ? t.addRule
+      : (t.editProduct || "Edit {name}").replace("{name}", draft.brand || draft.generic);
+    resetRemove();
+    setMsg([ruleModal.querySelector("[data-rule-msg]")], bindHint);
+
+    const body = ruleModal.querySelector(".bind-modal-body");
+    body.innerHTML = `
+      <div class="bind-fields bind-fields-2">
+        ${fieldHtml(t.brand, catalogComboHtml("brand", "brand", draft.brand, t.brandPh))}
+        ${fieldHtml(t.generic, catalogComboHtml("generic", "generic", draft.generic, t.genericPh))}
+        ${fieldHtml(t.company, catalogComboHtml("company", "company", draft.company, t.companyPh))}
+        <label class="field"><span>${escHtml(t.target)}</span>${targetSelectHtml("data-rule-target", draft.targetMode)}</label>
+      </div>
+      <p class="bind-modal-preview"><span class="muted">${escHtml(t.preview)}:</span> <strong data-rule-preview>${escHtml(previewLine(draft))}</strong></p>
+      <div class="bind-doctors" data-rule-doctors ${draft.targetMode === "selected" ? "" : "hidden"}>
+        <span class="field-label">${escHtml(t.doctors)}</span>
+        ${doctorSearchPickHtml("ruleDoctorIds", t.noDoctors, { ...pickCopy, searchHint: t.doctorsHint || pickCopy.searchHint })}
+      </div>`;
+    body.querySelector('[name="brand"]').setAttribute("aria-label", t.brand);
+    body.querySelector('[name="generic"]').setAttribute("aria-label", t.generic);
+    body.querySelector('[name="company"]').setAttribute("aria-label", t.company);
+
+    const brandCombo = mountFacetCombo({
+      wrap: body.querySelector('[data-combo="brand"]'),
+      field: "brand",
+      getFilters: () => ({}),
+      initial: draft.brand,
+      onPick: (v) => {
+        if (v === draft.brand && draft.generic) return;
+        draft.brand = v;
+        draft.generic = "";
+        draft.company = "";
+        genericCombo.setValue("");
+        companyCombo.setValue("");
+        applyDraft();
+      },
+    });
+    const genericCombo = mountFacetCombo({
+      wrap: body.querySelector('[data-combo="generic"]'),
+      field: "generic",
+      getFilters: () => ({ brand: brandCombo.value }),
+      initial: draft.generic,
+      onPick: (v) => {
+        if (v === draft.generic) return;
+        draft.generic = v;
+        draft.company = "";
+        companyCombo.setValue("");
+        applyDraft();
+      },
+    });
+    const companyCombo = mountFacetCombo({
+      wrap: body.querySelector('[data-combo="company"]'),
+      field: "company",
+      getFilters: () => ({ brand: brandCombo.value, generic: genericCombo.value }),
+      initial: draft.company,
+      onPick: (v) => {
+        if (v === draft.company) return;
+        draft.company = v;
+        applyDraft();
+      },
+    });
+
+    const doctorsEl = body.querySelector("[data-rule-doctors]");
+    mountDoctorSearchPick(doctorsEl, {
+      selected: selectedDocs(draft.doctorIds),
+      nameAttr: "ruleDoctorIds",
+      emptyMsg: t.noDoctors,
+      onChange: (docs) => {
+        rememberDocs(docs);
+        draft.doctorIds = docs.map((d) => d.id);
+        applyDraft();
+      },
+    });
+    body.querySelector("[data-rule-target]").addEventListener("change", (e) => {
+      draft.targetMode = e.target.value === "selected" ? "selected" : "all";
+      doctorsEl.hidden = draft.targetMode !== "selected";
+      applyDraft();
+    });
+
+    showModal(ruleModal, opener, async () => {
+      const was = editing;
+      editing = null;
+      index = was.index;
+      body.innerHTML = "";
+      await flushBindSave();
+      // A failed autosave is retried when the editor closes.
+      await persistBinds();
+      if (was.problem) {
+        bindMsg(
+          was.index < 0
+            ? t.discardedNew || "The new product was incomplete, so it was not added."
+            : t.discardedEdit || "Incomplete changes were discarded. The last saved version is kept.",
+          true
+        );
+      }
+    });
+  };
+
+  rulesHost.addEventListener("click", (e) => {
+    const card = e.target.closest("[data-rule-index]");
+    if (card) openRuleModal(Number(card.dataset.ruleIndex));
+  });
+  document.getElementById("pharma-bind-filter")?.addEventListener("input", paintRules);
   document.getElementById("pharma-add-rule")?.addEventListener("click", () => {
-    collectDraftFromDom();
     const filter = document.getElementById("pharma-bind-filter");
     if (filter) filter.value = "";
-    draftRules.push(emptyRule());
     paintRules();
+    openRuleModal(-1);
+  });
+  enabledBox.addEventListener("change", async () => {
+    scheduleBindSave();
+    await flushBindSave();
+    paintRules();
+  });
+
+  removeBtn.addEventListener("click", () => {
+    if (!editing || editing.index < 0) return;
+    if (enabledBox.checked && rules.length <= 1) {
+      bindMsg(t.needProduct || "Add at least one product, or turn off product binds.", true);
+      return;
+    }
+    // Removes save at once, so ask for a second click.
+    if (removeBtn.dataset.confirm !== "1") {
+      removeBtn.dataset.confirm = "1";
+      removeBtn.textContent = t.confirmRemove || "Click again to remove";
+      return;
+    }
+    rules.splice(editing.index, 1);
+    editing.index = -1;
+    editing.problem = "";
+    form.dispatchEvent(new Event("input", { bubbles: true }));
+    paintRules();
+    scheduleBindSave();
+    closeModal();
   });
 
   form.addEventListener("submit", (e) => {
     e.preventDefault();
     void persistBinds();
   });
+  paintRules();
 
-  const spotForm = document.getElementById("pharma-spotlight-form");
-  let spotSaveTimer = 0;
-  document.getElementById("pharma-spotlight-filter")?.addEventListener("input", () => applySpotlightFilter());
-  spotForm.querySelector('input[name="sponsorTitle"]')?.addEventListener("input", () => applySpotlightFilter());
-  spotForm.querySelector('input[name="sponsorCaption"]')?.addEventListener("input", () => applySpotlightFilter());
-  const scheduleSpotlightSave = () => {
-    window.clearTimeout(spotSaveTimer);
-    spotSaveTimer = window.setTimeout(() => {
-      saveSpotlightFields().catch((err) => {
-        const out = msg();
-        if (out) out.textContent = err.message || "Save failed";
-      });
-    }, 280);
-  };
-  spotForm.querySelector("#spotlight-target-mode").addEventListener("change", (e) => {
-    document.getElementById("spotlight-doctors").style.display =
-      e.target.value === "selected" ? "" : "none";
-    applySpotlightFilter();
-    scheduleSpotlightSave();
-  });
-  mountDoctorSearchPick(document.getElementById("spotlight-doctors"), {
-    selected: selectedDocs(c.sponsorDoctorIds || []),
-    nameAttr: "sponsorDoctorIds",
-    emptyMsg: t.noDoctors,
-    onChange: (docs) => {
-      rememberDocs(docs);
-      applySpotlightFilter();
-      scheduleSpotlightSave();
+  mountSpotlights(
+    {
+      t, api, apiUpload, escHtml, sponsorImageSrc, spotlightImageFieldHtml, wireSpotlightImageField,
+      pickCopy, doctorSearchPickHtml, mountDoctorSearchPick, selectedDocs, rememberDocs, doctorNames, shortNames,
+      assignedLabel, matches, setMsg, queueSave, markPending, settled: () => saveChain, showModal, closeModal,
     },
-  });
-  applySpotlightFilter();
-  wireSpotlightImageField(spotForm, t);
-  const fileInput = spotForm.querySelector('input[name="sponsorImageFile"]');
-  const msg = () => document.getElementById("pharma-spotlight-msg");
-
-  async function saveSpotlightFields(partial = {}) {
-    const fd = new FormData(spotForm);
-    const file = fileInput?.files?.[0];
-    if (file) {
-      const up = new FormData();
-      up.append("file", file, file.name);
-      const uploaded = await apiUpload("/org/controls/sponsor-image", up);
-      fileInput.value = "";
-      if (uploaded?.sponsorImageUrl) c.sponsorImageUrl = uploaded.sponsorImageUrl;
-    }
-    const enabled =
-      typeof partial.sponsorEnabled === "boolean"
-        ? partial.sponsorEnabled
-        : fd.get("sponsorEnabled") === "on";
-    const targetMode =
-      String(fd.get("sponsorTargetMode") || "all") === "selected" ? "selected" : "all";
-    const doctorIds = fd.getAll("sponsorDoctorIds").map(String);
-    if (enabled && !c.sponsorImageUrl && !file) {
-      throw new Error(t.imageRequired || "Upload a spotlight image before enabling.");
-    }
-    if (targetMode === "selected" && !doctorIds.length && partial.sponsorEnabled !== false) {
-      throw new Error(t.needDoctors || "Select at least one doctor, or choose All doctors.");
-    }
-    await api("/org/controls", {
-      method: "PUT",
-      body: JSON.stringify({
-        sponsorEnabled: enabled,
-        sponsorTitle: String(fd.get("sponsorTitle") || "").trim(),
-        sponsorCaption: String(fd.get("sponsorCaption") || "").trim(),
-        sponsorEyebrow: c.sponsorEyebrow || "Partner product",
-        sponsorLinkUrl: c.sponsorLinkUrl || "",
-        sponsorTargetMode: targetMode,
-        sponsorDoctorIds: doctorIds,
-        ...partial,
-      }),
-    });
-    c.sponsorEnabled = enabled;
-    c.sponsorTargetMode = targetMode;
-    c.sponsorDoctorIds = doctorIds;
-  }
-
-  // Toggle applies immediately — doctor web/desktop poll /org/public.
-  spotForm.querySelector('input[name="sponsorEnabled"]')?.addEventListener("change", async (e) => {
-    const box = e.target;
-    const enabled = box.checked === true;
-    const el = msg();
-    try {
-      if (el) el.textContent = enabled ? "Turning spotlight on…" : "Turning spotlight off…";
-      await saveSpotlightFields({ sponsorEnabled: enabled });
-      if (el) {
-        el.textContent = enabled
-          ? t.spotlightSavedLive || "Saved — selected doctors see the spotlight within a few seconds."
-          : "Spotlight off — doctor desktop/web hide it within a few seconds.";
-      }
-    } catch (err) {
-      box.checked = !enabled;
-      if (el) el.textContent = err.message || "Could not update spotlight";
-    }
-  });
-
-  spotForm.querySelector('input[name="sponsorTitle"]')?.addEventListener("input", scheduleSpotlightSave);
-  spotForm.querySelector('input[name="sponsorCaption"]')?.addEventListener("input", scheduleSpotlightSave);
-  fileInput?.addEventListener("change", () => {
-    if (fileInput.files?.[0]) scheduleSpotlightSave();
-  });
-
-  spotForm.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const el = msg();
-    try {
-      await saveSpotlightFields();
-      if (el) el.textContent = t.spotlightSavedLive || t.spotlightSaved;
-    } catch (err) {
-      if (el) el.textContent = err.message || "Save failed";
-    }
-  });
+    c
+  );
 }
 
+
+/** Saves pending Super controls edits; resolves to false when they could not be saved. */
+let flushControls = async () => true;
+let warnUnsavedControls = () => {};
 
 async function renderControls() {
   const el = document.getElementById("view-controls");
@@ -2745,42 +3192,33 @@ async function renderControls() {
     return;
   }
   const t = controlsCopy(state.lang);
-  const c = await api("/org/controls");
-  const targetMode = c.sponsorTargetMode === "selected" ? "selected" : "all";
+  // A save started before leaving or switching language must land before the values are read again.
+  await flushControls();
+  const [c, scope] = await Promise.all([
+    api("/org/controls"),
+    api("/org/controls/scope-options").catch(() => ({ clinics: [], doctors: [] })),
+  ]);
+  el.dataset.bindSaving = "0";
+  const scopeLocks = {
+    clinics: { ...(c.featureScopeLocks?.clinics || {}) },
+    doctors: { ...(c.featureScopeLocks?.doctors || {}) },
+  };
+  for (const bag of [scopeLocks.clinics, scopeLocks.doctors]) {
+    for (const [id, locks] of Object.entries(bag)) bag[id] = { ...(locks || {}) };
+  }
   const bannerVal = String(c.bannerMessage || "").replace(/"/g, "&quot;");
   const esc = (v) => String(v || "").replace(/"/g, "&quot;");
-  const how = (text) =>
-    `<p class="ctrl-how"><span class="ctrl-how-label">${t.howTitle}</span> ${text}</p>`;
+  const howTip = (label, text) => infoTipHtml(`${t.howTitle}: ${label}`, escapeHtml(text));
   const flag = (name, checked, label) =>
     `<label class="ctrl-flag"><input name="${name}" type="checkbox" ${checked ? "checked" : ""} /><span>${label}</span></label>`;
   const df = t.doctorFeatures.flags;
   const op = t.clinicOps.flags;
-  const pickCopy = {
-    searchPh: t.pharma.searchPh || "Search doctors by name…",
-    searchHint:
-      t.pharma.searchHint ||
-      "Type a name to find doctors. Assigned doctors stay in the dropdown — not the whole clinic list.",
-    assignedNone: t.pharma.dropdownNone || "No doctors assigned",
-    assignedOne: t.pharma.dropdownOne || "1 doctor assigned",
-    assignedN: t.pharma.dropdownN || "{n} doctors assigned",
-    removeDoctor: t.pharma.removeDoctor || "Remove doctor",
-  };
-  let sponsorSelected = [];
-  try {
-    sponsorSelected = await resolveDoctorsByIds(c.sponsorDoctorIds || []);
-  } catch {
-    sponsorSelected = (c.sponsorDoctorIds || []).map((id) => ({
-      id,
-      fullName: `Doctor ${String(id).slice(0, 8)}…`,
-    }));
-  }
-  const doctorPicks = doctorSearchPickHtml("sponsorDoctorIds", t.pharma.noDoctors, pickCopy);
 
   el.innerHTML = `
     <div class="controls-page">
       <header class="controls-head">
         <div>
-          <h2>${t.title}</h2>
+          <div class="rel-title"><h2>${t.title}</h2>${howTip(t.title, t.overallHow)}</div>
           <p class="muted small">${t.subtitle}</p>
         </div>
         <div class="controls-related">
@@ -2791,16 +3229,13 @@ async function renderControls() {
         </div>
       </header>
 
-      <aside class="ctrl-overall-how">${how(t.overallHow)}</aside>
-
-      <form id="org-controls" class="controls-form">
+      <form id="org-controls" class="controls-form" novalidate>
         <div class="controls-grid">
           <section class="ctrl-section">
             <header class="ctrl-section-head">
-              <h3>${t.appearance.title}</h3>
+              <div class="rel-title"><h3>${t.appearance.title}</h3>${howTip(t.appearance.title, t.appearance.how)}</div>
               <p>${t.appearance.blurb}</p>
             </header>
-            ${how(t.appearance.how)}
             <div class="ctrl-colors">
               <label class="ctrl-color">
                 <span>Brand</span>
@@ -2826,10 +3261,9 @@ async function renderControls() {
 
           <section class="ctrl-section">
             <header class="ctrl-section-head">
-              <h3>${t.clinicStatus.title}</h3>
+              <div class="rel-title"><h3>${t.clinicStatus.title}</h3>${howTip(t.clinicStatus.title, t.clinicStatus.how)}</div>
               <p>${t.clinicStatus.blurb}</p>
             </header>
-            ${how(t.clinicStatus.how)}
             <div class="ctrl-body">
               ${flag("maintenanceMode", c.maintenanceMode, t.clinicStatus.maintenance)}
               <div class="ctrl-fields-2 is-narrow-end">
@@ -2843,90 +3277,62 @@ async function renderControls() {
             </div>
           </section>
 
-          <section class="ctrl-section ctrl-span-2">
-            <header class="ctrl-section-head">
-              <h3>${t.pharma.title}</h3>
-              <p>${t.pharma.blurb}</p>
-            </header>
-            ${how(t.pharma.how)}
-            <div class="ctrl-body ctrl-body-scroll">
-              <label class="ctrl-flag"><input name="sponsorEnabled" type="checkbox" ${c.sponsorEnabled ? "checked" : ""} /><span>${t.pharma.enable}</span></label>
-              <div class="ctrl-fields-3">
-                <label class="field"><span>${t.pharma.eyebrow}</span>
-                  <input name="sponsorEyebrow" maxlength="80" value="${esc(c.sponsorEyebrow || "Partner product")}" placeholder="Partner product" />
-                </label>
-                <label class="field"><span>${t.pharma.productTitle}</span>
-                  <input name="sponsorTitle" maxlength="120" value="${esc(c.sponsorTitle)}" placeholder="Napa 500 mg" />
-                </label>
-                <label class="field"><span>${t.pharma.caption}</span>
-                  <input name="sponsorCaption" maxlength="200" value="${esc(c.sponsorCaption)}" placeholder="Short supporting line" />
-                </label>
-              </div>
-              ${spotlightImageFieldHtml(t.pharma, c.sponsorImageUrl || "")}
-              <div class="ctrl-fields-2">
-                <label class="field"><span>${t.pharma.linkUrl}</span>
-                  <input name="sponsorLinkUrl" maxlength="500" value="${esc(c.sponsorLinkUrl)}" placeholder="${esc(t.pharma.linkUrlPh || "Optional — opens when doctor taps the ad")}" />
-                </label>
-              </div>
-              <p class="muted small">${escHtml(t.pharma.bindNote || "")}</p>
-              <div class="ctrl-fields-2">
-                <label class="field"><span>${t.pharma.target}</span>
-                  <select name="sponsorTargetMode" id="sponsor-target-mode">
-                    <option value="all" ${targetMode === "all" ? "selected" : ""}>${t.pharma.targetAll}</option>
-                    <option value="selected" ${targetMode === "selected" ? "selected" : ""}>${t.pharma.targetSelected}</option>
-                  </select>
-                </label>
-              </div>
-              <div class="sponsor-bind" id="sponsor-bind" style="${targetMode === "selected" ? "" : "display:none"}">
-                <span class="field-label">${t.pharma.doctors}</span>
-                <p class="muted small">${t.pharma.doctorsHint}</p>
-                ${doctorPicks}
-              </div>
-            </div>
-          </section>
-
           <section class="ctrl-section">
             <header class="ctrl-section-head">
-              <h3>${t.doctorFeatures.title}</h3>
+              <div class="rel-title"><h3>${t.doctorFeatures.title}</h3>${howTip(t.doctorFeatures.title, t.doctorFeatures.how)}</div>
               <p>${t.doctorFeatures.blurb}</p>
             </header>
-            ${how(t.doctorFeatures.how)}
             <div class="ctrl-flags">
-              ${flag("helperEnabled", c.helperEnabled, df.helperEnabled)}
-              ${flag("helperDiagnoseEnabled", c.helperDiagnoseEnabled, df.helperDiagnoseEnabled)}
-              ${flag("libraryEnabled", c.libraryEnabled, df.libraryEnabled)}
-              ${flag("dictationEnabled", c.dictationEnabled, df.dictationEnabled)}
-              ${flag("anatomy3dEnabled", c.anatomy3dEnabled, df.anatomy3dEnabled)}
-              ${flag("medicineSearchEnabled", c.medicineSearchEnabled, df.medicineSearchEnabled)}
-              ${flag("prescriptionSignEnabled", c.prescriptionSignEnabled, df.prescriptionSignEnabled)}
-              ${flag("printEnabled", c.printEnabled, df.printEnabled)}
-              ${flag("shareEnabled", c.shareEnabled, df.shareEnabled)}
+              ${DOCTOR_FLAG_FIELDS.map((name) =>
+                MIRROR_FLAGS.includes(name)
+                  ? `<label class="ctrl-flag"><input type="checkbox" data-mirror="${name}" ${c[name] !== false ? "checked" : ""} /><span>${df[name]}</span></label>`
+                  : flag(name, c[name] !== false, df[name])
+              ).join("")}
             </div>
           </section>
 
           <section class="ctrl-section">
             <header class="ctrl-section-head">
-              <h3>${t.clinicOps.title}</h3>
+              <div class="rel-title"><h3>${t.clinicOps.title}</h3>${howTip(t.clinicOps.title, t.clinicOps.how)}</div>
               <p>${t.clinicOps.blurb}</p>
             </header>
-            ${how(t.clinicOps.how)}
             <div class="ctrl-flags">
-              ${flag("patientRegisterEnabled", c.patientRegisterEnabled, op.patientRegisterEnabled)}
-              ${flag("queueEnabled", c.queueEnabled, op.queueEnabled)}
-              ${flag("syncPushEnabled", c.syncPushEnabled, op.syncPushEnabled)}
-            </div>
-            <div class="ctrl-body" style="margin-top:10px">
-              <label class="field"><span>${t.clinicOps.blocklist}</span>
-                <input name="blockTerms" value="${(c.searchBlocklist || []).join(", ").replace(/"/g, "&quot;")}" placeholder="${esc(t.clinicOps.blocklistPh)}" />
-              </label>
-              <p class="muted small" style="margin:4px 0 0">${t.clinicOps.blocklistHint}</p>
+              ${CLINIC_OPS_FIELDS.map((name) => flag(name, c[name] !== false, op[name])).join("")}
             </div>
           </section>
+          ${blocklistHtml(state.lang, t.clinicOps.blocklist, (text) => howTip(t.clinicOps.blocklist, text))}
         </div>
 
+        <section class="ctrl-section ctrl-scope">
+          <header class="ctrl-section-head">
+            <div class="rel-title"><h3>${t.scopeLocks.title}</h3>${howTip(t.scopeLocks.title, t.scopeLocks.how)}</div>
+            <p>${t.scopeLocks.blurb}</p>
+          </header>
+          <div class="ctrl-fields-2">
+            <label class="field"><span>${t.scopeLocks.kind}</span>
+              <select id="scope-kind">
+                <option value="clinics">${t.scopeLocks.clinic}</option>
+                <option value="doctors">${t.scopeLocks.doctor}</option>
+              </select>
+            </label>
+            <label class="field"><span id="scope-pick-label">${t.scopeLocks.pickClinic}</span>
+              <div class="combo scope-pick" id="scope-pick">
+                <div class="combo-field">
+                  <input id="scope-q" type="search" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="scope-list" placeholder="${escapeAttr(t.scopeLocks.searchClinic)}" />
+                  <button type="button" class="combo-toggle" id="scope-toggle" aria-label="${escapeAttr(t.scopeLocks.openList)}">▾</button>
+                </div>
+                <ul class="combo-list" id="scope-list" role="listbox" hidden></ul>
+                <input type="hidden" id="scope-id" value="" />
+              </div>
+            </label>
+          </div>
+          <div class="ctrl-flags" id="scope-flags"></div>
+          <p class="muted small" id="scope-empty" hidden>${t.scopeLocks.none}</p>
+        </section>
+
         <footer class="controls-save">
-          <button type="submit">${t.save}</button>
-          <span id="controls-msg" class="muted small"></span>
+          <span id="controls-msg" class="bind-msg" role="status">${t.autoSaveHint}</span>
+          <button type="button" class="secondary" id="controls-retry" hidden>${t.retry}</button>
         </footer>
       </form>
     </div>`;
@@ -2942,6 +3348,79 @@ async function renderControls() {
   form.querySelectorAll('input[type="color"]').forEach((inp) =>
     inp.addEventListener("input", syncSwatches)
   );
+  /* ---------- Autosave ---------- */
+  const msg = form.querySelector("#controls-msg");
+  const retry = form.querySelector("#controls-retry");
+  const say = (text, isError = false) => {
+    msg.textContent = text;
+    msg.classList.toggle("is-error", isError);
+  };
+  const read = () => {
+    const out = {};
+    form.querySelectorAll("input[name]").forEach((inp) => {
+      if (inp.type === "checkbox") out[inp.name] = inp.checked;
+      else if (inp.type === "color") out[inp.name] = inp.value;
+    });
+    out.bannerMessage = form.elements.bannerMessage.value.trim();
+    out.searchBlocklist = blocklist.value();
+    out.featureScopeLocks = JSON.parse(JSON.stringify(scopeLocks));
+    // Never guess a limit: an empty or out-of-range value is not saved.
+    const max = Number(form.elements.maxRxLines.value);
+    if (Number.isInteger(max) && max >= 1 && max <= 40) out.maxRxLines = max;
+    return out;
+  };
+
+  const blocklist = mountBlocklist(form.querySelector("#ctrl-blocklist"), {
+    api,
+    controls: c,
+    lang: state.lang,
+    onChange: () => void flush(),
+  });
+  const saved = read();
+  let chain = Promise.resolve();
+  let timer = 0;
+  let failure = "";
+  const changes = (now) =>
+    Object.fromEntries(Object.entries(now).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(saved[k])));
+
+  /** Saves only what changed, one request at a time. Resolves to whether everything is saved. */
+  const flush = () => {
+    window.clearTimeout(timer);
+    timer = 0;
+    // Read now: the page may be rebuilt before this save runs.
+    const now = read();
+    const invalid = now.maxRxLines ? "" : t.maxRxInvalid;
+    el.dataset.bindSaving = "1";
+    const run = chain.then(async () => {
+      const diff = changes(now);
+      failure = "";
+      if (Object.keys(diff).length) {
+        say(t.saving);
+        retry.hidden = true;
+        try {
+          // Spotlight and pharma bind fields are left out, so their stored values stay.
+          await api("/org/controls", { method: "PUT", body: JSON.stringify(diff) });
+          Object.assign(saved, diff);
+          say(t.saved);
+        } catch (err) {
+          failure = err.message || "Save failed";
+        }
+      } else if (msg.textContent !== t.saved) {
+        say(t.autoSaveHint);
+      }
+      retry.hidden = !failure;
+      if (failure) say(`${t.saveFailed} ${failure}`, true);
+      else if (invalid) say(invalid, true);
+      return !failure && !invalid;
+    });
+    chain = run;
+    void run.then(() => {
+      if (chain === run && !timer && flushControls === flush) el.dataset.bindSaving = "0";
+    });
+    return run;
+  };
+  flushControls = flush;
+
   form.querySelector("#reset-brand-colors")?.addEventListener("click", () => {
     const defaults = {
       brandColor: "#0b5f4b",
@@ -2953,101 +3432,243 @@ async function renderControls() {
       if (inp) inp.value = value;
     }
     syncSwatches();
+    void flush();
   });
 
-  const targetSelect = form.querySelector("#sponsor-target-mode");
-  const bindBox = form.querySelector("#sponsor-bind");
-  if (targetSelect && bindBox) {
-    targetSelect.addEventListener("change", () => {
-      bindBox.style.display = targetSelect.value === "selected" ? "" : "none";
-    });
-  }
-  mountDoctorSearchPick(bindBox || form, {
-    selected: sponsorSelected,
-    nameAttr: "sponsorDoctorIds",
-    emptyMsg: t.pharma.noDoctors,
+  form.addEventListener("change", (e) => {
+    const inp = e.target;
+    if (flushControls !== flush) return;
+    // Autosave makes this instant for every clinic, so confirm before locking them.
+    if (inp.name === "maintenanceMode" && inp.checked && !window.confirm(t.confirmMaintenance)) {
+      inp.checked = false;
+    }
+    // Doctor features and Clinic ops show the same desk switches.
+    const twin = inp.dataset?.mirror
+      ? form.querySelector(`input[name="${inp.dataset.mirror}"]`)
+      : inp.name
+        ? form.querySelector(`input[data-mirror="${inp.name}"]`)
+        : null;
+    if (twin) twin.checked = inp.checked;
+    if (inp.dataset?.scopeFeat) {
+      const kind = form.querySelector("#scope-kind")?.value === "doctors" ? "doctors" : "clinics";
+      const id = form.querySelector("#scope-id")?.value || "";
+      if (id) {
+        const bag = scopeLocks[kind];
+        const next = { ...(bag[id] || {}) };
+        if (inp.checked) delete next[inp.dataset.scopeFeat];
+        else next[inp.dataset.scopeFeat] = false;
+        if (Object.keys(next).length) bag[id] = next;
+        else delete bag[id];
+      }
+    }
+    void flush();
   });
-
-  el.querySelectorAll(".ctrl-jump").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const nav = document.querySelector(`aside .nav[data-view="${btn.dataset.jump}"]`);
-      if (nav) nav.click();
-    });
-  });
-
-  form.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const fd = new FormData(form);
-    const terms = String(fd.get("blockTerms") || "")
-      .split(",")
-      .map((t) => t.trim())
-      .filter(Boolean);
-    const maxRxLines = Math.min(40, Math.max(1, Number(fd.get("maxRxLines")) || 20));
-    const msg = document.getElementById("controls-msg");
-    try {
-      await api("/org/controls", {
-        method: "PUT",
-        body: JSON.stringify({
-          brandColor: fd.get("brandColor"),
-          brandSoft: fd.get("brandSoft"),
-          brandHover: fd.get("brandHover"),
-          helperEnabled: fd.get("helperEnabled") === "on",
-          helperDiagnoseEnabled: fd.get("helperDiagnoseEnabled") === "on",
-          libraryEnabled: fd.get("libraryEnabled") === "on",
-          dictationEnabled: fd.get("dictationEnabled") === "on",
-          anatomy3dEnabled: fd.get("anatomy3dEnabled") === "on",
-          medicineSearchEnabled: fd.get("medicineSearchEnabled") === "on",
-          prescriptionSignEnabled: fd.get("prescriptionSignEnabled") === "on",
-          printEnabled: fd.get("printEnabled") === "on",
-          shareEnabled: fd.get("shareEnabled") === "on",
-          patientRegisterEnabled: fd.get("patientRegisterEnabled") === "on",
-          queueEnabled: fd.get("queueEnabled") === "on",
-          syncPushEnabled: fd.get("syncPushEnabled") === "on",
-          maintenanceMode: fd.get("maintenanceMode") === "on",
-          bannerMessage: String(fd.get("bannerMessage") || "").trim(),
-          maxRxLines,
-          sponsorEnabled: fd.get("sponsorEnabled") === "on",
-          sponsorEyebrow: String(fd.get("sponsorEyebrow") || "").trim(),
-          sponsorTitle: String(fd.get("sponsorTitle") || "").trim(),
-          sponsorCaption: String(fd.get("sponsorCaption") || "").trim(),
-          sponsorLinkUrl: String(fd.get("sponsorLinkUrl") || "").trim(),
-          sponsorTargetMode: String(fd.get("sponsorTargetMode") || "all") === "selected" ? "selected" : "all",
-          sponsorDoctorIds: fd.getAll("sponsorDoctorIds").map(String),
-          searchBlocklist: { terms },
-        }),
-      });
-      msg.textContent = controlsCopy(state.lang).saved;
-      await renderControls();
-    } catch (err) {
-      msg.textContent = err.message || "Save failed";
+  const scopePick = form.querySelector("#scope-pick");
+  const scopeQuery = form.querySelector("#scope-q");
+  const scopeList = form.querySelector("#scope-list");
+  const scopeToggle = form.querySelector("#scope-toggle");
+  const clinicNames = new Map((scope.clinics || []).map((row) => [row.id, row.name || row.id]));
+  const scopeRows = () => {
+    const kind = form.querySelector("#scope-kind")?.value === "doctors" ? "doctors" : "clinics";
+    return kind === "doctors" ? scope.doctors || [] : scope.clinics || [];
+  };
+  const scopeLabel = (kind, row) => (kind === "doctors" ? row.fullName || row.id : row.name || row.id);
+  const scopeMeta = (kind, row) => (kind === "doctors" ? clinicNames.get(row.clinicId) || "" : "");
+  const scopeMatches = (kind, rows, query) => {
+    const q = String(query || "").trim().toLowerCase();
+    if (!q) return rows;
+    return rows.filter((row) => `${scopeLabel(kind, row)} ${scopeMeta(kind, row)}`.toLowerCase().includes(q));
+  };
+  const hideScopeList = () => {
+    if (!scopeList || !scopePick) return;
+    scopeList.hidden = true;
+    scopeList.innerHTML = "";
+    scopePick.classList.remove("is-open");
+    scopeQuery?.setAttribute("aria-expanded", "false");
+    clearAnchoredList(scopeList);
+  };
+  const showScopeList = (query) => {
+    if (!scopeList || !scopePick || !scopeQuery) return;
+    const kind = form.querySelector("#scope-kind")?.value === "doctors" ? "doctors" : "clinics";
+    const rows = scopeRows();
+    const selected = form.querySelector("#scope-id")?.value || "";
+    const matches = scopeMatches(kind, rows, query);
+    if (!rows.length) {
+      hideScopeList();
+      return;
+    }
+    scopeList.innerHTML = matches.length
+      ? matches
+          .map((row) => {
+            const meta = scopeMeta(kind, row);
+            return `<li role="option" tabindex="-1" data-id="${escapeAttr(row.id)}" data-value="${escapeAttr(row.id)}" aria-selected="${row.id === selected ? "true" : "false"}">${escapeHtml(scopeLabel(kind, row))}${
+              meta ? `<span class="combo-meta">${escapeHtml(meta)}</span>` : ""
+            }</li>`;
+          })
+          .join("")
+      : `<li class="combo-empty">${escapeHtml(kind === "doctors" ? t.scopeLocks.noMatchDoctor : t.scopeLocks.noMatchClinic)}</li>`;
+    scopeList.hidden = false;
+    scopePick.classList.add("is-open");
+    scopeQuery.setAttribute("aria-expanded", "true");
+    showAnchoredList(scopePick, scopeList, 240);
+  };
+  const paintScope = () => {
+    const kindEl = form.querySelector("#scope-kind");
+    const idEl = form.querySelector("#scope-id");
+    const flagsEl = form.querySelector("#scope-flags");
+    const emptyEl = form.querySelector("#scope-empty");
+    const labelEl = form.querySelector("#scope-pick-label");
+    if (!kindEl || !idEl || !flagsEl) return;
+    const kind = kindEl.value === "doctors" ? "doctors" : "clinics";
+    const rows = kind === "doctors" ? scope.doctors || [] : scope.clinics || [];
+    if (labelEl) labelEl.textContent = kind === "doctors" ? t.scopeLocks.pickDoctor : t.scopeLocks.pickClinic;
+    if (scopeQuery) {
+      scopeQuery.placeholder = kind === "doctors" ? t.scopeLocks.searchDoctor : t.scopeLocks.searchClinic;
+      scopeQuery.disabled = rows.length === 0;
+    }
+    if (scopeToggle) scopeToggle.disabled = rows.length === 0;
+    const keep = idEl.value;
+    const chosen = (keep && rows.find((row) => row.id === keep)) || rows[0] || null;
+    idEl.value = chosen?.id || "";
+    if (scopeQuery) scopeQuery.value = chosen ? scopeLabel(kind, chosen) : "";
+    hideScopeList();
+    const id = idEl.value;
+    const locked = (id && scopeLocks[kind][id]) || {};
+    flagsEl.innerHTML = rows.length
+      ? SCOPE_FLAGS.map(({ key, field }) => {
+          const orgOn = c[field] !== false;
+          const on = orgOn && locked[key] !== false;
+          return `<label class="ctrl-flag"><input type="checkbox" data-scope-feat="${key}" ${on ? "checked" : ""} ${orgOn ? "" : "disabled"} /><span>${df[field] || PLAN_FEATURE_LABELS[key] || key}</span></label>`;
+        }).join("")
+      : "";
+    if (emptyEl) emptyEl.hidden = rows.length > 0;
+  };
+  const chooseScope = (id) => {
+    const idEl = form.querySelector("#scope-id");
+    if (!idEl || !id) return;
+    idEl.value = id;
+    if (scopeQuery) {
+      const kind = form.querySelector("#scope-kind")?.value === "doctors" ? "doctors" : "clinics";
+      const row = scopeRows().find((item) => item.id === id);
+      scopeQuery.value = row ? scopeLabel(kind, row) : "";
+    }
+    paintScope();
+  };
+  form.querySelector("#scope-kind")?.addEventListener("change", paintScope);
+  const openScopeSearch = () => {
+    if (!scopeQuery || scopeQuery.disabled) return;
+    scopeQuery.select();
+    showScopeList("");
+  };
+  scopeQuery?.addEventListener("focus", openScopeSearch);
+  scopeQuery?.addEventListener("click", openScopeSearch);
+  scopeQuery?.addEventListener("input", () => showScopeList(scopeQuery.value));
+  scopeQuery?.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      paintScope();
+      return;
+    }
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      if (scopeList?.hidden) {
+        const kind = form.querySelector("#scope-kind")?.value === "doctors" ? "doctors" : "clinics";
+        const chosen = scopeRows().find((row) => row.id === form.querySelector("#scope-id")?.value);
+        const showingChoice = chosen && scopeQuery.value === scopeLabel(kind, chosen);
+        showScopeList(showingChoice ? "" : scopeQuery.value);
+      }
+      scopeList?.querySelector("li[data-id]")?.focus();
+      return;
+    }
+    if (e.key === "Enter") {
+      const first = scopeList && !scopeList.hidden ? scopeList.querySelector("li[data-id]") : null;
+      if (!first) return;
+      e.preventDefault();
+      chooseScope(first.dataset.id);
     }
   });
-
-  const orgForm = document.getElementById("org-controls");
-  wireSpotlightImageField(orgForm, t.pharma);
-  const ctrlFile = orgForm?.querySelector('input[name="sponsorImageFile"]');
-  // Upload image before other control fields when a file is chosen.
-  orgForm?.addEventListener(
-    "submit",
-    async (e) => {
-      const file = ctrlFile?.files?.[0];
-      if (!file) return;
+  scopeToggle?.addEventListener("mousedown", (e) => {
+    e.preventDefault();
+    if (scopeList && !scopeList.hidden) {
+      paintScope();
+      return;
+    }
+    scopeQuery?.focus();
+    showScopeList("");
+  });
+  scopeList?.addEventListener("mousedown", (e) => {
+    const li = e.target.closest("li[data-id]");
+    if (!li) return;
+    e.preventDefault();
+    chooseScope(li.dataset.id);
+  });
+  scopeList?.addEventListener("keydown", (e) => {
+    const items = [...(scopeList.querySelectorAll("li[data-id]") || [])];
+    const at = items.indexOf(document.activeElement);
+    if (e.key === "ArrowDown") {
       e.preventDefault();
-      e.stopImmediatePropagation();
-      const msg = document.getElementById("controls-msg");
-      try {
-        const up = new FormData();
-        up.append("file", file, file.name);
-        await apiUpload("/org/controls/sponsor-image", up);
-        // Re-dispatch after upload so the normal save handler runs without the file.
-        ctrlFile.value = "";
-        orgForm.requestSubmit();
-      } catch (err) {
-        if (msg) msg.textContent = err.message || "Image upload failed";
-      }
-    },
-    true
-  );
+      items[Math.min(items.length - 1, at + 1)]?.focus();
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      if (at <= 0) scopeQuery?.focus();
+      else items[at - 1]?.focus();
+    } else if (e.key === "Enter" && document.activeElement?.dataset?.id) {
+      e.preventDefault();
+      chooseScope(document.activeElement.dataset.id);
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      paintScope();
+      scopeQuery?.focus();
+    }
+  });
+  scopeQuery?.addEventListener("blur", () => {
+    window.setTimeout(() => {
+      if (scopePick?.contains(document.activeElement)) return;
+      paintScope();
+    }, 140);
+  });
+  paintScope();
+  // Typed text waits for Enter or leaving the field.
+  form.addEventListener("input", (e) => {
+    if (e.target.type === "color") {
+      window.clearTimeout(timer);
+      el.dataset.bindSaving = "1";
+      timer = window.setTimeout(flush, 400);
+    } else if (e.target.name && e.target.type !== "checkbox") {
+      say(t.pendingText);
+    }
+  });
+  form.addEventListener("focusout", (e) => {
+    if (flushControls === flush && e.target.matches?.('input[name]:not([type="checkbox"]):not([type="color"])')) void flush();
+  });
+  form.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" || !e.target.matches?.("input[name]")) return;
+    e.preventDefault();
+    void flush();
+  });
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    void flush();
+  });
+  retry.addEventListener("click", () => void flush());
+
+  window.removeEventListener("beforeunload", warnUnsavedControls);
+  warnUnsavedControls = (e) => {
+    if (flushControls !== flush) return;
+    if (failure || el.dataset.bindSaving === "1" || Object.keys(changes(read())).length) {
+      void flush();
+      e.preventDefault();
+      e.returnValue = "";
+    }
+  };
+  window.addEventListener("beforeunload", warnUnsavedControls);
+
+  // Every nav click saves pending changes first.
+  el.querySelectorAll(".ctrl-jump").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelector(`aside .nav[data-view="${btn.dataset.jump}"]`)?.click();
+    });
+  });
 }
 
 function dashRxRangeLabel(days) {
@@ -3181,7 +3802,7 @@ async function renderDashboard() {
         <article class="dash-kpi">
           <div class="k">Open conflicts · খোলা Conflict</div>
           <div class="v">${c.openConflicts ?? "—"}</div>
-          <p class="hint">Sync-এ local ও cloud কপি আলাদা হয়ে গেলে এখানে count ওঠে। Sync conflicts পেজে Keep local / Use cloud দিয়ে resolve করুন। Unresolved sync mismatches waiting for an admin decision.</p>
+          <p class="hint">Sync-এ local ও cloud কপি আলাদা হয়ে গেলে এখানে count ওঠে। Sync conflicts পেজে Acknowledge বা Close দিয়ে দেখে নিন। Unresolved sync mismatches waiting for an admin decision.</p>
         </article>
         ${ops?.failedMessages ? `<article class="dash-kpi">
           <div class="k">Unsent messages · না-পাঠানো মেসেজ</div>
@@ -3284,39 +3905,8 @@ async function renderUsers() {
   el.innerHTML = `
     <div class="bar">
       <h2>Users</h2>
-      <p class="muted small">Search, filter, and page through large directories. Chamber assignment uses search — never dump all chambers.</p>
+      <p class="muted small">Find a person, then lock the account, set a password, or assign chambers. Create a new account from the form below the list.</p>
     </div>
-
-    <form id="create-user" class="card form-stack">
-      <div class="panel-head">
-        <h3>Create user</h3>
-        <p class="muted small">Required: name + role. Email or phone recommended for login.</p>
-      </div>
-      <div class="form-grid form-grid-4">
-        <label><span>Name</span><input name="fullName" required autocomplete="name" /></label>
-        <label><span>Email</span><input name="email" type="email" autocomplete="off" /></label>
-        <label><span>Phone</span><input name="phone" inputmode="tel" autocomplete="off" /></label>
-        <label><span>Password</span><input name="password" type="password" minlength="6" autocomplete="new-password" /></label>
-        <label><span>Role</span>
-          <select name="role" id="create-user-role">
-            ${roleOpts
-              .map(
-                ([v, label]) =>
-                  `<option value="${v}" ${v === "DOCTOR" ? "selected" : ""}>${label}</option>`
-              )
-              .join("")}
-          </select>
-        </label>
-      </div>
-      <div id="create-chamber-wrap" class="field">
-        <span class="field-label">Chambers</span>
-        ${chamberPickerHtml("create")}
-      </div>
-      <div class="panel-actions">
-        <button type="submit" class="btn-primary" id="create-user-submit">Create user</button>
-        <span class="muted small">Doctors and assistants must have at least one chamber.</span>
-      </div>
-    </form>
 
     <div class="card list-panel">
       <div class="panel-head">
@@ -3399,15 +3989,15 @@ async function renderUsers() {
               <td class="row-actions">
                 <button type="button" class="secondary" data-toggle="${escHtml(u.id)}" data-active="${u.isActive}" ${
                   self ? 'disabled title="You cannot lock your own account"' : ""
-                }>${u.isActive ? "Lock (block login)" : "Unlock"}</button>
+                } title="${u.isActive ? "Block this person from signing in" : "Allow sign-in again"}">${u.isActive ? "Lock" : "Unlock"}</button>
                 <button type="button" class="secondary" data-password="${escHtml(u.id)}" data-name="${escHtml(
                   u.fullName
-                )}" ${self ? 'disabled title="Use your own password reset flow"' : ""}>Change password</button>
+                )}" ${self ? 'disabled title="Use your own password reset flow"' : ""}>Password</button>
                 ${
                   u.role === "DOCTOR" || u.role === "ASSISTANT"
                     ? `<button type="button" class="secondary" data-assign="${escHtml(
                         u.id
-                      )}" data-name="${escHtml(u.fullName)}" data-chambers="${chamberPayload}">Assign chambers</button>`
+                      )}" data-name="${escHtml(u.fullName)}" data-chambers="${chamberPayload}">Chambers</button>`
                     : ""
                 }
               </td>
@@ -3421,7 +4011,40 @@ async function renderUsers() {
       </div>
       ${pagerHtml({ ...page, idPrefix: "users-bottom" })}
     </div>
-    <div id="assign-box" class="card assign-drawer" hidden></div>`;
+    <div id="assign-box" class="card assign-drawer" hidden></div>
+    <details class="card module-create" id="create-user-panel">
+      <summary>Create user</summary>
+      <form id="create-user" class="form-stack">
+        <div class="panel-head">
+          <h3>New account</h3>
+          <p class="muted small">Name and role are required. Add an email or phone so they can sign in. Password is optional — leave it blank if they will use a login code.</p>
+        </div>
+        <div class="form-grid form-grid-4">
+          <label><span>Name</span><input name="fullName" required autocomplete="name" /></label>
+          <label><span>Email</span><input name="email" type="email" autocomplete="off" /></label>
+          <label><span>Phone</span><input name="phone" inputmode="tel" autocomplete="off" /></label>
+          <label><span>Password (optional)</span><input name="password" type="password" minlength="6" autocomplete="new-password" placeholder="Leave blank to use a login code" /></label>
+          <label><span>Role</span>
+            <select name="role" id="create-user-role">
+              ${roleOpts
+                .map(
+                  ([v, label]) =>
+                    `<option value="${v}" ${v === "DOCTOR" ? "selected" : ""}>${label}</option>`
+                )
+                .join("")}
+            </select>
+          </label>
+        </div>
+        <div id="create-chamber-wrap" class="field">
+          <span class="field-label">Chambers</span>
+          ${chamberPickerHtml("create")}
+        </div>
+        <div class="panel-actions">
+          <button type="submit" class="btn-primary" id="create-user-submit">Create user</button>
+          <span class="muted small">Doctors and assistants must have at least one chamber.</span>
+        </div>
+      </form>
+    </details>`;
 
   const createPick = mountChamberMultiSelect(
     el.querySelector('[data-chamber-pick="create"]'),
@@ -3521,30 +4144,56 @@ async function renderUsers() {
   });
 
   el.querySelectorAll("[data-password]").forEach((btn) => {
-    btn.addEventListener("click", async () => {
+    btn.addEventListener("click", () => {
       const name = btn.dataset.name || "user";
-      const pwd = window.prompt(`New password for ${name} (min 6 characters)`);
-      if (pwd == null) return;
-      const trimmed = String(pwd).trim();
-      if (trimmed.length < 6) {
-        alert("Password must be at least 6 characters.");
-        return;
-      }
-      const again = window.prompt("Confirm new password");
-      if (again == null) return;
-      if (String(again).trim() !== trimmed) {
-        alert("Passwords do not match.");
-        return;
-      }
-      try {
-        await api(`/users/${btn.dataset.password}`, {
-          method: "PATCH",
-          body: JSON.stringify({ password: trimmed }),
-        });
-        alert("Password updated.");
-      } catch (err) {
-        alert(err.message);
-      }
+      const modal = openAdminModal({
+        title: `Set password — ${name}`,
+        subtitle: "They can sign in with this password. Use at least 6 characters.",
+        bodyHtml: `
+          <form id="user-password-form" class="form-stack">
+            <label><span>New password</span><input name="password" type="password" minlength="6" autocomplete="new-password" required /></label>
+            <label><span>Confirm password</span><input name="confirm" type="password" minlength="6" autocomplete="new-password" required /></label>
+            <div class="panel-actions">
+              <button type="submit">Save password</button>
+              <button type="button" class="secondary" data-admin-modal-close>Cancel</button>
+              <p id="user-password-msg" class="muted small" role="status"></p>
+            </div>
+          </form>`,
+      });
+      modal.returnFocus = btn;
+      const form = modal.querySelector("#user-password-form");
+      const msg = modal.querySelector("#user-password-msg");
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const fd = new FormData(form);
+        const trimmed = String(fd.get("password") || "").trim();
+        const again = String(fd.get("confirm") || "").trim();
+        if (trimmed.length < 6) {
+          msg.classList.add("error");
+          msg.textContent = "Password must be at least 6 characters.";
+          return;
+        }
+        if (again !== trimmed) {
+          msg.classList.add("error");
+          msg.textContent = "Passwords do not match.";
+          return;
+        }
+        const saveBtn = form.querySelector('button[type="submit"]');
+        saveBtn.disabled = true;
+        msg.classList.remove("error");
+        msg.textContent = "Saving…";
+        try {
+          await api(`/users/${btn.dataset.password}`, {
+            method: "PATCH",
+            body: JSON.stringify({ password: trimmed }),
+          });
+          closeAdminModal();
+        } catch (err) {
+          msg.classList.add("error");
+          msg.textContent = err.message || "Could not save the password.";
+          saveBtn.disabled = false;
+        }
+      });
     });
   });
 
@@ -3620,7 +4269,7 @@ async function renderChambers() {
   el.innerHTML = `
     <div class="bar">
       <h2>Chambers</h2>
-      <p class="muted small">Paged directory — search by name, address, or phone.</p>
+      <p class="muted small">Search by chamber, doctor, clinic, address, or phone. Several chambers can share the name Default chamber — the clinic and doctor columns tell them apart.</p>
     </div>
     ${
       notify
@@ -3628,36 +4277,10 @@ async function renderChambers() {
         : ""
     }
     <p class="muted">If a doctor’s phone is online and they allow location, the app can switch to the nearest chamber for them. Fill in the map location and how far away still counts as “this chamber”.</p>
-    <form id="create-chamber" class="card form-stack">
-      <div class="panel-head">
-        <h3>Add chamber</h3>
-        <p class="muted small">Name is required. Map location is optional — add it when you want automatic chamber switching.</p>
-      </div>
-      <div class="form-grid form-grid-4">
-        <label><span>Name</span><input name="name" required /></label>
-        <label><span>Address</span><input name="address" /></label>
-        <label><span>Visit fee (BDT)</span><input name="feeBdt" type="number" /></label>
-        <label><span>Prescription pad color</span><input name="padAccent" type="color" value="#0b5f4b" /></label>
-        <label><span>Paper size</span>
-          <select name="paperDefault">
-            <option value="a5">A5 (smaller)</option>
-            <option value="a4">A4 (full page)</option>
-          </select>
-        </label>
-        <label><span>Logo link (optional)</span><input name="logoUrl" placeholder="Paste a web link to the logo" /></label>
-        <label><span>Map location · north/south</span><input name="latitude" type="number" step="any" placeholder="e.g. 23.7461" /></label>
-        <label><span>Map location · east/west</span><input name="longitude" type="number" step="any" placeholder="e.g. 90.3742" /></label>
-        <label><span>Nearby distance (meters)</span><input name="geoRadiusM" type="number" min="100" max="50000" placeholder="2000" title="How far from the pin still counts as this chamber" /></label>
-      </div>
-      <div class="panel-actions">
-        <button type="submit" class="btn-primary">Add chamber</button>
-      </div>
-    </form>
-
     <div class="card list-panel">
       <form id="chambers-filter" class="list-toolbar">
         <label class="grow"><span>Search</span>
-          <input name="q" type="search" value="${escHtml(chambersUi.q)}" placeholder="Name, address, phone…" />
+          <input name="q" type="search" value="${escHtml(chambersUi.q)}" placeholder="Chamber, doctor, clinic, address, phone…" />
         </label>
         <label><span>Page size</span>
           <select name="take">
@@ -3677,7 +4300,7 @@ async function renderChambers() {
       ${pagerHtml({ ...page, idPrefix: "chambers-top" })}
       <div class="table-wrap">
         <table class="data-table">
-          <thead><tr><th>Name</th><th>Address</th><th>Map location</th><th>Fee</th><th>Pad</th><th>Active</th><th></th></tr></thead>
+          <thead><tr><th>Name</th><th>Clinic</th><th>Doctors</th><th>Address</th><th>Map location</th><th>Fee</th><th>Pad</th><th>Active</th><th></th></tr></thead>
           <tbody>
             ${
               chambers.length
@@ -3685,6 +4308,8 @@ async function renderChambers() {
                     .map(
                       (c) => `<tr data-id="${escHtml(c.id)}">
               <td>${escHtml(c.name)}</td>
+              <td class="small">${escHtml((c.clinics || []).map((clinic) => clinic.name).join(", ") || "—")}</td>
+              <td class="small">${escHtml((c.doctors || []).map((doctor) => doctor.fullName).join(", ") || "—")}</td>
               <td>${escHtml(c.address || "—")}</td>
               <td>${
                 c.latitude != null && c.longitude != null
@@ -3700,19 +4325,47 @@ async function renderChambers() {
               </td>
               <td>${c.isActive ? "yes" : "no"}</td>
               <td><div class="row-actions">
-                <button type="button" class="edit-chamber secondary" data-id="${escHtml(c.id)}">Edit pad &amp; map</button>
+                <button type="button" class="edit-chamber secondary" data-id="${escHtml(c.id)}">Edit</button>
                 <button type="button" class="print-chamber secondary" data-id="${escHtml(c.id)}">Print profile</button>
               </div></td>
             </tr>`
                     )
                     .join("")
-                : `<tr><td colspan="7" class="muted">No chambers match this search.</td></tr>`
+                : `<tr><td colspan="9" class="muted">No chambers match this search.</td></tr>`
             }
           </tbody>
         </table>
       </div>
       ${pagerHtml({ ...page, idPrefix: "chambers-bottom" })}
     </div>
+    <details class="card module-create" id="create-chamber-panel">
+      <summary>Add chamber</summary>
+      <form id="create-chamber" class="form-stack">
+        <div class="panel-head">
+          <h3>New chamber</h3>
+          <p class="muted small">Name is required. Map location is optional — add it when you want automatic chamber switching.</p>
+        </div>
+        <div class="form-grid form-grid-4">
+          <label><span>Name</span><input name="name" required /></label>
+          <label><span>Address</span><input name="address" /></label>
+          <label><span>Visit fee (BDT)</span><input name="feeBdt" type="number" /></label>
+          <label><span>Prescription pad color</span><input name="padAccent" type="color" value="#0b5f4b" /></label>
+          <label><span>Paper size</span>
+            <select name="paperDefault">
+              <option value="a5">A5 (smaller)</option>
+              <option value="a4">A4 (full page)</option>
+            </select>
+          </label>
+          <label><span>Logo link (optional)</span><input name="logoUrl" placeholder="Paste a web link to the logo" /></label>
+          <label><span>Map location · north/south</span><input name="latitude" type="number" step="any" placeholder="e.g. 23.7461" /></label>
+          <label><span>Map location · east/west</span><input name="longitude" type="number" step="any" placeholder="e.g. 90.3742" /></label>
+          <label><span>Nearby distance (meters)</span><input name="geoRadiusM" type="number" min="100" max="50000" placeholder="2000" title="How far from the pin still counts as this chamber" /></label>
+        </div>
+        <div class="panel-actions">
+          <button type="submit" class="btn-primary">Add chamber</button>
+        </div>
+      </form>
+    </details>
     <div id="chamber-edit" class="card" hidden style="margin-top:12px"></div>
     <div id="chamber-print" class="card" hidden style="margin-top:12px"></div>`;
 
@@ -3780,10 +4433,13 @@ async function renderChambers() {
       box.hidden = false;
       box.innerHTML = `
         <div class="panel-head">
-          <h3>Pad &amp; map — ${escHtml(c.name)}</h3>
-          <p class="muted small">Change the printed pad look and the map pin used for automatic chamber switching.</p>
+          <h3>Edit — ${escHtml(c.name)}</h3>
+          <p class="muted small">Change the name, address, fee, printed pad, and the map pin used for automatic chamber switching.</p>
         </div>
         <form id="patch-chamber" class="form-grid form-grid-4">
+          <label><span>Name</span><input name="name" required value="${escHtml(c.name)}" /></label>
+          <label><span>Address</span><input name="address" value="${escHtml(c.address || "")}" /></label>
+          <label><span>Visit fee (BDT)</span><input name="feeBdt" type="number" min="0" value="${c.feeBdt ?? ""}" /></label>
           <label><span>Pad color</span><input name="padAccent" type="color" value="${escHtml(
             c.padAccent || "#0b5f4b"
           )}" /></label>
@@ -3819,6 +4475,9 @@ async function renderChambers() {
         await api(`/chambers/${c.id}`, {
           method: "PATCH",
           body: JSON.stringify({
+            name: String(fd.get("name") || "").trim() || c.name,
+            address: String(fd.get("address") || ""),
+            feeBdt: String(fd.get("feeBdt") || "").trim() ? Number(fd.get("feeBdt")) : undefined,
             padAccent: fd.get("padAccent") || undefined,
             paperDefault: fd.get("paperDefault") || "a5",
             logoUrl: String(fd.get("logoUrl") || ""),
@@ -3862,7 +4521,7 @@ async function renderMedicines(q, filter) {
       <h2>Medicine catalog</h2>
       <p class="muted small">${
         isSuper
-          ? "Search, page, then set boost / order. Lock hides a product from doctor search."
+          ? "Search a medicine, then change how high it appears in doctor search. Hide removes it from that search."
           : "Browse the catalog. Only Super Admin can change ranking or locks."
       }</p>
     </div>
@@ -3895,11 +4554,14 @@ async function renderMedicines(q, filter) {
       </form>
       ${
         isSuper
-          ? `<div class="panel-actions" style="margin:0">
-              <button type="button" id="dgda-sync" class="secondary">Scan official DGDA register</button>
-              <button type="button" id="dgda-sync-pack" class="ghost">Sync local pack only</button>
-              <span id="dgda-sync-msg" class="muted small">Pulls the public Allopathic CSV from the DGDA register (portal-linked). New DAR rows are added; boost / order / locks kept. Auto-runs daily on the API.</span>
-            </div>`
+          ? `<details class="module-create med-catalog-update">
+              <summary>Update the catalog from DGDA</summary>
+              <div class="panel-actions" style="margin:0">
+                <button type="button" id="dgda-sync" class="secondary">Scan official DGDA register</button>
+                <button type="button" id="dgda-sync-pack" class="ghost">Sync local pack only</button>
+                <span id="dgda-sync-msg" class="muted small">Adds new medicines from the official register. Search boost, order, and hidden medicines stay as they are. This also runs once a day.</span>
+              </div>
+            </details>`
           : ""
       }
       ${pagerHtml({ ...page, idPrefix: "med-top" })}
@@ -3911,8 +4573,8 @@ async function renderMedicines(q, filter) {
               <th>Generic</th>
               <th>Strength</th>
               <th>Company</th>
-              <th class="num">Boost</th>
-              <th class="num">Order</th>
+              <th class="num" title="Higher number shows this medicine sooner in doctor search">Boost</th>
+              <th class="num" title="Lower number shows this medicine first when boosts are equal">Order</th>
               <th>Search</th>
               ${isSuper ? "<th>Actions</th>" : ""}
             </tr>
@@ -4069,18 +4731,27 @@ async function renderOtpLogs(q) {
     take: String(otpUi.take),
   });
   if (otpUi.q) params.set("q", otpUi.q);
+  if (otpUi.status && otpUi.status !== "all") params.set("status", otpUi.status);
   const page = asPage(await api(`/auth/otp/logs?${params}`), otpUi.take);
   otpUi.page = page.page;
   const rows = page.items;
   el.innerHTML = `
     <div class="bar">
       <h2>Login code help desk</h2>
-      <p class="muted small">Find their row and read the full <strong>Code</strong> column — tell them that number so they can sign in. Prefer an <strong>active</strong> code; used or expired ones will not work.</p>
+      <p class="muted small">Search the person, then read an <strong>Active</strong> code and tell them that number. Used or expired codes will not sign them in.</p>
     </div>
     <div class="card list-panel">
       <form id="otp-search" class="list-toolbar">
         <label class="grow"><span>Search</span>
-          <input name="q" type="search" value="${escHtml(otpUi.q)}" placeholder="Phone / email / name / code" />
+          <input name="q" type="search" value="${escHtml(otpUi.q)}" placeholder="Phone, email, name, or code" />
+        </label>
+        <label><span>Show</span>
+          <select name="status">
+            <option value="active" ${otpUi.status === "active" ? "selected" : ""}>Active codes</option>
+            <option value="used" ${otpUi.status === "used" ? "selected" : ""}>Used</option>
+            <option value="expired" ${otpUi.status === "expired" ? "selected" : ""}>Expired</option>
+            <option value="all" ${otpUi.status === "all" ? "selected" : ""}>All</option>
+          </select>
         </label>
         <label><span>Page size</span>
           <select name="take">
@@ -4094,6 +4765,7 @@ async function renderOtpLogs(q) {
         </label>
         <div class="panel-actions toolbar-actions">
           <button type="submit">Apply</button>
+          <button type="button" class="secondary" id="otp-filter-reset">Reset</button>
         </div>
       </form>
       ${pagerHtml({ ...page, idPrefix: "otp-top" })}
@@ -4126,11 +4798,11 @@ async function renderOtpLogs(q) {
                     .filter(Boolean)
                     .join(" · ");
                   const status = r.consumedAt
-                    ? "used"
+                    ? '<span class="badge">Used</span>'
                     : r.active
-                      ? "active"
+                      ? '<span class="badge ok">Active</span>'
                       : r.expired
-                        ? "expired"
+                        ? '<span class="badge bad">Expired</span>'
                         : "—";
                   return `<tr class="${r.active ? "is-active-otp" : ""}">
                     <td>${new Date(r.createdAt).toLocaleString()}</td>
@@ -4145,7 +4817,11 @@ async function renderOtpLogs(q) {
                   </tr>`;
                 })
                 .join("")
-            : `<tr><td colspan="5" class="muted">No login codes logged yet.</td></tr>`
+            : `<tr><td colspan="5" class="muted">${
+                otpUi.status === "active"
+                  ? "No active login code right now. Ask them to request a new code, or switch Show to All."
+                  : "No login codes match this search."
+              }</td></tr>`
         }
       </tbody>
     </table>
@@ -4157,8 +4833,16 @@ async function renderOtpLogs(q) {
     e.preventDefault();
     const fd = new FormData(e.target);
     otpUi.q = String(fd.get("q") || "").trim();
+    otpUi.status = String(fd.get("status") || "active");
     otpUi.take = Number(fd.get("take") || 25) || 25;
     otpUi.page = 1;
+    await renderOtpLogs();
+  });
+  document.getElementById("otp-filter-reset")?.addEventListener("click", async () => {
+    otpUi.q = "";
+    otpUi.status = "active";
+    otpUi.page = 1;
+    otpUi.take = 25;
     await renderOtpLogs();
   });
   el.querySelectorAll("[data-page-go]").forEach((btn) => {
@@ -4171,83 +4855,78 @@ async function renderOtpLogs(q) {
   });
 }
 
-async function renderLibrary() {
+const LIBRARY_KINDS = [
+  ["GUIDELINE", "Guideline"],
+  ["ANATOMY", "Anatomy"],
+  ["CASE_STUDY", "Case study"],
+  ["JOURNAL", "Journal"],
+  ["HOWTO", "How-to"],
+];
+
+function libraryKindLabel(kind) {
+  return LIBRARY_KINDS.find(([value]) => value === kind)?.[1] || kind || "—";
+}
+
+async function renderLibrary(editItem = null) {
   const el = document.getElementById("view-library");
-  const items = await api("/library?take=200");
+  const params = new URLSearchParams({ take: "200" });
+  if (libraryUi.q) params.set("q", libraryUi.q);
+  if (libraryUi.kind) params.set("kind", libraryUi.kind);
+  let items;
+  try {
+    items = await api(`/library?${params}`);
+  } catch (err) {
+    el.innerHTML = `<div class="bar"><h2>Doctor library</h2></div><p class="error">${escHtml(err.message)}</p>`;
+    return;
+  }
+  if (!Array.isArray(items)) items = [];
+  if (libraryUi.published === "yes") items = items.filter((item) => item.published);
+  if (libraryUi.published === "draft") items = items.filter((item) => !item.published);
+  const editing = editItem && editItem.id ? editItem : null;
+  const meta = editing?.meta && typeof editing.meta === "object" ? editing.meta : {};
+  const kindOptions = LIBRARY_KINDS.map(
+    ([value, label]) =>
+      `<option value="${value}" ${editing?.kind === value ? "selected" : ""}>${label}</option>`
+  ).join("");
   el.innerHTML = `
     <div class="bar">
       <h2>Doctor library</h2>
       <button type="button" id="lib-refresh" class="secondary">Refresh</button>
     </div>
-    <p class="muted">Publish guidelines, 3D anatomy kits, case studies, journals, and how-tos. Doctors see them under Library (+ interactive Anatomy studio).</p>
-    <div class="card">
-      <form id="lib-form" class="stack">
-        <div class="row">
-          <label><span>Kind</span>
-            <select name="kind" required>
-              <option value="GUIDELINE">Guideline</option>
-              <option value="ANATOMY">Anatomy</option>
-              <option value="CASE_STUDY">Case study</option>
-              <option value="JOURNAL">Journal</option>
-              <option value="HOWTO">How-to</option>
-            </select>
-          </label>
-          <label><span>Title</span><input name="title" required placeholder="e.g. Hypertension quick start" /></label>
-          <label><span>Cover accent</span><input name="coverAccent" type="color" value="#0b5f4b" /></label>
+    <p class="muted">Find an article, then edit, publish, or unpublish it. Doctors see published items under Library.</p>
+    <div class="card list-panel">
+      <form id="lib-filter" class="list-toolbar">
+        <label class="grow"><span>Search</span>
+          <input name="q" type="search" value="${escHtml(libraryUi.q)}" placeholder="Title, summary, or tag…" />
+        </label>
+        <label><span>Kind</span>
+          <select name="kind">
+            <option value="">All kinds</option>
+            ${LIBRARY_KINDS.map(
+              ([value, label]) =>
+                `<option value="${value}" ${libraryUi.kind === value ? "selected" : ""}>${label}</option>`
+            ).join("")}
+          </select>
+        </label>
+        <label><span>Show</span>
+          <select name="published">
+            <option value="all" ${libraryUi.published === "all" ? "selected" : ""}>All</option>
+            <option value="yes" ${libraryUi.published === "yes" ? "selected" : ""}>Published</option>
+            <option value="draft" ${libraryUi.published === "draft" ? "selected" : ""}>Drafts</option>
+          </select>
+        </label>
+        <div class="panel-actions toolbar-actions">
+          <button type="submit">Apply</button>
+          <button type="button" class="secondary" id="lib-filter-reset">Reset</button>
         </div>
-        <label><span>Summary</span><input name="summary" required placeholder="One-line teaser for the card" /></label>
-        <label><span>Body (markdown-ish + photos)</span><textarea name="body" rows="8" required placeholder="# Heading&#10;&#10;> Callout quote&#10;&#10;![caption](/library/figure.svg)&#10;&#10;- bullet"></textarea></label>
-        <div class="row">
-          <label><span>Hero image URL</span><input name="heroImage" placeholder="/library/cover-….svg or https://…" /></label>
-          <label><span>Key points ( | separated)</span><input name="keyPoints" placeholder="Confirm cuff | Recheck in 2–4 weeks" /></label>
-          <label><span>Read minutes</span><input name="readingMinutes" type="number" min="1" placeholder="4" /></label>
-        </div>
-        <div class="row">
-          <label><span>Tags (comma)</span><input name="tags" placeholder="hypertension, guideline" /></label>
-          <label><span>Optional PDF / source URL</span><input name="sourceUrl" placeholder="https://… (optional)" /></label>
-          <label><span>Author</span><input name="author" placeholder="Case / journal author" /></label>
-          <label><span>Source label</span><input name="sourceLabel" placeholder="Journal or pack name" /></label>
-        </div>
-        <div class="row">
-          <label><span>3D kit (anatomy)</span>
-            <select name="modelKit">
-              <option value="">—</option>
-              <option value="heart">heart</option>
-              <option value="coronary">coronary</option>
-              <option value="lungs">lungs</option>
-              <option value="abdomen">abdomen</option>
-              <option value="brain">brain</option>
-              <option value="body">body overview</option>
-              <option value="cardiovascular">cardiovascular</option>
-              <option value="respiratory">respiratory</option>
-              <option value="digestive">digestive</option>
-              <option value="nervous">nervous</option>
-              <option value="musculoskeletal">musculoskeletal</option>
-              <option value="urinary">urinary</option>
-              <option value="endocrine">endocrine</option>
-              <option value="genital">genital</option>
-              <option value="integumentary">integumentary</option>
-              <option value="atlas">full atlas search</option>
-            </select>
-          </label>
-          <label><span>Sort</span><input name="sortOrder" type="number" value="100" /></label>
-          <label class="field field-check">
-            <span>Published</span>
-            <span class="field-check-control">
-              <input name="published" type="checkbox" checked />
-            </span>
-          </label>
-        </div>
-        <button type="submit">Publish article</button>
-        <p id="lib-form-error" class="error" hidden></p>
       </form>
-    </div>
-    <table>
+      <div class="table-wrap">
+    <table class="data-table">
       <thead>
         <tr>
           <th>Kind</th>
           <th>Title</th>
-          <th>Published</th>
+          <th>Status</th>
           <th>Updated</th>
           <th>Actions</th>
         </tr>
@@ -4257,15 +4936,16 @@ async function renderLibrary() {
           items.length
             ? items
                 .map(
-                  (item) => `<tr data-id="${item.id}">
-            <td><code>${item.kind}</code></td>
+                  (item) => `<tr data-id="${escHtml(item.id)}">
+            <td>${escHtml(libraryKindLabel(item.kind))}</td>
             <td>
               <strong>${escapeHtml(item.title)}</strong>
               <div class="muted small">${escapeHtml(item.summary || "")}</div>
             </td>
-            <td>${item.published ? "yes" : "draft"}</td>
+            <td>${item.published ? '<span class="badge ok">Published</span>' : '<span class="badge">Draft</span>'}</td>
             <td class="small">${new Date(item.updatedAt).toLocaleString()}</td>
-            <td>
+            <td class="row-actions">
+              <button type="button" class="secondary" data-edit="1">Edit</button>
               <button type="button" class="secondary" data-toggle-pub="${item.published ? "0" : "1"}">
                 ${item.published ? "Unpublish" : "Publish"}
               </button>
@@ -4274,12 +4954,82 @@ async function renderLibrary() {
           </tr>`
                 )
                 .join("")
-            : `<tr><td colspan="5" class="muted">No library items yet — seed or publish above.</td></tr>`
+            : `<tr><td colspan="5" class="muted">No library articles match this search.</td></tr>`
         }
       </tbody>
-    </table>`;
+    </table>
+      </div>
+    </div>
+    <details class="card module-create" id="lib-form-panel" ${editing ? "open" : ""}>
+      <summary>${editing ? `Edit “${escapeHtml(editing.title)}”` : "Publish a new article"}</summary>
+      <form id="lib-form" class="stack" data-edit-id="${editing ? escHtml(editing.id) : ""}">
+        <div class="row">
+          <label><span>Kind</span>
+            <select name="kind" required>
+              ${kindOptions}
+            </select>
+          </label>
+          <label><span>Title</span><input name="title" required placeholder="e.g. Hypertension quick start" value="${escHtml(editing?.title || "")}" /></label>
+          <label><span>Cover accent</span><input name="coverAccent" type="color" value="${escHtml(editing?.coverAccent || "#0b5f4b")}" /></label>
+        </div>
+        <label><span>Summary</span><input name="summary" required placeholder="One-line teaser for the card" value="${escHtml(editing?.summary || "")}" /></label>
+        <label><span>Body</span><textarea name="body" rows="8" required placeholder="# Heading&#10;&#10;> Callout quote&#10;&#10;![caption](/library/figure.svg)&#10;&#10;- bullet">${escapeHtml(editing?.body || "")}</textarea></label>
+        <div class="row">
+          <label><span>Hero image URL</span><input name="heroImage" placeholder="/library/cover-….svg or https://…" value="${escHtml(meta.heroImage || "")}" /></label>
+          <label><span>Key points ( | separated)</span><input name="keyPoints" placeholder="Confirm cuff | Recheck in 2–4 weeks" value="${escHtml(Array.isArray(meta.keyPoints) ? meta.keyPoints.join(" | ") : "")}" /></label>
+          <label><span>Read minutes</span><input name="readingMinutes" type="number" min="1" placeholder="4" value="${meta.readingMinutes || ""}" /></label>
+        </div>
+        <div class="row">
+          <label><span>Tags (comma)</span><input name="tags" placeholder="hypertension, guideline" value="${escHtml((editing?.tags || []).join(", "))}" /></label>
+          <label><span>Optional PDF / source URL</span><input name="sourceUrl" placeholder="https://… (optional)" value="${escHtml(editing?.sourceUrl || "")}" /></label>
+          <label><span>Author</span><input name="author" placeholder="Case / journal author" value="${escHtml(meta.author || "")}" /></label>
+          <label><span>Source label</span><input name="sourceLabel" placeholder="Journal or pack name" value="${escHtml(meta.source || "")}" /></label>
+        </div>
+        <div class="row">
+          <label><span>3D kit (anatomy)</span>
+            <select name="modelKit">
+              <option value="">—</option>
+              ${["heart", "coronary", "lungs", "abdomen", "brain", "body", "cardiovascular", "respiratory", "digestive", "nervous", "musculoskeletal", "urinary", "endocrine", "genital", "integumentary", "atlas"]
+                .map(
+                  (kit) =>
+                    `<option value="${kit}" ${meta.modelKit === kit ? "selected" : ""}>${kit === "body" ? "body overview" : kit === "atlas" ? "full atlas search" : kit}</option>`
+                )
+                .join("")}
+            </select>
+          </label>
+          <label><span>Sort</span><input name="sortOrder" type="number" value="${editing?.sortOrder ?? 100}" /></label>
+          <label class="field field-check">
+            <span>Published</span>
+            <span class="field-check-control">
+              <input name="published" type="checkbox" ${editing ? (editing.published ? "checked" : "") : "checked"} />
+            </span>
+          </label>
+        </div>
+        <div class="panel-actions">
+          <button type="submit">${editing ? "Save changes" : "Publish article"}</button>
+          ${editing ? '<button type="button" class="secondary" id="lib-cancel-edit">Cancel</button>' : ""}
+        </div>
+        <p id="lib-form-error" class="error" hidden></p>
+      </form>
+    </details>`;
 
   document.getElementById("lib-refresh")?.addEventListener("click", () => void renderLibrary());
+  document.getElementById("lib-filter")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    libraryUi.q = String(fd.get("q") || "").trim();
+    libraryUi.kind = String(fd.get("kind") || "");
+    libraryUi.published = String(fd.get("published") || "all");
+    await renderLibrary();
+  });
+  document.getElementById("lib-filter-reset")?.addEventListener("click", async () => {
+    libraryUi.q = "";
+    libraryUi.kind = "";
+    libraryUi.published = "all";
+    await renderLibrary();
+  });
+  document.getElementById("lib-cancel-edit")?.addEventListener("click", () => void renderLibrary());
+  if (editing) document.getElementById("lib-form-panel")?.scrollIntoView({ behavior: "smooth", block: "start" });
   document.getElementById("lib-form")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const errEl = document.getElementById("lib-form-error");
@@ -4311,26 +5061,42 @@ async function renderLibrary() {
         meta.previewUrl = sourceUrl;
         meta.downloadUrl = sourceUrl;
       }
-      await api("/library", {
-        method: "POST",
-        body: JSON.stringify({
-          kind: fd.get("kind"),
-          title: fd.get("title"),
-          summary: fd.get("summary"),
-          body: fd.get("body"),
-          tags,
-          coverAccent: fd.get("coverAccent") || "#0b5f4b",
-          sourceUrl: sourceUrl || undefined,
-          meta: Object.keys(meta).length ? meta : undefined,
-          sortOrder: Number(fd.get("sortOrder") || 100),
-          published: fd.get("published") === "on",
-        }),
-      });
+      const payload = {
+        kind: fd.get("kind"),
+        title: fd.get("title"),
+        summary: fd.get("summary"),
+        body: fd.get("body"),
+        tags,
+        coverAccent: fd.get("coverAccent") || "#0b5f4b",
+        sourceUrl: sourceUrl || undefined,
+        meta: Object.keys(meta).length ? meta : undefined,
+        sortOrder: Number(fd.get("sortOrder") || 100),
+        published: fd.get("published") === "on",
+      };
+      const editId = e.target.dataset.editId;
+      if (editId) {
+        await api(`/library/${editId}`, { method: "PATCH", body: JSON.stringify(payload) });
+      } else {
+        await api("/library", { method: "POST", body: JSON.stringify(payload) });
+      }
       await renderLibrary();
     } catch (err) {
       errEl.textContent = err.message || String(err);
       errEl.hidden = false;
     }
+  });
+
+  el.querySelectorAll("[data-edit]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const id = btn.closest("tr")?.dataset.id;
+      if (!id) return;
+      try {
+        const item = await api(`/library/${id}`);
+        await renderLibrary(item);
+      } catch (err) {
+        alert(err.message || String(err));
+      }
+    });
   });
 
   el.querySelectorAll("[data-toggle-pub]").forEach((btn) => {
@@ -4389,7 +5155,7 @@ async function renderSyncConflicts(filter) {
   el.innerHTML = `
     <div class="bar">
       <h2>Offline sync issues</h2>
-      <p class="muted small">Review cases where two devices changed the same record. Acknowledge or close after checking.</p>
+      <p class="muted small">These are records that two devices changed differently. Acknowledge means you have seen it. Close means it is settled. Neither button changes the patient record.</p>
     </div>
     <div class="card list-panel">
       <div class="list-toolbar">
@@ -4412,7 +5178,7 @@ async function renderSyncConflicts(filter) {
         <tr>
           <th>When</th>
           <th>Status</th>
-          <th>Kind</th>
+          <th>Issue</th>
           <th>Record</th>
           <th>Reason</th>
           <th>Note</th>
@@ -4426,22 +5192,24 @@ async function renderSyncConflicts(filter) {
                 .map(
                   (r) => `<tr data-id="${escHtml(r.id)}">
             <td class="nowrap">${new Date(r.createdAt).toLocaleString()}</td>
-            <td><strong>${escHtml(r.status || "open")}</strong></td>
-            <td class="small">${escHtml(r.resolution || "—")}</td>
-            <td class="small">${escHtml(r.entityType || "—")}</td>
+            <td><strong>${escHtml(syncStatusLabel(r.status))}</strong></td>
+            <td class="small">${escHtml(syncIssueLabel(r.resolution))}</td>
+            <td class="small">${escHtml(syncRecordLabel(r.entityType))}${r.entityId ? `<div class="muted nowrap" title="${escapeAttr(r.entityId)}">${escHtml(r.entityId)}</div>` : ""}</td>
             <td class="small">${escHtml(r.reason || "")}</td>
             <td class="small">${escHtml(r.adminNote || "—")}<div class="muted">${escHtml(
                     r.resolvedBy?.fullName || ""
                   )}</div></td>
             <td class="row-actions dense-actions">
-              <button type="button" class="secondary" data-resolve="acknowledged">Ack</button>
-              <button type="button" data-resolve="closed">Close</button>
-              ${r.status !== "open" ? `<button type="button" class="ghost" data-resolve="open">Reopen</button>` : ""}
+              ${(r.status || "open") === "open" ? `<button type="button" class="secondary" data-resolve="acknowledged">Acknowledge</button>` : ""}
+              ${(r.status || "open") !== "closed" ? `<button type="button" data-resolve="closed">Close</button>` : ""}
+              ${(r.status || "open") !== "open" ? `<button type="button" class="ghost" data-resolve="open">Reopen</button>` : ""}
             </td>
           </tr>`
                 )
                 .join("")
-            : `<tr><td colspan="7" class="muted">No cases for this filter.</td></tr>`
+            : `<tr><td colspan="7" class="muted">${
+                syncUi.filter === "open" ? "No open sync issues." : "No cases for this filter."
+              }</td></tr>`
         }
       </tbody>
     </table>
@@ -4487,20 +5255,67 @@ async function renderSyncConflicts(filter) {
   });
 }
 
+function syncStatusLabel(status) {
+  const key = String(status || "open").trim();
+  if (key === "acknowledged") return "Acknowledged";
+  if (key === "closed") return "Closed";
+  return "Open";
+}
+
+function syncIssueLabel(kind) {
+  const key = String(kind || "").trim();
+  if (key === "server_wins") return "Clinic copy kept";
+  if (key === "client_applied") return "Device copy applied";
+  if (key === "idempotent_ack") return "Already in sync";
+  if (key === "dead_letter") return "Could not apply";
+  if (!key) return "—";
+  return key.replace(/[_-]+/g, " ");
+}
+
+function syncRecordLabel(entityType) {
+  const key = String(entityType || "").trim();
+  if (key === "Patient") return "Patient";
+  if (key === "QueueItem") return "Queue";
+  if (key === "Prescription") return "Prescription";
+  return key || "—";
+}
+
+function auditActionLabel(action) {
+  const key = String(action || "").trim();
+  if (!key) return "—";
+  return key.replace(/\./g, " · ").replace(/_/g, " ");
+}
+
 async function renderAudit() {
   const el = document.getElementById("view-audit");
   const params = new URLSearchParams({
     page: String(auditUi.page),
     take: String(auditUi.take),
   });
-  const page = asPage(await api(`/audit?${params}`), auditUi.take);
+  if (auditUi.q) params.set("q", auditUi.q);
+  let page;
+  try {
+    page = asPage(await api(`/audit?${params}`), auditUi.take);
+  } catch (err) {
+    el.innerHTML = `<div class="bar"><h2>Activity log</h2></div><p class="error">${escHtml(err.message)}</p>`;
+    return;
+  }
   auditUi.page = page.page;
   el.innerHTML = `
     <div class="bar">
       <h2>Activity log</h2>
-      <p class="muted small">Who changed what, newest first.</p>
+      <p class="muted small">Who changed what, newest first. Search by person, action, or record.</p>
     </div>
     <div class="card list-panel">
+      <form id="audit-filter" class="list-toolbar">
+        <label class="grow"><span>Search</span>
+          <input name="q" type="search" value="${escHtml(auditUi.q)}" placeholder="Person, action, or record…" />
+        </label>
+        <div class="panel-actions toolbar-actions">
+          <button type="submit">Apply</button>
+          <button type="button" class="secondary" id="audit-filter-reset">Reset</button>
+        </div>
+      </form>
       ${pagerHtml({ ...page, idPrefix: "audit-top" })}
       <div class="table-wrap">
       <table class="data-table dense">
@@ -4515,18 +5330,29 @@ async function renderAudit() {
             <td>${escHtml(r.actor?.fullName || "—")} <span class="muted small">${escHtml(
                     r.actor?.role || ""
                   )}</span></td>
-            <td class="small">${escHtml(r.action)}</td>
+            <td class="small" title="${escHtml(r.action)}">${escHtml(auditActionLabel(r.action))}</td>
             <td class="small">${escHtml(r.entityType)} ${escHtml(r.entityId || "")}</td>
           </tr>`
                 )
                 .join("")
-            : `<tr><td colspan="4" class="muted">No activity yet.</td></tr>`
+            : `<tr><td colspan="4" class="muted">${auditUi.q ? "No activity matches this search." : "No activity yet."}</td></tr>`
         }
       </tbody>
     </table>
       </div>
       ${pagerHtml({ ...page, idPrefix: "audit-bottom" })}
     </div>`;
+  document.getElementById("audit-filter")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    auditUi.q = String(new FormData(e.target).get("q") || "").trim();
+    auditUi.page = 1;
+    await renderAudit();
+  });
+  document.getElementById("audit-filter-reset")?.addEventListener("click", async () => {
+    auditUi.q = "";
+    auditUi.page = 1;
+    await renderAudit();
+  });
   el.querySelectorAll("[data-page-go]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       const next = Number(btn.dataset.pageGo);

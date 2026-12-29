@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { BLOCKED_TEXT, catalogBlocker, isBlocked } from "../../../../catalog/blocklist";
 import { useCatalog } from "../../../../catalog/catalog";
 import { getOrgPublicCached, getOrgPublicVersion, subscribeOrgPublic } from "../../../../lib/orgControls";
 import type { CatalogMedicine } from "../../../../catalog/search";
@@ -70,7 +71,7 @@ export function MedicinePicker({
           exclude={exclude}
           title={title}
           onPick={(m) => {
-            onPick(m);
+            if (!isBlocked(m)) onPick(m);
             setOpen(false);
           }}
         />
@@ -106,15 +107,16 @@ function PickerBody({
   const pool: CatalogMedicine[] = !catalog
     ? []
     : query
-      ? catalog.searchMedicines(query, 30, getOrgPublicCached().searchBlocklist, getOrgPublicCached().pharmaBinds)
+      ? catalog.searchMedicines(query, 30, catalogBlocker(), getOrgPublicCached().pharmaBinds)
       : generic
         ? catalog
-            .medicinesForGeneric(generic, 300)
+            .medicinesForGeneric(generic, 300, catalogBlocker())
             // Same strength first, then the rest of the generic.
             .sort((a, b) => Number(!!strength && norm(b.strength) === norm(strength)) - Number(!!strength && norm(a.strength) === norm(strength)))
         : [];
   const hits = pool.map(toMed).filter((m) => !used(m)).slice(0, 12);
-  const typed: RxMed | null = query && !hits.some((h) => norm(h.brand) === norm(query)) ? { brand: query, generic: "", form: "", strength: "" } : null;
+  const typedBlocked = !!query && isBlocked({ brand: query });
+  const typed: RxMed | null = query && !typedBlocked && !hits.some((h) => norm(h.brand) === norm(query)) ? { brand: query, generic: "", form: "", strength: "" } : null;
   const list = [...hits, ...(typed ? [typed] : [])];
   const at = Math.min(cursor, Math.max(0, list.length - 1));
   useFitPopover(pop, true, [list.length]);
@@ -147,7 +149,7 @@ function PickerBody({
         }}
       />
       {!query && generic && hits.length > 0 && <span className="rxe-muted rxe-picker-hint">Other brands of {generic}</span>}
-      {list.length === 0 && <span className="rxe-muted rxe-picker-hint">{query ? "No medicine found." : "Type a brand or generic name."}</span>}
+      {list.length === 0 && <span className="rxe-muted rxe-picker-hint">{typedBlocked ? BLOCKED_TEXT : query ? "No medicine found." : "Type a brand or generic name."}</span>}
       <span className="rxe-picker-list" role="listbox">
         {list.map((m, i) => (
           <button

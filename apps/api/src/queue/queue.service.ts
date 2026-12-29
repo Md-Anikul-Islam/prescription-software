@@ -13,7 +13,8 @@ import { assertChamberAccess as assertClinicChamberAccess } from "../common/clin
 import { allocateQueueSerial, withSerialRetry } from "../common/queue-serial";
 import { todayVisitDate, todayVisitDateCandidates } from "../common/visit-date";
 import { patientWhereFor } from "../patients/patient-access";
-import { loadEffectiveOrgControls } from "../org/org.module";
+import { assertFeature } from "../org/feature-locks";
+import { loadEffectiveOrgControls, loadOrgControls } from "../org/org.module";
 import { PrismaService } from "../prisma/prisma.service";
 import { RealtimeService } from "../realtime/realtime.service";
 import { called, callNextIfAutomatic, frontPosition, lockQueue, markLeftRoom, markRoomIn } from "./queue-flow";
@@ -510,6 +511,7 @@ export class QueueService {
   }
 
   async saveSetup(user: User, chamberId: string, raw: unknown) {
+    assertFeature(await loadEffectiveOrgControls(this.prisma, user), "queueScreen", "The queue display is locked by Super Admin or your clinic plan");
     await this.assertChamberAccess(user, chamberId);
     const config = normalizeSetup(raw);
     if (JSON.stringify(config).length > MAX_SETUP_CHARS) {
@@ -526,11 +528,30 @@ export class QueueService {
 
   /** A new screen link; screens using the old one stop showing the queue. */
   async renewScreenKey(user: User, chamberId: string) {
+    assertFeature(await loadEffectiveOrgControls(this.prisma, user), "queueScreen", "The queue display is locked by Super Admin or your clinic plan");
     await this.assertChamberAccess(user, chamberId);
     await this.getSetup(user, chamberId);
     const row = await this.prisma.queueSetup.update({ where: { chamberId }, data: { screenKey: newKey() } });
     this.realtime.queueChanged(chamberId);
     return this.setupOut(row);
+  }
+
+  /** The waiting-room screen is off when Super Admin, the plan, or every doctor on the chamber locks it. */
+  private async assertScreenOpen(chamberId: string) {
+    const controls = await loadOrgControls(this.prisma);
+    if (!controls.queueScreenEnabled) {
+      throw new ServiceUnavailableException("The queue display is locked by Super Admin");
+    }
+    const doctors = await this.prisma.userChamber.findMany({
+      where: { chamberId, user: { role: Role.DOCTOR, isActive: true } },
+      select: { user: true },
+    });
+    if (!doctors.length) return;
+    for (const { user } of doctors) {
+      const effective = await loadEffectiveOrgControls(this.prisma, user);
+      if (effective.queueScreenEnabled) return;
+    }
+    throw new ServiceUnavailableException("The queue display is locked by Super Admin");
   }
 
   private async byKey(key: string) {
@@ -549,6 +570,7 @@ export class QueueService {
 
   async screenSetup(key: string) {
     const row = await this.byKey(key);
+    await this.assertScreenOpen(row.chamberId);
     const config = normalizeSetup(row.config);
     // No doctor card written yet: the chamber's doctor, from their profile.
     if (!config.doctor.name) {
@@ -574,6 +596,7 @@ export class QueueService {
   /** What the public screen may know: serials, and names as far as the setup allows. */
   async screen(key: string) {
     const setup = await this.byKey(key);
+    await this.assertScreenOpen(setup.chamberId);
     const config = normalizeSetup(setup.config);
     const rows = await this.prisma.queueItem.findMany({
       where: {

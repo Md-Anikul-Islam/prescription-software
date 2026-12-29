@@ -3,6 +3,7 @@ import { contentForGroup } from "../../groups/apply";
 import { useEditor } from "../store/context";
 import { blocking, rxAlerts } from "../safety/rxSafety";
 import { useVisitActions } from "./actions";
+import { getOrgPublicCached } from "../../lib/orgControls";
 
 /**
  * Sticky bar at the bottom: save state on the left, Undo right after a group
@@ -46,6 +47,7 @@ export const ActionBar = observer(function ActionBar() {
       <button type="button" className="rxe-btn" onClick={() => visit.open("preview")} aria-keyshortcuts="Control+P">
         Print preview
       </button>
+      {getOrgPublicCached().features.doctorItems !== false ? (
       <button
         type="button"
         className="rxe-btn"
@@ -55,6 +57,7 @@ export const ActionBar = observer(function ActionBar() {
       >
         Save as template
       </button>
+      ) : null}
       <button type="button" className="rxe-btn" onClick={() => visit.open("sms")}>
         Send SMS
       </button>

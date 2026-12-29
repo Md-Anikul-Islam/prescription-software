@@ -10,6 +10,7 @@ import {
   pharmaBindsForDoctor,
   type PharmaBind,
 } from "../org/org.module";
+import { makeBlocker } from "../org/blocklist";
 import { scoreNow } from "../doctor-items/item-score";
 import { PrismaService } from "../prisma/prisma.service";
 import { cacheKey, remember } from "../common/shared-cache";
@@ -114,10 +115,8 @@ export class MedicinesService {
 
     const limit = Math.min(query.limit ?? 40, 100);
     const q = (query.q || "").trim();
-    const blocked = controls.searchBlocklist.some(
-      (term) => term && q.toLowerCase().includes(term.toLowerCase())
-    );
-    if (blocked) {
+    const blocker = makeBlocker(controls.searchBlockRules);
+    if (blocker.blocksQuery(q)) {
       return [];
     }
 
@@ -129,11 +128,11 @@ export class MedicinesService {
 
     const binds = doctorId ? pharmaBindsForDoctor(controls, doctorId) : [];
 
-    const take = Math.min(Math.max(limit * 5, 40), 200);
+    const take = Math.min(Math.max(limit * 5, 40), 200) * (blocker.active ? 3 : 1);
     // Shared catalogue rows only. Access checks, doctor preferences and pharma
     // binds are applied for each caller below.
     const { rows, exactBrand } = await remember(
-      cacheKey("medicines:search", { q, system: query.system || null, limit }),
+      cacheKey("medicines:search", { q, system: query.system || null, limit, take }),
       () => 300,
       async () => {
         const found = await this.prisma.medicine.findMany({
@@ -235,14 +234,7 @@ export class MedicinesService {
     for (const m of [...pinnedRows.filter(isSponsored), ...exactBrand, ...ownRows, ...rows]) byId.set(m.id, m);
     let filtered = [...byId.values()];
 
-    if (controls.searchBlocklist.length) {
-      filtered = filtered.filter((m) => {
-        const hay = `${m.brand} ${m.generic} ${m.company || ""}`.toLowerCase();
-        return !controls.searchBlocklist.some(
-          (term) => term && hay.includes(term.toLowerCase())
-        );
-      });
-    }
+    if (blocker.active) filtered = filtered.filter((m) => !blocker.blocks(m));
 
     const matchTier = (brand: string | null, generic: string | null) => {
       const b = norm(brand);

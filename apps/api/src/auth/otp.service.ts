@@ -199,7 +199,7 @@ export class OtpService {
   }
 
   async listLogs(
-    opts: { take?: number; page?: number; phone?: string; q?: string } = {},
+    opts: { take?: number; page?: number; phone?: string; q?: string; status?: string } = {},
     actor?: { role: string; clinicId: string | null },
   ) {
     const take = Math.min(Math.max(opts.take || 25, 1), 100);
@@ -226,18 +226,31 @@ export class OtpService {
       : clinicPhones
         ? { phone: { in: clinicPhones.length ? clinicPhones : ["__none__"] } }
         : {};
+    const status = String(opts.status || "all").toLowerCase();
+    const nowDate = new Date();
+    const statusWhere =
+      status === "active"
+        ? { consumedAt: null, expiresAt: { gt: nowDate } }
+        : status === "used"
+          ? { consumedAt: { not: null } }
+          : status === "expired"
+            ? { consumedAt: null, expiresAt: { lte: nowDate } }
+            : {};
     const where = {
-      ...phoneFilter,
-      ...(q
-        ? {
-            OR: [
-              { phone: { contains: q } },
-              { email: { contains: q, mode: "insensitive" as const } },
-              { recipientName: { contains: q, mode: "insensitive" as const } },
-              ...(reveal ? [{ code: { contains: q } }] : []),
-            ],
-          }
-        : {}),
+      AND: [
+        phoneFilter,
+        statusWhere,
+        q
+          ? {
+              OR: [
+                { phone: { contains: q } },
+                { email: { contains: q, mode: "insensitive" as const } },
+                { recipientName: { contains: q, mode: "insensitive" as const } },
+                ...(reveal ? [{ code: { contains: q } }] : []),
+              ],
+            }
+          : {},
+      ],
     };
 
     const [total, rows] = await this.prisma.$transaction([

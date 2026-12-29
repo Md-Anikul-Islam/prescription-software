@@ -1,7 +1,11 @@
-import { request } from "../api/client";
+import { request as doctorRequest } from "../api/client";
+import { adminHost } from "./host";
 import { normalizeConfig } from "./defaults";
 import { pickDefault } from "./pick";
 import type { PrintProfile, PrintProfileConfig } from "./types";
+
+const request = <T = unknown>(path: string, options?: RequestInit): Promise<T> =>
+  (adminHost()?.request ?? doctorRequest)<T>(path, options);
 
 type Raw = Omit<PrintProfile, "config"> & { config: unknown };
 
@@ -11,6 +15,8 @@ const normalize = (p: Raw): PrintProfile => ({ ...p, config: normalizeConfig(p.c
 const CACHE_PREFIX = "cos.printProfile.default.";
 
 function cacheDefault(chamberId: string, profile: PrintProfile | null) {
+  // The offline copy belongs to the doctor on this computer.
+  if (adminHost()) return;
   try {
     if (profile) localStorage.setItem(CACHE_PREFIX + chamberId, JSON.stringify(profile));
     else localStorage.removeItem(CACHE_PREFIX + chamberId);

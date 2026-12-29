@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { allowedContent, leftOutText } from "../../../catalog/blocklist";
 import { useCatalog } from "../../../catalog/catalog";
 import type { CatalogGroupSection, CatalogIndex } from "../../../catalog/search";
 import { contentFromLabels, contentFromTemplate, countItems, groupStatus, type GroupContent, type GroupSection } from "../../../groups/apply";
@@ -80,8 +81,13 @@ export function useTemplateActions() {
   const { toast } = useToast();
 
   /** A section's group replaces only its section. False when the doctor cancels. */
-  const apply = async (t: GroupView, content: GroupContent, replace: boolean): Promise<boolean> => {
+  const apply = async (t: GroupView, chosen: GroupContent, replace: boolean): Promise<boolean> => {
     const whole = t.section === "all";
+    const { content, dropped } = allowedContent(chosen);
+    if (dropped.length && !countItems(content)) {
+      toast(`“${t.name}” was not added. ${leftOutText(dropped)}`, "err");
+      return false;
+    }
     if (replace && (whole ? !doc.isEmpty : doc.count(t.section as SectionKey) > 0)) {
       const what = whole ? `what is written now with “${t.name}”? Vitals and report values stay.` : `what is written in ${sectionLabel(t.section)} with “${t.name}”?`;
       if (!window.confirm(`Replace ${what}`)) return false;
@@ -90,7 +96,9 @@ export function useTemplateActions() {
     if (!(await confirmSameGenericAdds(existing, content.rx))) return false;
     const n = doc.applyGroup(t.name, content, { replace: replace ? t.section : undefined, groupId: t.id });
     if (t.owner === "mine") markGroupUsed(t.id);
-    toast(n ? `“${t.name}” applied: ${n} item${n === 1 ? "" : "s"}. Undo is in the bottom bar.` : `Everything in “${t.name}” is already written`, n ? "ok" : "info");
+    const said = n ? `“${t.name}” applied: ${n} item${n === 1 ? "" : "s"}. Undo is in the bottom bar.` : `Everything ${dropped.length ? "else " : ""}in “${t.name}” is already written`;
+    if (dropped.length) toast(`${said.replace(/\.?$/, ".")} ${leftOutText(dropped)}`, "err");
+    else toast(said, n ? "ok" : "info");
     return true;
   };
 
@@ -99,7 +107,7 @@ export function useTemplateActions() {
     toast(`“${t.name}” removed${n ? `: ${n} item${n === 1 ? "" : "s"}` : ""}. Undo is in the bottom bar.`, "ok");
   };
 
-  const status = (t: GroupView) => groupStatus(doc.content, t.content);
+  const status = (t: GroupView) => groupStatus(doc.content, allowedContent(t.content).content);
   const isApplied = (t: GroupView) => doc.content.groupsApplied.includes(t.id);
 
   return { apply, takeOut, status, isApplied };

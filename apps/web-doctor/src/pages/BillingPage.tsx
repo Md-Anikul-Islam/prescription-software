@@ -12,8 +12,6 @@ type Plan = {
   intervalMonths: number;
   description?: string | null;
   badge?: string | null;
-  maxDoctors?: number | null;
-  maxAssistants?: number | null;
   features?: Record<string, boolean>;
   trialDays?: number;
 };
@@ -142,7 +140,7 @@ export function BillingPage() {
           <span>Status</span>
           <strong>{sub?.status || "None"}</strong>
           <small>
-            {sub?.plan?.name || "No plan"} · {day(sub?.currentPeriodStart)} → {day(sub?.currentPeriodEnd)}
+            {sub?.plan?.name || "No plan"} · {day(sub?.currentPeriodStart)} → {sub?.currentPeriodEnd ? day(sub.currentPeriodEnd) : "No end date"}
           </small>
           {sub?.cancelAtPeriodEnd ? <small>Cancels at period end</small> : null}
         </div>
@@ -179,12 +177,10 @@ export function BillingPage() {
                 <span>/ {plan.intervalMonths || 1} mo</span>
               </p>
               <p className="muted">{plan.description || "Clinic subscription"}</p>
-              <p className="muted small">
-                {plan.maxDoctors ? `${plan.maxDoctors} doctors` : "Unlimited doctors"} ·{" "}
-                {plan.maxAssistants ? `${plan.maxAssistants} assistants` : "Unlimited assistants"}
-                {plan.trialDays ? ` · ${plan.trialDays}-day trial` : ""}
-              </p>
-              {data.canPay ? (
+              {plan.trialDays ? <p className="muted small">{plan.trialDays}-day trial</p> : null}
+              {plan.priceBdt === 0 ? (
+                <p className="muted small">{sub?.plan?.id === plan.id ? "Current tour plan" : "Free tour"}</p>
+              ) : data.canPay ? (
                 <button type="button" className="billing-pay" disabled={!!busy || !data.gateway.enabled} onClick={() => void pay(plan.id)}>
                   {busy === plan.id
                     ? "Starting…"

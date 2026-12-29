@@ -2,6 +2,7 @@ import { observer } from "mobx-react-lite";
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
 import { searchMedicines } from "../../../../api/client";
 import { DictationMic } from "../../../../components/DictationMic";
+import { BLOCKED_TEXT, catalogBlocker, isBlocked } from "../../../../catalog/blocklist";
 import { useCatalog } from "../../../../catalog/catalog";
 import { listUsage, onUsageChange } from "../../../../catalog/medicineDb";
 import { withOwnMedicines } from "../../../../catalog/ownMedicines";
@@ -106,7 +107,7 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
 
   const localHits = useMemo<Hit[]>(() => {
     if (!local || !brandSearch) return [];
-    return index!.searchMedicines(q, limit, getOrgPublicCached().searchBlocklist, getOrgPublicCached().pharmaBinds);
+    return index!.searchMedicines(q, limit, catalogBlocker(), getOrgPublicCached().pharmaBinds);
   }, [local, index, q, brandSearch, limit, orgTick]);
 
   // Prefer live API so pharma-bind / doctor-targeted ranking stay intact.
@@ -158,24 +159,24 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
 
   const quickAll = useMemo(() => {
     const used = listUsage().map((u) => ({ ...u, used: u.count }));
-    const boosted = local ? index!.topMedicines(QUICK_MAX).map((m) => ({ ...m, used: 0 })) : [];
+    const boosted = local ? index!.topMedicines(QUICK_MAX, catalogBlocker()).map((m) => ({ ...m, used: 0 })) : [];
     const seen = new Set<string>();
     const chipKey = (m: { brand: string; strength: string; form: string }) =>
       `${m.brand}|${normalizeForm(m.form)}|${m.strength}`.toLowerCase();
     return [...used, ...boosted]
       .filter((m) => {
         const k = chipKey(m);
-        if (seen.has(k)) return false;
+        if (seen.has(k) || isBlocked(m)) return false;
         seen.add(k);
         return true;
       })
       .slice(0, QUICK_MAX);
-  }, [local, index, usageTick]);
+  }, [local, index, usageTick, orgTick]);
 
   // Generic mode, nothing picked: generics matching the box (all of them when empty).
   const generics = useMemo<Generic[]>(
-    () => (genericMode && !picked ? index!.findGenerics(q, limit + 1) : []),
-    [genericMode, picked, index, q, limit],
+    () => (genericMode && !picked ? index!.findGenerics(q, limit + 1, catalogBlocker()) : []),
+    [genericMode, picked, index, q, limit, orgTick],
   );
 
   // Generic mode, a generic picked: its medicines, filtered by every word in the box.
@@ -183,19 +184,20 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
     if (!genericMode || !picked) return [];
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
     return index!
-      .medicinesForGeneric(picked.generic, MATCH_MAX_LOCAL)
+      .medicinesForGeneric(picked.generic, MATCH_MAX_LOCAL, catalogBlocker())
       .filter((m) => {
         const hay = `${m.brand} ${formLabel(normalizeForm(m.form))} ${m.form} ${m.strength} ${m.company}`.toLowerCase();
         return words.every((w) => hay.includes(w));
       });
-  }, [genericMode, picked, index, q]);
+  }, [genericMode, picked, index, q, orgTick]);
 
   let options: Option[] = [];
   let more = false;
+  const typedBlocked = brandSearch && isBlocked({ brand: q });
   if (brandSearch) {
     // Online: the API's hits. Local catalogue only after the API fails. Both get this computer's latest scores.
     const hits = preferServer ? serverHits : loading ? [] : localHits;
-    options = [...withOwnMedicines<Hit>(hits, q).map((hit) => ({ hit })), { typed: q }];
+    options = [...withOwnMedicines<Hit>(hits, q).map((hit): Option => ({ hit })), ...(typedBlocked ? [] : [{ typed: q }])];
     more = hits.length >= limit && limit < matchMax;
   } else if (genericMode && picked) {
     options = genericMeds.slice(0, limit).map((hit) => ({ hit }));
@@ -243,6 +245,10 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
       ? rxLineFromPick({ id: h.id, brand: h.brand, generic: h.generic, form: h.form, strength: h.strength })
       : rxLineFromPick({ brand: (o as Option).typed ?? "", generic: "", form: "", strength: "" });
     if (!line.brand.trim() || asking.current) return;
+    if (isBlocked(h ?? line)) {
+      toast(BLOCKED_TEXT, "err");
+      return;
+    }
     if (isAdded(line)) {
       // Never listed twice: the one already there is shown instead.
       toast(`${[line.brand, line.strength].filter(Boolean).join(" ")} is already added`, "ok");
@@ -284,6 +290,7 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
       e.preventDefault();
       if (!open) setOpen(!!q);
       else if (options[at]) choose(options[at]);
+      else if (typedBlocked) toast(BLOCKED_TEXT, "err");
     } else if (e.key === "Backspace" && !query && picked) {
       e.preventDefault();
       setPicked(null);
@@ -423,7 +430,10 @@ export const MedicineSearch = observer(function MedicineSearch({ doc, ui }: Sect
           </FloatList>
       )}
       {genericMode && picked && options.length === 0 && <p className="rxe-muted">No {picked.generic} medicine matches “{q}”.</p>}
-      {genericMode && !picked && q && options.length === 0 && <p className="rxe-muted">No generic matches “{q}”.</p>}
+      {genericMode && !picked && q && options.length === 0 && (
+        <p className="rxe-muted">{isBlocked({ brand: q, generic: q }) ? BLOCKED_TEXT : `No generic matches “${q}”.`}</p>
+      )}
+      {typedBlocked && !loading && <p className="rxe-muted">{BLOCKED_TEXT}</p>}
       {!genericMode && q.length > 0 && q.length < 2 && <p className="rxe-muted">Type at least 2 letters.</p>}
 
       {/* Empty box: suggested medicines (brand mode) or common generics (generic mode). */}

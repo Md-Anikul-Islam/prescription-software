@@ -77,7 +77,8 @@ export class AuthController {
     @Query("take") take?: string,
     @Query("page") page?: string,
     @Query("phone") phone?: string,
-    @Query("q") q?: string
+    @Query("q") q?: string,
+    @Query("status") status?: string
   ) {
     return this.auth.listOtpLogs(
       {
@@ -85,6 +86,7 @@ export class AuthController {
         page: page ? Number(page) : 1,
         phone,
         q,
+        status,
       },
       req.user,
     );

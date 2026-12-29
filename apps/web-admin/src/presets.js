@@ -103,6 +103,7 @@ export async function renderPresets(ctx) {
   el.querySelectorAll("[data-sec]").forEach((b) =>
     b.addEventListener("click", () => {
       ui.section = ui.section === b.dataset.sec ? "" : b.dataset.sec;
+      ui.q = "";
       ui.page = 1;
       ui.tab = "terms";
       void renderPresets(ctx);
@@ -497,7 +498,11 @@ async function renderTerms(ctx) {
               }`
                   )
                   .join("")
-              : `<tr><td colspan="8" class="muted">No terms match. Upload preset lists above, or add one.</td></tr>`
+              : `<tr><td colspan="8" class="muted">${
+                  ui.section === "diet" && !ui.q
+                    ? "No diet chart foods are in this catalog yet. Doctors still see the built-in food list on the prescription. Upload a diet list above to manage those foods here."
+                    : "No terms match. Upload preset lists above, or add one."
+                }</td></tr>`
           }
         </tbody>
       </table>

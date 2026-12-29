@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { createChamber, deleteChamber, updateChamber, type CreateChamberBody } from "../api/client";
+import { createChamber, deleteChamber, getClinicName, renameClinic, updateChamber, type CreateChamberBody } from "../api/client";
 import type { Chamber } from "../api/types";
 import { useAuth } from "../lib/auth";
 import { useDialog } from "../lib/dialog";
@@ -69,10 +69,34 @@ export function ChambersPage() {
   const [form, setForm] = useState<FormState>(emptyForm);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [clinicName, setClinicName] = useState("");
+  const [clinicBusy, setClinicBusy] = useState(false);
 
   useEffect(() => {
     void refresh();
+    void getClinicName()
+      .then((clinic) => setClinicName(clinic.name))
+      .catch(() => undefined);
   }, [refresh]);
+
+  const saveClinicName = async (e: FormEvent) => {
+    e.preventDefault();
+    const name = clinicName.trim();
+    if (!name) {
+      toast("Clinic name is required", "err");
+      return;
+    }
+    setClinicBusy(true);
+    try {
+      const clinic = await renameClinic(name);
+      setClinicName(clinic.name);
+      toast(`Clinic renamed to “${clinic.name}”`, "ok");
+    } catch (ex) {
+      toast(ex instanceof Error ? ex.message : "Could not rename clinic", "err");
+    } finally {
+      setClinicBusy(false);
+    }
+  };
 
   const setField = <K extends keyof FormState>(key: K, value: FormState[K]) => {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -172,6 +196,18 @@ export function ChambersPage() {
           </p>
         </div>
       </header>
+
+      <form className="card chambers-create" onSubmit={(e) => void saveClinicName(e)}>
+        <h2>Clinic name</h2>
+        <p className="muted">This is the clinic name. The first chamber starts as Default chamber, and you can rename either one.</p>
+        <div className="chambers-grid">
+          <label className="field">
+            <span>Clinic name *</span>
+            <input value={clinicName} onChange={(e) => setClinicName(e.target.value)} required />
+          </label>
+        </div>
+        <button type="submit" disabled={clinicBusy}>{clinicBusy ? "Saving…" : "Save clinic name"}</button>
+      </form>
 
       <form className="card chambers-create" onSubmit={(e) => void onSubmit(e)}>
         <h2>{editingId ? "Edit chamber" : "Add chamber"}</h2>

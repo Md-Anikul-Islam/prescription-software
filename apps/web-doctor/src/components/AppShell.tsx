@@ -191,29 +191,39 @@ export function AppShell() {
           <NavLink to="/queue" className={({ isActive }) => (isActive ? "active" : "")}>
             {tr("navQueue")}
           </NavLink>
-          <NavLink to="/appointments" className={({ isActive }) => (isActive ? "active" : "")}>
-            {tr("navAppointments")}
-          </NavLink>
+          {org.tourMode || org.features.appointments !== false ? (
+            <NavLink to="/appointments" className={({ isActive }) => (isActive ? "active" : "")}>
+              {tr("navAppointments")}
+            </NavLink>
+          ) : null}
           <NavLink to="/patients" className={({ isActive }) => (isActive ? "active" : "")}>
             {tr("navPatients")}
           </NavLink>
-          {org.features.library ? (
+          {org.tourMode || org.features.library ? (
             <NavLink to="/library" className={({ isActive }) => (isActive ? "active" : "")}>
               {tr("navLibrary")}
             </NavLink>
           ) : null}
-          <NavLink to="/print-profiles" className={({ isActive }) => (isActive ? "active" : "")}>
-            {tr("navPrintProfiles")}
-          </NavLink>
-          <NavLink to="/assistants" className={({ isActive }) => (isActive ? "active" : "")}>
-            {tr("navAssistants")}
-          </NavLink>
-          <NavLink to="/chambers" className={({ isActive }) => (isActive ? "active" : "")}>
-            {tr("navChambers")}
-          </NavLink>
-          <NavLink to="/accounts" className={({ isActive }) => (isActive ? "active" : "")}>
-            {tr("navAccounts")}
-          </NavLink>
+          {org.tourMode || org.features.printProfiles !== false ? (
+            <NavLink to="/print-profiles" className={({ isActive }) => (isActive ? "active" : "")}>
+              {tr("navPrintProfiles")}
+            </NavLink>
+          ) : null}
+          {org.tourMode || org.features.assistants !== false ? (
+            <NavLink to="/assistants" className={({ isActive }) => (isActive ? "active" : "")}>
+              {tr("navAssistants")}
+            </NavLink>
+          ) : null}
+          {org.tourMode || org.features.chambers !== false ? (
+            <NavLink to="/chambers" className={({ isActive }) => (isActive ? "active" : "")}>
+              {tr("navChambers")}
+            </NavLink>
+          ) : null}
+          {org.tourMode || org.features.visitFees !== false ? (
+            <NavLink to="/accounts" className={({ isActive }) => (isActive ? "active" : "")}>
+              {tr("navAccounts")}
+            </NavLink>
+          ) : null}
         </nav>
         <div className="hdr-tools">
           <QueueMenu />

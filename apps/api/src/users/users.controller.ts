@@ -17,6 +17,9 @@ import { CreateUserDto, UpdateUserDto } from "./dto/create-user.dto";
 import { ListUsersDto } from "./dto/list-users.dto";
 import { RealtimeService } from "../realtime/realtime.service";
 import { UsersService } from "./users.service";
+import { PrismaService } from "../prisma/prisma.service";
+import { assertFeature } from "../org/feature-locks";
+import { loadEffectiveOrgControls } from "../org/org.module";
 
 @Controller("users")
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -24,7 +27,13 @@ export class UsersController {
   constructor(
     private readonly users: UsersService,
     private readonly realtime: RealtimeService,
+    private readonly prisma: PrismaService,
   ) {}
+
+  private async assertDoctorAssistants(user: User) {
+    if (user.role !== Role.DOCTOR) return;
+    assertFeature(await loadEffectiveOrgControls(this.prisma, user), "assistants", "Assistant management is locked by Super Admin or your clinic plan");
+  }
 
   @Get()
   @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.DOCTOR)
@@ -37,13 +46,15 @@ export class UsersController {
 
   @Post()
   @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.DOCTOR)
-  create(@Req() req: { user: User }, @Body() dto: CreateUserDto) {
+  async create(@Req() req: { user: User }, @Body() dto: CreateUserDto) {
+    await this.assertDoctorAssistants(req.user);
     return this.users.create(req.user, dto);
   }
 
   @Patch(":id")
   @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.DOCTOR)
-  update(@Req() req: { user: User }, @Param("id") id: string, @Body() dto: UpdateUserDto) {
+  async update(@Req() req: { user: User }, @Param("id") id: string, @Body() dto: UpdateUserDto) {
+    await this.assertDoctorAssistants(req.user);
     return this.users.update(req.user, id, dto);
   }
 }

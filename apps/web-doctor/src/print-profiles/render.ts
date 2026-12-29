@@ -545,6 +545,7 @@ function renderBody(cfg: PrintProfileConfig, d: SheetData, opts: RenderOptions) 
 // ---------------------------------------------------------------------------
 
 export function renderSheet(cfg: PrintProfileConfig, d: SheetData, opts: RenderOptions = {}): { html: string; css: string; widthMm: number; heightMm: number } {
+  if (cfg.signature) d = { ...d, prescriber: { ...d.prescriber, signatureDataUrl: cfg.signature } };
   const [w, h] = pageSizeMm(cfg.page);
   const m = sidesMm(cfg.page.margin, w, h);
   const p = sidesMm(cfg.page.padding, w, h);

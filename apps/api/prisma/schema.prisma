@@ -168,7 +168,9 @@ model SubscriptionPlan {
   intervalMonths Int      @default(1) @map("interval_months")
   /// Feature flags: helper, helperDiagnose, library, dictation, anatomy3d, medicineSearch, …
   features       Json
+  /// Unused. Plans no longer limit doctors; null means no cap.
   maxDoctors     Int?     @map("max_doctors")
+  /// Unused. Plans no longer limit assistants; null means no cap.
   maxAssistants  Int?     @map("max_assistants")
   /// Short catalog blurb shown on the store and clinic billing page.
   description    String?

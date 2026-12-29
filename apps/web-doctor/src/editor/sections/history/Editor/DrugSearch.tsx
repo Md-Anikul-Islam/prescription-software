@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { searchMedicines } from "../../../../api/client";
+import { BLOCKED_TEXT, catalogBlocker, isBlocked } from "../../../../catalog/blocklist";
 import { useCatalog } from "../../../../catalog/catalog";
 import { listUsage } from "../../../../catalog/medicineDb";
 import { withOwnMedicines } from "../../../../catalog/ownMedicines";
@@ -33,10 +34,12 @@ export function drugItemLabel(m: DrugPick): string {
  * local catalogue. With an empty box: the doctor's most used medicines. Enter
  * adds the highlighted medicine, or the text as typed; the search stays, selected.
  */
-export function DrugSearch({ onAdd, added, bare = false, label = "Search a medicine the patient takes", placeholder = "Type a medicine the patient takes (brand or generic), e.g. amlodipine" }: {
+export function DrugSearch({ onAdd, added, bare = false, prescribing = false, label = "Search a medicine the patient takes", placeholder = "Type a medicine the patient takes (brand or generic), e.g. amlodipine" }: {
   onAdd: (m: DrugPick) => void;
   /** Labels already in the drug history: their suggestions show ticked. */
   added: string[];
+  /** The medicine is prescribed, so a blocked name cannot be typed either. History keeps it: what a patient takes must be recordable. */
+  prescribing?: boolean;
   /** The search box alone, without the doctor's most used medicines. */
   bare?: boolean;
   label?: string;
@@ -80,7 +83,7 @@ export function DrugSearch({ onAdd, added, bare = false, label = "Search a medic
 
   const hits = useMemo<DrugPick[]>(() => {
     if (q.length < 2) return [];
-    const rows = server ?? (local && !loading ? index!.searchMedicines(q, LIMIT, getOrgPublicCached().searchBlocklist, getOrgPublicCached().pharmaBinds) : []);
+    const rows = server ?? (local && !loading ? index!.searchMedicines(q, LIMIT, catalogBlocker(), getOrgPublicCached().pharmaBinds) : []);
     const seen = new Set<string>();
     return withOwnMedicines<DrugPick>(rows, q).filter((m) => {
       const k = `${m.brand}|${normalizeForm(m.form)}|${m.strength}`.toLowerCase();
@@ -94,24 +97,25 @@ export function DrugSearch({ onAdd, added, bare = false, label = "Search a medic
   const top = useMemo<DrugPick[]>(() => {
     if (bare) return [];
     const seen = new Set<string>();
-    return [...listUsage(), ...(local ? index!.topMedicines(OPEN_LIMIT) : [])]
+    return [...listUsage(), ...(local ? index!.topMedicines(OPEN_LIMIT, catalogBlocker()) : [])]
       .filter((m) => {
         const k = `${m.brand}|${normalizeForm(m.form)}|${m.strength}`.toLowerCase();
-        if (seen.has(k)) return false;
+        if (seen.has(k) || isBlocked(m)) return false;
         seen.add(k);
         return true;
       })
       .slice(0, OPEN_LIMIT);
-  }, [bare, local, index]);
+  }, [bare, local, index, orgTick]);
   const quick = listUsage().length ? top.slice(0, QUICK) : [];
 
+  const typedBlocked = prescribing && !!q && isBlocked({ brand: q });
   const options: Array<DrugPick & { typed?: boolean }> = q
-    ? [...hits, { brand: q, generic: "", strength: "", form: "", typed: true }]
+    ? [...hits, ...(typedBlocked ? [] : [{ brand: q, generic: "", strength: "", form: "", typed: true }])]
     : top;
   const at = Math.min(cursor, Math.max(0, options.length - 1));
 
   const add = (m: DrugPick) => {
-    if (!m.brand.trim()) return;
+    if (!m.brand.trim() || (prescribing && isBlocked(m))) return;
     onAdd(m);
     setDone(true);
     focusSelected(input);
@@ -170,6 +174,7 @@ export function DrugSearch({ onAdd, added, bare = false, label = "Search a medic
         />
         {loading && <span className="rxe-muted rxe-addbox-status">Searching…</span>}
       </div>
+      {typedBlocked && <p className="rxe-muted">{BLOCKED_TEXT}</p>}
       {q.length === 1 && <p className="rxe-muted">Type at least 2 letters.</p>}
       {open && options.length > 0 && (
         <FloatList anchor={field} id={listId} className="is-search is-meds">

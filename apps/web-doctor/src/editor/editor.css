@@ -40,35 +40,82 @@
   border-bottom: 1px solid var(--line);
 }
 
+/* Compact ad strip below the pad. Kept right: Support floats bottom-left. */
 .rxe-spotlight {
-  padding: 12px 18px 8px;
-  background: var(--rxe-pad-bg, #e9edf1);
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 12px;
+  padding-left: 120px;
 }
 .rxe-spotlight:not(:has(.pharma-spotlight)) {
   display: none;
 }
-.pharma-spotlight-editor {
-  display: grid;
-  grid-template-columns: 1fr;
-  width: 100%;
-  max-width: none;
+.rxe-spotlight .pharma-spotlight-editor {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: stretch;
+  width: fit-content;
+  max-width: min(100%, 560px);
+  border-radius: 8px;
+  box-shadow: 0 1px 2px rgba(15, 28, 24, 0.04);
 }
-.pharma-spotlight-editor .pharma-spotlight-media {
-  margin: 0;
-  background: #fff;
+.rxe-spotlight .pharma-spotlight-disclosure {
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 3px;
+  width: 108px;
+  min-height: 0;
+  padding: 6px 10px;
+  border-bottom: 0;
+  border-right: 1px solid #e6eeea;
+  font-size: 0.6rem;
+  line-height: 1.3;
 }
-.pharma-spotlight-editor .pharma-spotlight-img {
-  width: 100%;
-  height: 148px;
-  max-height: 148px;
+.rxe-spotlight .pharma-spotlight-disclosure span:last-child {
+  text-align: left;
+  white-space: normal;
+  overflow: visible;
+}
+.rxe-spotlight .pharma-spotlight-editor .pharma-spotlight-media {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.rxe-spotlight .pharma-spotlight-editor .pharma-spotlight-img {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: 84px;
+  max-height: 84px;
   object-fit: contain;
-  object-position: left center;
+  object-position: center;
   background: #fff;
+}
+.rxe-spotlight .pharma-spotlight-editor .pharma-spotlight-copy {
+  align-self: center;
+  padding: 8px 12px;
+}
+.rxe-spotlight .pharma-spotlight-editor .pharma-spotlight-copy strong {
+  font-size: 0.88rem;
+}
+.rxe-spotlight .pharma-spotlight-editor .pharma-spotlight-caption {
+  font-size: 0.76rem;
 }
 @media (max-width: 720px) {
-  .pharma-spotlight-editor .pharma-spotlight-img {
+  .rxe-spotlight {
+    justify-content: center;
+    padding-left: 0;
+  }
+  .rxe-spotlight .pharma-spotlight-disclosure {
+    width: auto;
+    padding: 6px 8px;
+  }
+  .rxe-spotlight .pharma-spotlight-disclosure span:last-child {
+    display: none;
+  }
+  .rxe-spotlight .pharma-spotlight-editor .pharma-spotlight-img {
     height: auto;
-    max-height: none;
+    max-height: 68px;
   }
 }
 @media print {

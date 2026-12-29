@@ -10,7 +10,7 @@ import {
   saveLoginRemember,
   trustDeviceForDays,
 } from "../lib/loginRemember";
-import { loadOrgPublic, subscribeOrgPublic } from "../lib/orgControls";
+import { loadOrgPublic } from "../lib/orgControls";
 import { useToast } from "../lib/toast";
 
 const SEED_PHONE = "+8801711000000";
@@ -34,7 +34,8 @@ export function LoginPage() {
   const [busy, setBusy] = useState(false);
   const [otpBusy, setOtpBusy] = useState(false);
   const [modeLabel, setModeLabel] = useState("…");
-  const [orgReady, setOrgReady] = useState(0);
+  // The spotlight is for the last doctor who signed in on this device, whatever is typed.
+  const deviceDoctor = api.lastDoctorId();
 
   useEffect(() => {
     api
@@ -46,8 +47,7 @@ export function LoginPage() {
   }, []);
 
   useEffect(() => {
-    void loadOrgPublic().then(() => setOrgReady((n) => n + 1));
-    return subscribeOrgPublic(() => setOrgReady((n) => n + 1));
+    void loadOrgPublic();
   }, []);
 
   // Trusted PC can use password; otherwise force OTP path.
@@ -315,10 +315,11 @@ export function LoginPage() {
             </p>
           ) : null}
         </form>
-        {/* orgReady forces re-render after /org/public loads sponsor config */}
-        <div key={orgReady} className="login-sponsor">
-          <PharmaSpotlight variant="login" />
-        </div>
+        {deviceDoctor ? (
+          <div className="login-sponsor">
+            <PharmaSpotlight variant="login" deviceDoctor={deviceDoctor} />
+          </div>
+        ) : null}
       </section>
     </div>
   );

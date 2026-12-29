@@ -15,6 +15,15 @@ function v3(cell = '<p style="text-align: right">{{doctor.signature}}</p><p styl
   return c;
 }
 
+describe("signature kept in the profile", () => {
+  it("keeps an image and drops anything else", () => {
+    const url = "data:image/jpeg;base64,AAAA";
+    assert.equal(normalizeConfig({ ...defaultConfig(), signature: url }).signature, url);
+    assert.equal("signature" in normalizeConfig({ ...defaultConfig(), signature: "https://example.com/a.png" }), false);
+    assert.equal("signature" in normalizeConfig({ ...defaultConfig(), signature: `${url}"onload=` }), false);
+  });
+});
+
 describe("built-in layout", () => {
   it("uses the chamber's paper, A5 when not set", () => {
     assert.equal(builtInConfig("a4").page.paper, "A4");

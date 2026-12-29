@@ -4,6 +4,9 @@ import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 
+/** Dev only: another local API, e.g. COS_DEV_API=http://127.0.0.1:3201. */
+const devApi = process.env.COS_DEV_API || "http://127.0.0.1:3001";
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const printKitRoot = path.resolve(__dirname, "../../templates");
 
@@ -57,13 +60,13 @@ export default defineConfig({
     },
     proxy: {
       "/api": {
-        target: "http://127.0.0.1:3001",
+        target: devApi,
         changeOrigin: true,
         rewrite: (p) => p.replace(/^\/api/, ""),
       },
       // Desktop update feed (electron-updater) — not under /api
       "/updates/desktop": {
-        target: "http://127.0.0.1:3001",
+        target: devApi,
         changeOrigin: true,
       },
     },

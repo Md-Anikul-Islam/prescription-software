@@ -3,8 +3,10 @@ import {
   Body,
   Controller,
   Get,
+  Injectable,
   Module,
   NotFoundException,
+  OnModuleInit,
   Param,
   Patch,
   Post,
@@ -30,6 +32,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import { RealtimeService } from "../realtime/realtime.service";
 import { remember } from "../common/shared-cache";
 import { clinicPlanChanged, planKeys, planSeconds } from "./clinic-plan";
+import { ensurePlanCatalog } from "./plan-catalog";
 import { PaymentRetryService } from "./payment-retry.service";
 import { BillingCheckoutController } from "./billing-checkout.controller";
 import { BillingCheckoutService } from "./billing-checkout.service";
@@ -46,18 +49,9 @@ class PlanDto {
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) priceBdt?: number;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) intervalMonths?: number;
   @IsOptional() @IsObject() features?: PlanFeatures;
-  @IsOptional()
-  @ValidateIf((_, v) => v !== null)
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  maxDoctors?: number | null;
-  @IsOptional()
-  @ValidateIf((_, v) => v !== null)
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  maxAssistants?: number | null;
+  /** Accepted from older admin builds and ignored. Plans no longer limit seats. */
+  @IsOptional() @ValidateIf((_, v) => v !== null) @Type(() => Number) @IsInt() @Min(1) maxDoctors?: number | null;
+  @IsOptional() @ValidateIf((_, v) => v !== null) @Type(() => Number) @IsInt() @Min(1) maxAssistants?: number | null;
   @IsOptional() @IsBoolean() isActive?: boolean;
   @IsOptional() @Type(() => Number) @IsInt() sortOrder?: number;
   @IsOptional() @ValidateIf((_, v) => v !== null) @IsString() description?: string | null;
@@ -72,6 +66,7 @@ class CreatePlanDto {
   @Type(() => Number) @IsInt() @Min(0) priceBdt!: number;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) intervalMonths?: number;
   @IsOptional() @IsObject() features?: PlanFeatures;
+  /** Accepted from older admin builds and ignored. Plans no longer limit seats. */
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) maxDoctors?: number;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) maxAssistants?: number;
   @IsOptional() @IsBoolean() isActive?: boolean;
@@ -95,8 +90,6 @@ function publicPlan(row: {
   currency: string;
   intervalMonths: number;
   features: unknown;
-  maxDoctors: number | null;
-  maxAssistants: number | null;
   sortOrder: number;
   description?: string | null;
   descriptionBn?: string | null;
@@ -111,8 +104,6 @@ function publicPlan(row: {
     currency: row.currency,
     intervalMonths: row.intervalMonths,
     features: asPlanFeatures(row.features),
-    maxDoctors: row.maxDoctors,
-    maxAssistants: row.maxAssistants,
     sortOrder: row.sortOrder,
     description: row.description ?? null,
     descriptionBn: row.descriptionBn ?? null,
@@ -169,8 +160,8 @@ class BillingController {
         priceBdt: dto.priceBdt,
         intervalMonths: dto.intervalMonths || 1,
         features,
-        maxDoctors: dto.maxDoctors ?? null,
-        maxAssistants: dto.maxAssistants ?? null,
+        maxDoctors: null,
+        maxAssistants: null,
         isActive: dto.isActive !== false,
         sortOrder: dto.sortOrder ?? 100,
         description: dto.description?.trim() || null,
@@ -198,8 +189,8 @@ class BillingController {
         ...(dto.features !== undefined
           ? { features: asPlanFeatures(dto.features, asPlanFeatures(existing.features)) }
           : {}),
-        ...(dto.maxDoctors !== undefined ? { maxDoctors: dto.maxDoctors } : {}),
-        ...(dto.maxAssistants !== undefined ? { maxAssistants: dto.maxAssistants } : {}),
+        maxDoctors: null,
+        maxAssistants: null,
         ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
         ...(dto.sortOrder !== undefined ? { sortOrder: dto.sortOrder } : {}),
         ...(dto.description !== undefined ? { description: dto.description?.trim() || null } : {}),
@@ -479,9 +470,18 @@ export async function assertClinicSubscriptionAllowsLogin(
   }
 }
 
+@Injectable()
+class PlanCatalogBootstrap implements OnModuleInit {
+  constructor(private readonly prisma: PrismaService) {}
+
+  onModuleInit() {
+    return ensurePlanCatalog(this.prisma);
+  }
+}
+
 @Module({
   controllers: [BillingController, BillingCheckoutController],
-  providers: [BillingCheckoutService, PaymentRetryService],
+  providers: [BillingCheckoutService, PaymentRetryService, PlanCatalogBootstrap],
   exports: [BillingCheckoutService],
 })
 export class BillingModule {}

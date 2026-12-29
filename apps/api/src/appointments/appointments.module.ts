@@ -16,6 +16,8 @@ import {
   UseGuards,
 } from "@nestjs/common";
 import { Prisma, PrescriptionStatus, Role, User } from "@prisma/client";
+import { assertFeature } from "../org/feature-locks";
+import { loadEffectiveOrgControls } from "../org/org.module";
 import { Type } from "class-transformer";
 import { IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min } from "class-validator";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
@@ -390,7 +392,10 @@ export class AppointmentsService {
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(Role.DOCTOR, Role.ASSISTANT, Role.ADMIN, Role.SUPER_ADMIN)
 class AppointmentsController {
-  constructor(private readonly appointments: AppointmentsService) {}
+  constructor(
+    private readonly appointments: AppointmentsService,
+    private readonly prisma: PrismaService,
+  ) {}
 
   @Get()
   list(
@@ -406,12 +411,14 @@ class AppointmentsController {
   }
 
   @Post()
-  book(@Req() req: { user: User }, @Body() dto: BookDto) {
+  async book(@Req() req: { user: User }, @Body() dto: BookDto) {
+    assertFeature(await loadEffectiveOrgControls(this.prisma, req.user), "appointments", "Appointments are locked by Super Admin or your clinic plan");
     return this.appointments.book(req.user, dto);
   }
 
   @Patch(":id")
-  change(@Req() req: { user: User }, @Param("id") id: string, @Body() dto: ChangeDto) {
+  async change(@Req() req: { user: User }, @Param("id") id: string, @Body() dto: ChangeDto) {
+    assertFeature(await loadEffectiveOrgControls(this.prisma, req.user), "appointments", "Appointments are locked by Super Admin or your clinic plan");
     return this.appointments.change(req.user, id, dto);
   }
 }

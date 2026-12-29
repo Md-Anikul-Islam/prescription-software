@@ -16,6 +16,7 @@
  */
 
 import type { PresetGroupItem } from "../groups/apply";
+import type { Blocker } from "./blockRules";
 import { termDetails, type TermDetails } from "./clinicalRules";
 import { ownScore, type MedicineRow } from "./medicineDb";
 import { specialtyMedicines, specialtyTier } from "./specialtyFamily";
@@ -244,9 +245,9 @@ export class CatalogIndex {
   }
 
   /** Medicines matching the query: brand exact, brand starts, generic starts, word starts; contains only from 4 letters so "ace" is not every Paracetamol. */
-  searchMedicines(query: string, limit = 50, blocklist: string[] = [], binds: Bind[] = []): CatalogMedicine[] {
+  searchMedicines(query: string, limit = 50, block?: Blocker, binds: Bind[] = []): CatalogMedicine[] {
     const q = query.trim().toLowerCase();
-    if (!q || blocklist.some((b) => b && q.includes(b.toLowerCase()))) return [];
+    if (!q || block?.blocksQuery(q)) return [];
     const hits: { m: CatalogMedicine; t: number }[] = [];
     const wordStart = (s: string) => s.split(/[\s+\-/]+/).some((w) => w.startsWith(q));
     for (const m of this.meds) {
@@ -271,6 +272,7 @@ export class CatalogIndex {
     const out: CatalogMedicine[] = [];
     const ordered = orderMedicines(hits.map((h) => h.m), q, { sponsored: (m) => sponsored.has(m), own: ownScore });
     for (const m of ordered) {
+      if (block?.blocks(m)) continue;
       const k = `${m.b}|${m.form.toLowerCase()}|${m.strength.toLowerCase()}`;
       if (seen.has(k)) continue;
       seen.add(k);
@@ -281,14 +283,15 @@ export class CatalogIndex {
   }
 
   /** For an empty search box: medicines the doctor's field usually writes, then platform-boosted ones (admin score). One chip per brand + form + strength. */
-  topMedicines(limit = 25): CatalogMedicine[] {
+  topMedicines(limit = 25, block?: Blocker): CatalogMedicine[] {
     const seen = new Set<string>();
     const out: CatalogMedicine[] = [];
-    const own = (this.own ??= specialtyMedicines(this.meds, this.doctorSpecialty, 40)).slice(0, limit);
+    const own = (this.own ??= specialtyMedicines(this.meds, this.doctorSpecialty, 40)).filter((m) => !block?.blocks(m)).slice(0, limit);
     const ranked = this.meds
       .filter((m) => m.boost > 0 || m.rank < 1000)
       .sort((a, b) => b.boost - a.boost || a.rank - b.rank || formOrder(a.form) - formOrder(b.form));
     for (const m of [...own, ...ranked]) {
+      if (block?.blocks(m)) continue;
       const k = `${m.b}|${m.form.toLowerCase()}|${m.strength.toLowerCase()}`;
       if (seen.has(k)) continue;
       seen.add(k);
@@ -302,24 +305,30 @@ export class CatalogIndex {
 
   /** Generics with the most brands on the market: a fair "commonly prescribed" guess when there is no score yet. */
   commonGenerics(limit = 25): { generic: string; brands: number }[] {
-    if (!this.generics) {
-      const brands = new Map<string, { generic: string; set: Set<string> }>();
-      for (const m of this.meds) {
-        if (!m.g) continue;
-        const e = brands.get(m.g) ?? brands.set(m.g, { generic: m.generic, set: new Set() }).get(m.g)!;
-        e.set.add(m.b);
-      }
-      this.generics = [...brands.values()]
-        .map((e) => ({ generic: e.generic, brands: e.set.size }))
-        .sort((a, b) => b.brands - a.brands || a.generic.localeCompare(b.generic));
-    }
+    this.generics ??= this.countGenerics();
     return this.generics.slice(0, limit);
   }
 
+  private allowed: { block: Blocker; list: { generic: string; brands: number }[] } | null = null;
+
+  private countGenerics(block?: Blocker): { generic: string; brands: number }[] {
+    const brands = new Map<string, { generic: string; set: Set<string> }>();
+    for (const m of this.meds) {
+      if (!m.g || block?.blocks(m)) continue;
+      const e = brands.get(m.g) ?? brands.set(m.g, { generic: m.generic, set: new Set() }).get(m.g)!;
+      e.set.add(m.b);
+    }
+    return [...brands.values()]
+      .map((e) => ({ generic: e.generic, brands: e.set.size }))
+      .sort((a, b) => b.brands - a.brands || a.generic.localeCompare(b.generic));
+  }
+
   /** Generics whose name matches the query (starts-with first), most brands first. Empty query = all. */
-  findGenerics(query: string, limit = 25): { generic: string; brands: number }[] {
-    const all = this.commonGenerics(Number.MAX_SAFE_INTEGER);
+  findGenerics(query: string, limit = 25, block?: Blocker): { generic: string; brands: number }[] {
+    if (block && this.allowed?.block !== block) this.allowed = { block, list: this.countGenerics(block) };
     const q = query.trim().toLowerCase();
+    if (block?.blocksQuery(q)) return [];
+    const all = block ? this.allowed!.list : this.commonGenerics(Number.MAX_SAFE_INTEGER);
     if (!q) return all.slice(0, limit);
     const starts: typeof all = [];
     const has: typeof all = [];
@@ -332,11 +341,11 @@ export class CatalogIndex {
   }
 
   /** Every medicine of one generic: this doctor's own by score, then best-ranked (one row per brand + form + strength). */
-  medicinesForGeneric(generic: string, limit = 50): CatalogMedicine[] {
+  medicinesForGeneric(generic: string, limit = 50, block?: Blocker): CatalogMedicine[] {
     const g = generic.trim().toLowerCase();
     const seen = new Set<string>();
     return this.meds
-      .filter((m) => m.g === g)
+      .filter((m) => m.g === g && !block?.blocks(m))
       .map((m) => ({ m, own: ownScore(m) }))
       .sort((x, y) => y.own - x.own || y.m.boost - x.m.boost || x.m.rank - y.m.rank || formOrder(x.m.form) - formOrder(y.m.form) || x.m.b.localeCompare(y.m.b))
       .map((x) => x.m)
@@ -349,8 +358,14 @@ export class CatalogIndex {
       .slice(0, limit);
   }
 
+  private byId: Map<string, CatalogMedicine> | null = null;
+
   medicineById(id: string): CatalogMedicine | undefined {
-    return this.meds.find((m) => m.id === id);
+    return (this.byId ??= new Map(this.meds.map((m) => [m.id, m]))).get(id);
+  }
+
+  allMedicines(): readonly CatalogMedicine[] {
+    return this.meds;
   }
 }
 

@@ -14,8 +14,8 @@ export class RegisterClinicDto {
   @IsOptional() @IsString() bmdc?: string;
   @IsOptional() @IsString() specialty?: string;
 
-  /** Plan id (UUID or stable seed id like plan-starter-seed); existence checked in service. */
-  @IsString() @MinLength(1) planId!: string;
+  /** Chosen plan. A doctor owner who leaves this empty is placed on the Free tour plan. */
+  @IsOptional() @IsString() @MinLength(1) planId?: string;
   @IsOptional() @IsString() paymentNote?: string;
 }
 
