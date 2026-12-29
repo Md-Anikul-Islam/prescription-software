@@ -4,12 +4,17 @@
  * Built once from IndexedDB after login. Terms are deduplicated per section
  * by label: the same "Fever" in ten specialties is one suggestion, carrying
  * the best rank for this doctor. Order:
- *   1. match tier while typing: exact > starts with > a word starts with > contains
- *   2. specialty: the doctor's own > general practice lists > the rest
- *   3. platform score (admin-editable), highest first
- *   4. shorter, then alphabetical
- * A linear scan over precomputed lower-case strings: ~16k investigation terms
- * or ~44k medicines answer a keystroke in a few milliseconds.
+ *   1. the text typed in full
+ *   2. terms ranked for the doctor's field or for general practice, then the
+ *      rest of those lists, then other specialties; in each, names starting
+ *      with the text, then a later word starting with it ("pain": Back pain).
+ *      A single letter puts every name starting with it first.
+ *   3. the text inside a word
+ * and within each: specialty, platform score (admin-editable), shorter, alphabetical.
+ *
+ * Search text is folded and the lists are put in rank order once, when the
+ * catalogue loads. A keystroke is one pass over ready strings that drops each
+ * hit into its place: nothing is split or sorted while typing.
  *
  * Medicines: the brand typed in full, then sponsored, then this doctor's own
  * by score, then the rest by match and platform boost (medicineOrder.ts).
@@ -18,8 +23,10 @@
 import type { PresetGroupItem } from "../groups/apply";
 import { termDetails, type TermDetails } from "./clinicalRules";
 import { ownScore, type MedicineRow } from "./medicineDb";
+import { INSIDE_GENERIC, medicineKeys, medicineQuery, medicineTier, type MedicineKeys } from "./medicineMatch";
 import { specialtyMedicines, specialtyTier } from "./specialtyFamily";
 import { activeBinds, isBoundProduct, orderMedicines, sponsoredFirst, type Bind } from "./medicineOrder";
+import { fold, INSIDE, matchText, NO_MATCH, STARTS, textQuery } from "./textMatch";
 
 export type TermSection = "cc" | "hx" | "oe" | "inv" | "dx" | "plan" | "physio" | "diet" | "adv" | "fu" | "rxnote" | "sheet";
 
@@ -40,8 +47,10 @@ export type CatalogTerm = {
   quick: number;
   /** Lower-case label, for match tiers. */
   key: string;
-  /** Lower-case label + Bangla + code, for word matching. */
+  /** Folded label + Bangla + code + synonyms (textMatch.ts). */
   hay: string;
+  /** Folded synonyms: one typed in full counts as the start of the name. */
+  synonyms?: string[];
 };
 
 /** Term sections, plus medicine groups and whole-prescription templates. */
@@ -97,6 +106,10 @@ export class CatalogIndex {
   private details = new Map<string, TermDetails>();
   private groups: CatalogGroup[] = [];
   private meds: CatalogMedicine[] = [];
+  /** The medicines with their search text, best-ranked first. */
+  private searchable: { m: CatalogMedicine; keys: MedicineKeys }[] = [];
+  /** Terms of the sections (and sub-type) searched so far, in rank order. */
+  private pools = new Map<string, CatalogTerm[]>();
   private own: CatalogMedicine[] | null = null;
   readonly termCount: number;
 
@@ -132,9 +145,12 @@ export class CatalogIndex {
           tier: tierOf(specialty),
           quick: 0,
           key,
-          hay: `${key} ${String(r[cBn] ?? "").toLowerCase()} ${String(r[cCode] ?? "").toLowerCase()}`,
+          hay: `${fold(label)}${fold(String(r[cBn] ?? ""))}${fold(String(r[cCode] ?? ""))}`,
         };
-        if (t.meta?.synonyms) t.hay += ` ${termDetails(t.meta).synonyms.join(" ").toLowerCase()}`;
+        if (t.meta?.synonyms) {
+          t.synonyms = termDetails(t.meta).synonyms.map(fold);
+          t.hay += t.synonyms.join("");
+        }
         // Sheet lists stay separate per list.
         const k = `${section}|${t.subType ?? ""}|${key}`;
         if (t.tier < 2) shared.add(k);
@@ -179,6 +195,12 @@ export class CatalogIndex {
         b: r.b,
         g: r.g,
       }));
+      // 44k medicines share a few thousand generics, strengths and forms: each is folded once.
+      const folded = new Map<string, string>();
+      const foldOnce = (s: string) => folded.get(s) ?? folded.set(s, fold(s)).get(s)!;
+      this.searchable = this.meds
+        .map((m) => ({ m, keys: medicineKeys(m, foldOnce), form: formOrder(m.form) }))
+        .sort((x, y) => y.m.boost - x.m.boost || x.m.rank - y.m.rank || x.form - y.form || (x.m.b < y.m.b ? -1 : x.m.b > y.m.b ? 1 : 0));
     }
   }
 
@@ -196,23 +218,28 @@ export class CatalogIndex {
 
   /** Has terms here (of this sub-type, when given), from any specialty. */
   hasIn(sections: TermSection[], subType?: string): boolean {
-    return this.pool(sections, subType).some((l) => l.length > 0);
+    return this.pool(sections, subType).length > 0;
   }
 
   sectionCount(section: TermSection): number {
     return this.bySection.get(section)?.length ?? 0;
   }
 
-  private pool(sections: TermSection[], subType?: string): CatalogTerm[][] {
-    return sections.map((s) => {
-      const list = this.bySection.get(s) ?? [];
-      return subType ? list.filter((t) => t.subType === subType) : list;
-    });
+  private pool(sections: TermSection[], subType?: string): CatalogTerm[] {
+    const key = `${sections.join(",")}|${subType ?? ""}`;
+    let pool = this.pools.get(key);
+    if (!pool) {
+      pool = sections.flatMap((s) => this.bySection.get(s) ?? []);
+      if (subType) pool = pool.filter((t) => t.subType === subType);
+      if (sections.length > 1) pool.sort(byRank);
+      this.pools.set(key, pool);
+    }
+    return pool;
   }
 
   /** Best-ranked terms with no query (the section's quick picks). */
   top(sections: TermSection[], limit = 25, subType?: string): CatalogTerm[] {
-    const all = this.pool(sections, subType).flat();
+    const all = this.pool(sections, subType);
     // Another specialty's terms are found by typing; they are not suggestions.
     return all.filter((t) => t.tier > 0 || t.section === "sheet").sort((a, b) => b.quick - a.quick || byRank(a, b)).slice(0, limit);
   }
@@ -221,17 +248,26 @@ export class CatalogIndex {
   search(sections: TermSection[], query: string, limit = 50, subType?: string): CatalogTerm[] {
     const q = query.trim().toLowerCase();
     if (!q) return this.top(sections, limit, subType);
-    const words = q.split(/\s+/);
-    const hits: { t: CatalogTerm; m: number }[] = [];
-    for (const list of this.pool(sections, subType)) {
-      for (const t of list) {
-        if (!words.every((w) => t.hay.includes(w))) continue;
-        const m = t.key === q ? 0 : t.key.startsWith(q) || (t.meta?.synonyms && termDetails(t.meta).synonyms.some((s) => s.toLowerCase() === q)) ? 1 : t.key.split(/[\s/(,-]+/).some((w) => w.startsWith(words[0])) ? 2 : 3;
-        hits.push({ t, m });
+    const typed = textQuery(q);
+    const single = typed.text.length === 2;
+    // 0 typed in full, 1-6 a word starts with it, 7-8 inside a word. The pool is in rank order, so each place is too.
+    const places: CatalogTerm[][] = Array.from({ length: 9 }, () => []);
+    for (const t of this.pool(sections, subType)) {
+      let m = matchText(t.hay, typed);
+      if (m === NO_MATCH) continue;
+      if (t.key === q) {
+        places[0].push(t);
+        continue;
       }
+      if (m === INSIDE) {
+        places[t.tier > 0 ? 7 : 8].push(t);
+        continue;
+      }
+      if (t.synonyms?.includes(typed.text)) m = STARTS;
+      const near = t.tier === 0 ? 2 : t.score > LIST_SCORE ? 0 : 1;
+      places[1 + (single ? m * 3 + near : near * 2 + m)].push(t);
     }
-    hits.sort((a, b) => a.m - b.m || byRank(a.t, b.t));
-    return hits.slice(0, limit).map((h) => h.t);
+    return places.flat().slice(0, limit);
   }
 
   /** The admin's details for a preset term with this label. */
@@ -243,33 +279,27 @@ export class CatalogIndex {
     return this.groups.filter((g) => g.section === section).slice(0, limit);
   }
 
-  /** Medicines matching the query: brand exact, brand starts, generic starts, word starts; contains only from 4 letters so "ace" is not every Paracetamol. */
+  /** Medicines matching the query by name, or name with strength or form (medicineMatch.ts), from one letter. */
   searchMedicines(query: string, limit = 50, blocklist: string[] = [], binds: Bind[] = []): CatalogMedicine[] {
     const q = query.trim().toLowerCase();
-    if (!q || blocklist.some((b) => b && q.includes(b.toLowerCase()))) return [];
-    const hits: { m: CatalogMedicine; t: number }[] = [];
-    const wordStart = (s: string) => s.split(/[\s+\-/]+/).some((w) => w.startsWith(q));
-    for (const m of this.meds) {
-      let t: number;
-      if (m.b === q) t = 0;
-      else if (m.b.startsWith(q)) t = 1;
-      else if (m.g.startsWith(q)) t = 2;
-      else if (wordStart(m.b)) t = 3;
-      else if (wordStart(m.g)) t = 3;
-      else if (q.length >= 4 && m.b.includes(q)) t = 5;
-      else if (q.length >= 4 && m.g.includes(q)) t = 4;
-      else continue;
-      hits.push({ m, t });
+    const blocked = blocklist.map((b) => b.trim().toLowerCase()).filter(Boolean);
+    if (!q || blocked.some((b) => q.includes(b))) return [];
+    const typed = medicineQuery(q);
+    // One list per match tier, each in rank order already.
+    const tiers: CatalogMedicine[][] = Array.from({ length: 6 }, () => []);
+    /** Generics of the brands typed: a rival brand of a bound generic also brings up the bound product. */
+    const rivals = new Set<string>();
+    for (const { m, keys } of this.searchable) {
+      const t = medicineTier(keys, typed);
+      if (t < 0 || (blocked.length && blocked.some((b) => m.b.includes(b) || m.g.includes(b) || m.company.toLowerCase().includes(b)))) continue;
+      tiers[t].push(m);
+      if (binds.length && (t < 5 || typed.length >= INSIDE_GENERIC) && keys.brand.includes(typed.words[0])) rivals.add(m.g);
     }
-    // A rival brand of a bound generic also brings up the bound product.
-    const active = binds.length ? activeBinds(binds, q, hits.filter((h) => h.m.b.includes(q)).map((h) => h.m)) : [];
-    const sponsored = new Set(active.length ? this.meds.filter((m) => active.some((b) => isBoundProduct(m, b))) : []);
-    const found = new Set(hits.map((h) => h.m));
-    for (const m of sponsored) if (!found.has(m)) hits.push({ m, t: 6 });
-    hits.sort((a, b) => a.t - b.t || b.m.boost - a.m.boost || a.m.rank - b.m.rank || formOrder(a.m.form) - formOrder(b.m.form) || a.m.b.localeCompare(b.m.b));
+    const active = binds.length ? activeBinds(binds, q, [...rivals].map((generic) => ({ brand: "", generic }))) : [];
+    const sponsored = new Set(active.flatMap((b) => this.productsOf(binds, b)).filter((m) => !blocked.some((b) => `${m.b} ${m.g} ${m.company.toLowerCase()}`.includes(b))));
     const seen = new Set<string>();
     const out: CatalogMedicine[] = [];
-    const ordered = orderMedicines(hits.map((h) => h.m), q, { sponsored: (m) => sponsored.has(m), own: ownScore });
+    const ordered = orderMedicines([...new Set([...tiers.flat(), ...sponsored])], q, { sponsored: (m) => sponsored.has(m), own: ownScore });
     for (const m of ordered) {
       const k = `${m.b}|${m.form.toLowerCase()}|${m.strength.toLowerCase()}`;
       if (seen.has(k)) continue;
@@ -278,6 +308,16 @@ export class CatalogIndex {
       if (out.length >= limit) break;
     }
     return out;
+  }
+
+  private bound: { binds: Bind[]; products: Map<Bind, CatalogMedicine[]> } | null = null;
+
+  /** The products of one bind, looked up once for each list of binds. */
+  private productsOf(binds: Bind[], bind: Bind): CatalogMedicine[] {
+    if (this.bound?.binds !== binds) {
+      this.bound = { binds, products: new Map(binds.map((b) => [b, this.searchable.filter(({ m }) => isBoundProduct(m, b)).map(({ m }) => m)])) };
+    }
+    return this.bound.products.get(bind) ?? [];
   }
 
   private sponsors: { binds: Bind[]; list: CatalogMedicine[] } | null = null;
@@ -331,19 +371,17 @@ export class CatalogIndex {
     return this.generics.slice(0, limit);
   }
 
-  /** Generics whose name matches the query (starts-with first), most brands first. Empty query = all. */
+  /** Generics whose name matches the query (starts-with first, then a later word, then inside a word), most brands first. Empty query = all. */
   findGenerics(query: string, limit = 25): { generic: string; brands: number }[] {
     const all = this.commonGenerics(Number.MAX_SAFE_INTEGER);
-    const q = query.trim().toLowerCase();
-    if (!q) return all.slice(0, limit);
-    const starts: typeof all = [];
-    const has: typeof all = [];
+    if (!query.trim()) return all.slice(0, limit);
+    const q = textQuery(query);
+    const places: (typeof all)[] = [[], [], []];
     for (const g of all) {
-      const n = g.generic.toLowerCase();
-      if (n.startsWith(q)) starts.push(g);
-      else if (n.includes(q)) has.push(g);
+      const m = matchText(fold(g.generic), q);
+      if (m !== NO_MATCH) places[m].push(g);
     }
-    return [...starts, ...has].slice(0, limit);
+    return places.flat().slice(0, limit);
   }
 
   /** Every medicine of one generic: sponsored first, then this doctor's own by score, then best-ranked (one row per brand + form + strength). */

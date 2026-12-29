@@ -1,6 +1,7 @@
 /** Medicine search results with this doctor's own medicines in their place. */
 
 import { listUsage, ownScore } from "./medicineDb";
+import { medicineKeys, medicineQuery, medicineTier } from "./medicineMatch";
 import { orderMedicines } from "./medicineOrder";
 
 type Row = { id?: string; brand: string; generic: string; strength: string; form: string; company?: string; sponsored?: boolean };
@@ -11,9 +12,10 @@ type Row = { id?: string; brand: string; generic: string; strength: string; form
  */
 export function withOwnMedicines<T extends Row>(hits: T[], query: string): (T | Row)[] {
   const q = query.trim().toLowerCase();
+  const words = medicineQuery(query);
   const have = new Set(hits.map((h) => h.brand.trim().toLowerCase()));
   const typed: Row[] = listUsage()
-    .filter((u) => !u.id && !have.has(u.brand.toLowerCase()) && u.brand.toLowerCase().split(/\s+/).some((_, i, w) => w.slice(i).join(" ").startsWith(q)))
+    .filter((u) => !u.id && !have.has(u.brand.toLowerCase()) && medicineTier(medicineKeys(u), words) >= 0)
     .map(({ brand, generic, strength, form }) => ({ brand, generic, strength, form }));
   return orderMedicines<T | Row>([...hits, ...typed], q, { sponsored: (m) => !!m.sponsored, own: ownScore });
 }
