@@ -178,6 +178,7 @@ setInterval(refreshSyncBadge, 8000);
 function signedOut() {
   flushControls = async () => true;
   closeChamberPrintEditor();
+  closeAdminModal();
   session.clear();
   state.user = null;
   resetAdminViews();
@@ -598,7 +599,15 @@ document.querySelectorAll("aside .nav").forEach((btn) => {
     if (view === "chambers") await renderChambers();
     if (view === "medicines") await renderMedicines();
     if (view === "presets")
-      await renderPresets({ api, escHtml, asPage, pagerHtml, isSuper: state.user?.role === "SUPER_ADMIN" });
+      await renderPresets({
+        api,
+        escHtml,
+        asPage,
+        pagerHtml,
+        isSuper: state.user?.role === "SUPER_ADMIN",
+        openModal: openAdminModal,
+        closeModal: closeAdminModal,
+      });
     if (view === "otp") await renderOtpLogs();
     if (view === "library") await renderLibrary();
     if (view === "sync") await renderSyncConflicts();
@@ -634,8 +643,8 @@ window.addEventListener("hashchange", () => {
     if (!state.user || document.getElementById("app-view")?.hidden) return;
     const view = currentView();
     if (!relevant.has(view)) return;
-    // The open print panel reloads its own profiles when the editor closes.
-    if (view === "chambers" && (document.querySelector(".chamber-print-editor") || document.querySelector("#chamber-print:not([hidden])"))) return;
+    // An open modal is the current task; reloading the page underneath would hide it.
+    if (document.getElementById("admin-modal") || document.querySelector(".chamber-print-editor")) return;
     const root = document.getElementById(`view-${view}`);
     const active = document.activeElement;
     const editing =
@@ -808,6 +817,9 @@ function statusPill(status) {
 }
 
 function closeAdminModal() {
+  for (const item of [...anchoredLists]) {
+    if (!item.list.isConnected || !item.anchor.isConnected) clearAnchoredList(item.list);
+  }
   document.getElementById("admin-modal")?.remove();
   document.removeEventListener("keydown", adminModalOnKey);
 }
@@ -1939,6 +1951,7 @@ function mountChamberMultiSelect(root, initial = []) {
   const hide = () => {
     list.hidden = true;
     list.innerHTML = "";
+    clearAnchoredList(list);
   };
 
   const renderItems = (items) => {
@@ -1946,6 +1959,7 @@ function mountChamberMultiSelect(root, initial = []) {
     if (!open.length) {
       list.innerHTML = `<li class="combo-empty">No more matches</li>`;
       list.hidden = false;
+      showAnchoredList(input, list, 220);
       return;
     }
     list.innerHTML = open
@@ -1957,6 +1971,7 @@ function mountChamberMultiSelect(root, initial = []) {
       )
       .join("");
     list.hidden = false;
+    showAnchoredList(input, list, 220);
   };
 
   const fetchItems = async () => {
@@ -1972,6 +1987,7 @@ function mountChamberMultiSelect(root, initial = []) {
       if (id !== req) return;
       list.innerHTML = `<li class="combo-empty">Chamber search failed</li>`;
       list.hidden = false;
+      showAnchoredList(input, list, 220);
     }
   };
 
@@ -2049,7 +2065,7 @@ function placeAnchoredList(anchor, list, maxHeight = 220) {
   list.style.left = `${Math.max(8, rect.left)}px`;
   list.style.right = "auto";
   list.style.width = `${Math.max(160, rect.width)}px`;
-  list.style.zIndex = "80";
+  list.style.zIndex = "120";
   list.style.maxHeight = `${Math.min(maxHeight, avail)}px`;
   if (openBelow) {
     list.style.top = `${rect.bottom + gap}px`;
@@ -4011,7 +4027,6 @@ async function renderUsers() {
       </div>
       ${pagerHtml({ ...page, idPrefix: "users-bottom" })}
     </div>
-    <div id="assign-box" class="card assign-drawer" hidden></div>
     <details class="card module-create" id="create-user-panel">
       <summary>Create user</summary>
       <form id="create-user" class="form-stack">
@@ -4199,40 +4214,40 @@ async function renderUsers() {
 
   el.querySelectorAll("[data-assign]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      const box = document.getElementById("assign-box");
       let selected = [];
       try {
         selected = JSON.parse(btn.dataset.chambers || "[]");
       } catch {
         selected = [];
       }
-      box.hidden = false;
-      box.innerHTML = `
-        <div class="panel-head">
-          <h3>Assign chambers — ${escHtml(btn.dataset.name || "")}</h3>
-          <p class="muted small">Search to add or remove chambers. Save replaces the full assignment.</p>
-        </div>
-        ${chamberPickerHtml("assign")}
-        <div class="panel-actions" style="margin-top:14px">
-          <button type="button" id="save-assign">Save assignment</button>
-          <button type="button" class="secondary" id="cancel-assign">Cancel</button>
-        </div>`;
-      box.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      const modal = openAdminModal({
+        title: `Assign chambers — ${btn.dataset.name || ""}`,
+        subtitle: "Search to add or remove chambers. Save replaces the full assignment.",
+        wide: true,
+        bodyHtml: `
+          ${chamberPickerHtml("assign")}
+          <div class="panel-actions" style="margin-top:14px">
+            <button type="button" id="save-assign">Save assignment</button>
+            <button type="button" class="secondary" data-admin-modal-close>Cancel</button>
+            <p id="assign-msg" class="muted small" role="status"></p>
+          </div>`,
+      });
+      modal.returnFocus = btn;
       const assignPick = mountChamberMultiSelect(
-        box.querySelector('[data-chamber-pick="assign"]'),
+        modal.querySelector('[data-chamber-pick="assign"]'),
         selected
       );
-      document.getElementById("cancel-assign").onclick = () => {
-        box.hidden = true;
-        box.innerHTML = "";
-      };
-      document.getElementById("save-assign").onclick = async () => {
-        const saveBtn = document.getElementById("save-assign");
+      modal.querySelector("#save-assign").onclick = async () => {
+        const saveBtn = modal.querySelector("#save-assign");
+        const msg = modal.querySelector("#assign-msg");
         saveBtn.disabled = true;
+        msg.classList.remove("error");
+        msg.textContent = "";
         try {
           const chamberIds = assignPick.getIds();
           if (!chamberIds.length) {
-            alert("Doctors and assistants must keep at least one chamber.");
+            msg.classList.add("error");
+            msg.textContent = "Doctors and assistants must keep at least one chamber.";
             saveBtn.disabled = false;
             return;
           }
@@ -4240,9 +4255,11 @@ async function renderUsers() {
             method: "PATCH",
             body: JSON.stringify({ chamberIds }),
           });
+          closeAdminModal();
           await renderUsers();
         } catch (err) {
-          alert(err.message);
+          msg.classList.add("error");
+          msg.textContent = err.message || "Could not save the chambers.";
           saveBtn.disabled = false;
         }
       };
@@ -4365,9 +4382,7 @@ async function renderChambers() {
           <button type="submit" class="btn-primary">Add chamber</button>
         </div>
       </form>
-    </details>
-    <div id="chamber-edit" class="card" hidden style="margin-top:12px"></div>
-    <div id="chamber-print" class="card" hidden style="margin-top:12px"></div>`;
+    </details>`;
 
   document.getElementById("create-chamber").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -4421,7 +4436,12 @@ async function renderChambers() {
   el.querySelectorAll(".print-chamber").forEach((btn) => {
     btn.addEventListener("click", () => {
       const c = chambers.find((x) => x.id === btn.dataset.id);
-      if (c) void openChamberPrint({ api, escHtml }, document.getElementById("chamber-print"), c);
+      if (c) {
+        void openChamberPrint(
+          { api, escHtml, openModal: openAdminModal, closeModal: closeAdminModal },
+          c
+        );
+      }
     });
   });
 
@@ -4429,13 +4449,11 @@ async function renderChambers() {
     btn.addEventListener("click", () => {
       const c = chambers.find((x) => x.id === btn.dataset.id);
       if (!c) return;
-      const box = document.getElementById("chamber-edit");
-      box.hidden = false;
-      box.innerHTML = `
-        <div class="panel-head">
-          <h3>Edit — ${escHtml(c.name)}</h3>
-          <p class="muted small">Change the name, address, fee, printed pad, and the map pin used for automatic chamber switching.</p>
-        </div>
+      const modal = openAdminModal({
+        title: `Edit — ${c.name}`,
+        subtitle: "Change the name, address, fee, printed pad, and the map pin used for automatic chamber switching.",
+        wide: true,
+        bodyHtml: `
         <form id="patch-chamber" class="form-grid form-grid-4">
           <label><span>Name</span><input name="name" required value="${escHtml(c.name)}" /></label>
           <label><span>Address</span><input name="address" value="${escHtml(c.address || "")}" /></label>
@@ -4459,36 +4477,47 @@ async function renderChambers() {
           }" /></label>
           <div class="panel-actions form-grid-actions">
             <button type="submit" class="btn-primary">Save changes</button>
-            <button type="button" class="secondary" id="cancel-chamber-edit">Cancel</button>
+            <button type="button" class="secondary" data-admin-modal-close>Cancel</button>
+            <p id="chamber-edit-msg" class="muted small" role="status"></p>
           </div>
-        </form>`;
-      document.getElementById("cancel-chamber-edit").onclick = () => {
-        box.hidden = true;
-        box.innerHTML = "";
-      };
-      document.getElementById("patch-chamber").addEventListener("submit", async (ev) => {
+        </form>`,
+      });
+      modal.returnFocus = btn;
+      modal.querySelector("#patch-chamber").addEventListener("submit", async (ev) => {
         ev.preventDefault();
         const fd = new FormData(ev.target);
         const latRaw = String(fd.get("latitude") || "").trim();
         const lonRaw = String(fd.get("longitude") || "").trim();
         const radRaw = String(fd.get("geoRadiusM") || "").trim();
-        await api(`/chambers/${c.id}`, {
-          method: "PATCH",
-          body: JSON.stringify({
-            name: String(fd.get("name") || "").trim() || c.name,
-            address: String(fd.get("address") || ""),
-            feeBdt: String(fd.get("feeBdt") || "").trim() ? Number(fd.get("feeBdt")) : undefined,
-            padAccent: fd.get("padAccent") || undefined,
-            paperDefault: fd.get("paperDefault") || "a5",
-            logoUrl: String(fd.get("logoUrl") || ""),
-            phone: fd.get("phone") || undefined,
-            hours: fd.get("hours") || undefined,
-            latitude: latRaw ? Number(latRaw) : null,
-            longitude: lonRaw ? Number(lonRaw) : null,
-            geoRadiusM: radRaw ? Number(radRaw) : null,
-          }),
-        });
-        await renderChambers();
+        const saveBtn = ev.target.querySelector('button[type="submit"]');
+        const msg = modal.querySelector("#chamber-edit-msg");
+        saveBtn.disabled = true;
+        msg.classList.remove("error");
+        msg.textContent = "Saving…";
+        try {
+          await api(`/chambers/${c.id}`, {
+            method: "PATCH",
+            body: JSON.stringify({
+              name: String(fd.get("name") || "").trim() || c.name,
+              address: String(fd.get("address") || ""),
+              feeBdt: String(fd.get("feeBdt") || "").trim() ? Number(fd.get("feeBdt")) : undefined,
+              padAccent: fd.get("padAccent") || undefined,
+              paperDefault: fd.get("paperDefault") || "a5",
+              logoUrl: String(fd.get("logoUrl") || ""),
+              phone: fd.get("phone") || undefined,
+              hours: fd.get("hours") || undefined,
+              latitude: latRaw ? Number(latRaw) : null,
+              longitude: lonRaw ? Number(lonRaw) : null,
+              geoRadiusM: radRaw ? Number(radRaw) : null,
+            }),
+          });
+          closeAdminModal();
+          await renderChambers();
+        } catch (err) {
+          msg.classList.add("error");
+          msg.textContent = err.message || "Could not save the chamber.";
+          saveBtn.disabled = false;
+        }
       });
     });
   });
@@ -4867,7 +4896,137 @@ function libraryKindLabel(kind) {
   return LIBRARY_KINDS.find(([value]) => value === kind)?.[1] || kind || "—";
 }
 
-async function renderLibrary(editItem = null) {
+function libraryFormHtml(editing, formId = "lib-form") {
+  const meta = editing?.meta && typeof editing.meta === "object" ? editing.meta : {};
+  const kindOptions = LIBRARY_KINDS.map(
+    ([value, label]) =>
+      `<option value="${value}" ${editing?.kind === value ? "selected" : ""}>${label}</option>`
+  ).join("");
+  return `
+      <form id="${formId}" class="stack" data-edit-id="${editing ? escHtml(editing.id) : ""}">
+        <div class="row">
+          <label><span>Kind</span>
+            <select name="kind" required>
+              ${kindOptions}
+            </select>
+          </label>
+          <label><span>Title</span><input name="title" required placeholder="e.g. Hypertension quick start" value="${escHtml(editing?.title || "")}" /></label>
+          <label><span>Cover accent</span><input name="coverAccent" type="color" value="${escHtml(editing?.coverAccent || "#0b5f4b")}" /></label>
+        </div>
+        <label><span>Summary</span><input name="summary" required placeholder="One-line teaser for the card" value="${escHtml(editing?.summary || "")}" /></label>
+        <label><span>Body</span><textarea name="body" rows="8" required placeholder="# Heading&#10;&#10;> Callout quote&#10;&#10;![caption](/library/figure.svg)&#10;&#10;- bullet">${escapeHtml(editing?.body || "")}</textarea></label>
+        <div class="row">
+          <label><span>Hero image URL</span><input name="heroImage" placeholder="/library/cover-….svg or https://…" value="${escHtml(meta.heroImage || "")}" /></label>
+          <label><span>Key points ( | separated)</span><input name="keyPoints" placeholder="Confirm cuff | Recheck in 2–4 weeks" value="${escHtml(Array.isArray(meta.keyPoints) ? meta.keyPoints.join(" | ") : "")}" /></label>
+          <label><span>Read minutes</span><input name="readingMinutes" type="number" min="1" placeholder="4" value="${meta.readingMinutes || ""}" /></label>
+        </div>
+        <div class="row">
+          <label><span>Tags (comma)</span><input name="tags" placeholder="hypertension, guideline" value="${escHtml((editing?.tags || []).join(", "))}" /></label>
+          <label><span>Optional PDF / source URL</span><input name="sourceUrl" placeholder="https://… (optional)" value="${escHtml(editing?.sourceUrl || "")}" /></label>
+          <label><span>Author</span><input name="author" placeholder="Case / journal author" value="${escHtml(meta.author || "")}" /></label>
+          <label><span>Source label</span><input name="sourceLabel" placeholder="Journal or pack name" value="${escHtml(meta.source || "")}" /></label>
+        </div>
+        <div class="row">
+          <label><span>3D kit (anatomy)</span>
+            <select name="modelKit">
+              <option value="">—</option>
+              ${["heart", "coronary", "lungs", "abdomen", "brain", "body", "cardiovascular", "respiratory", "digestive", "nervous", "musculoskeletal", "urinary", "endocrine", "genital", "integumentary", "atlas"]
+                .map(
+                  (kit) =>
+                    `<option value="${kit}" ${meta.modelKit === kit ? "selected" : ""}>${kit === "body" ? "body overview" : kit === "atlas" ? "full atlas search" : kit}</option>`
+                )
+                .join("")}
+            </select>
+          </label>
+          <label><span>Sort</span><input name="sortOrder" type="number" value="${editing?.sortOrder ?? 100}" /></label>
+          <label class="field field-check">
+            <span>Published</span>
+            <span class="field-check-control">
+              <input name="published" type="checkbox" ${editing ? (editing.published ? "checked" : "") : "checked"} />
+            </span>
+          </label>
+        </div>
+        <div class="panel-actions">
+          <button type="submit">${editing ? "Save changes" : "Publish article"}</button>
+          ${editing ? '<button type="button" class="secondary" data-admin-modal-close>Cancel</button>' : ""}
+        </div>
+        <p class="error lib-form-error" hidden></p>
+      </form>`;
+}
+
+async function saveLibraryForm(form) {
+  const errEl = form.querySelector(".lib-form-error");
+  errEl.hidden = true;
+  const fd = new FormData(form);
+  const tags = String(fd.get("tags") || "")
+    .split(",")
+    .map((t) => t.trim().toLowerCase())
+    .filter(Boolean);
+  const meta = {};
+  const author = String(fd.get("author") || "").trim();
+  const sourceLabel = String(fd.get("sourceLabel") || "").trim();
+  const modelKit = String(fd.get("modelKit") || "").trim();
+  const sourceUrl = String(fd.get("sourceUrl") || "").trim();
+  const heroImage = String(fd.get("heroImage") || "").trim();
+  const keyPoints = String(fd.get("keyPoints") || "")
+    .split("|")
+    .map((t) => t.trim())
+    .filter(Boolean);
+  const readingMinutes = Number(fd.get("readingMinutes") || 0);
+  if (author) meta.author = author;
+  if (sourceLabel) meta.source = sourceLabel;
+  if (modelKit) meta.modelKit = modelKit;
+  if (heroImage) meta.heroImage = heroImage;
+  if (keyPoints.length) meta.keyPoints = keyPoints;
+  if (readingMinutes > 0) meta.readingMinutes = readingMinutes;
+  if (sourceUrl) {
+    meta.previewUrl = sourceUrl;
+    meta.downloadUrl = sourceUrl;
+  }
+  const payload = {
+    kind: fd.get("kind"),
+    title: fd.get("title"),
+    summary: fd.get("summary"),
+    body: fd.get("body"),
+    tags,
+    coverAccent: fd.get("coverAccent") || "#0b5f4b",
+    sourceUrl: sourceUrl || undefined,
+    meta: Object.keys(meta).length ? meta : undefined,
+    sortOrder: Number(fd.get("sortOrder") || 100),
+    published: fd.get("published") === "on",
+  };
+  const editId = form.dataset.editId;
+  if (editId) {
+    await api(`/library/${editId}`, { method: "PATCH", body: JSON.stringify(payload) });
+  } else {
+    await api("/library", { method: "POST", body: JSON.stringify(payload) });
+  }
+}
+
+function openLibraryEditor(item, opener) {
+  const modal = openAdminModal({
+    title: `Edit “${item.title}”`,
+    subtitle: "Save updates this article for doctors. Cancel leaves it unchanged.",
+    wide: true,
+    bodyHtml: libraryFormHtml(item, "lib-edit-form"),
+  });
+  modal.returnFocus = opener;
+  modal.querySelector("#lib-edit-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const form = e.target;
+    const errEl = form.querySelector(".lib-form-error");
+    try {
+      await saveLibraryForm(form);
+      closeAdminModal();
+      await renderLibrary();
+    } catch (err) {
+      errEl.textContent = err.message || String(err);
+      errEl.hidden = false;
+    }
+  });
+}
+
+async function renderLibrary() {
   const el = document.getElementById("view-library");
   const params = new URLSearchParams({ take: "200" });
   if (libraryUi.q) params.set("q", libraryUi.q);
@@ -4882,12 +5041,6 @@ async function renderLibrary(editItem = null) {
   if (!Array.isArray(items)) items = [];
   if (libraryUi.published === "yes") items = items.filter((item) => item.published);
   if (libraryUi.published === "draft") items = items.filter((item) => !item.published);
-  const editing = editItem && editItem.id ? editItem : null;
-  const meta = editing?.meta && typeof editing.meta === "object" ? editing.meta : {};
-  const kindOptions = LIBRARY_KINDS.map(
-    ([value, label]) =>
-      `<option value="${value}" ${editing?.kind === value ? "selected" : ""}>${label}</option>`
-  ).join("");
   el.innerHTML = `
     <div class="bar">
       <h2>Doctor library</h2>
@@ -4960,57 +5113,9 @@ async function renderLibrary(editItem = null) {
     </table>
       </div>
     </div>
-    <details class="card module-create" id="lib-form-panel" ${editing ? "open" : ""}>
-      <summary>${editing ? `Edit “${escapeHtml(editing.title)}”` : "Publish a new article"}</summary>
-      <form id="lib-form" class="stack" data-edit-id="${editing ? escHtml(editing.id) : ""}">
-        <div class="row">
-          <label><span>Kind</span>
-            <select name="kind" required>
-              ${kindOptions}
-            </select>
-          </label>
-          <label><span>Title</span><input name="title" required placeholder="e.g. Hypertension quick start" value="${escHtml(editing?.title || "")}" /></label>
-          <label><span>Cover accent</span><input name="coverAccent" type="color" value="${escHtml(editing?.coverAccent || "#0b5f4b")}" /></label>
-        </div>
-        <label><span>Summary</span><input name="summary" required placeholder="One-line teaser for the card" value="${escHtml(editing?.summary || "")}" /></label>
-        <label><span>Body</span><textarea name="body" rows="8" required placeholder="# Heading&#10;&#10;> Callout quote&#10;&#10;![caption](/library/figure.svg)&#10;&#10;- bullet">${escapeHtml(editing?.body || "")}</textarea></label>
-        <div class="row">
-          <label><span>Hero image URL</span><input name="heroImage" placeholder="/library/cover-….svg or https://…" value="${escHtml(meta.heroImage || "")}" /></label>
-          <label><span>Key points ( | separated)</span><input name="keyPoints" placeholder="Confirm cuff | Recheck in 2–4 weeks" value="${escHtml(Array.isArray(meta.keyPoints) ? meta.keyPoints.join(" | ") : "")}" /></label>
-          <label><span>Read minutes</span><input name="readingMinutes" type="number" min="1" placeholder="4" value="${meta.readingMinutes || ""}" /></label>
-        </div>
-        <div class="row">
-          <label><span>Tags (comma)</span><input name="tags" placeholder="hypertension, guideline" value="${escHtml((editing?.tags || []).join(", "))}" /></label>
-          <label><span>Optional PDF / source URL</span><input name="sourceUrl" placeholder="https://… (optional)" value="${escHtml(editing?.sourceUrl || "")}" /></label>
-          <label><span>Author</span><input name="author" placeholder="Case / journal author" value="${escHtml(meta.author || "")}" /></label>
-          <label><span>Source label</span><input name="sourceLabel" placeholder="Journal or pack name" value="${escHtml(meta.source || "")}" /></label>
-        </div>
-        <div class="row">
-          <label><span>3D kit (anatomy)</span>
-            <select name="modelKit">
-              <option value="">—</option>
-              ${["heart", "coronary", "lungs", "abdomen", "brain", "body", "cardiovascular", "respiratory", "digestive", "nervous", "musculoskeletal", "urinary", "endocrine", "genital", "integumentary", "atlas"]
-                .map(
-                  (kit) =>
-                    `<option value="${kit}" ${meta.modelKit === kit ? "selected" : ""}>${kit === "body" ? "body overview" : kit === "atlas" ? "full atlas search" : kit}</option>`
-                )
-                .join("")}
-            </select>
-          </label>
-          <label><span>Sort</span><input name="sortOrder" type="number" value="${editing?.sortOrder ?? 100}" /></label>
-          <label class="field field-check">
-            <span>Published</span>
-            <span class="field-check-control">
-              <input name="published" type="checkbox" ${editing ? (editing.published ? "checked" : "") : "checked"} />
-            </span>
-          </label>
-        </div>
-        <div class="panel-actions">
-          <button type="submit">${editing ? "Save changes" : "Publish article"}</button>
-          ${editing ? '<button type="button" class="secondary" id="lib-cancel-edit">Cancel</button>' : ""}
-        </div>
-        <p id="lib-form-error" class="error" hidden></p>
-      </form>
+    <details class="card module-create" id="lib-form-panel">
+      <summary>Publish a new article</summary>
+      ${libraryFormHtml(null)}
     </details>`;
 
   document.getElementById("lib-refresh")?.addEventListener("click", () => void renderLibrary());
@@ -5028,57 +5133,12 @@ async function renderLibrary(editItem = null) {
     libraryUi.published = "all";
     await renderLibrary();
   });
-  document.getElementById("lib-cancel-edit")?.addEventListener("click", () => void renderLibrary());
-  if (editing) document.getElementById("lib-form-panel")?.scrollIntoView({ behavior: "smooth", block: "start" });
   document.getElementById("lib-form")?.addEventListener("submit", async (e) => {
     e.preventDefault();
-    const errEl = document.getElementById("lib-form-error");
-    errEl.hidden = true;
-    const fd = new FormData(e.target);
-    const tags = String(fd.get("tags") || "")
-      .split(",")
-      .map((t) => t.trim().toLowerCase())
-      .filter(Boolean);
+    const form = e.target;
+    const errEl = form.querySelector(".lib-form-error");
     try {
-      const meta = {};
-      const author = String(fd.get("author") || "").trim();
-      const sourceLabel = String(fd.get("sourceLabel") || "").trim();
-      const modelKit = String(fd.get("modelKit") || "").trim();
-      const sourceUrl = String(fd.get("sourceUrl") || "").trim();
-      const heroImage = String(fd.get("heroImage") || "").trim();
-      const keyPoints = String(fd.get("keyPoints") || "")
-        .split("|")
-        .map((t) => t.trim())
-        .filter(Boolean);
-      const readingMinutes = Number(fd.get("readingMinutes") || 0);
-      if (author) meta.author = author;
-      if (sourceLabel) meta.source = sourceLabel;
-      if (modelKit) meta.modelKit = modelKit;
-      if (heroImage) meta.heroImage = heroImage;
-      if (keyPoints.length) meta.keyPoints = keyPoints;
-      if (readingMinutes > 0) meta.readingMinutes = readingMinutes;
-      if (sourceUrl) {
-        meta.previewUrl = sourceUrl;
-        meta.downloadUrl = sourceUrl;
-      }
-      const payload = {
-        kind: fd.get("kind"),
-        title: fd.get("title"),
-        summary: fd.get("summary"),
-        body: fd.get("body"),
-        tags,
-        coverAccent: fd.get("coverAccent") || "#0b5f4b",
-        sourceUrl: sourceUrl || undefined,
-        meta: Object.keys(meta).length ? meta : undefined,
-        sortOrder: Number(fd.get("sortOrder") || 100),
-        published: fd.get("published") === "on",
-      };
-      const editId = e.target.dataset.editId;
-      if (editId) {
-        await api(`/library/${editId}`, { method: "PATCH", body: JSON.stringify(payload) });
-      } else {
-        await api("/library", { method: "POST", body: JSON.stringify(payload) });
-      }
+      await saveLibraryForm(form);
       await renderLibrary();
     } catch (err) {
       errEl.textContent = err.message || String(err);
@@ -5092,7 +5152,7 @@ async function renderLibrary(editItem = null) {
       if (!id) return;
       try {
         const item = await api(`/library/${id}`);
-        await renderLibrary(item);
+        openLibraryEditor(item, btn);
       } catch (err) {
         alert(err.message || String(err));
       }

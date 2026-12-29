@@ -73,25 +73,39 @@ function openEditor(ctx, chamber, doctor, after) {
   frame.focus();
 }
 
-export async function openChamberPrint(ctx, box, chamber) {
+function printModalBox(chamberId) {
+  return document.querySelector(`#admin-modal[data-print-chamber="${CSS.escape(chamberId)}"] .admin-modal-body`);
+}
+
+export async function openChamberPrint(ctx, chamber) {
   openId = chamber.id;
-  box.hidden = false;
-  box.innerHTML = `<p class="muted">Loading…</p>`;
-  box.scrollIntoView({ block: "nearest" });
-  await show(ctx, box, chamber, () => ctx.api(`/admin/print-profiles?chamberId=${encodeURIComponent(chamber.id)}`));
+  const modal = ctx.openModal({
+    title: `Print profiles — ${chamber.name}`,
+    subtitle: "Set up or change a doctor's prescription layout for them: paper, header, patient details, body, footer and signature.",
+    wide: true,
+    bodyHtml: `<p class="muted">Loading…</p>`,
+  });
+  modal.dataset.printChamber = chamber.id;
+  await show(ctx, modal.querySelector(".admin-modal-body"), chamber, () =>
+    ctx.api(`/admin/print-profiles?chamberId=${encodeURIComponent(chamber.id)}`)
+  );
 }
 
 async function show(ctx, box, chamber, load) {
   const esc = ctx.escHtml;
+  if (!box) return;
   let data;
   try {
     data = await load();
   } catch (err) {
-    if (openId === chamber.id) box.innerHTML = `<p class="error">${esc(err.message)}</p>`;
+    const live = printModalBox(chamber.id) || box;
+    if (openId === chamber.id && live) live.innerHTML = `<p class="error">${esc(err.message)}</p>`;
     return;
   }
   // Another chamber was opened while this one was loading.
   if (openId !== chamber.id) return;
+  box = printModalBox(chamber.id) || box;
+  if (!box) return;
   const { current, sources, doctors } = data;
   const loadAgain = () => ctx.api(`/admin/print-profiles?chamberId=${encodeURIComponent(chamber.id)}`);
   const doctorRows = (doctors || [])
@@ -105,13 +119,6 @@ async function show(ctx, box, chamber, load) {
     )
     .join("");
   box.innerHTML = `
-    <div class="panel-head chamber-print-head">
-      <div>
-        <h3>Print profiles — ${esc(chamber.name)}</h3>
-        <p class="muted small">Set up or change a doctor's prescription layout for them: paper, header, patient details, body, footer and signature.</p>
-      </div>
-      <button type="button" class="secondary" id="chamber-print-close">Close</button>
-    </div>
     ${
       !doctors
         ? `<p class="error">This server cannot edit doctors' print profiles yet. Update the API to use this.</p>`
@@ -157,10 +164,9 @@ async function show(ctx, box, chamber, load) {
     );
   });
 
-  box.querySelector("#chamber-print-close").addEventListener("click", () => {
+  box.querySelector("#chamber-print-close")?.addEventListener("click", () => {
     openId = "";
-    box.hidden = true;
-    box.innerHTML = "";
+    ctx.closeModal?.();
   });
   box.querySelector("#chamber-print-form")?.addEventListener("submit", (e) => {
     e.preventDefault();
