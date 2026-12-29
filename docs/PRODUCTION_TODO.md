@@ -1,6 +1,6 @@
 # Production deployment to-do list
 
-Last updated: 2026-12-29. Reviewed through `main` at `de616c0` (merge of PR #29).
+Last updated: 2026-12-29. Reviewed through `main` at `d299ac0` (merge of PR #30).
 
 This is the single source of truth for production deployment tasks. Add tasks whenever a change needs a production action. Move a pending task to **Completed** only after verifying it on the production server, and record the date, deployed commit, and evidence. Never store secrets here.
 
