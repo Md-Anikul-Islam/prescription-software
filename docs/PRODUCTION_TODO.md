@@ -1,10 +1,18 @@
 # Production deployment to-do list
 
-Last updated: 2026-12-29. Merged Anik admin search, cards, and row-action modals onto main.
+Last updated: 2026-12-30. Company staff desk and doctor journey added to web-admin.
 
 This is the single source of truth for production deployment tasks. Add tasks whenever a change needs a production action. Move a pending task to **Completed** only after verifying it on the production server, and record the date, deployed commit, and evidence. Never store secrets here.
 
 ## Pending for the next production deployment
+
+### Company staff desk — `feat/company-staff-admin`
+
+- [ ] Apply migration `20261230120000_company_staff` (new company roles, doctor journey, calls, and tickets). The Docker entrypoint runs `npx prisma migrate deploy`. For a non-Docker deployment, run that in `apps/api` before starting the new API.
+- [ ] Create the real Sales, Agent, Call center, Support, Analytics, and Billing accounts from Admin → Company staff. Do not put those people on the clinic ADMIN role.
+- [ ] Rebuild and publish the admin panel and the API together. Store clinic register accepts an optional referral code.
+- [ ] Confirm a sales login cannot open Users or Chambers, and a doctor login still opens the clinic app after a journey status change.
+
 
 ### Redis, live updates and sessions — [PR #25](https://github.com/Zis-an/prescription-software/pull/25) and cache fixes (`7ee2adc`)
 

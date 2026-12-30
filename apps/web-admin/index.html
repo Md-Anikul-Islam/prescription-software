@@ -19,7 +19,7 @@
     <div id="login-view" class="login-wrap">
       <form id="login-form" class="login-card">
         <h1>Clinical OS Admin</h1>
-        <p class="muted">SUPER_ADMIN / ADMIN panel</p>
+        <p class="muted">SUPER_ADMIN / ADMIN / company staff</p>
         <label><span>Email</span><input name="email" type="email" value="superadmin@clinicalos.local" required /></label>
         <label><span>Password</span><input name="password" type="password" value="SuperAdmin123!" required /></label>
         <button type="submit">Sign in</button>
@@ -33,6 +33,12 @@
         <div id="whoami" class="muted small"></div>
         <nav>
           <button type="button" data-view="dashboard" class="nav active">Dashboard</button>
+          <button type="button" data-view="company-work" class="nav">Doctor journey</button>
+          <button type="button" data-view="company-calls" class="nav">Call list</button>
+          <button type="button" data-view="company-tickets" class="nav">Support tickets</button>
+          <button type="button" data-view="company-billing" class="nav">Company billing</button>
+          <button type="button" data-view="company-analytics" class="nav">Analytics</button>
+          <button type="button" data-view="company-staff" class="nav">Company staff</button>
           <button type="button" data-view="pharma" class="nav">Pharma bind</button>
           <button type="button" data-view="controls" class="nav">Super controls</button>
           <button type="button" data-view="plans" class="nav">Plans</button>
@@ -55,6 +61,12 @@
       </aside>
       <main>
         <section id="view-dashboard" class="view"></section>
+        <section id="view-company-work" class="view" hidden></section>
+        <section id="view-company-calls" class="view" hidden></section>
+        <section id="view-company-tickets" class="view" hidden></section>
+        <section id="view-company-billing" class="view" hidden></section>
+        <section id="view-company-analytics" class="view" hidden></section>
+        <section id="view-company-staff" class="view" hidden></section>
         <section id="view-pharma" class="view" hidden></section>
         <section id="view-controls" class="view" hidden></section>
         <section id="view-plans" class="view" hidden></section>

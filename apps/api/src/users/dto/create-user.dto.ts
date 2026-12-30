@@ -43,6 +43,16 @@ export class CreateUserDto {
   @IsBoolean()
   isActive?: boolean;
 
+  /** Sales manager sees every company lead. */
+  @IsOptional()
+  @IsBoolean()
+  companyManager?: boolean;
+
+  /** Agent referral code. Empty means the API assigns one. */
+  @IsOptional()
+  @IsString()
+  referralCode?: string;
+
   /** Chambers this staff member may work in (doctors / assistants). */
   @IsOptional()
   @IsArray()
@@ -83,6 +93,14 @@ export class UpdateUserDto {
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  companyManager?: boolean;
+
+  @IsOptional()
+  @IsString()
+  referralCode?: string;
 
   /** When set, replaces all chamber assignments for this user. */
   @IsOptional()

@@ -52,7 +52,7 @@ KNOWN_MODULES: list[dict[str, str]] = [
     {
         "name": "web-admin",
         "path": "apps/web-admin",
-        "role": "SUPER_ADMIN / ADMIN panel (users, chambers, drug ranking, doctor library)",
+        "role": "SUPER_ADMIN / ADMIN / company staff panel (users, chambers, doctor journey, calls, tickets, billing)",
         "maturity": "Implemented (foundation)",
     },
     {

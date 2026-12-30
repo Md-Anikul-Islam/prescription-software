@@ -4,7 +4,7 @@ import {
   Injectable,
   UnauthorizedException,
 } from "@nestjs/common";
-import { Prisma, Role, SubscriptionStatus } from "@prisma/client";
+import { CompanyJourneyStatus, CompanyLeadSource, Prisma, Role, SubscriptionStatus } from "@prisma/client";
 import * as bcrypt from "bcryptjs";
 import {
   assertClinicSubscriptionAllowsLogin,
@@ -224,6 +224,15 @@ export class AuthService {
       throw new BadRequestException("Could not allocate a unique clinic invite code — try again");
     }
 
+    const referral = (dto.referralCode || "").trim().toUpperCase();
+    const agent = referral
+      ? await this.prisma.user.findFirst({
+          where: { referralCode: referral, role: Role.AGENT, isActive: true },
+          select: { id: true, referralCode: true },
+        })
+      : null;
+    if (referral && !agent) throw new BadRequestException("Referral code not found");
+
     let result;
     try {
       result = await this.prisma.$transaction(async (tx) => {
@@ -288,6 +297,21 @@ export class AuthService {
           entityType: "User",
           entityId: owner.id,
           meta: { via: "store.register-clinic", role: owner.role },
+        },
+      });
+      await tx.companyDoctor.create({
+        data: {
+          doctorName: owner.fullName,
+          clinicName: clinic.name,
+          phone: owner.phone,
+          email: owner.email,
+          clinicId: clinic.id,
+          status: trialDays > 0 || freePlan ? CompanyJourneyStatus.TRIAL : CompanyJourneyStatus.LEAD,
+          source: agent ? CompanyLeadSource.AGENT : CompanyLeadSource.STORE,
+          ownerId: agent?.id || null,
+          referralCode: agent?.referralCode || null,
+          nextAction: trialDays > 0 || freePlan ? "Call on days 2, 7, and 12" : "Call and book a demo",
+          trialStartedAt: trialDays > 0 || freePlan ? new Date() : null,
         },
       });
       return { owner, clinic, subscription };

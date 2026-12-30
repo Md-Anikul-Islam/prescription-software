@@ -248,6 +248,7 @@ document.getElementById("register-clinic")?.addEventListener("submit", async (e)
     bmdc: String(fd.get("bmdc") || "").trim() || undefined,
     planId: planId || undefined,
     paymentNote: String(fd.get("paymentNote") || "").trim() || undefined,
+    referralCode: String(fd.get("referralCode") || "").trim() || undefined,
   };
   setMsg(msg, "Submitting…");
   try {

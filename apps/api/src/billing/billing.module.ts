@@ -206,7 +206,7 @@ class BillingController {
 
   @Get("subscriptions")
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(Role.SUPER_ADMIN)
+  @Roles(Role.SUPER_ADMIN, Role.BILLING)
   async listSubscriptions(@Query("status") status?: string) {
     await this.checkout.reconcilePaidSubscriptions();
     const st = status?.toUpperCase();
@@ -242,7 +242,7 @@ class BillingController {
 
   @Post("subscriptions/:id/activate")
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(Role.SUPER_ADMIN)
+  @Roles(Role.SUPER_ADMIN, Role.BILLING)
   async activate(
     @Req() req: { user: User },
     @Param("id") id: string,
