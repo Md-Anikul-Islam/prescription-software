@@ -14,6 +14,35 @@ enum Role {
   ASSISTANT
   PATIENT
   PHARMACIST
+  SALES
+  AGENT
+  CALL_CENTER
+  SUPPORT
+  ANALYTICS
+  BILLING
+}
+
+enum CompanyJourneyStatus {
+  LEAD
+  DEMO
+  TRIAL
+  CONFIRMED
+  REGULAR
+  IRREGULAR
+  CHURNED
+  WON_BACK
+}
+
+enum CompanyLeadSource {
+  SALES
+  AGENT
+  STORE
+}
+
+enum CompanyTicketStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
 }
 
 enum PrescriptionStatus {
@@ -82,6 +111,10 @@ model User {
   role           Role
   isActive       Boolean   @default(true) @map("is_active")
   clinicId       String?   @map("clinic_id")
+  /// Sales manager sees every company lead, not only their own.
+  companyManager Boolean   @default(false) @map("company_manager")
+  /// Agent / reseller code used when a clinic registers from the store.
+  referralCode   String?   @unique @map("referral_code")
   createdAt      DateTime  @default(now()) @map("created_at")
   updatedAt      DateTime  @updatedAt @map("updated_at")
 
@@ -110,6 +143,11 @@ model User {
   certificates           PatientCertificate[]
   certificateTemplates   CertificateTemplate[]
   sessions               Session[]
+  companyDoctorsOwned    CompanyDoctor[]     @relation("CompanyDoctorOwner")
+  companyCalls           CompanyCall[]
+  companyTicketsOpened   CompanyTicket[]     @relation("CompanyTicketOpener")
+  companyTicketsAssigned CompanyTicket[]     @relation("CompanyTicketAssignee")
+  companyTicketNotes     CompanyTicketNote[]
 
   @@index([role])
   @@index([clinicId])
@@ -156,6 +194,7 @@ model Clinic {
   subscriptions Subscription[]
   payments      BillingPayment[]
   invoices      BillingInvoice[]
+  companyDoctors CompanyDoctor[]
 
   @@index([inviteCode])
   @@map("clinics")
@@ -1077,4 +1116,90 @@ model CacheRevision {
   revision String
 
   @@map("cache_revisions")
+}
+
+/// Company CRM record for a doctor or clinic on the sales journey.
+/// Journey status is separate from clinic subscription login.
+model CompanyDoctor {
+  id             String               @id @default(uuid())
+  doctorName     String               @map("doctor_name")
+  clinicName     String               @map("clinic_name")
+  phone          String?
+  email          String?
+  clinicId       String?              @map("clinic_id")
+  status         CompanyJourneyStatus @default(LEAD)
+  source         CompanyLeadSource    @default(SALES)
+  ownerId        String?              @map("owner_id")
+  referralCode   String?              @map("referral_code")
+  nextAction     String?              @map("next_action")
+  followUpAt     DateTime?            @map("follow_up_at")
+  trialStartedAt DateTime?            @map("trial_started_at")
+  confirmedAt    DateTime?            @map("confirmed_at")
+  churnReason    String?              @map("churn_reason")
+  commissionBdt  Int                  @default(0) @map("commission_bdt")
+  commissionPaid Boolean              @default(false) @map("commission_paid")
+  notes          String?
+  createdAt      DateTime             @default(now()) @map("created_at")
+  updatedAt      DateTime             @updatedAt @map("updated_at")
+
+  clinic  Clinic?         @relation(fields: [clinicId], references: [id], onDelete: SetNull)
+  owner   User?           @relation("CompanyDoctorOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  calls   CompanyCall[]
+  tickets CompanyTicket[]
+
+  @@index([status, followUpAt])
+  @@index([ownerId])
+  @@index([clinicId])
+  @@map("company_doctors")
+}
+
+model CompanyCall {
+  id         String    @id @default(uuid())
+  doctorId   String    @map("doctor_id")
+  staffId    String    @map("staff_id")
+  result     String
+  note       String?
+  followUpAt DateTime? @map("follow_up_at")
+  calledAt   DateTime  @default(now()) @map("called_at")
+
+  doctor CompanyDoctor @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  staff  User          @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  @@index([doctorId, calledAt])
+  @@index([staffId, calledAt])
+  @@map("company_calls")
+}
+
+model CompanyTicket {
+  id           String              @id @default(uuid())
+  doctorId     String?             @map("doctor_id")
+  subject      String
+  detail       String?
+  status       CompanyTicketStatus @default(OPEN)
+  openedById   String              @map("opened_by_id")
+  assignedToId String?             @map("assigned_to_id")
+  createdAt    DateTime            @default(now()) @map("created_at")
+  updatedAt    DateTime            @updatedAt @map("updated_at")
+
+  doctor     CompanyDoctor?      @relation(fields: [doctorId], references: [id], onDelete: SetNull)
+  openedBy   User                @relation("CompanyTicketOpener", fields: [openedById], references: [id])
+  assignedTo User?               @relation("CompanyTicketAssignee", fields: [assignedToId], references: [id])
+  notes      CompanyTicketNote[]
+
+  @@index([status, createdAt])
+  @@map("company_tickets")
+}
+
+model CompanyTicketNote {
+  id        String   @id @default(uuid())
+  ticketId  String   @map("ticket_id")
+  authorId  String   @map("author_id")
+  body      String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  ticket CompanyTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  author User          @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([ticketId, createdAt])
+  @@map("company_ticket_notes")
 }

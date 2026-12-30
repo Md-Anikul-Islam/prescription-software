@@ -7,7 +7,8 @@ import {
 } from "@nestjs/common";
 import { Prisma, Role, User } from "@prisma/client";
 import * as bcrypt from "bcryptjs";
-import { clinicChamberWhere } from "../common/clinic-scope";
+import { clinicChamberWhere, isPlatformOperator } from "../common/clinic-scope";
+import { COMPANY_ROLES, newReferralCode } from "../company/company.module";
 import { SessionsService } from "../auth/sessions.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { CreateUserDto, UpdateUserDto } from "./dto/create-user.dto";
@@ -23,6 +24,8 @@ const userSelect = {
   specialty: true,
   isActive: true,
   clinicId: true,
+  companyManager: true,
+  referralCode: true,
   createdAt: true,
   updatedAt: true,
   chambers: {
@@ -299,6 +302,9 @@ export class UsersService {
     if (dto.role === Role.ADMIN && actor.role !== Role.SUPER_ADMIN) {
       throw new ForbiddenException("Only SUPER_ADMIN can create ADMIN");
     }
+    if (COMPANY_ROLES.includes(dto.role) && !isPlatformOperator(actor)) {
+      throw new ForbiddenException("Only platform admin can create company staff");
+    }
 
     let clinicId: string | null | undefined = undefined;
     if (actor.role === Role.DOCTOR) {
@@ -316,7 +322,9 @@ export class UsersService {
     }
 
     const passwordHash = dto.password ? await bcrypt.hash(dto.password, 10) : null;
-    const chamberIds = [...new Set(dto.chamberIds || [])];
+    const companyRole = COMPANY_ROLES.includes(dto.role);
+    const chamberIds = companyRole ? [] : [...new Set(dto.chamberIds || [])];
+    if (companyRole) clinicId = undefined;
     this.assertStaffChamberRequired(dto.role, chamberIds);
     await this.assertChambersAllowed(actor, chamberIds);
     await this.assertContactAvailable({ email: dto.email, phone: dto.phone });
@@ -334,6 +342,9 @@ export class UsersService {
             specialty: dto.specialty?.trim() || "general",
             passwordHash,
             isActive: dto.isActive ?? true,
+            companyManager: dto.role === Role.SALES ? Boolean(dto.companyManager) : false,
+            referralCode:
+              dto.role === Role.AGENT ? (dto.referralCode?.trim().toUpperCase() || newReferralCode()) : null,
             ...(clinicId ? { clinicId } : {}),
           },
         });
@@ -378,6 +389,12 @@ export class UsersService {
     }
     if (dto.role === Role.ADMIN && actor.role !== Role.SUPER_ADMIN) {
       throw new ForbiddenException("Only SUPER_ADMIN can assign ADMIN");
+    }
+    if (dto.role && COMPANY_ROLES.includes(dto.role) && !isPlatformOperator(actor)) {
+      throw new ForbiddenException("Only platform admin can assign company staff roles");
+    }
+    if (COMPANY_ROLES.includes(existing.role) && !isPlatformOperator(actor)) {
+      throw new ForbiddenException("Only platform admin can modify company staff");
     }
     if (actor.role === Role.ADMIN && actor.clinicId) {
       if (existing.clinicId !== actor.clinicId) {
@@ -451,6 +468,16 @@ export class UsersService {
             specialty: dto.specialty?.trim() || undefined,
             isActive: dto.isActive,
             ...(passwordHash ? { passwordHash } : {}),
+            ...(isPlatformOperator(actor) && dto.companyManager !== undefined
+              ? { companyManager: nextRole === Role.SALES ? dto.companyManager : false }
+              : {}),
+            ...(isPlatformOperator(actor) && nextRole === Role.AGENT
+              ? {
+                  referralCode:
+                    dto.referralCode?.trim().toUpperCase() || existing.referralCode || newReferralCode(),
+                }
+              : {}),
+            ...(COMPANY_ROLES.includes(nextRole) ? { clinicId: null } : {}),
           },
         });
 

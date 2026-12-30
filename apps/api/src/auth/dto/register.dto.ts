@@ -17,6 +17,8 @@ export class RegisterClinicDto {
   /** Chosen plan. A doctor owner who leaves this empty is placed on the Free tour plan. */
   @IsOptional() @IsString() @MinLength(1) planId?: string;
   @IsOptional() @IsString() paymentNote?: string;
+  /** Optional agent / reseller code. Does not change clinic login. */
+  @IsOptional() @IsString() referralCode?: string;
 }
 
 export class RegisterStaffDto {

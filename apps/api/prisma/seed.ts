@@ -582,6 +582,54 @@ async function main() {
     password: "Admin123!",
   });
 
+  const salesManager = await upsertUser({
+    email: "sales@clinicalos.local",
+    phone: "+8801711000071",
+    fullName: "Sales Manager",
+    role: Role.SALES,
+    password: "Sales123!",
+  });
+  await prisma.user.update({ where: { id: salesManager.id }, data: { companyManager: true, clinicId: null } });
+  await upsertUser({
+    email: "agent@clinicalos.local",
+    phone: "+8801711000072",
+    fullName: "Field Agent",
+    role: Role.AGENT,
+    password: "Agent123!",
+  });
+  await prisma.user.updateMany({
+    where: { email: "agent@clinicalos.local", referralCode: null },
+    data: { referralCode: "AG-DEMO01", clinicId: null },
+  });
+  await upsertUser({
+    email: "callcenter@clinicalos.local",
+    phone: "+8801711000073",
+    fullName: "Call Center",
+    role: Role.CALL_CENTER,
+    password: "Call123!",
+  });
+  await upsertUser({
+    email: "support@clinicalos.local",
+    phone: "+8801711000074",
+    fullName: "Support Staff",
+    role: Role.SUPPORT,
+    password: "Support123!",
+  });
+  await upsertUser({
+    email: "analytics@clinicalos.local",
+    phone: "+8801711000075",
+    fullName: "Analytics Staff",
+    role: Role.ANALYTICS,
+    password: "Analytics123!",
+  });
+  await upsertUser({
+    email: "billing@clinicalos.local",
+    phone: "+8801711000076",
+    fullName: "Billing Staff",
+    role: Role.BILLING,
+    password: "Billing123!",
+  });
+
   await upsertUser({
     email: "clinic.admin@clinicalos.local",
     phone: "+8801711000087",

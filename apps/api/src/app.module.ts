@@ -6,6 +6,7 @@ import { AuditModule } from "./audit/audit.module";
 import { AuthModule } from "./auth/auth.module";
 import { BillingModule } from "./billing/billing.module";
 import { ChambersModule } from "./chambers/chambers.module";
+import { CompanyModule } from "./company/company.module";
 import { SubscriptionActiveInterceptor } from "./billing/subscription-active.interceptor";
 import { MaintenanceInterceptor } from "./common/maintenance.interceptor";
 import { CertificatesModule } from "./certificates/certificates.module";
@@ -53,6 +54,7 @@ import { VisitFeesModule } from "./visit-fees/visit-fees.module";
     PresetsModule,
     MedicinesModule,
     ChambersModule,
+    CompanyModule,
     PatientsModule,
     LabsModule,
     AttachmentsModule,

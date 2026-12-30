@@ -4,6 +4,12 @@ import { controlsCopy, getAdminLang, setAdminLang } from "./controls-i18n.js";
 startUpdates("admin");
 import { closeChamberPrintEditor, openChamberPrint } from "./chamber-print.js";
 import { renderPresets } from "./presets.js";
+import {
+  companyViewsFor,
+  isCompanyRole,
+  renderCompanyHome,
+  renderCompanyView,
+} from "./company.js";
 import { blocklistHtml, mountBlocklist } from "./blocklist.js";
 import { mountSpotlights, spotlightSectionHtml, spotlightsOf } from "./spotlights.js";
 import { createSession } from "../../shared/session.mjs";
@@ -482,33 +488,41 @@ function resetAdminViews() {
   if (dash) dash.hidden = false;
 }
 
+function applyAdminNav(user) {
+  const companyViews = new Set(companyViewsFor(user));
+  const companyOnly = isCompanyRole(user.role);
+  document.querySelectorAll("aside .nav").forEach((btn) => {
+    const view = btn.dataset.view;
+    if (CLIENT_PACKAGE && (btn.classList.contains("nav-deferred") || String(view || "").startsWith("company-"))) {
+      btn.hidden = true;
+      return;
+    }
+    if (String(view || "").startsWith("company-")) {
+      btn.hidden = !companyViews.has(view);
+      return;
+    }
+    if (companyOnly) {
+      btn.hidden = view !== "dashboard";
+      return;
+    }
+    if (["controls", "plans", "subscriptions", "releases", "pharma"].includes(view)) {
+      btn.hidden = user.role !== "SUPER_ADMIN" || btn.classList.contains("nav-deferred");
+      return;
+    }
+    btn.hidden = false;
+  });
+}
+
 async function bootSession() {
   if (!session.token()) return showApp(false);
   try {
     state.user = await api("/auth/me");
-    if (!["SUPER_ADMIN", "ADMIN"].includes(state.user.role)) {
+    if (!["SUPER_ADMIN", "ADMIN", "SALES", "AGENT", "CALL_CENTER", "SUPPORT", "ANALYTICS", "BILLING"].includes(state.user.role)) {
       session.logout();
       throw new Error("Admin role required");
     }
     document.getElementById("whoami").textContent = `${state.user.fullName} · ${state.user.role}`;
-    document.querySelectorAll(
-      'aside .nav[data-view="controls"], aside .nav[data-view="plans"], aside .nav[data-view="subscriptions"], aside .nav[data-view="releases"]'
-    ).forEach((btn) => {
-      if (CLIENT_PACKAGE || btn.classList.contains("nav-deferred")) {
-        btn.hidden = true;
-        return;
-      }
-      btn.hidden = state.user.role !== "SUPER_ADMIN";
-    });
-    const pharmaNav = document.querySelector('aside .nav[data-view="pharma"]');
-    if (pharmaNav && !CLIENT_PACKAGE && !pharmaNav.classList.contains("nav-deferred")) {
-      pharmaNav.hidden = state.user.role !== "SUPER_ADMIN";
-    }
-    if (CLIENT_PACKAGE) {
-      document.querySelectorAll("aside .nav.nav-deferred").forEach((btn) => {
-        btn.hidden = true;
-      });
-    }
+    applyAdminNav(state.user);
     resetAdminViews();
     showApp(true);
     const wanted = String(location.hash || "").replace(/^#/, "");
@@ -577,6 +591,7 @@ document.querySelectorAll("aside .nav").forEach((btn) => {
     if (superOnly.includes(view) && state.user?.role !== "SUPER_ADMIN") {
       return;
     }
+    if (btn.hidden) return;
     if (document.getElementById("org-controls")) {
       const saved = await flushControls();
       if (!saved && !window.confirm(controlsCopy(state.lang).leaveUnsaved)) return;
@@ -590,6 +605,9 @@ document.querySelectorAll("aside .nav").forEach((btn) => {
     const nextHash = `#${view}`;
     if (location.hash !== nextHash) history.replaceState(null, "", nextHash);
     if (view === "dashboard") await renderDashboard();
+    if (String(view || "").startsWith("company-")) {
+      await renderCompanyView(view, companyCtx());
+    }
     if (view === "pharma") await renderPharmaBind();
     if (view === "controls") await renderControls();
     if (view === "plans") await renderPlans();
@@ -3888,7 +3906,21 @@ async function refreshDashboardPrescriptions(el) {
   }
 }
 
+function companyCtx() {
+  return {
+    api,
+    escHtml,
+    user: state.user,
+    openModal: openAdminModal,
+    closeModal: closeAdminModal,
+  };
+}
+
 async function renderDashboard() {
+  if (isCompanyRole(state.user?.role)) {
+    await renderCompanyHome(companyCtx());
+    return;
+  }
   const el = document.getElementById("view-dashboard");
   const days = dashboardUi.rxDays;
   const [ops, medStats, prescriptions] = await Promise.all([
@@ -4031,6 +4063,12 @@ async function renderUsers() {
     ["ASSISTANT", "Assistant"],
     clinicAdmin ? null : ["PATIENT", "Patient"],
     clinicAdmin ? null : ["PHARMACIST", "Pharmacist"],
+    !clinicAdmin && (canSuper || state.user.role === "ADMIN") ? ["SALES", "Sales"] : null,
+    !clinicAdmin && (canSuper || state.user.role === "ADMIN") ? ["AGENT", "Agent"] : null,
+    !clinicAdmin && (canSuper || state.user.role === "ADMIN") ? ["CALL_CENTER", "Call center"] : null,
+    !clinicAdmin && (canSuper || state.user.role === "ADMIN") ? ["SUPPORT", "Support"] : null,
+    !clinicAdmin && (canSuper || state.user.role === "ADMIN") ? ["ANALYTICS", "Analytics"] : null,
+    !clinicAdmin && (canSuper || state.user.role === "ADMIN") ? ["BILLING", "Billing"] : null,
   ].filter(Boolean);
 
   el.innerHTML = `

@@ -75,7 +75,7 @@ export class BillingCheckoutController {
 
   @Get("payments")
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(Role.SUPER_ADMIN)
+  @Roles(Role.SUPER_ADMIN, Role.BILLING)
   async listPayments(@Query("status") status?: string) {
     const st = status?.toUpperCase();
     const allowed = ["INITIATED", "PENDING", "PAID", "FAILED", "CANCELLED", "EXPIRED", "REVIEW"];
@@ -93,7 +93,7 @@ export class BillingCheckoutController {
 
   @Post("payments/:id/approve-review")
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(Role.SUPER_ADMIN)
+  @Roles(Role.SUPER_ADMIN, Role.BILLING)
   async approveReview(@Req() req: { user: User }, @Param("id") id: string, @Body() _dto: ReviewDto) {
     return this.checkout.approveReviewedPayment(id, req.user.id);
   }
