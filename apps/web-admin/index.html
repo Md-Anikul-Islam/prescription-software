@@ -19,7 +19,12 @@
     <div id="login-view" class="login-wrap">
       <form id="login-form" class="login-card">
         <h1>Clinical OS Admin</h1>
-        <p class="muted">SUPER_ADMIN / ADMIN / company staff</p>
+        <p class="muted">Sign in with your work email. The menu then shows only the pages for your job.
+          <span class="bind-info info-tip" data-info-tip>
+            <button type="button" class="bind-info-btn" aria-expanded="false" aria-controls="login-help" aria-label="How to sign in">i</button>
+            <span id="login-help" class="bind-info-pop" role="note" hidden>Super admin and platform admin can open clinic tools and company work. Sales, agent, call center, support, analytics, and billing see only their own desk. A clinic admin signs in here for that clinic only.</span>
+          </span>
+        </p>
         <label><span>Email</span><input name="email" type="email" value="superadmin@clinicalos.local" required /></label>
         <label><span>Password</span><input name="password" type="password" value="SuperAdmin123!" required /></label>
         <button type="submit">Sign in</button>
@@ -32,26 +37,31 @@
         <div class="brand">Clinical OS</div>
         <div id="whoami" class="muted small"></div>
         <nav>
+          <p class="nav-group">Start here</p>
           <button type="button" data-view="dashboard" class="nav active">Dashboard</button>
+          <p class="nav-group">Company work</p>
           <button type="button" data-view="company-work" class="nav">Doctor journey</button>
-          <button type="button" data-view="company-calls" class="nav">Call list</button>
+          <button type="button" data-view="company-calls" class="nav">Today's calls</button>
           <button type="button" data-view="company-tickets" class="nav">Support tickets</button>
           <button type="button" data-view="company-billing" class="nav">Company billing</button>
           <button type="button" data-view="company-analytics" class="nav">Analytics</button>
           <button type="button" data-view="company-staff" class="nav">Company staff</button>
-          <button type="button" data-view="pharma" class="nav">Pharma bind</button>
-          <button type="button" data-view="controls" class="nav">Super controls</button>
-          <button type="button" data-view="plans" class="nav">Plans</button>
-          <button type="button" data-view="subscriptions" class="nav">Subscriptions</button>
-          <button type="button" data-view="releases" class="nav">Desktop releases</button>
+          <p class="nav-group">Clinic setup</p>
           <button type="button" data-view="users" class="nav">Users</button>
           <button type="button" data-view="chambers" class="nav">Chambers</button>
+          <button type="button" data-view="plans" class="nav">Plans</button>
+          <button type="button" data-view="subscriptions" class="nav">Subscriptions</button>
+          <p class="nav-group">Medicines and content</p>
+          <button type="button" data-view="pharma" class="nav">Pharma bind</button>
           <button type="button" data-view="medicines" class="nav">Medicine catalog</button>
           <button type="button" data-view="presets" class="nav">Clinical presets</button>
-          <button type="button" data-view="otp" class="nav">Login code help</button>
           <button type="button" data-view="library" class="nav">Doctor library</button>
+          <p class="nav-group">Help and system</p>
+          <button type="button" data-view="otp" class="nav">Login code help</button>
           <button type="button" data-view="sync" class="nav">Sync conflicts</button>
-          <button type="button" data-view="audit" class="nav">Audit</button>
+          <button type="button" data-view="audit" class="nav">Activity log</button>
+          <button type="button" data-view="controls" class="nav">Super controls</button>
+          <button type="button" data-view="releases" class="nav">Desktop releases</button>
         </nav>
         <div class="lang-switch" role="group" aria-label="Language">
           <button type="button" data-lang="en" class="lang-btn">EN</button>

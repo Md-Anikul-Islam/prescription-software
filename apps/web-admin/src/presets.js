@@ -10,6 +10,7 @@
  */
 
 import { renderDoctorScores } from "./doctor-scores.js";
+import { infoTipHtml, pageHead } from "./help.js";
 
 const SECTION_FOLDERS = {
   chief_complaints: "cc",
@@ -59,15 +60,16 @@ export async function renderPresets(ctx) {
   try {
     summaryCache = await ctx.api("/admin/presets/summary");
   } catch (err) {
-    el.innerHTML = `<div class="bar"><h2>Clinical presets</h2></div><p class="error">${esc(err.message)}</p>`;
+    el.innerHTML = `${pageHead("Clinical presets", "", "")}<p class="error">${esc(err.message)}</p>`;
     return;
   }
   const s = summaryCache;
   el.innerHTML = `
-    <div class="bar">
-      <h2>Clinical presets</h2>
-      <p class="muted small">Lists doctors pick from in each prescription section. Higher score shows first (0–${MAX_SCORE}). Doctors' browsers pick up changes on their next sign-in or within 6 hours.</p>
-    </div>
+    ${pageHead(
+      "Clinical presets",
+      "These are the lists doctors pick from in each prescription section.",
+      `A higher score shows first (0–${MAX_SCORE}). Hide a term to keep it off the doctor list. Doctors pick up changes on the next sign-in or within 6 hours. Terms, Groups, Dose rules, Doctor pin, and Settings are tabs on this page.`
+    )}
     <div class="stats">
       <div class="stat"><div class="k">Terms</div><div class="v">${s.total.toLocaleString()}</div></div>
       <div class="stat"><div class="k">Specialties</div><div class="v">${s.specialties.length}</div></div>
@@ -249,11 +251,11 @@ function importCardHtml(ctx) {
   const esc = ctx.escHtml;
   return `
     <details class="card preset-import" ${ui.importOpen ? "open" : ""}>
-      <summary><strong>Upload preset lists</strong> <span class="muted small">JSON only. Medicines are not imported here.</span></summary>
+      <summary><strong>Upload preset lists</strong> ${infoTipHtml("Uploading presets", "JSON files only. Medicines are not imported here. New names are added. Existing scores stay unless Overwrite scores is ticked. Nothing is deleted.")}</summary>
       <div class="preset-import-grid">
         <form id="preset-one" class="stack">
-          <strong>One file</strong>
-          <p class="muted small">A JSON list of names, e.g. <code>[{"name":"Fever","score":40}]</code> or <code>["Fever","Cough"]</code>. Advice sets (<code>{"name":…,"advices":[…]}</code>) are detected. A cleaned pack file (<code>prisma/presets/cardiology.json</code>) carries its own specialty and sections.</p>
+          <strong>One file ${infoTipHtml("One file", "Use a JSON list of names, for example Fever and Cough. Advice sets are detected. A cleaned pack file carries its own specialty and sections.")}</strong>
+          <p class="muted small">Choose a JSON file, then pick the specialty and section.</p>
           <label class="field"><span class="field-label">File</span><input name="file" type="file" accept=".json,application/json" required /></label>
           <label class="field"><span class="field-label">Specialty</span>
             <input name="specialty" list="preset-specialties" placeholder="e.g. cardiology (leave empty for all doctors)" />
@@ -267,8 +269,8 @@ function importCardHtml(ctx) {
           </label>
         </form>
         <div class="stack">
-          <strong>A whole folder</strong>
-          <p class="muted small">Pick the folder that contains <code>preset/</code> (e.g. <code>preset_data/s3_prod</code>). Specialty and section are read from paths like <code>preset/cardiology/chief_complaints/…json</code>. The <code>medicines</code> folder is skipped. A <code>presets/</code> folder of cleaned pack files works too.</p>
+          <strong>A whole folder ${infoTipHtml("Folder upload", "Pick the folder that contains the preset files. Specialty and section are read from the folder names. The medicines folder is skipped.")}</strong>
+          <p class="muted small">Pick one folder. The page reads specialty and section from the files inside.</p>
           <label class="field"><span class="field-label">Folder</span><input id="preset-folder" type="file" webkitdirectory directory multiple /></label>
           <p id="preset-folder-info" class="muted small"></p>
         </div>
