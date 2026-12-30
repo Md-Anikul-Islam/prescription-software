@@ -1,5 +1,6 @@
 import { startUpdates } from "../../shared/updates.mjs";
 import { controlsCopy, getAdminLang, setAdminLang } from "./controls-i18n.js";
+import { infoTipHtml, pageHead } from "./help.js";
 
 startUpdates("admin");
 import { closeChamberPrintEditor, openChamberPrint } from "./chamber-print.js";
@@ -488,6 +489,43 @@ function resetAdminViews() {
   if (dash) dash.hidden = false;
 }
 
+function roleLabel(role) {
+  return (
+    {
+      SUPER_ADMIN: "Super admin",
+      ADMIN: "Admin",
+      DOCTOR: "Doctor",
+      ASSISTANT: "Assistant",
+      PATIENT: "Patient",
+      PHARMACIST: "Pharmacist",
+      SALES: "Sales",
+      AGENT: "Agent",
+      CALL_CENTER: "Call center",
+      SUPPORT: "Support",
+      ANALYTICS: "Analytics",
+      BILLING: "Billing",
+    }[role] || role
+  );
+}
+
+const BILLING_STATUS_LABEL = {
+  ACTIVE: "Active",
+  PENDING: "Waiting for payment",
+  PAST_DUE: "Past due",
+  CANCELLED: "Cancelled",
+  PAID: "Paid",
+  REVIEW: "Needs review",
+  INITIATED: "Started",
+  FAILED: "Failed",
+  EXPIRED: "Expired",
+  NONE: "No payment",
+};
+
+function billingStatusLabel(status) {
+  const s = String(status || "").toUpperCase();
+  return BILLING_STATUS_LABEL[s] || s || "—";
+}
+
 function applyAdminNav(user) {
   const companyViews = new Set(companyViewsFor(user));
   const companyOnly = isCompanyRole(user.role);
@@ -511,6 +549,15 @@ function applyAdminNav(user) {
     }
     btn.hidden = false;
   });
+  const items = [...document.querySelectorAll("aside nav > *")];
+  items.forEach((item, index) => {
+    if (!item.classList.contains("nav-group")) return;
+    let any = false;
+    for (let i = index + 1; i < items.length && !items[i].classList.contains("nav-group"); i += 1) {
+      if (!items[i].hidden) any = true;
+    }
+    item.hidden = !any;
+  });
 }
 
 async function bootSession() {
@@ -521,7 +568,7 @@ async function bootSession() {
       session.logout();
       throw new Error("Admin role required");
     }
-    document.getElementById("whoami").textContent = `${state.user.fullName} · ${state.user.role}`;
+    document.getElementById("whoami").textContent = `${state.user.fullName} · ${roleLabel(state.user.role)}`;
     applyAdminNav(state.user);
     resetAdminViews();
     showApp(true);
@@ -539,7 +586,7 @@ async function bootSession() {
         console.error(dashErr);
         const el = document.getElementById("view-dashboard");
         if (el) {
-          el.innerHTML = `<div class="bar"><h2>Dashboard</h2></div>
+          el.innerHTML = `${pageHead("Dashboard", "", "")}
           <p class="error">Signed in, but dashboard failed to load: ${dashErr.message || dashErr}</p>`;
         }
       }
@@ -831,7 +878,7 @@ function statusPill(status) {
         : s === "CANCELLED" || s === "PAST_DUE" || s === "FAILED" || s === "EXPIRED"
           ? "bad"
           : "";
-  return `<span class="pill ${cls}">${escapeHtml(s || "—")}</span>`;
+  return `<span class="pill ${cls}">${escapeHtml(billingStatusLabel(s))}</span>`;
 }
 
 function closeAdminModal() {
@@ -925,18 +972,19 @@ function planFormHtml(plan) {
 async function renderPlans() {
   const el = document.getElementById("view-plans");
   if (state.user.role !== "SUPER_ADMIN") {
-    el.innerHTML = `<div class="bar"><h2>Plans</h2></div>
-      <p class="error">Only SUPER_ADMIN can manage subscription plans and pricing.</p>`;
+    el.innerHTML = `${pageHead("Plans", "", "")}
+      <p class="error">Only a Super admin can manage subscription plans and pricing.</p>`;
     return;
   }
   closeAdminModal();
   const plans = await api("/billing/plans/all");
   el.innerHTML = `
-    <div class="bar">
-      <h2>Subscription plans</h2>
-      <button type="button" id="plan-create-open">Create plan</button>
-    </div>
-    <p class="lede muted">Catalog prices are in BDT. Plans differ by the features they include. Checkout uses SSLCommerz.</p>
+    ${pageHead(
+      "Plans",
+      "These are the plans a clinic can buy. Prices are in taka.",
+      "Create a plan, set the price and the features it includes, then leave it Active so the store can show it. A clinic on that plan uses those features. Checkout uses SSLCommerz.",
+      `<button type="button" id="plan-create-open">Create plan</button>`
+    )}
     <section class="billing-card-grid">
       ${
         plans.length
@@ -1108,8 +1156,8 @@ function matchesQuery(haystack, q) {
 async function renderSubscriptions() {
   const el = document.getElementById("view-subscriptions");
   if (state.user.role !== "SUPER_ADMIN") {
-    el.innerHTML = `<div class="bar"><h2>Subscriptions</h2></div>
-      <p class="error">Only SUPER_ADMIN can activate clinic subscriptions.</p>`;
+    el.innerHTML = `${pageHead("Subscriptions", "", "")}
+      <p class="error">Only a Super admin can activate clinic subscriptions.</p>`;
     return;
   }
   closeAdminModal();
@@ -1196,13 +1244,14 @@ async function renderSubscriptions() {
       : `<tr><td colspan="7" class="muted">No payments match these filters.</td></tr>`;
 
   el.innerHTML = `
-    <div class="bar">
-      <h2>Clinic subscriptions</h2>
-      <span class="muted small">SSLCommerz ${gateway?.sandbox ? "sandbox" : "live"} · one plan covers the clinic</span>
-    </div>
+    ${pageHead(
+      "Subscriptions",
+      `One plan covers the whole clinic. Payment gateway: ${gateway?.sandbox ? "practice mode" : "live"}.`,
+      "Search the clinic, open the row, then confirm or extend the plan. Waiting for payment means the clinic has not finished checkout. Past due means the paid period has ended."
+    )}
     <div class="billing-kpis billing-kpis-compact">
       <div class="card"><span class="muted small">Active</span><strong>${counts.ACTIVE || 0}</strong></div>
-      <div class="card"><span class="muted small">Pending</span><strong>${counts.PENDING || 0}</strong></div>
+      <div class="card"><span class="muted small">Waiting for payment</span><strong>${counts.PENDING || 0}</strong></div>
       <div class="card"><span class="muted small">Past due</span><strong>${counts.PAST_DUE || 0}</strong></div>
       <div class="card"><span class="muted small">Collected</span><strong>৳${paidTotal.toLocaleString("en-BD")}</strong></div>
     </div>
@@ -1215,7 +1264,7 @@ async function renderSubscriptions() {
           <select name="status">
             <option value="">All</option>
             ${["PENDING", "ACTIVE", "PAST_DUE", "CANCELLED"]
-              .map((s) => `<option value="${s}" ${filters.status === s ? "selected" : ""}>${s}</option>`)
+              .map((s) => `<option value="${s}" ${filters.status === s ? "selected" : ""}>${billingStatusLabel(s)}</option>`)
               .join("")}
           </select>
         </label>
@@ -1232,7 +1281,7 @@ async function renderSubscriptions() {
             <option value="">All</option>
             <option value="NONE" ${filters.pay === "NONE" ? "selected" : ""}>No payment</option>
             ${["PENDING", "PAID", "REVIEW", "CANCELLED", "FAILED", "EXPIRED"]
-              .map((s) => `<option value="${s}" ${filters.pay === s ? "selected" : ""}>${s}</option>`)
+              .map((s) => `<option value="${s}" ${filters.pay === s ? "selected" : ""}>${billingStatusLabel(s)}</option>`)
               .join("")}
           </select>
         </label>
@@ -1258,7 +1307,7 @@ async function renderSubscriptions() {
           <select name="status">
             <option value="">All</option>
             ${["INITIATED", "PENDING", "PAID", "REVIEW", "FAILED", "CANCELLED", "EXPIRED"]
-              .map((s) => `<option value="${s}" ${filters.payStatus === s ? "selected" : ""}>${s}</option>`)
+              .map((s) => `<option value="${s}" ${filters.payStatus === s ? "selected" : ""}>${billingStatusLabel(s)}</option>`)
               .join("")}
           </select>
         </label>
@@ -1427,17 +1476,6 @@ async function renderSubscriptions() {
 }
 
 /* ---------- Shared "i" help buttons (same look as the Pharma bind one) ---------- */
-let infoSeq = 0;
-
-/** `bodyHtml` is trusted markup. Keep this outside <label> so a click never toggles a field. */
-function infoTipHtml(label, bodyHtml) {
-  const id = `info-tip-${++infoSeq}`;
-  return `<span class="bind-info info-tip" data-info-tip>
-      <button type="button" class="bind-info-btn" aria-expanded="false" aria-controls="${id}" aria-label="${escapeAttr(label)}">i</button>
-      <span id="${id}" class="bind-info-pop" role="note" hidden>${bodyHtml}</span>
-    </span>`;
-}
-
 function openInfoTip() {
   return document.querySelector('[data-info-tip] > [aria-expanded="true"]');
 }
@@ -1517,8 +1555,8 @@ const RELEASE_HELP = {
 async function renderReleases(notice = "") {
   const el = document.getElementById("view-releases");
   if (state.user.role !== "SUPER_ADMIN") {
-    el.innerHTML = `<div class="bar"><h2>Desktop releases</h2></div>
-      <p class="error">Only SUPER_ADMIN can publish installer URLs.</p>`;
+    el.innerHTML = `${pageHead("Desktop releases", "", "")}
+      <p class="error">Only a Super admin can publish installer files.</p>`;
     return;
   }
   closeAdminModal();
@@ -1530,7 +1568,7 @@ async function renderReleases(notice = "") {
       api("/releases/latest?platform=win").catch(() => null),
     ]);
   } catch (err) {
-    el.innerHTML = `<div class="bar"><h2>Desktop releases</h2></div>
+    el.innerHTML = `${pageHead("Desktop releases", "", "")}
       <p class="error">${escapeHtml(err.message || "Could not load desktop releases")}</p>`;
     return;
   }
@@ -1563,13 +1601,15 @@ async function renderReleases(notice = "") {
   };
 
   el.innerHTML = `
-    <div class="bar">
-      <div class="rel-title"><h2>Desktop releases</h2>${infoTipHtml("About desktop releases", RELEASE_HELP.page)}</div>
-      <div class="rel-actions">
+    ${pageHead(
+      "Desktop releases",
+      "Publish a Windows build so installed doctor apps can update, and the store can offer the download.",
+      RELEASE_HELP.page,
+      `<div class="rel-actions">
         <button type="button" class="secondary" id="rel-register-open">Register URL</button>
         <button type="button" id="rel-publish-open">Publish update</button>
-      </div>
-    </div>
+      </div>`
+    )}
     <p id="rel-notice" class="rel-notice" role="status" ${notice ? "" : "hidden"}>${escapeHtml(notice)}</p>
 
     <section class="rel-summary">
@@ -2573,8 +2613,8 @@ async function renderPharmaBind() {
   const el = document.getElementById("view-pharma");
   if (!el) return;
   if (state.user.role !== "SUPER_ADMIN") {
-    el.innerHTML = `<div class="bar"><h2>Pharma bind</h2></div>
-      <p class="error">Only a Super Admin can pin a product for doctor search.</p>`;
+    el.innerHTML = `${pageHead("Pharma bind", "", "")}
+      <p class="error">Only a Super admin can pin a product for doctor search.</p>`;
     return;
   }
   const t = controlsCopy(state.lang).bind;
@@ -2671,6 +2711,7 @@ async function renderPharmaBind() {
     <section class="bind-hero">
       <div class="bind-hero-title">
         <h2>${escHtml(t.title)}</h2>
+        ${infoTipHtml(`How to use ${t.title}`, escHtml(t.lede || "Pin a product so it appears higher in doctor search. Spotlight cards are ads on the doctor home. Search bind and spotlight are separate."))}
         <p class="bind-kicker">${escHtml(t.kicker)}</p>
       </div>
       <p class="bind-lede">${escHtml(t.lede)}</p>
@@ -3331,13 +3372,13 @@ async function renderControls() {
   const el = document.getElementById("view-controls");
   if (!el) return;
   if (CLIENT_PACKAGE) {
-    el.innerHTML = `<div class="bar"><h2>Super controls</h2></div>
-      <p class="muted">Deferred past 31 Dec client package. Use <strong>Pharma bind</strong> for partner placement.</p>`;
+    el.innerHTML = `${pageHead("Super controls", "", "")}
+      <p class="muted">This page is not in the current client package. Use <strong>Pharma bind</strong> for partner placement.</p>`;
     return;
   }
   if (state.user.role !== "SUPER_ADMIN") {
-    el.innerHTML = `<div class="bar"><h2>Super controls</h2></div>
-      <p class="error">Only SUPER_ADMIN can change org-wide colors, feature locks, and search blocklists.</p>`;
+    el.innerHTML = `${pageHead("Super controls", "", "")}
+      <p class="error">Only a Super admin can change org-wide colors, feature locks, and search blocklists.</p>`;
     return;
   }
   const t = controlsCopy(state.lang);
@@ -3884,6 +3925,11 @@ function bindDashboard(el) {
       await refreshDashboardPrescriptions(el);
     });
   });
+  el.querySelectorAll(".dash-jump").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelector(`aside .nav[data-view="${btn.dataset.jump}"]`)?.click();
+    });
+  });
 }
 
 async function refreshDashboardPrescriptions(el) {
@@ -3913,6 +3959,8 @@ function companyCtx() {
     user: state.user,
     openModal: openAdminModal,
     closeModal: closeAdminModal,
+    infoTipHtml,
+    pageHead,
   };
 }
 
@@ -3923,10 +3971,12 @@ async function renderDashboard() {
   }
   const el = document.getElementById("view-dashboard");
   const days = dashboardUi.rxDays;
-  const [ops, medStats, prescriptions] = await Promise.all([
+  const canCompany = companyViewsFor(state.user).includes("company-work");
+  const [ops, medStats, prescriptions, companySummary] = await Promise.all([
     api("/ops/summary").catch(() => null),
     api("/medicines/stats"),
     api(`/prescriptions?days=${days}&take=2000`).catch(() => []),
+    canCompany ? api("/company/summary").catch(() => null) : Promise.resolve(null),
   ]);
   const systems = Array.isArray(medStats) ? medStats : [];
   const medTotal = systems.reduce((n, s) => n + (s._count?._all || 0), 0);
@@ -3935,12 +3985,11 @@ async function renderDashboard() {
   const showClinicStatus = !ops?.production;
   el.innerHTML = `
     <div class="dash-page">
-      <div class="bar">
-        <div>
-          <h2>Dashboard</h2>
-          <p class="dash-lede">Clinic overview for Super admin / Admin. Hover the Medicines card to see catalogue systems.</p>
-        </div>
-      </div>
+      ${pageHead(
+        "Dashboard",
+        "A quick look at people, chambers, medicines, and today's prescriptions.",
+        "The numbers at the top are clinic totals. Hover Medicines to see catalogue groups. Company work sits below when your job includes the doctor journey. Use the left menu to open a page."
+      )}
       <div class="dash-kpis">
         <article class="dash-kpi">
           <div class="k">Active users · সক্রিয় ইউজার</div>
@@ -3965,7 +4014,7 @@ async function renderDashboard() {
         <article class="dash-kpi">
           <div class="k">Open conflicts · খোলা Conflict</div>
           <div class="v">${c.openConflicts ?? "—"}</div>
-          <p class="hint">Sync-এ local ও cloud কপি আলাদা হয়ে গেলে এখানে count ওঠে। Sync conflicts পেজে Acknowledge বা Close দিয়ে দেখে নিন। Unresolved sync mismatches waiting for an admin decision.</p>
+          <p class="hint">Two devices saved different copies of the same record. Open Sync conflicts to mark it seen or closed.</p>
         </article>
         ${ops?.failedMessages ? `<article class="dash-kpi">
           <div class="k">Unsent messages · না-পাঠানো মেসেজ</div>
@@ -3989,9 +4038,20 @@ async function renderDashboard() {
         }
         <article class="dash-med-card">
           <div class="k">Search ranking</div>
-          <p class="hint">SUPER_ADMIN sets Drug KB ranking. This dashboard only shows catalogue counts.</p>
+          <p class="hint">Super admin sets search ranking on Medicine catalog. This dashboard only shows catalogue counts.</p>
         </article>
       </div>
+      ${
+        companySummary
+          ? `<div class="card dash-company">
+        <div class="bar">
+          <h3>Company work ${infoTipHtml("Company work on the dashboard", "These counts are for the doctor journey. Open Doctor journey to work a record. Today's calls lists who needs a call.")}</h3>
+          <button type="button" class="secondary dash-jump" data-jump="company-work">Open journey</button>
+        </div>
+        <p>Calls due: <strong>${companySummary.dueCalls || 0}</strong>. Open tickets: <strong>${companySummary.openTickets || 0}</strong>. Leads: <strong>${companySummary.counts?.LEAD || 0}</strong>. Trials: <strong>${companySummary.counts?.TRIAL || 0}</strong>.</p>
+      </div>`
+          : ""
+      }
       ${
         showClinicStatus
           ? `<div class="card dash-status">
@@ -4014,7 +4074,7 @@ async function renderDashboard() {
         <div class="dash-rx-head">
           <div>
             <h3>Recent prescriptions · সাম্প্রতিক প্রেসক্রিপশন</h3>
-            <p class="muted small" style="margin:6px 0 0">Default list is every prescription created today. Scroll the table for the full day. Filter opens 3 / 7 / 15 days and 1 month.</p>
+            <p class="muted small" style="margin:6px 0 0">Today's list is shown first. Use Filter for 3, 7, or 15 days, or 1 month. Scroll for the rest of the day.</p>
           </div>
           <div>
             <details class="dash-rx-filter" id="dash-rx-filter">
@@ -4051,7 +4111,7 @@ async function renderUsers() {
   try {
     page = asPage(await api(`/users?${params}`), usersUi.take);
   } catch (err) {
-    el.innerHTML = `<div class="bar"><h2>Users</h2></div><p class="error">${escHtml(err.message)}</p>`;
+    el.innerHTML = `${pageHead("Users", "", "")}<p class="error">${escHtml(err.message)}</p>`;
     return;
   }
   usersUi.page = page.page;
@@ -4072,15 +4132,15 @@ async function renderUsers() {
   ].filter(Boolean);
 
   el.innerHTML = `
-    <div class="bar">
-      <h2>Users</h2>
-      <p class="muted small">Find a person, then lock the account, set a password, or assign chambers. Create a new account from the form below the list.</p>
-    </div>
+    ${pageHead(
+      "Users",
+      "Find a person, then lock the account, set a password, or assign chambers.",
+      "Lock stops sign-in until you Unlock. Password sets a new login password. Doctors and assistants need at least one chamber. Company staff such as Sales belong on Company staff, not on a clinic doctor account."
+    )}
 
     <div class="card list-panel">
       <div class="panel-head">
-        <h3>Directory</h3>
-        <p class="muted small">Lock blocks login/OTP (soft — Unlock later). Change password sets a new login password. Doctors manage assistants the same way under Assistants.</p>
+        <h3>Directory ${infoTipHtml("Using the directory", "Search by name, email, or phone. Lock blocks login until you unlock. Password sets a new login password. Assign chambers for doctors and assistants.")}</h3>
       </div>
       <form id="users-filter" class="list-toolbar">
         <label class="grow"><span>Search</span>
@@ -4151,7 +4211,7 @@ async function renderUsers() {
                       );
                       return `<tr data-user="${escHtml(u.id)}" class="${u.isActive ? "" : "is-locked-row"}">
               <td>${escHtml(u.fullName)}${self ? ' <span class="muted small">(you)</span>' : ""}</td>
-              <td><span class="badge">${escHtml(u.role)}</span></td>
+              <td><span class="badge">${escHtml(roleLabel(u.role))}</span></td>
               <td class="small" title="${escHtml(chamberList.map((c) => c.name).join(", "))}">${escHtml(names)}</td>
               <td>${escHtml(u.email || "—")}<br/><span class="muted small">${escHtml(u.phone || "")}</span></td>
               <td>${u.isActive ? '<span class="badge ok">Active</span>' : '<span class="badge bad">Locked</span>'}</td>
@@ -4184,8 +4244,7 @@ async function renderUsers() {
       <summary>Create user</summary>
       <form id="create-user" class="form-stack">
         <div class="panel-head">
-          <h3>New account</h3>
-          <p class="muted small">Name and role are required. Add an email or phone so they can sign in. Password is optional — leave it blank if they will use a login code.</p>
+          <h3>New account ${infoTipHtml("Creating an account", "Name and role are required. Add an email or phone so they can sign in. Leave the password blank if they will use a login code. Doctors and assistants must have at least one chamber.")}</h3>
         </div>
         <div class="form-grid form-grid-4">
           <label><span>Name</span><input name="fullName" required autocomplete="name" /></label>
@@ -4437,16 +4496,16 @@ async function renderChambers() {
   const chambers = page.items;
 
   el.innerHTML = `
-    <div class="bar">
-      <h2>Chambers</h2>
-      <p class="muted small">Search by chamber, doctor, clinic, address, or phone. Several chambers can share the name Default chamber — the clinic and doctor columns tell them apart.</p>
-    </div>
+    ${pageHead(
+      "Chambers",
+      "Search by chamber, doctor, clinic, address, or phone.",
+      "Several chambers can share the name Default chamber. The clinic and doctor columns tell them apart. If a doctor allows location, the app can switch to the nearest chamber. Add the map location and how far away still counts as this chamber."
+    )}
     ${
       notify
         ? `<p class="muted">${escHtml(plainMessagingStatus(notify))}</p>`
         : ""
     }
-    <p class="muted">If a doctor’s phone is online and they allow location, the app can switch to the nearest chamber for them. Fill in the map location and how far away still counts as “this chamber”.</p>
     <div class="card list-panel">
       <form id="chambers-filter" class="list-toolbar">
         <label class="grow"><span>Search</span>
@@ -4512,8 +4571,7 @@ async function renderChambers() {
       <summary>Add chamber</summary>
       <form id="create-chamber" class="form-stack">
         <div class="panel-head">
-          <h3>New chamber</h3>
-          <p class="muted small">Name is required. Map location is optional — add it when you want automatic chamber switching.</p>
+          <h3>New chamber ${infoTipHtml("Adding a chamber", "Name is required. Map location is optional. Add it when you want the app to switch to the nearest chamber automatically.")}</h3>
         </div>
         <div class="form-grid form-grid-4">
           <label><span>Name</span><input name="name" required /></label>
@@ -4693,20 +4751,21 @@ async function renderMedicines(q, filter) {
   try {
     page = asPage(await api(`/medicines?${params}`), medicinesUi.take);
   } catch (err) {
-    el.innerHTML = `<div class="bar"><h2>Medicine catalog</h2></div><p class="error">${escHtml(err.message)}</p>`;
+    el.innerHTML = `${pageHead("Medicine catalog", "", "")}<p class="error">${escHtml(err.message)}</p>`;
     return;
   }
   medicinesUi.page = page.page;
 
   el.innerHTML = `
-    <div class="bar">
-      <h2>Medicine catalog</h2>
-      <p class="muted small">${
-        isSuper
-          ? "Search a medicine, then change how high it appears in doctor search. Hide removes it from that search."
-          : "Browse the catalog. Only Super Admin can change ranking or locks."
-      }</p>
-    </div>
+    ${pageHead(
+      "Medicine catalog",
+      isSuper
+        ? "Search a medicine, then change how high it appears in doctor search."
+        : "Browse the catalog. Only a Super admin can change ranking or hide a medicine.",
+      isSuper
+        ? "A higher search boost shows first. Hide removes the medicine from doctor search. Update the catalog from DGDA adds new official medicines and keeps your ranking."
+        : "You can search and read the catalog. Ranking, hide, and DGDA update stay with Super admin."
+    )}
     <div class="card list-panel">
       <form id="med-search" class="list-toolbar">
         <label class="grow"><span>Search</span>
@@ -4741,7 +4800,7 @@ async function renderMedicines(q, filter) {
               <div class="panel-actions" style="margin:0">
                 <button type="button" id="dgda-sync" class="secondary">Scan official DGDA register</button>
                 <button type="button" id="dgda-sync-pack" class="ghost">Sync local pack only</button>
-                <span id="dgda-sync-msg" class="muted small">Adds new medicines from the official register. Search boost, order, and hidden medicines stay as they are. This also runs once a day.</span>
+                <span id="dgda-sync-msg" class="muted small">Adds new medicines from the official register. ${infoTipHtml("DGDA update", "This adds new medicines. Search boost, order, and hidden medicines stay as they are. It also runs once a day.")}</span>
               </div>
             </details>`
           : ""
@@ -4918,10 +4977,11 @@ async function renderOtpLogs(q) {
   otpUi.page = page.page;
   const rows = page.items;
   el.innerHTML = `
-    <div class="bar">
-      <h2>Login code help desk</h2>
-      <p class="muted small">Search the person, then read an <strong>Active</strong> code and tell them that number. Used or expired codes will not sign them in.</p>
-    </div>
+    ${pageHead(
+      "Login code help",
+      "Search the person, then read an Active code and tell them that number.",
+      "Used or expired codes will not sign them in. Ask them to request a new code if none is Active. A clinic admin sees only the last two digits."
+    )}
     <div class="card list-panel">
       <form id="otp-search" class="list-toolbar">
         <label class="grow"><span>Search</span>
@@ -4989,7 +5049,7 @@ async function renderOtpLogs(q) {
                   return `<tr class="${r.active ? "is-active-otp" : ""}">
                     <td>${new Date(r.createdAt).toLocaleString()}</td>
                     <td>
-                      <div>${escapeHtml(r.recipientName || "—")} <span class="muted small">${escapeHtml(r.role || "")}</span></div>
+                      <div>${escapeHtml(r.recipientName || "—")} <span class="muted small">${escapeHtml(roleLabel(r.role) || "")}</span></div>
                       <div class="muted small">${escapeHtml(r.phone || "—")}</div>
                       <div class="muted small">${escapeHtml(r.email || "no email")}</div>
                     </td>
@@ -5188,18 +5248,19 @@ async function renderLibrary() {
   try {
     items = await api(`/library?${params}`);
   } catch (err) {
-    el.innerHTML = `<div class="bar"><h2>Doctor library</h2></div><p class="error">${escHtml(err.message)}</p>`;
+    el.innerHTML = `${pageHead("Doctor library", "", "")}<p class="error">${escHtml(err.message)}</p>`;
     return;
   }
   if (!Array.isArray(items)) items = [];
   if (libraryUi.published === "yes") items = items.filter((item) => item.published);
   if (libraryUi.published === "draft") items = items.filter((item) => !item.published);
   el.innerHTML = `
-    <div class="bar">
-      <h2>Doctor library</h2>
-      <button type="button" id="lib-refresh" class="secondary">Refresh</button>
-    </div>
-    <p class="muted">Find an article, then edit, publish, or unpublish it. Doctors see published items under Library.</p>
+    ${pageHead(
+      "Doctor library",
+      "Find an article, then edit, publish, or unpublish it.",
+      "Doctors only see published items under Library. A draft stays hidden until you publish it.",
+      `<button type="button" id="lib-refresh" class="secondary">Refresh</button>`
+    )}
     <div class="card list-panel">
       <form id="lib-filter" class="list-toolbar">
         <label class="grow"><span>Search</span>
@@ -5366,10 +5427,11 @@ async function renderSyncConflicts(filter) {
   syncUi.page = page.page;
   const rows = page.items;
   el.innerHTML = `
-    <div class="bar">
-      <h2>Offline sync issues</h2>
-      <p class="muted small">These are records that two devices changed differently. Acknowledge means you have seen it. Close means it is settled. Neither button changes the patient record.</p>
-    </div>
+    ${pageHead(
+      "Sync conflicts",
+      "These are records that two devices changed differently.",
+      "Acknowledge means you have seen it. Close means it is settled. Neither button changes the patient record. A closed case can be reopened."
+    )}
     <div class="card list-panel">
       <div class="list-toolbar">
         <label><span>Status</span>
@@ -5510,15 +5572,16 @@ async function renderAudit() {
   try {
     page = asPage(await api(`/audit?${params}`), auditUi.take);
   } catch (err) {
-    el.innerHTML = `<div class="bar"><h2>Activity log</h2></div><p class="error">${escHtml(err.message)}</p>`;
+    el.innerHTML = `${pageHead("Activity log", "", "")}<p class="error">${escHtml(err.message)}</p>`;
     return;
   }
   auditUi.page = page.page;
   el.innerHTML = `
-    <div class="bar">
-      <h2>Activity log</h2>
-      <p class="muted small">Who changed what, newest first. Search by person, action, or record.</p>
-    </div>
+    ${pageHead(
+      "Activity log",
+      "Who changed what, newest first.",
+      "Search by person, action, or record. This list is a history. It does not undo a change."
+    )}
     <div class="card list-panel">
       <form id="audit-filter" class="list-toolbar">
         <label class="grow"><span>Search</span>
@@ -5541,7 +5604,7 @@ async function renderAudit() {
                   (r) => `<tr>
             <td class="nowrap">${new Date(r.createdAt).toLocaleString()}</td>
             <td>${escHtml(r.actor?.fullName || "—")} <span class="muted small">${escHtml(
-                    r.actor?.role || ""
+                    roleLabel(r.actor?.role) || ""
                   )}</span></td>
             <td class="small" title="${escHtml(r.action)}">${escHtml(auditActionLabel(r.action))}</td>
             <td class="small">${escHtml(r.entityType)} ${escHtml(r.entityId || "")}</td>

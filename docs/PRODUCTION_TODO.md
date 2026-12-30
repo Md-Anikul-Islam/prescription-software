@@ -1,6 +1,6 @@
 # Production deployment to-do list
 
-Last updated: 2026-12-30. Company staff desk and doctor journey added to web-admin.
+Last updated: 2026-12-30. Admin panel grouped menu and i-button help.
 
 This is the single source of truth for production deployment tasks. Add tasks whenever a change needs a production action. Move a pending task to **Completed** only after verifying it on the production server, and record the date, deployed commit, and evidence. Never store secrets here.
 
@@ -12,6 +12,10 @@ This is the single source of truth for production deployment tasks. Add tasks wh
 - [ ] Create the real Sales, Agent, Call center, Support, Analytics, and Billing accounts from Admin → Company staff. Do not put those people on the clinic ADMIN role.
 - [ ] Rebuild and publish the admin panel and the API together. Store clinic register accepts an optional referral code.
 - [ ] Confirm a sales login cannot open Users or Chambers, and a doctor login still opens the clinic app after a journey status change.
+
+### Admin panel help — `feat/admin-ux-help`
+
+- [ ] Rebuild and publish the admin panel so the grouped menu, page **i** buttons, and plain company labels are live. This change has no database migration.
 
 
 ### Redis, live updates and sessions — [PR #25](https://github.com/Zis-an/prescription-software/pull/25) and cache fixes (`7ee2adc`)
